@@ -13,7 +13,7 @@ Reuse choices are in [0002](0002-reuse.md), the die plan in [0003](0003-die-plan
 | README row | Disposition |
 |---|---|
 | Die | Mapped: [0003](0003-die-plan.md). |
-| RF transistor set | Mapped: RF-T. Cut to 4 gate-contact-both cases per device (below); every device keeps 3 W/L and 2 finger counts. |
+| RF transistor set | Mapped: RF-T. Cut to 2 gate-contacted-both-sides points per device (below), 8 in total; every device keeps 3 W/L and 2 finger counts. |
 | RF passive set | Mapped: RF-L, RF-V, RF-M, RF-S, RF-R. |
 | De-embedding | Mapped: [RF pad frame and de-embedding](#rf-pad-frame-and-de-embedding). |
 | RF access | Mapped: same section. Stretch band (0.1–10 GHz) is the intended band, not a claim. |
@@ -21,16 +21,16 @@ Reuse choices are in [0002](0002-reuse.md), the die plan in [0003](0003-die-plan
 | Substrate coupling | Mapped: RF-SUB, partly. v1 tests baseline against guard ring plus deep n-well together. Guard ring alone and deep n-well alone are dropped to fit the die; the combined case answers whether isolation helps at all. |
 | Metal defect arrays | Mapped: DEF-MC, DEF-MS. |
 | Capacitor defect arrays | Mapped: DEF-GO, DEF-MIM. |
-| Site replication | Mapped: three sites per die for every DC-measured structure (the defect arrays). RF structures are not replicated in v1 (area). The 5-site stretch is dropped. RF results therefore carry no within-die spread. |
+| Site replication | Mapped: up to three sites per die for every DC-measured structure (the defect arrays); the full-slot plan cuts this to one site ([0003](0003-die-plan.md), cut 4). RF structures are not replicated in v1 (area). The 5-site stretch is dropped. RF results therefore carry no within-die spread. |
 | Verification | Not a structure. Kept as the delivery gate in [0001](0001-rf-structure-list.md) row R6. |
 
 ## RF pad frame and de-embedding
 
-**Frame (proposed).** Ground-signal-ground probe pads at 100 µm pitch, top metal (Metal5) pads about 60 × 60 µm. A two-port frame is two GSG sites facing each other, 6 probe pads, about 0.28 × 0.32 mm (0.09 mm²). A one-port frame is one GSG site, 3 pads, about 0.5 of that area. The pitch must match a probe the measurement lab has; that is an open question for the operator, not settled here.
+**Frame (proposed).** Ground-signal-ground probe pads at 100 µm pitch, top metal (Metal5) pads about 60 × 60 µm. Every frame is a two-port frame: two GSG sites facing each other, 6 probe pads, about 0.28 × 0.32 mm (0.0896 mm², called 0.09 mm² below). There are no one-port frames: a one-port frame cannot carry a thru, so the capacitors RF-M and RF-S are measured as two-port shunt structures (DUT from the through-path signal to ground). A DUT that needs a longer pad-to-pad length (RF-TL, RF-SUB) keeps the same pad frame and the same 0.28 mm width and gets its own length, listed under [Footprints](#footprints-and-pad-count). The pitch must match a probe the measurement lab has; that is an open question for the operator, not settled here.
 
 **De-embedding method (proposed).** Open-short two-step as the primary method. The thru dummy is a validity check: after de-embedding, the thru must show the line it physically is, or the frame is not trusted. Length pairs on RF-TL support a line-difference extraction.
 
-**Dummies.** Each frame class carries an open (pads, no DUT), a short (DUT replaced by a short at the DUT reference plane) and a thru (pads joined by the through path of the same length and metal as the DUT zone), all in the identical pad frame and orientation. One O/S/T set serves one class of DUTs that share the same frame and routing, placed within 1 mm of them. A DUT with routing different from its class's dummies gets its own set. A structure whose dummies are cut is cut with them.
+**Dummies.** Each frame class carries an open (pads, no DUT), a short (DUT replaced by a short at the DUT reference plane) and a thru (pads joined by the through path of the same length and metal as the DUT zone), all in the identical pad frame and orientation. One O/S/T set serves one class of DUTs that share the same frame and routing, placed within 1 mm of them. A DUT with routing different from its class's dummies gets its own set; RF-SUB therefore has one set per distinct frame length (3 sets: 0.32, 0.40 and 0.70 mm; the 50 and 100 µm spacings share the 0.32 mm set, and the guard-ring and deep n-well variant uses the same pad frame as the baseline). RF-TL dummies are the standard 0.28 × 0.32 mm frame (one set per metal): the 1 mm and 3 mm lines are extracted by length difference, which does not need a dummy of line length, and the frame thru is the validity check. A structure whose dummies are cut is cut with them.
 
 **Pad parasitics.** Not stated. No number appears here because no simulation record exists yet; producing one needs the two-port bench of issue #3. Stated as **proposed**: the bench extracts open-frame shunt capacitance and short-frame series resistance and inductance of this frame, and the record goes in `sim/` before ratification of any number.
 
@@ -38,26 +38,55 @@ Reuse choices are in [0002](0002-reuse.md), the die plan in [0003](0003-die-plan
 
 ## RF structures
 
-IDs are final; counts are the full-die plan (a full slot). The cut order for smaller slots is in [0003](0003-die-plan.md).
+IDs are final; counts are the uncut list. The cut order, which sets what each slot or region holds, is in [0003](0003-die-plan.md).
 
 | ID | Question answered | Device / geometry | Dimensions and fingers | Frame | Answering measurement | Dummies |
 |---|---|---|---|---|---|---|
 | RF-T | How do small-signal gain, input and output admittance of the PDK transistor models compare with S-parameters measured on this process? | `nfet_03v3`, `pfet_03v3`, `nfet_06v0`, `pfet_06v0`; source and body grounded, gate to port 1, drain to port 2 | Per finger W of 5, 10, 20 µm, minimum drawn L of each device; 3 W × 2 finger counts (8 and 32) with gate contacted on one side, plus 2 gate-contacted-both-sides points (see cut below): 8 per device | 2-port | 2-port S-parameters at a fixed bias grid, de-embedded; extract Cgs, Cgd, gm, gds, fT estimate | O/S/T per device type: 4 sets |
-| RF-L | What Q, inductance and self-resonance does the process give for a spiral? | PDK inductor if its pcell passes DRC, else a Metal5 octagonal spiral (#3 decides) | One-at-a-time sweep about a base: turns 1.5 / 2.5 / 4.5, trace width 5 / 10 / 20 µm, spacing 2 / 4 µm: 6 inductors | 2-port (1-port-to-ground shunt arrangement named in the generator) | Two-port S-parameters, de-embedded, to L, Q, SRF | 1 set |
+| RF-L | What Q, inductance and self-resonance does the process give for a spiral? | PDK inductor if its pcell passes DRC, else a Metal5 octagonal spiral (#3 decides) | One-at-a-time sweep about the base (2.5 turns, 10 µm width, 4 µm spacing): turns 1.5 / 2.5 / 4.5, width 5 / 10 / 20 µm, spacing 2 / 4 µm: 6 distinct inductors. Largest radial build is 4.5 × (10 + 4) = 63 µm or 2.5 × (20 + 4) = 60 µm, so outer size is about 0.17 mm with a 40 µm inner opening (estimate); it fits inside the standard frame | 2-port, spiral in series between the two signal pads | Two-port S-parameters, de-embedded, to L, Q, SRF | 1 set |
 | RF-V | What is the tuning range of the varactor? | PDK MOS varactor, two sizes | 10 and 40 fingers (proposed); W/L from the generator | 2-port | S-parameters at several DC biases applied through a bias tee | 1 set |
-| RF-M | What is the MIM capacitor's value, Q and series resistance? | 2 fF/µm² MIM | 10 × 10 µm and 50 × 50 µm | 1-port | Reflection coefficient, de-embedded | 1 set |
-| RF-S | What are the MOS capacitor's value and loss? | `cap_nmos_03v3` | 10 × 10 µm and 40 × 40 µm (proposed) | 1-port | Reflection coefficient at a DC bias | 1 set |
+| RF-M | What is the MIM capacitor's value, Q and series resistance? | 2 fF/µm² MIM | 10 × 10 µm and 50 × 50 µm | 2-port shunt | Two-port S-parameters, de-embedded; capacitance and Q from the shunt admittance | 1 set |
+| RF-S | What are the MOS capacitor's value and loss? | `cap_nmos_03v3` | 10 × 10 µm and 40 × 40 µm (proposed) | 2-port shunt | Two-port S-parameters at a DC bias, de-embedded; capacitance and loss from the shunt admittance | 1 set |
 | RF-R | What do the resistors look like at frequency? | Poly n+ and p+; diffusion n+ and p+ | one value each, 4 total | 2-port series | S-parameters, de-embedded, to R and parasitic C | 1 set |
-| RF-TL | What are loss, effective permittivity and impedance of long lines, with and without a shield? | Metal4 and Metal5 lines, with and without a ground shield | 1 mm and 3 mm each: 8 lines | 2-port | Length-difference extraction between the 1 mm and 3 mm line; thru-check against the frame thru | 1 set per metal (2 sets) |
-| RF-SUB | How much does an aggressor couple into a victim through the substrate, and does isolation help? | Two n+ diffusion contacts as aggressor and victim | Spacing 50, 100, 200, 500 µm; baseline and guard ring plus deep n-well: 8 pairs | 2-port | S21 versus frequency and spacing, de-embedded | 1 set |
+| RF-TL | What are loss, effective permittivity and impedance of long lines, with and without a shield? | Metal4 and Metal5 lines, with and without a ground shield | 1 mm and 3 mm each: 8 lines | 2-port, pad-to-pad 1.2 mm (1 mm lines) and 3.2 mm (3 mm lines) | Length-difference extraction between the 1 mm and 3 mm line; thru-check against the frame thru. Without the 3 mm lines (cut 3) only open-short de-embedding of the 1 mm lines remains and loss is not separated from the pad frame | 1 standard-frame set per metal (2 sets) |
+| RF-SUB | How much does an aggressor couple into a victim through the substrate, and does isolation help? | Two n+ diffusion contacts as aggressor and victim | Spacing 50, 100, 200, 500 µm; baseline and guard ring plus deep n-well: 8 pairs | 2-port, pad-to-pad length spacing + 0.2 mm (at least 0.32 mm); isolated variant 0.36 mm wide | S21 versus frequency and spacing, de-embedded | 1 set per frame length (3 sets) |
 
 **RF-T cut (the README row).** The full cross product is 4 devices × 3 W/L × 2 finger counts × 2 gate contacts = 48. v1 draws 6 one-side points per device (3 W/L × 2 finger counts) plus 2 both-side points per device (smallest and largest W/L, at the 8-finger count): 8 per device, 32 total. The cut is for area. It leaves the both-side question answerable at two points only.
 
-**Full-die RF totals (proposed estimate).** DUTs: 32 + 6 + 2 + 2 + 2 + 4 + 8 + 8 = 64. Dummy sets: 4 (RF-T) + 6 (RF-L, -V, -M, -S, -R, -SUB) + 2 (RF-TL, one per metal) = 12 sets, 36 frames. About 100 frames at 0.09 mm², about 9 mm², with 6 probe pads per two-port frame.
+## Footprints and pad count
+
+All areas are **proposed** estimates from the frame geometry above, before routing, selector and margin. A standard frame is 0.28 × 0.32 mm = 0.0896 mm².
+
+| ID | DUT frames: footprint | Dummy frames | Frames | Area (mm²) |
+|---|---|---|---|---|
+| RF-T | 32 × standard | 12 (4 sets) | 44 | 3.94 |
+| RF-L | 6 × standard | 3 (1 set) | 9 | 0.81 |
+| RF-V | 2 × standard | 3 | 5 | 0.45 |
+| RF-M | 2 × standard | 3 | 5 | 0.45 |
+| RF-S | 2 × standard | 3 | 5 | 0.45 |
+| RF-R | 4 × standard | 3 | 7 | 0.63 |
+| RF-TL | 4 × 0.28 × 1.2 mm (0.336 each) + 4 × 0.28 × 3.2 mm (0.896 each) | 6 (2 sets) | 14 | 5.47 |
+| RF-SUB | 4 lengths 0.32 / 0.32 / 0.40 / 0.70 mm × 0.28 mm wide (baseline) and × 0.36 mm wide (guard ring plus deep n-well) | 9 (3 sets) | 17 | 2.31 |
+| **Total** | 64 DUTs | 42 (14 sets) | **106** | **14.49** |
+
+Every frame is two-port with 6 probe pads: **636 probe pads** for the full list, at 100 µm GSG pitch (proposed). The pad count at each cut level is in [0003](0003-die-plan.md). The full list plus the 2.34 mm² of defect arrays is 16.83 mm², larger than the 12.917 mm² full-slot core, so the full-slot plan applies cuts 1–4 of the cut order; see [0003](0003-die-plan.md).
+
+## Pad needs for the shared Run 3 die (proposed)
+
+For [gf180-ws-run3#6](https://github.com/2AMLogic/gf180-ws-run3/pull/6). Counts are for the full-slot plan; smaller cut levels in [0003](0003-die-plan.md) reduce the probe pads.
+
+| Need | Count | Type | Note |
+|---|---|---|---|
+| On-wafer RF probe pads | 570 at cuts 1–4 (636 for the uncut list) | GSG, Metal5, about 60 × 60 µm at 100 µm pitch, inside the core | Not ring positions. Pitch must match the lab's probe (open). |
+| Ring pads, dedicated | 0 (proposed) | none | The defect arrays join the shared guarded force/sense measurement bus as extra selection codes, as the ws-run3 floorplan already assumes. |
+| Bus taps | the shared bus (force, sense, guard) | DC, guarded | Each rf-char branch is off and guarded when not selected. |
+| Selection codes | up to 208 at one site (13 arrays × 16 sections); 624 at three sites | selection space | Whether that many codes fit alongside cryo-char's 10-bit space is open; if not, the fallback is one spare chip-select pad for an rf-char select register (1 ring pad). |
+
+**Reading the pad need.** The reused selector ([0002](0002-reuse.md)) has fixed address ranges for cryo-char; rf-char's sections need their own decode table or codes allocated in the shared space. That is a #3 item and is not settled here. Probe-pad count and pitch are as stated; nothing here says the shared die has room, which is the question [gf180-ws-run3#6](https://github.com/2AMLogic/gf180-ws-run3/pull/6) answers using the area table in [0003](0003-die-plan.md).
 
 ## Defect arrays
 
-All counts are per die at the full-slot plan. Array areas are **drawn** array areas, not critical areas; a density quoted per drawn area. Sections are individually selectable through the reused selector ([0002](0002-reuse.md)).
+All counts are per die for the uncut list. Array areas are **drawn** array areas, not critical areas; a density quoted per drawn area. Sections are individually selectable through the reused selector ([0002](0002-reuse.md)).
 
 | ID | Question answered | Geometry | Area per array per site | Sections | Answering measurement |
 |---|---|---|---|---|---|
@@ -66,7 +95,7 @@ All counts are per die at the full-slot plan. Array areas are **drawn** array ar
 | DEF-GO (×2) | How often does gate oxide fail? | Thin `cap_nmos_03v3` and thick `cap_nmos_06v0` moscap arrays | 0.06 mm² oxide each | 16 | Leakage at a screening bias per section |
 | DEF-MIM | How often does the MIM dielectric fail? | 2 fF/µm² MIM array | 0.06 mm² | 16 | Leakage at a screening bias per section |
 
-Three sites per die. Per die: comb 0.9 mm², serpentine 0.9 mm², oxide and MIM 0.54 mm² (3 × 0.06 × 3 sites): **2.34 mm²** drawn array area. The bias used for oxide and MIM screening is not set here; it needs the leakage and breakdown limits of the reused cells and is **proposed** to follow [0002](0002-reuse.md).
+Three sites per die in the uncut list (cut 4 reduces this to one). Per die: comb 0.9 mm², serpentine 0.9 mm², oxide and MIM 0.54 mm² (3 × 0.06 × 3 sites): **2.34 mm²** drawn array area. The bias used for oxide and MIM screening is not set here; it needs the leakage and breakdown limits of the reused cells and is **proposed** to follow [0002](0002-reuse.md).
 
 **Detection limit.** With zero failures over total drawn area A (in cm²) pooled across N dies, a Poisson model gives an upper bound on density of −ln(0.05)/(A·N) ≈ 3.0/(A·N) per cm² at 95% confidence. (Poisson reasoning, not traced against a source here. The 95% level is chosen by this record.)
 
@@ -86,11 +115,11 @@ Three sites per die. Per die: comb 0.9 mm², serpentine 0.9 mm², oxide and MIM 
 | 10 | 1.00 | 5.00 | 2 | 0.080 | 0.125 |
 | 15 | 1.50 | 7.50 | 3 | 0.066 | 0.059 |
 
-Both errors fall near 6% only at about 15 cm² of pooled array area, i.e. 1,500 mm². At 2.34 mm² of arrays per die that is about 640 dies pooled across every array type, or about 830 dies for metal only. **A single array class cannot separate the two assumed values at any plausible die count; pooling needs an equal-density assumption across layers that nothing supports.** The v1 arrays can show gross systematic defects and put an upper bound on density; they cannot resolve 0.1 against 0.5 /cm². The number of dies available is unknown (no slot is secured); the answer above is the formula, not a forecast.
+Both errors fall near 6% only at about 15 cm² of pooled array area, i.e. 1,500 mm². At 2.34 mm² of arrays per die that is about 640 dies pooled across every array type, or about 830 dies for metal only. **A single array class cannot separate the two assumed values at any plausible die count; pooling needs an equal-density assumption across layers that nothing supports.** The v1 arrays can show gross systematic defects and put an upper bound on density; they cannot resolve 0.1 against 0.5 /cm². The number of dies available is unknown (rf-char is prioritized for the shared Run 3 die, but its region and die count are not set); the answer above is the formula, not a forecast.
 
 ## Reuse
 
-See [0002](0002-reuse.md): the selection mux and its address pads, the oxide cap cells, and the die frame. The DC device arrays and ring oscillators of `gf180-cryo-char` are not needed by sections 1 and 3 and are not instantiated in v1.
+See [0002](0002-reuse.md): the selection mux and its selection codes, the oxide cap cells, and the die frame. The DC device arrays and ring oscillators of `gf180-cryo-char` are not needed by sections 1 and 3 and are not instantiated in v1.
 
 ## Die plan
 

@@ -41,8 +41,9 @@ Design stage: spec
 **Just opened, specification phase.** Nothing is designed yet, nothing has been
 taped out, and nothing has been measured.
 
-There is a proposed structure list in [spec/](spec/README.md) (not ratified), no layout and no testbench. No shuttle slot is
-secured for this chip. The target table below is a draft that no reviewer has
+There is a proposed structure list in [spec/](spec/README.md) (not ratified), no layout and no testbench. This chip is
+prioritized for a region of the shared wafer.space Run 3 die (operator, 2026-12-06; the region is set in
+[gf180-ws-run3#6](https://github.com/2AMLogic/gf180-ws-run3/pull/6) once the structure list exists), not for a whole slot. The target table below is a draft that no reviewer has
 read. Everything waits on issue #2 (the target specification) and issue #3 (the
 structure generators and harness).
 
@@ -71,7 +72,7 @@ The row-by-row disposition and the structure list are in [spec/structure-map.md]
 
 | Parameter | Target | Stretch |
 |---|---|---|
-| Die | One wafer.space gf180mcu slot on the project template; size not fixed (no slot secured) | — |
+| Die | A region of the shared wafer.space Run 3 die on the project template; region size not yet set | — |
 | RF transistor set | nfet and pfet, 3.3 V and 6 V, at least 3 W/L and 2 finger counts each, gate contacted on one side and on both | Wider W/L and finger sweep |
 | RF passive set | Inductors swept in turns, width and spacing; varactor; MIM capacitor; MOS capacitor; poly and diffusion resistors | — |
 | De-embedding | Open, short and thru dummies adjacent to every RF structure, same pad frame | — |
