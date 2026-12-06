@@ -43,7 +43,7 @@ taped out, and nothing has been measured.
 
 There is no structure list, no layout and no testbench. No shuttle slot is
 secured for this chip. The target table below is a draft that no reviewer has
-read. Everything waits on issue #1 (the target specification) and issue #2 (the
+read. Everything waits on issue #2 (the target specification) and issue #3 (the
 structure generators and harness).
 
 The first version covers two parts of the source list: the RF device and
@@ -65,7 +65,7 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using gf180mcu, not just this repo.
 
-## Target specification (DRAFT — engineering to ratify, see issue #1)
+## Target specification (DRAFT — engineering to ratify, see issue #2)
 
 | Parameter | Target | Stretch |
 |---|---|---|
@@ -82,10 +82,10 @@ using gf180mcu, not just this repo.
 | Verification | DRC and LVS clean per structure and on the assembled die; shuttle precheck clean | — |
 
 Every row is a first proposal written when the repo was opened. The chip's
-"specification" is a structure list: issue #1 turns each row into named
+"specification" is a structure list: issue #2 turns each row into named
 structures with dimensions, or drops it with the reason.
 
-Issue #1 takes this target spec through review. A separate EE reviewer and a
+Issue #2 takes this target spec through review. A separate EE reviewer and a
 separate market reviewer, neither the author of the PR or of the design, read centrally pinned
 instructions and record their reviews against the PR's current head; the
 operator then ratifies, and the `2am/ratification` status turns green. The

@@ -1,3 +1,3 @@
 # spec
 
-Ratified specification and decision records. Empty until issue #1 closes.
+Ratified specification and decision records. Empty until issue #2 closes.
