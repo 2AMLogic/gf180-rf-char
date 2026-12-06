@@ -6,10 +6,13 @@ designed by AI agents driving
 flow — cocotb + Icarus and Yosys/OpenROAD on the digital side, xschem + ngspice
 on the analog side.
 
-It is a chip of test structures, not a product: transistors and passives laid
-out for two-port measurement at radio frequencies with their de-embedding
-dummies beside them, and large arrays that count shorts, opens and capacitor
-defects. The open PDK's models have little published silicon correlation at
+It is a chip of test structures, not a product: RF transistors, passives,
+interconnect lines and substrate-coupling pairs instrumented on die (CBCM
+capacitance circuits, ring and LC oscillators, and on-die substrate
+aggressors/detectors, each paired with its on-die reference) so every packaged
+die can be measured with digital and DC signals only (no probe station), plus
+large arrays that bound metal-short, metal-open, gate-oxide and MIM defect
+densities. The open PDK's models have little published silicon correlation at
 gigahertz frequencies and no published defect densities; this chip is meant to
 produce those numbers. The list of questions comes from a published
 characterization wish-list written for an open GF180 transceiver design
@@ -41,11 +44,7 @@ Design stage: spec
 **Just opened, specification phase.** Nothing is designed yet, nothing has been
 taped out, and nothing has been measured.
 
-There is a proposed structure list in [spec/](spec/README.md) (not ratified), no layout and no testbench. This chip is
-prioritized for a region of the shared wafer.space Run 3 die (operator, 2026-12-06; the region is set in
-[gf180-ws-run3#6](https://github.com/2AMLogic/gf180-ws-run3/pull/6) once the structure list exists), not for a whole slot. The target table below is a draft that no reviewer has
-read. Everything waits on issue #2 (the target specification) and issue #3 (the
-structure generators and harness).
+The target specification is in [spec/](spec/README.md) (see each record's `Status:` line), with no layout and no testbench yet. This block is prioritized for the shared wafer.space Run 3 die (operator direction, 2026-12-06; filled by experiment in [gf180-ws-run3#6](https://github.com/2AMLogic/gf180-ws-run3/pull/6) for packaged chip-on-board measurement in [gf180-ws-run3#9](https://github.com/2AMLogic/gf180-ws-run3/pull/9), with no probe station). The target table below is the original draft written when the repo opened and is not the specification. Everything waits on issue #2 (the target specification) and issue #3 (the on-die circuit benches and structure generators).
 
 The first version covers two parts of the source list: the RF device and
 passive set, and the defect-density arrays. Deliberately left for a later
@@ -68,11 +67,11 @@ using gf180mcu, not just this repo.
 
 ## Target specification (DRAFT — engineering to ratify, see issue #2)
 
-The row-by-row disposition and the structure list are in [spec/structure-map.md](spec/structure-map.md) (`Status: proposed`). The table below is the original draft and is not the specification.
+The row-by-row disposition and the on-die instrumented structure list are in [spec/structure-map.md](spec/structure-map.md) (see its `Status:` line). The table below is the original draft (written before the 2026-12-06 decision to instrument on die without a probe station) and is not the specification.
 
 | Parameter | Target | Stretch |
 |---|---|---|
-| Die | A region of the shared wafer.space Run 3 die on the project template; region size not yet set | — |
+| Die | Shared wafer.space Run 3 die filled by experiment (`gf180-ws-run3#6`), packaged COB (no probe station) | — |
 | RF transistor set | nfet and pfet, 3.3 V and 6 V, at least 3 W/L and 2 finger counts each, gate contacted on one side and on both | Wider W/L and finger sweep |
 | RF passive set | Inductors swept in turns, width and spacing; varactor; MIM capacitor; MOS capacitor; poly and diffusion resistors | — |
 | De-embedding | Open, short and thru dummies adjacent to every RF structure, same pad frame | — |
