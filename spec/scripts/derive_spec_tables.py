@@ -164,7 +164,40 @@ SLOT_CORES_MM2 = {
 }
 
 
+# Published "% of core" cells of the 0003 cumulative cut table, in the order
+# 1x1, 1x0p5, 0p5x1, box_4p25, 0p5x0p5 (rounded to whole percent).
+PUBLISHED_CUT_PCT = [
+    (44, 114, 128, 134, 329),
+    (32, 82, 93, 97, 239),
+    (26, 67, 75, 79, 194),
+    (23, 60, 67, 71, 173),
+    (19, 48, 54, 56, 139),
+    (15, 40, 45, 47, 115),
+    (13, 34, 39, 40, 99),
+    (12, 30, 34, 35, 87),
+    (9, 24, 27, 29, 70),
+]
+
+
+def tank_f_ghz(l_nh: float, c_pf: float) -> float:
+    """LC tank resonance f = 1 / (2 pi sqrt(L C)) in GHz."""
+    return 1.0 / (2.0 * math.pi * math.sqrt(l_nh * 1e-9 * c_pf * 1e-12)) / 1e9
+
+
+def check_rfv_tank_band() -> None:
+    """RF-V varactor tank: L1 = 4.0 nH, ~1.5 pF fixed MIM, 40-finger
+    cap_nmos_03v3_b (0.185-0.80 pF).  Differential: two varactors in series
+    present C_var/2; single-ended: C_var.  Published band 1.8-2.0 GHz
+    (differential) / 1.7-1.9 GHz (single-ended)."""
+    l_nh, c_fix, cv_min, cv_max = 4.0, 1.5, 0.185, 0.80
+    diff = (tank_f_ghz(l_nh, c_fix + cv_max / 2), tank_f_ghz(l_nh, c_fix + cv_min / 2))
+    se = (tank_f_ghz(l_nh, c_fix + cv_max), tank_f_ghz(l_nh, c_fix + cv_min))
+    assert round(diff[0], 1) == 1.8 and round(diff[1], 1) == 2.0, diff
+    assert round(se[0], 1) == 1.7 and round(se[1], 1) == 1.9, se
+
+
 def run_checks() -> None:
+    check_rfv_tank_band()
     # 1. Poisson 95% upper bounds
     ub_rows = derive_poisson_upper_bounds()
     expected_ub_1 = [
@@ -257,6 +290,17 @@ def run_checks() -> None:
     assert abs((baseline_mm2 + 4.14) - 9.032) < 1e-9
     assert baseline_mm2 + 4.14 + 0.99 + 0.93 <= cap_1x1
     assert baseline_mm2 + 5.70 <= cap_1x1
+
+    # Published "% of core" columns of the cumulative cut table
+    act = set(by_id.keys())
+    for idx, drop in enumerate(CUT_SEQUENCE):
+        if drop is not None:
+            act.remove(drop)
+        tot = sum(by_id[k]["area"] for k in act)
+        got = tuple(round(100.0 * tot / c) for c in SLOT_CORES_MM2.values())
+        assert got == PUBLISHED_CUT_PCT[idx], (
+            f"cut {idx + 1} % cells: derived {got} != published {PUBLISHED_CUT_PCT[idx]}"
+        )
 
     # Strict monotonicity and prerequisite validity of Cuts 2-9
     active = set(by_id.keys())
