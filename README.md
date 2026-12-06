@@ -41,7 +41,7 @@ Design stage: spec
 **Just opened, specification phase.** Nothing is designed yet, nothing has been
 taped out, and nothing has been measured.
 
-There is no structure list, no layout and no testbench. No shuttle slot is
+There is a proposed structure list in [spec/](spec/README.md) (not ratified), no layout and no testbench. No shuttle slot is
 secured for this chip. The target table below is a draft that no reviewer has
 read. Everything waits on issue #2 (the target specification) and issue #3 (the
 structure generators and harness).
@@ -66,6 +66,8 @@ filed as a public issue against the tool itself, so the fix benefits everyone
 using gf180mcu, not just this repo.
 
 ## Target specification (DRAFT — engineering to ratify, see issue #2)
+
+The row-by-row disposition and the structure list are in [spec/structure-map.md](spec/structure-map.md) (`Status: proposed`). The table below is the original draft and is not the specification.
 
 | Parameter | Target | Stretch |
 |---|---|---|
