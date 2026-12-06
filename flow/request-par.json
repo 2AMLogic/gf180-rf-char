@@ -1,0 +1,36 @@
+{
+  "schema": "klt.place_and_route.request/1",
+  "engine": "openroad",
+  "netlist": "<!-- FILL: path to the synthesized netlist this request reads, e.g. .klt/synthesize/gf180-rf-char_synth_tied.v -->",
+  "hdl_toplevel": "<!-- FILL: top-level module name -->",
+  "pdk": { "cell_library": "gf180mcu_fd_sc_mcu9t5v0", "corner": "tt_025C_1v80" },
+  "floorplan": {
+    "method": "utilization",
+    "utilization_pct": "<!-- FILL: target core utilization percent, e.g. 35 -->",
+    "aspect_ratio": 1,
+    "core_margin_um": "<!-- FILL: core margin in um, e.g. 4 -->",
+    "site": "GF018hv5v_green_sc9"
+  },
+  "io": {
+    "layer_h": "<!-- FILL: horizontal IO routing layer -->",
+    "layer_v": "<!-- FILL: vertical IO routing layer -->"
+  },
+  "power": {
+    "power_net": "VDD",
+    "ground_net": "VSS",
+    "straps": [
+      { "layer": "Metal1", "width_um": 0.9, "pitch_um": 5.04, "offset_um": 0, "followpins": true },
+      { "layer": "Metal4", "width_um": 4.48, "pitch_um": 44.8, "offset_um": 22.4, "spacing_um": 0.56 },
+      { "layer": "Metal5", "width_um": 4.48, "pitch_um": 89.6, "offset_um": 44.8 }
+    ],
+    "connects": [
+      { "layers": ["Metal1", "Metal4"], "max_columns": 5, "ongrid": ["Metal2", "Metal3", "Metal4"], "split_cuts": { "layer": "Metal3", "width_um": 0.128 } }
+    ]
+  },
+  "constraints": {
+    "clock_port": "<!-- FILL: clock port name -->",
+    "clock_period_ns": "<!-- FILL: target clock period in ns -->"
+  },
+  "seed": 1,
+  "target_stage": "route"
+}

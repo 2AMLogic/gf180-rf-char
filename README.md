@@ -1,0 +1,110 @@
+# gf180-rf-char
+
+An RF and process characterization test chip on the [gf180mcu](https://github.com/google/gf180mcu-pdk) open PDK,
+designed by AI agents driving
+[klayout-tools](https://github.com/2AMLogic/klayout-tools) and the open-source
+flow — cocotb + Icarus and Yosys/OpenROAD on the digital side, xschem + ngspice
+on the analog side.
+
+It is a chip of test structures, not a product: transistors and passives laid
+out for two-port measurement at radio frequencies with their de-embedding
+dummies beside them, and large arrays that count shorts, opens and capacitor
+defects. The open PDK's models have little published silicon correlation at
+gigahertz frequencies and no published defect densities; this chip is meant to
+produce those numbers. The list of questions comes from a published
+characterization wish-list written for an open GF180 transceiver design
+([characterization-chip.md](https://github.com/deepai-org/svalbard/blob/main/docs/characterization-chip.md)).
+
+## Status
+
+```
+Area (measured, post-layout): not yet measured
+Design stage: spec
+```
+
+<!-- The two fields above are correct as they stand for a repo where nothing is
+     built yet, so there is nothing to fill in here — only to keep current. They
+     are a fixed-location summary a chip-level integrator reads without parsing
+     the prose below, so the keys, their spelling, and their order do not change.
+
+     Area (measured, post-layout): the as-built area of a DRC-clean,
+     LVS-matched layout, as a number with units (e.g. 1.059 mm²), taken from
+     this repo's own committed measurement. Never a target, a plan, or an
+     estimate — the ratified bound is the AREA row of the target-specification
+     table below. Until a layout exists, the literal "not yet measured".
+
+     Design stage: exactly one token, from this ladder, in order —
+     spec | schematic-sim | layout-DRC-LVS-clean | extracted-verified | silicon
+     — describing what this repo has produced and recorded evidence for, never
+     what it is aiming at. One token; not a range, not a hedge, not prose. -->
+
+**Just opened, specification phase.** Nothing is designed yet, nothing has been
+taped out, and nothing has been measured.
+
+There is no structure list, no layout and no testbench. No shuttle slot is
+secured for this chip. The target table below is a draft that no reviewer has
+read. Everything waits on issue #1 (the target specification) and issue #2 (the
+structure generators and harness).
+
+The first version covers two parts of the source list: the RF device and
+passive set, and the defect-density arrays. Deliberately left for a later
+version: power-delivery and package measurements, regulator and oscillator
+calibration blocks, noise-parameter structures, ESD and latch-up structures,
+antenna-damage gates and thermal pairs. Structures that copy another project's
+own cells (its custom pads, regulators and oscillators) are out of scope until
+that project supplies the layouts.
+
+## Built agent-native
+
+Every specification, decision record, testbench, and line of documentation in
+this repo is produced by AI agents working from a ratified spec and an
+append-only evidence trail — not human-authored work that agents merely
+assisted with. Verification is the product: every claim traces to a recorded
+result. Where the agents hit friction with the open-source tooling — most often
+[klayout-tools](https://github.com/2AMLogic/klayout-tools) — that friction gets
+filed as a public issue against the tool itself, so the fix benefits everyone
+using gf180mcu, not just this repo.
+
+## Target specification (DRAFT — engineering to ratify, see issue #1)
+
+| Parameter | Target | Stretch |
+|---|---|---|
+| Die | One wafer.space gf180mcu slot on the project template; size not fixed (no slot secured) | — |
+| RF transistor set | nfet and pfet, 3.3 V and 6 V, at least 3 W/L and 2 finger counts each, gate contacted on one side and on both | Wider W/L and finger sweep |
+| RF passive set | Inductors swept in turns, width and spacing; varactor; MIM capacitor; MOS capacitor; poly and diffusion resistors | — |
+| De-embedding | Open, short and thru dummies adjacent to every RF structure, same pad frame | — |
+| RF access | Ground-signal-ground probe pads, two ports per structure; pitch stated in the spec | Intended measurement band 0.1 to 10 GHz |
+| Transmission lines | Metal4 and Metal5 lines, 1 to 3 mm, with and without ground shield | Stacked-metal line |
+| Substrate coupling | Aggressor/victim pairs at 50, 100, 200 and 500 µm, with and without guard ring and deep n-well | — |
+| Metal defect arrays | Comb and serpentine arrays per metal layer, each array's area and resulting detection limit stated | — |
+| Capacitor defect arrays | Gate-oxide and MIM capacitor arrays split into individually testable sections, area and detection limit stated | — |
+| Site replication | Every DC-measured structure at 3 or more sites per die | 5 sites |
+| Verification | DRC and LVS clean per structure and on the assembled die; shuttle precheck clean | — |
+
+Every row is a first proposal written when the repo was opened. The chip's
+"specification" is a structure list: issue #1 turns each row into named
+structures with dimensions, or drops it with the reason.
+
+Issue #1 takes this target spec through review. A separate EE reviewer and a
+separate market reviewer, neither the author of the PR or of the design, read centrally pinned
+instructions and record their reviews against the PR's current head; the
+operator then ratifies, and the `2am/ratification` status turns green. The
+review instructions are not stored in this repo, and a new push to the PR
+starts the reviews over.
+
+## Repo layout
+
+```
+design/        schematics (xschem)
+flow/          synthesis + place-and-route (Yosys, OpenROAD)
+layout/        GDS + DRC/LVS reports (klayout-tools driven)
+measurements/  silicon characterization (empty until tape-out)
+rtl/           Verilog sources
+sim/           analog testbenches + PVT corner results
+spec/          ratified spec + decision records
+verification/  cocotb testbenches
+```
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).
