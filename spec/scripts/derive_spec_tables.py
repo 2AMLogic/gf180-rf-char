@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import argparse
 import math
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 EPS0_F_PER_M = 8.854187817e-12
 EPS_OX_F_PER_M = 3.9 * EPS0_F_PER_M
