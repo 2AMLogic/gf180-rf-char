@@ -29,19 +29,29 @@ designed and verified by AI agents — a **mixed-signal** block.
   head. If you push again, repeat the reviews that apply on the new head
   before the operator ratifies it. Keep reviewer files out of this repo.
 
-- **A structure without its de-embedding dummies is not done.** The likeliest
-  mistake here is drawing devices and counting them as coverage. Every RF
-  structure ships with open, short and thru dummies in the same pad frame, and
-  every structure names the question it answers and the measurement that
-  answers it. If nobody can say what a structure settles, cut it.
+- **A structure without its on-die reference is not done.** There is no probe
+  station: every RF experiment is instrumented on die (CBCM, ring/LC
+  oscillators, on-die aggressors and detectors) and ships with its matched
+  on-die reference (CBCM no-device branch, matched `DUT-omitted` attach-path
+  reference ring, fixed-C LC reference tank, or detector calibration path), plus
+  the question it answers and the readout that answers it. If nobody can say
+  what a structure settles, or it lacks its on-die reference, cut it. One
+  declared exception: a DUT the ratified spec itself lists as
+  expected-unqualifiable (below the CBCM or `K = 1` ring qualification floor) or
+  bias-limited is kept, reported as unresolved or bias-limited and never as a
+  measured value (`spec/0001` R1 governs). (Replaces the earlier probe-frame
+  de-embedding-dummy rule per operator direction 2026-12-06.)
 - **Do not claim model accuracy.** This chip exists because the PDK models are
-  unverified at these frequencies. A simulation here checks that a structure is
-  measurable (pad loading, expected signal level, de-embedding validity); it is
-  never evidence that the silicon will match.
-- **Reuse before drawing.** DC device arrays, ring oscillators and the
-  selection mux come from `gf180-cryo-char`; large oxide arrays from
-  `gf180-antifuse`; the die frame from the wafer.space project template. A
-  second design of any of them needs a decision record.
+  unverified at these frequencies. A simulation here checks that an on-die
+  circuit is measurable (CBCM current above bus/ADC floor, oscillator startup
+  margin, detector sensitivity, selector leakage floor); it is never evidence
+  that the silicon will match.
+- **Reuse before drawing.** Ring-oscillator cells, frequency dividers and the
+  selection mux architecture come from `gf180-cryo-char`; large oxide cells and
+  the 16-bit SPI frame format from `gf180-antifuse`; low-current integration
+  from `gf180-current-adc` where needed; the shared die frame and buses from
+  the wafer.space project template (`gf180-ws-run3`). A second design of any of
+  them needs a decision record.
 - **The source list is another project's document.** Use it as a list of
   questions and link it; do not copy its text. Its custom cells are not
   available to this repo.
@@ -50,9 +60,9 @@ designed and verified by AI agents — a **mixed-signal** block.
 
 Copy the structure-generator and DC-sweep pattern from `gf180-cryo-char` (one
 generator per structure family, each cell passing `klt drc` on its own, one
-evidence record per structure). No sibling supplies the RF half: two-port
-S-parameter benches and de-embedding checks are new here, and issue #3 builds
-them.
+evidence record per structure). Issue #3 builds the on-die instrumentation
+benches (CBCM, ring and LC oscillators, substrate aggressor/detector, and
+defect-array screening) rather than two-port S-parameter benches.
 
 <!-- BEGIN LOOM ORCHESTRATION -->
 This repository uses [Loom](https://github.com/2AMLogic/loom) for AI-powered development orchestration — see the Loom repository for the full guide (roles, labels, worktrees, configuration). When installed, Loom also writes a locally-substituted copy of that guide to `.loom/CLAUDE.md`.
