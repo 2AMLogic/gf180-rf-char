@@ -34,18 +34,20 @@
 * The same C(V) law written as its exact charge integral is a native
 * nonlinear capacitor with no internal nodes; cvar1..cvar4 are copied from
 * sm141064.spice and the corner factor is the PDK's own cap_nmos_*_corner.
+* ln cosh(x) is written |x| + ln(1 + exp(-2|x|)) - ln 2 so a stray Newton
+* iterate on a floating gate cannot overflow cosh.
 * verification/test_rf_passives_benches.py proves both forms give the same C(V).
 * Layout draws them as multi-finger L = 1 um devices with source/drain straps
 * at both ends; that distributed channel RC belongs to post-layout extraction.
 .subckt rf_char_moscap03_q g b l=10u w=10u
 .param cvar1=2.003e-3 cvar2=1.980e-3 cvar3=6.25 cvar4=-3.9375
 .param area='l*w*cap_nmos_03v3_corner'
-cq g b q='area*(cvar1*v(g,b) + (cvar2/cvar3)*(ln(cosh(cvar3*v(g,b)+cvar4)) - ln(cosh(cvar4))))'
+cq g b q='area*(cvar1*v(g,b) + (cvar2/cvar3)*(abs(cvar3*v(g,b)+cvar4) + ln(1+exp(-2*abs(cvar3*v(g,b)+cvar4))) - (abs(cvar4) + ln(1+exp(-2*abs(cvar4))))))'
 .ends rf_char_moscap03_q
 .subckt rf_char_moscap06_q g b l=10u w=10u
 .param cvar1=1.107e-3 cvar2=1.070e-3 cvar3=6.25 cvar4=-4.1875
 .param area='l*w*cap_nmos_06v0_corner'
-cq g b q='area*(cvar1*v(g,b) + (cvar2/cvar3)*(ln(cosh(cvar3*v(g,b)+cvar4)) - ln(cosh(cvar4))))'
+cq g b q='area*(cvar1*v(g,b) + (cvar2/cvar3)*(abs(cvar3*v(g,b)+cvar4) + ln(1+exp(-2*abs(cvar3*v(g,b)+cvar4))) - (abs(cvar4) + ln(1+exp(-2*abs(cvar4))))))'
 .ends rf_char_moscap06_q
 
 .param t_clk=40n

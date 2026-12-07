@@ -10,8 +10,9 @@ __pycache__/
 # sim/ harness: per-corner ngspice logs under corners/ are committed evidence
 # (append-only record trail), so they escape the *.log rule.
 !sim/*/corners/**/*.log
-# sim/benches/<family>/<experiment>/ is the same harness layout one level deeper
 !sim/*/*/corners/**/*.log
+# sim/benches/<family>/<experiment>/ is the same harness layout two levels deeper
+!sim/*/*/*/corners/**/*.log
 sim/build/
 # per-invocation harness scratch workspaces (kept for diagnosis, never evidence)
 sim/*/_build/

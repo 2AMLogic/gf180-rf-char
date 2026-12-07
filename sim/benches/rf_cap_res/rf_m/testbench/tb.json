@@ -90,12 +90,12 @@
       "max": 0.01
     },
     "cbar_mim10": {
-      "min": 1.85e-13,
-      "max": 2.35e-13
+      "min": 1.78e-13,
+      "max": 2.41e-13
     },
     "cqs_mim10": {
-      "min": 1.85e-13,
-      "max": 2.32e-13
+      "min": 1.78e-13,
+      "max": 2.41e-13
     },
     "ileak_dut_mim10": {
       "max": 1e-09
@@ -114,12 +114,12 @@
       "max": 0.01
     },
     "cbar_mim25": {
-      "min": 1.13e-12,
-      "max": 1.4e-12
+      "min": 1.08e-12,
+      "max": 1.47e-12
     },
     "cqs_mim25": {
-      "min": 1.13e-12,
-      "max": 1.4e-12
+      "min": 1.08e-12,
+      "max": 1.47e-12
     },
     "ileak_dut_mim25": {
       "max": 1e-09
@@ -140,6 +140,7 @@
       "cbar_* is the CBCM reading (I_DUT - I_REF)/(V_DD*f); cqs_* is Q(V_DD)/V_DD from a 1 us 0 -> V_DD ramp into an isolated copy; cbc_err_* = cbar/cqs - 1.",
       "ileak_idle_* is the branch supply current with both switches off; ileak_dut_* is the DUT's own DC current with the DUT held at V_DD (sense source in its bottom-plate leg), the I_leak,err term of Delta_C_floor.",
       "Without post-layout extraction the DUT branch carries no routing capacitance, so cbc_err_* is the schematic-level switch charge-injection offset only; |delta C_route,sys| is a layout term this bench cannot see.",
+      "cbar_* and cqs_* limits are the model charge 1.99e-3 F/m^2 x area + 2.383e-10 F/m x perimeter (208.5 fF and 1267.6 fF) times the PDK MIM corner factors (ss x1.1, ff x0.9) with 5% margin; they are bench sanity bounds, not spec bounds.",
       "Measured on die as DC currents on the guarded force/sense bus; simulation checks measurability, never silicon or model accuracy."
     ]
   }

@@ -156,8 +156,8 @@
       "max": 0.01
     },
     "cbar_n3_10": {
-      "min": 2.8e-13,
-      "max": 3.9e-13
+      "min": 2.75e-13,
+      "max": 3.73e-13
     },
     "ileak_dut_n3_10": {
       "max": 1e-09
@@ -173,8 +173,8 @@
       "max": 0.01
     },
     "cbar_n3_25": {
-      "min": 1.75e-12,
-      "max": 2.4e-12
+      "min": 1.72e-12,
+      "max": 2.33e-12
     },
     "ileak_dut_n3_25": {
       "max": 1e-09
@@ -190,8 +190,8 @@
       "max": 0.01
     },
     "cbar_n6_10": {
-      "min": 1.5e-13,
-      "max": 2.1e-13
+      "min": 1.49e-13,
+      "max": 2.01e-13
     },
     "ileak_dut_n6_10": {
       "max": 1e-09
@@ -208,7 +208,7 @@
     },
     "cbar_n6_25": {
       "min": 9.3e-13,
-      "max": 1.3e-12
+      "max": 1.26e-12
     },
     "ileak_dut_n6_25": {
       "max": 1e-09
@@ -224,15 +224,15 @@
       "max": 0.01
     },
     "cbar_n3_25i": {
-      "min": 1.75e-12,
-      "max": 2.4e-12
+      "min": 1.72e-12,
+      "max": 2.33e-12
     },
     "ileak_dut_n3_25i": {
       "max": 1e-09
     },
     "cqs_n3_10": {
-      "min": 2.8e-13,
-      "max": 3.9e-13
+      "min": 2.75e-13,
+      "max": 3.73e-13
     },
     "i_n3_10": {
       "min": 4.5e-06
@@ -245,8 +245,8 @@
       "max": 1.15
     },
     "cqs_n3_25": {
-      "min": 1.75e-12,
-      "max": 2.4e-12
+      "min": 1.72e-12,
+      "max": 2.33e-12
     },
     "i_n3_25": {
       "min": 2.8e-05
@@ -259,8 +259,8 @@
       "max": 1.15
     },
     "cqs_n6_10": {
-      "min": 1.5e-13,
-      "max": 2.1e-13
+      "min": 1.49e-13,
+      "max": 2.01e-13
     },
     "i_n6_10": {
       "min": 2.4e-06
@@ -274,7 +274,7 @@
     },
     "cqs_n6_25": {
       "min": 9.3e-13,
-      "max": 1.3e-12
+      "max": 1.26e-12
     },
     "i_n6_25": {
       "min": 1.5e-05
@@ -304,6 +304,7 @@
       "ileak_idle_* is the branch supply current with both switches off; ileak_dut_* is the DUT's own DC current with the DUT held at V_DD (sense source in its bottom-plate leg), the I_leak,err term of Delta_C_floor.",
       "dvb_* is the peak-to-peak ripple of the DUT's V_b node divided by V_DD; ripple_ratio_* compares it with the charge count cqs*V_DD/C_dec, C_dec being the 50-plate bank at the PDK's MIM corner factor.",
       "dcs_n3_25 = cbar_n3_25/cbar_n3_25i - 1 is the multiplicative decoupling shortfall of the largest DUT, the delta_swing term.",
+      "cbar_* and cqs_* limits are the charge-averaged model densities at V_b = 0 (3.227 fF/um^2 and 1.777 fF/um^2) times the PDK MOSCAP corner factors (ss x1.1, ff x0.9) with 5% margin; they are bench sanity bounds, not spec bounds.",
       "On the die one DUT is clocked at a time against the one shared bank; here each decoupled DUT carries a private copy of the bank, which is electrically the same for a single clocked DUT because an idle DUT's plate is floating.",
       "The MOSCAPs are the PDK compact models cap_nmos_03v3 / cap_nmos_06v0 written in charge form (exact integral of the PDK C(V) law); cvar and corner parameters are the PDK's own, and the equivalence of both forms is a unit test. The distributed channel RC of the drawn 1 um fingers is not modelled here and belongs to post-layout extraction.",
       "Without post-layout extraction the DUT branches carry no routing capacitance, so cbc_err_* is the schematic-level switch charge-injection offset only.",
