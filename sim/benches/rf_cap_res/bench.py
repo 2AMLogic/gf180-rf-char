@@ -75,6 +75,12 @@ SUPPLIES_V = (2.97, 3.3, 3.63)
 #: Seeded blank-vs-blank campaign: mismatch draws per process corner at 27 C
 #: and nominal supply (the sibling precedent, gf180-cryo-char, uses 128), plus
 #: three mismatch-off control seeds per corner that must collapse the spread.
+#: Per-unit engine timeout and the batch job split. The fleet kills a job at
+#: its whole-job ceiling (3600 s) and bounds a job conservatively as
+#: timeout_s x units + 120 s, so the split keeps every job under it.
+UNIT_TIMEOUT_S = {"rf_m": 30.0, "rf_s": 30.0, "rf_r": 30.0, "cbcm_floor": 4.0}
+MAX_UNITS_PER_JOB: dict[str, int] = {}
+
 FLOOR_SEEDS = 128
 FLOOR_CONTROL_SEEDS = 3
 FLOOR_TEMPERATURE_C = 27.0
@@ -132,7 +138,7 @@ def _seeded_units(tb, pdk, proc: str, seeds: list[tuple[int, bool]]) -> list[kd.
         if not mismatch:
             inputs["dut.cir"] = inputs["dut.cir"].replace(
                 b".param sw_stat_mismatch=1", b".param sw_stat_mismatch=0")
-        units.append(kd.Unit(point, wrapper, inputs, timeout_s=120.0))
+        units.append(kd.Unit(point, wrapper, inputs))
     return units
 
 
@@ -140,7 +146,10 @@ def compose(
     experiment: str, processes: list[str], *, backend: str, point: tuple[str, float, float] | None = None
 ) -> kd.Run:
     _, units = plan(experiment, processes, point)
-    return kd.write_run(units, run_dir(experiment), pdk=kd.resolve_pdk(), backend=backend, timeout_s=600.0)
+    return kd.write_run(
+        units, run_dir(experiment), pdk=kd.resolve_pdk(), backend=backend,
+        timeout_s=UNIT_TIMEOUT_S[experiment], max_units_per_job=MAX_UNITS_PER_JOB.get(experiment),
+    )
 
 
 def read(

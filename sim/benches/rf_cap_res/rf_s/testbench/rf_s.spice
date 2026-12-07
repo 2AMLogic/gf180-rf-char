@@ -1,7 +1,8 @@
 * RF-S bench: 3.3 V and 6.0 V inversion-mode MOSCAP CBCM pairs against one
-* matched no-DUT reference branch per oxide, with the shared swept-bias node
-* V_b held only by the on-die option-B MIM decoupling bank (250 pF class)
-* behind a leakage-class bias impedance, exactly as the die reads it.
+* matched no-DUT reference branch per oxide, each DUT's bottom plate on a
+* swept-bias node V_b held only by the on-die option-B MIM decoupling bank
+* (250 pF class) behind a leakage-class bias impedance, exactly as the die
+* reads it.
 *
 * What it settles: is the on-die RF-S readout measurable, i.e. does the CBCM
 * difference return each MOSCAP's charge-averaged capacitance over the
@@ -16,11 +17,12 @@
 * isolates the multiplicative decoupling shortfall. Quasi-static reference: a
 * slow 0 -> V_DD gate ramp into an isolated copy of each DUT at the same V_b.
 *
-* Only one DUT is clocked at a time, as on the die: the transient is one slot
-* per DUT (14 periods each), and each DUT branch has its own copy of the
-* phase conditioner fed by a PWL source that is active only in its slot. The
-* reference branches are clocked in every slot. All slots start at t_slot0,
-* after the quasi-static ramp window, so the ramp transient sees idle switches.
+* On the die one DUT is clocked at a time against the one shared bank. Here
+* every decoupled DUT carries its own copy of the bank and its own V_b node
+* (vb_<dut>): with a single DUT clocked, the shared node is electrically the
+* same as a private copy, because an idle DUT's plate is floating and loads
+* the node with no charge. All branches can then share the phase conditioner
+* and one transient, like the RF-M and RF-R benches.
 *
 * Circuit mirrors the layout/rf_passives `rf_cap` SPICE: VDD-powered phase
 * conditioner (pmos_gate = ~phi1, nmos_gate = phi2), pseudo-inverter branches
@@ -61,7 +63,8 @@ cq g b q='area*(cvar1*v(g,b) + (cvar2/cvar3)*(ln(cosh(cvar3*v(g,b)+cvar4)) - ln(
 .param vb_dc=0
 .param r_bus=1meg
 .param cdec_plates=50
-.param t_slot0=2.6u
+.param cdec_side=50u
+.param cdec_nom='cdec_plates*(1.99e-3*cdec_side*cdec_side + 2.383e-10*4*cdec_side)'
 
 Vvdd vdd 0 vdd_val
 Vvss vss 0 0
@@ -75,77 +78,12 @@ Vcar_nwin nwin 0 {n_win}
 Vcar_rstart rstart 0 0.9u
 Vcar_rstop rstop 0 {1.5u+t_ramp}
 Vcar_tper tper 0 {t_per}
-Vcar_ts0 ts0 0 '{t_slot0+0*t1+t0}'
-Vcar_te0 te0 0 '{t_slot0+0*t1+t1}'
-Vcar_ts1 ts1 0 '{t_slot0+1*t1+t0}'
-Vcar_te1 te1 0 '{t_slot0+1*t1+t1}'
-Vcar_ts2 ts2 0 '{t_slot0+2*t1+t0}'
-Vcar_te2 te2 0 '{t_slot0+2*t1+t1}'
-Vcar_ts3 ts3 0 '{t_slot0+3*t1+t0}'
-Vcar_te3 te3 0 '{t_slot0+3*t1+t1}'
-Vcar_ts4 ts4 0 '{t_slot0+4*t1+t0}'
-Vcar_te4 te4 0 '{t_slot0+4*t1+t1}'
+Vcar_tstart tstart 0 {t0}
+Vcar_tstop tstop 0 {t1}
+Vcar_cdec cdec 0 {cdec_nom*mim_corner_2p0ff}
 
-* Shared swept-bias node vb: the on-die MIM decoupling bank ({cdec_plates} isolated
-* 50x50 um option-B plates, 0.125 mm^2 class, each far below the 10,000 um^2
-* MIMTM.8b/11 limit) behind a leakage-class bias impedance; the off-chip
-* source only sets the DC point. vbi is the ideal-bias reference node.
-Vvb vbext 0 {vb_dc}
-Rbus vbext vb {r_bus}
-Xcdec00 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec01 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec02 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec03 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec04 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec05 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec06 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec07 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec08 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec09 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec10 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec11 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec12 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec13 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec14 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec15 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec16 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec17 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec18 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec19 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec20 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec21 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec22 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec23 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec24 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec25 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec26 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec27 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec28 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec29 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec30 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec31 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec32 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec33 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec34 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec35 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec36 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec37 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec38 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec39 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec40 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec41 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec42 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec43 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec44 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec45 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec46 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec47 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec48 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Xcdec49 vb vss cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u
-Vvbi vbi 0 {vb_dc}
-
-* Reference phase conditioner (continuous cbcm_drive timing at the pinned
-* ceiling, DIV=2, DEAD=1) shared by the two no-DUT reference branches.
+* cbcm_drive timing at the pinned ceiling (DIV=2, DEAD=1): PHI1, DEAD1, PHI2,
+* DEAD2, each eff_high or eff_dead CLK cycles; period 2*eff_div*t_clk = 160 ns.
 Vphi1 phi1 0 PULSE(0 vdd_val t_dead tr tr t_high t_per)
 Vphi2 phi2 0 PULSE(0 vdd_val '2*t_dead+t_high' tr tr t_high t_per)
 Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
@@ -168,83 +106,252 @@ Xmp_b6 dut_b6 phi1_n sa_b6 vdd pfet_03v3 w=4u l=0.54u
 Xmn_b6 dut_b6 phi2_b vss vss nfet_03v3 w=2u l=0.54u
 
 
-* Branch n3_10: cap_nmos_03v3 10 x 10 um DUT on bottom plate `vb`, clocked in slot 0 only
-Vphi1_n3_10 phi1_n3_10 0 PWL({t_slot0+0*t1+t_dead+0*t_per} 0 {t_slot0+0*t1+t_dead+0*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+0*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+0*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+1*t_per} 0 {t_slot0+0*t1+t_dead+1*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+1*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+1*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+2*t_per} 0 {t_slot0+0*t1+t_dead+2*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+2*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+2*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+3*t_per} 0 {t_slot0+0*t1+t_dead+3*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+3*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+3*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+4*t_per} 0 {t_slot0+0*t1+t_dead+4*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+4*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+4*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+5*t_per} 0 {t_slot0+0*t1+t_dead+5*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+5*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+5*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+6*t_per} 0 {t_slot0+0*t1+t_dead+6*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+6*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+6*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+7*t_per} 0 {t_slot0+0*t1+t_dead+7*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+7*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+7*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+8*t_per} 0 {t_slot0+0*t1+t_dead+8*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+8*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+8*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+9*t_per} 0 {t_slot0+0*t1+t_dead+9*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+9*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+9*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+10*t_per} 0 {t_slot0+0*t1+t_dead+10*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+10*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+10*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+11*t_per} 0 {t_slot0+0*t1+t_dead+11*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+11*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+11*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+12*t_per} 0 {t_slot0+0*t1+t_dead+12*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+12*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+12*t_per+t_high+tr} 0 {t_slot0+0*t1+t_dead+13*t_per} 0 {t_slot0+0*t1+t_dead+13*t_per+tr} vdd_val {t_slot0+0*t1+t_dead+13*t_per+t_high} vdd_val {t_slot0+0*t1+t_dead+13*t_per+t_high+tr} 0)
-Vphi2_n3_10 phi2_n3_10 0 PWL({t_slot0+0*t1+2*t_dead+t_high+0*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+0*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+0*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+0*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+1*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+1*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+1*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+1*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+2*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+2*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+2*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+2*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+3*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+3*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+3*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+3*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+4*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+4*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+4*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+4*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+5*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+5*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+5*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+5*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+6*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+6*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+6*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+6*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+7*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+7*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+7*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+7*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+8*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+8*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+8*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+8*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+9*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+9*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+9*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+9*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+10*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+10*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+10*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+10*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+11*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+11*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+11*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+11*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+12*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+12*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+12*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+12*t_per+t_high+tr} 0 {t_slot0+0*t1+2*t_dead+t_high+13*t_per} 0 {t_slot0+0*t1+2*t_dead+t_high+13*t_per+tr} vdd_val {t_slot0+0*t1+2*t_dead+t_high+13*t_per+t_high} vdd_val {t_slot0+0*t1+2*t_dead+t_high+13*t_per+t_high+tr} 0)
-Xmp_p1_n3_10 phi1_n_n3_10 phi1_n3_10 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p1_n3_10 phi1_n_n3_10 phi1_n3_10 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2a_n3_10 phi2_n_n3_10 phi2_n3_10 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2a_n3_10 phi2_n_n3_10 phi2_n3_10 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2b_n3_10 phi2_b_n3_10 phi2_n_n3_10 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2b_n3_10 phi2_b_n3_10 phi2_n_n3_10 vss vss nfet_03v3 w=2u l=0.54u
+* Branch n3_10: cap_nmos_03v3 10 x 10 um DUT on the swept-bias node vb_n3_10
+Vvb_n3_10 vbext_n3_10 0 {vb_dc}
+Rbus_n3_10 vbext_n3_10 vb_n3_10 {r_bus}
+Xcdec_n3_10_00 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_01 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_02 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_03 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_04 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_05 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_06 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_07 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_08 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_09 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_10 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_11 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_12 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_13 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_14 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_15 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_16 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_17 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_18 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_19 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_20 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_21 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_22 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_23 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_24 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_25 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_26 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_27 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_28 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_29 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_30 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_31 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_32 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_33 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_34 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_35 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_36 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_37 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_38 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_39 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_40 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_41 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_42 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_43 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_44 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_45 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_46 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_47 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_48 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_10_49 vb_n3_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
 Vfa_n3_10 fa_n3_10 0 vdd_val
 Xkelvin_n3_10 fa_n3_10 sa_n3_10 rm2 r_length=2u r_width=0.4u
-Xmp_n3_10 dut_n3_10 phi1_n_n3_10 sa_n3_10 vdd pfet_03v3 w=4u l=0.54u
-Xmn_n3_10 dut_n3_10 phi2_b_n3_10 vss vss nfet_03v3 w=2u l=0.54u
-Xcap_n3_10 dut_n3_10 vb rf_char_moscap03_q l=10u w=10u
+Xmp_n3_10 dut_n3_10 phi1_n sa_n3_10 vdd pfet_03v3 w=4u l=0.54u
+Xmn_n3_10 dut_n3_10 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xcap_n3_10 dut_n3_10 vb_n3_10 rf_char_moscap03_q l=10u w=10u
 
 
-* Branch n3_25: cap_nmos_03v3 25 x 25 um DUT on bottom plate `vb`, clocked in slot 1 only
-Vphi1_n3_25 phi1_n3_25 0 PWL({t_slot0+1*t1+t_dead+0*t_per} 0 {t_slot0+1*t1+t_dead+0*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+0*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+0*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+1*t_per} 0 {t_slot0+1*t1+t_dead+1*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+1*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+1*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+2*t_per} 0 {t_slot0+1*t1+t_dead+2*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+2*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+2*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+3*t_per} 0 {t_slot0+1*t1+t_dead+3*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+3*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+3*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+4*t_per} 0 {t_slot0+1*t1+t_dead+4*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+4*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+4*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+5*t_per} 0 {t_slot0+1*t1+t_dead+5*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+5*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+5*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+6*t_per} 0 {t_slot0+1*t1+t_dead+6*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+6*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+6*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+7*t_per} 0 {t_slot0+1*t1+t_dead+7*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+7*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+7*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+8*t_per} 0 {t_slot0+1*t1+t_dead+8*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+8*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+8*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+9*t_per} 0 {t_slot0+1*t1+t_dead+9*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+9*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+9*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+10*t_per} 0 {t_slot0+1*t1+t_dead+10*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+10*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+10*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+11*t_per} 0 {t_slot0+1*t1+t_dead+11*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+11*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+11*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+12*t_per} 0 {t_slot0+1*t1+t_dead+12*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+12*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+12*t_per+t_high+tr} 0 {t_slot0+1*t1+t_dead+13*t_per} 0 {t_slot0+1*t1+t_dead+13*t_per+tr} vdd_val {t_slot0+1*t1+t_dead+13*t_per+t_high} vdd_val {t_slot0+1*t1+t_dead+13*t_per+t_high+tr} 0)
-Vphi2_n3_25 phi2_n3_25 0 PWL({t_slot0+1*t1+2*t_dead+t_high+0*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+0*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+0*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+0*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+1*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+1*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+1*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+1*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+2*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+2*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+2*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+2*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+3*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+3*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+3*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+3*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+4*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+4*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+4*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+4*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+5*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+5*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+5*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+5*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+6*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+6*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+6*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+6*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+7*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+7*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+7*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+7*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+8*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+8*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+8*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+8*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+9*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+9*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+9*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+9*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+10*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+10*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+10*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+10*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+11*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+11*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+11*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+11*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+12*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+12*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+12*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+12*t_per+t_high+tr} 0 {t_slot0+1*t1+2*t_dead+t_high+13*t_per} 0 {t_slot0+1*t1+2*t_dead+t_high+13*t_per+tr} vdd_val {t_slot0+1*t1+2*t_dead+t_high+13*t_per+t_high} vdd_val {t_slot0+1*t1+2*t_dead+t_high+13*t_per+t_high+tr} 0)
-Xmp_p1_n3_25 phi1_n_n3_25 phi1_n3_25 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p1_n3_25 phi1_n_n3_25 phi1_n3_25 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2a_n3_25 phi2_n_n3_25 phi2_n3_25 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2a_n3_25 phi2_n_n3_25 phi2_n3_25 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2b_n3_25 phi2_b_n3_25 phi2_n_n3_25 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2b_n3_25 phi2_b_n3_25 phi2_n_n3_25 vss vss nfet_03v3 w=2u l=0.54u
+* Branch n3_25: cap_nmos_03v3 25 x 25 um DUT on the swept-bias node vb_n3_25
+Vvb_n3_25 vbext_n3_25 0 {vb_dc}
+Rbus_n3_25 vbext_n3_25 vb_n3_25 {r_bus}
+Xcdec_n3_25_00 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_01 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_02 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_03 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_04 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_05 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_06 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_07 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_08 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_09 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_10 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_11 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_12 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_13 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_14 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_15 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_16 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_17 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_18 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_19 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_20 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_21 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_22 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_23 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_24 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_25 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_26 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_27 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_28 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_29 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_30 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_31 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_32 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_33 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_34 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_35 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_36 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_37 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_38 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_39 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_40 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_41 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_42 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_43 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_44 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_45 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_46 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_47 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_48 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n3_25_49 vb_n3_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
 Vfa_n3_25 fa_n3_25 0 vdd_val
 Xkelvin_n3_25 fa_n3_25 sa_n3_25 rm2 r_length=2u r_width=0.4u
-Xmp_n3_25 dut_n3_25 phi1_n_n3_25 sa_n3_25 vdd pfet_03v3 w=4u l=0.54u
-Xmn_n3_25 dut_n3_25 phi2_b_n3_25 vss vss nfet_03v3 w=2u l=0.54u
-Xcap_n3_25 dut_n3_25 vb rf_char_moscap03_q l=25u w=25u
+Xmp_n3_25 dut_n3_25 phi1_n sa_n3_25 vdd pfet_03v3 w=4u l=0.54u
+Xmn_n3_25 dut_n3_25 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xcap_n3_25 dut_n3_25 vb_n3_25 rf_char_moscap03_q l=25u w=25u
 
 
-* Branch n6_10: cap_nmos_06v0 10 x 10 um DUT on bottom plate `vb`, clocked in slot 2 only
-Vphi1_n6_10 phi1_n6_10 0 PWL({t_slot0+2*t1+t_dead+0*t_per} 0 {t_slot0+2*t1+t_dead+0*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+0*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+0*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+1*t_per} 0 {t_slot0+2*t1+t_dead+1*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+1*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+1*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+2*t_per} 0 {t_slot0+2*t1+t_dead+2*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+2*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+2*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+3*t_per} 0 {t_slot0+2*t1+t_dead+3*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+3*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+3*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+4*t_per} 0 {t_slot0+2*t1+t_dead+4*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+4*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+4*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+5*t_per} 0 {t_slot0+2*t1+t_dead+5*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+5*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+5*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+6*t_per} 0 {t_slot0+2*t1+t_dead+6*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+6*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+6*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+7*t_per} 0 {t_slot0+2*t1+t_dead+7*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+7*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+7*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+8*t_per} 0 {t_slot0+2*t1+t_dead+8*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+8*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+8*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+9*t_per} 0 {t_slot0+2*t1+t_dead+9*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+9*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+9*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+10*t_per} 0 {t_slot0+2*t1+t_dead+10*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+10*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+10*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+11*t_per} 0 {t_slot0+2*t1+t_dead+11*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+11*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+11*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+12*t_per} 0 {t_slot0+2*t1+t_dead+12*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+12*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+12*t_per+t_high+tr} 0 {t_slot0+2*t1+t_dead+13*t_per} 0 {t_slot0+2*t1+t_dead+13*t_per+tr} vdd_val {t_slot0+2*t1+t_dead+13*t_per+t_high} vdd_val {t_slot0+2*t1+t_dead+13*t_per+t_high+tr} 0)
-Vphi2_n6_10 phi2_n6_10 0 PWL({t_slot0+2*t1+2*t_dead+t_high+0*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+0*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+0*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+0*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+1*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+1*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+1*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+1*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+2*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+2*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+2*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+2*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+3*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+3*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+3*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+3*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+4*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+4*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+4*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+4*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+5*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+5*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+5*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+5*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+6*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+6*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+6*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+6*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+7*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+7*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+7*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+7*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+8*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+8*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+8*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+8*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+9*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+9*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+9*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+9*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+10*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+10*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+10*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+10*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+11*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+11*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+11*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+11*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+12*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+12*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+12*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+12*t_per+t_high+tr} 0 {t_slot0+2*t1+2*t_dead+t_high+13*t_per} 0 {t_slot0+2*t1+2*t_dead+t_high+13*t_per+tr} vdd_val {t_slot0+2*t1+2*t_dead+t_high+13*t_per+t_high} vdd_val {t_slot0+2*t1+2*t_dead+t_high+13*t_per+t_high+tr} 0)
-Xmp_p1_n6_10 phi1_n_n6_10 phi1_n6_10 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p1_n6_10 phi1_n_n6_10 phi1_n6_10 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2a_n6_10 phi2_n_n6_10 phi2_n6_10 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2a_n6_10 phi2_n_n6_10 phi2_n6_10 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2b_n6_10 phi2_b_n6_10 phi2_n_n6_10 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2b_n6_10 phi2_b_n6_10 phi2_n_n6_10 vss vss nfet_03v3 w=2u l=0.54u
+* Branch n6_10: cap_nmos_06v0 10 x 10 um DUT on the swept-bias node vb_n6_10
+Vvb_n6_10 vbext_n6_10 0 {vb_dc}
+Rbus_n6_10 vbext_n6_10 vb_n6_10 {r_bus}
+Xcdec_n6_10_00 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_01 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_02 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_03 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_04 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_05 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_06 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_07 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_08 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_09 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_10 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_11 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_12 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_13 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_14 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_15 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_16 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_17 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_18 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_19 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_20 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_21 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_22 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_23 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_24 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_25 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_26 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_27 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_28 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_29 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_30 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_31 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_32 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_33 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_34 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_35 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_36 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_37 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_38 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_39 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_40 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_41 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_42 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_43 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_44 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_45 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_46 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_47 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_48 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_10_49 vb_n6_10 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
 Vfa_n6_10 fa_n6_10 0 vdd_val
 Xkelvin_n6_10 fa_n6_10 sa_n6_10 rm2 r_length=2u r_width=0.4u
-Xmp_n6_10 dut_n6_10 phi1_n_n6_10 sa_n6_10 vdd pfet_03v3 w=4u l=0.54u
-Xmn_n6_10 dut_n6_10 phi2_b_n6_10 vss vss nfet_03v3 w=2u l=0.54u
-Xcap_n6_10 dut_n6_10 vb rf_char_moscap06_q l=10u w=10u
+Xmp_n6_10 dut_n6_10 phi1_n sa_n6_10 vdd pfet_03v3 w=4u l=0.54u
+Xmn_n6_10 dut_n6_10 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xcap_n6_10 dut_n6_10 vb_n6_10 rf_char_moscap06_q l=10u w=10u
 
 
-* Branch n6_25: cap_nmos_06v0 25 x 25 um DUT on bottom plate `vb`, clocked in slot 3 only
-Vphi1_n6_25 phi1_n6_25 0 PWL({t_slot0+3*t1+t_dead+0*t_per} 0 {t_slot0+3*t1+t_dead+0*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+0*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+0*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+1*t_per} 0 {t_slot0+3*t1+t_dead+1*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+1*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+1*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+2*t_per} 0 {t_slot0+3*t1+t_dead+2*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+2*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+2*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+3*t_per} 0 {t_slot0+3*t1+t_dead+3*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+3*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+3*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+4*t_per} 0 {t_slot0+3*t1+t_dead+4*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+4*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+4*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+5*t_per} 0 {t_slot0+3*t1+t_dead+5*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+5*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+5*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+6*t_per} 0 {t_slot0+3*t1+t_dead+6*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+6*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+6*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+7*t_per} 0 {t_slot0+3*t1+t_dead+7*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+7*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+7*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+8*t_per} 0 {t_slot0+3*t1+t_dead+8*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+8*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+8*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+9*t_per} 0 {t_slot0+3*t1+t_dead+9*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+9*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+9*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+10*t_per} 0 {t_slot0+3*t1+t_dead+10*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+10*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+10*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+11*t_per} 0 {t_slot0+3*t1+t_dead+11*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+11*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+11*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+12*t_per} 0 {t_slot0+3*t1+t_dead+12*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+12*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+12*t_per+t_high+tr} 0 {t_slot0+3*t1+t_dead+13*t_per} 0 {t_slot0+3*t1+t_dead+13*t_per+tr} vdd_val {t_slot0+3*t1+t_dead+13*t_per+t_high} vdd_val {t_slot0+3*t1+t_dead+13*t_per+t_high+tr} 0)
-Vphi2_n6_25 phi2_n6_25 0 PWL({t_slot0+3*t1+2*t_dead+t_high+0*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+0*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+0*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+0*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+1*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+1*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+1*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+1*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+2*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+2*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+2*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+2*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+3*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+3*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+3*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+3*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+4*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+4*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+4*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+4*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+5*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+5*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+5*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+5*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+6*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+6*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+6*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+6*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+7*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+7*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+7*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+7*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+8*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+8*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+8*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+8*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+9*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+9*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+9*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+9*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+10*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+10*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+10*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+10*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+11*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+11*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+11*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+11*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+12*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+12*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+12*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+12*t_per+t_high+tr} 0 {t_slot0+3*t1+2*t_dead+t_high+13*t_per} 0 {t_slot0+3*t1+2*t_dead+t_high+13*t_per+tr} vdd_val {t_slot0+3*t1+2*t_dead+t_high+13*t_per+t_high} vdd_val {t_slot0+3*t1+2*t_dead+t_high+13*t_per+t_high+tr} 0)
-Xmp_p1_n6_25 phi1_n_n6_25 phi1_n6_25 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p1_n6_25 phi1_n_n6_25 phi1_n6_25 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2a_n6_25 phi2_n_n6_25 phi2_n6_25 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2a_n6_25 phi2_n_n6_25 phi2_n6_25 vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2b_n6_25 phi2_b_n6_25 phi2_n_n6_25 vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2b_n6_25 phi2_b_n6_25 phi2_n_n6_25 vss vss nfet_03v3 w=2u l=0.54u
+* Branch n6_25: cap_nmos_06v0 25 x 25 um DUT on the swept-bias node vb_n6_25
+Vvb_n6_25 vbext_n6_25 0 {vb_dc}
+Rbus_n6_25 vbext_n6_25 vb_n6_25 {r_bus}
+Xcdec_n6_25_00 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_01 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_02 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_03 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_04 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_05 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_06 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_07 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_08 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_09 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_10 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_11 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_12 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_13 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_14 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_15 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_16 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_17 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_18 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_19 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_20 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_21 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_22 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_23 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_24 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_25 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_26 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_27 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_28 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_29 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_30 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_31 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_32 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_33 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_34 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_35 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_36 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_37 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_38 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_39 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_40 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_41 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_42 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_43 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_44 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_45 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_46 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_47 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_48 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
+Xcdec_n6_25_49 vb_n6_25 vss cap_mim_2f0_m4m5_noshield c_length={cdec_side} c_width={cdec_side}
 Vfa_n6_25 fa_n6_25 0 vdd_val
 Xkelvin_n6_25 fa_n6_25 sa_n6_25 rm2 r_length=2u r_width=0.4u
-Xmp_n6_25 dut_n6_25 phi1_n_n6_25 sa_n6_25 vdd pfet_03v3 w=4u l=0.54u
-Xmn_n6_25 dut_n6_25 phi2_b_n6_25 vss vss nfet_03v3 w=2u l=0.54u
-Xcap_n6_25 dut_n6_25 vb rf_char_moscap06_q l=25u w=25u
+Xmp_n6_25 dut_n6_25 phi1_n sa_n6_25 vdd pfet_03v3 w=4u l=0.54u
+Xmn_n6_25 dut_n6_25 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xcap_n6_25 dut_n6_25 vb_n6_25 rf_char_moscap06_q l=25u w=25u
 
 
-* Branch n3_25i: cap_nmos_03v3 25 x 25 um DUT on bottom plate `vbi`, clocked in slot 4 only
-Vphi1_n3_25i phi1_n3_25i 0 PWL({t_slot0+4*t1+t_dead+0*t_per} 0 {t_slot0+4*t1+t_dead+0*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+0*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+0*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+1*t_per} 0 {t_slot0+4*t1+t_dead+1*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+1*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+1*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+2*t_per} 0 {t_slot0+4*t1+t_dead+2*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+2*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+2*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+3*t_per} 0 {t_slot0+4*t1+t_dead+3*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+3*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+3*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+4*t_per} 0 {t_slot0+4*t1+t_dead+4*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+4*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+4*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+5*t_per} 0 {t_slot0+4*t1+t_dead+5*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+5*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+5*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+6*t_per} 0 {t_slot0+4*t1+t_dead+6*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+6*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+6*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+7*t_per} 0 {t_slot0+4*t1+t_dead+7*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+7*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+7*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+8*t_per} 0 {t_slot0+4*t1+t_dead+8*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+8*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+8*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+9*t_per} 0 {t_slot0+4*t1+t_dead+9*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+9*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+9*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+10*t_per} 0 {t_slot0+4*t1+t_dead+10*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+10*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+10*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+11*t_per} 0 {t_slot0+4*t1+t_dead+11*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+11*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+11*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+12*t_per} 0 {t_slot0+4*t1+t_dead+12*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+12*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+12*t_per+t_high+tr} 0 {t_slot0+4*t1+t_dead+13*t_per} 0 {t_slot0+4*t1+t_dead+13*t_per+tr} vdd_val {t_slot0+4*t1+t_dead+13*t_per+t_high} vdd_val {t_slot0+4*t1+t_dead+13*t_per+t_high+tr} 0)
-Vphi2_n3_25i phi2_n3_25i 0 PWL({t_slot0+4*t1+2*t_dead+t_high+0*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+0*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+0*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+0*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+1*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+1*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+1*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+1*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+2*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+2*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+2*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+2*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+3*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+3*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+3*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+3*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+4*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+4*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+4*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+4*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+5*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+5*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+5*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+5*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+6*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+6*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+6*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+6*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+7*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+7*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+7*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+7*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+8*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+8*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+8*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+8*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+9*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+9*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+9*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+9*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+10*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+10*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+10*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+10*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+11*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+11*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+11*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+11*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+12*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+12*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+12*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+12*t_per+t_high+tr} 0 {t_slot0+4*t1+2*t_dead+t_high+13*t_per} 0 {t_slot0+4*t1+2*t_dead+t_high+13*t_per+tr} vdd_val {t_slot0+4*t1+2*t_dead+t_high+13*t_per+t_high} vdd_val {t_slot0+4*t1+2*t_dead+t_high+13*t_per+t_high+tr} 0)
-Xmp_p1_n3_25i phi1_n_n3_25i phi1_n3_25i vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p1_n3_25i phi1_n_n3_25i phi1_n3_25i vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2a_n3_25i phi2_n_n3_25i phi2_n3_25i vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2a_n3_25i phi2_n_n3_25i phi2_n3_25i vss vss nfet_03v3 w=2u l=0.54u
-Xmp_p2b_n3_25i phi2_b_n3_25i phi2_n_n3_25i vdd vdd pfet_03v3 w=4u l=0.54u
-Xmn_p2b_n3_25i phi2_b_n3_25i phi2_n_n3_25i vss vss nfet_03v3 w=2u l=0.54u
+* Branch n3_25i: cap_nmos_03v3 25 x 25 um DUT on the ideal-bias node vbi
+Vvbi vbi 0 {vb_dc}
 Vfa_n3_25i fa_n3_25i 0 vdd_val
 Xkelvin_n3_25i fa_n3_25i sa_n3_25i rm2 r_length=2u r_width=0.4u
-Xmp_n3_25i dut_n3_25i phi1_n_n3_25i sa_n3_25i vdd pfet_03v3 w=4u l=0.54u
-Xmn_n3_25i dut_n3_25i phi2_b_n3_25i vss vss nfet_03v3 w=2u l=0.54u
+Xmp_n3_25i dut_n3_25i phi1_n sa_n3_25i vdd pfet_03v3 w=4u l=0.54u
+Xmn_n3_25i dut_n3_25i phi2_b vss vss nfet_03v3 w=2u l=0.54u
 Xcap_n3_25i dut_n3_25i vbi rf_char_moscap03_q l=25u w=25u
 
 
@@ -281,6 +388,14 @@ Xcap_h_n6_25 dut_h_n6_25 vbi rf_char_moscap06_q l=25u w=25u
 Vfa_l_n6_25 fa_l_n6_25 0 vdd_val
 Xmp_l_n6_25 dut_l_n6_25 hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_n6_25 dut_l_n6_25 hold_n vss vss nfet_03v3 w=2u l=0.54u
+Vfa_h_n3_25i fa_h_n3_25i 0 vdd_val
+Xkelvin_h_n3_25i fa_h_n3_25i sa_h_n3_25i rm2 r_length=2u r_width=0.4u
+Xmp_h_n3_25i dut_h_n3_25i hold_p sa_h_n3_25i vdd pfet_03v3 w=4u l=0.54u
+Xmn_h_n3_25i dut_h_n3_25i hold_p vss vss nfet_03v3 w=2u l=0.54u
+Xcap_h_n3_25i dut_h_n3_25i vbi rf_char_moscap03_q l=25u w=25u
+Vfa_l_n3_25i fa_l_n3_25i 0 vdd_val
+Xmp_l_n3_25i dut_l_n3_25i hold_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_l_n3_25i dut_l_n3_25i hold_n vss vss nfet_03v3 w=2u l=0.54u
 
 * Quasi-static copies: 0 -> V_DD gate ramp in t_ramp after a 1 us flat start, bottom plate at V_b.
 Vramp_n3_10 ramp_n3_10 0 PWL(0 0 1u 0 '1u+t_ramp' vdd_val '1.5u+t_ramp' vdd_val)
