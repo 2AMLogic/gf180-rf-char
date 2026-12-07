@@ -66,7 +66,7 @@ Vfa_mim10 fa_mim10 0 vdd_val
 Xkelvin_mim10 fa_mim10 sa_mim10 rm2 r_length=2u r_width=0.4u
 Xmp_mim10 dut_mim10 phi1_n sa_mim10 vdd pfet_03v3 w=4u l=0.54u
 Xmn_mim10 dut_mim10 phi2_b vss vss nfet_03v3 w=2u l=0.54u
-Xdut_mim10 vss dut_mim10 cap_mim_2f0_m4m5_noshield c_length=10u c_width=10u
+Xmim10 vss dut_mim10 cap_mim_2f0_m4m5_noshield c_length=10u c_width=10u
 
 
 * Branch mim25: 25x25 um MIM DUT (1.25 pF by area)
@@ -74,7 +74,7 @@ Vfa_mim25 fa_mim25 0 vdd_val
 Xkelvin_mim25 fa_mim25 sa_mim25 rm2 r_length=2u r_width=0.4u
 Xmp_mim25 dut_mim25 phi1_n sa_mim25 vdd pfet_03v3 w=4u l=0.54u
 Xmn_mim25 dut_mim25 phi2_b vss vss nfet_03v3 w=2u l=0.54u
-Xdut_mim25 vss dut_mim25 cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+Xmim25 vss dut_mim25 cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
 
 
 * Held-level copies (static gates, no clock): settled DUT levels and DUT DC leakage.

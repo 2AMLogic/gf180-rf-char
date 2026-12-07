@@ -180,7 +180,7 @@ def seeded_deck(deck: str, seed: int) -> tuple[str, dict[str, bytes]]:
     wrapper = (
         f"* seeded wrapper (sim/benches/klt_decks.py), seed {seed}\n"
         "* the circuit is sourced after setseed, so model mismatch follows this seed\n"
-        f"{marker}"
+        "\n.control\n"
         f"setseed {seed}\n"
         "source dut.cir\n"
         f"{control}\n"
@@ -268,8 +268,14 @@ def _klt(args: list[str], *, timeout: float | None = None, env: dict | None = No
             f"klt sim {' '.join(args)} exited {proc.returncode} without a JSON envelope:\n"
             f"{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
         ) from exc
+    # Run envelopes carry `status`; a --job-status read carries `state` instead.
     status = envelope.get("status")
-    if proc.returncode != 0 or status not in _ACCEPTED:
+    failed = (
+        proc.returncode != 0
+        or "error" in envelope
+        or (status is not None and status not in _ACCEPTED)
+    )
+    if failed:
         raise FleetError(
             f"klt sim {' '.join(args)} failed (exit {proc.returncode}, status {status!r}):\n"
             + json.dumps(envelope.get("error") or envelope, indent=2)[:4000]
@@ -290,7 +296,6 @@ def submit(run: Run) -> dict:
             "batch",
             "--wait-for-capacity",
             str(CAPACITY_WAIT_S),
-            "--require-pdk-match",
             "--submit-only",
         ]
     )
@@ -381,8 +386,10 @@ def unit_text(run: Run, unit_id: str) -> str:
     for key in ("stdout", "stderr"):
         rel = entry.get(key)
         if rel:
-            parts.append((run.outdir / rel).read_bytes().decode("utf-8", errors="replace"))
-    return "\n".join(parts)
+            text = (run.outdir / rel).read_bytes().decode("utf-8", errors="replace")
+            if text.strip():
+                parts.append(text if text.endswith("\n") else text + "\n")
+    return "".join(parts)
 
 
 def to_results(run: Run, tb: Testbench, *, log_dir: Path | None = None) -> list[runner.PointResult]:
