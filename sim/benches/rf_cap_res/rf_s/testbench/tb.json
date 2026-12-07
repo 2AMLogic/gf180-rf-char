@@ -1,0 +1,365 @@
+{
+  "name": "rf_s_cbcm_vb_decap",
+  "netlist": "rf_s.spice",
+  "description": "RF-S: cap_nmos_03v3 and cap_nmos_06v0 10x10 and 25x25 um MOSCAP DUTs on matched CBCM branches against one no-DUT reference per oxide, bottom plates on the shared V_b node held by a 50-plate option-B MIM bank behind a 1 Mohm bias impedance at V_b = 0; one slot per DUT (one DUT clocked at a time), an ideal-bias copy of the largest DUT, static held-level copies and slow-ramp quasi-static copies.",
+  "claim": "The RF-S on-die readout is measurable in simulation at V_b = 0: at every PVT point the CBCM difference of each MOSCAP tracks the quasi-static charge Q(V_DD)/V_DD within 5%, the V_b ripple of every clocked DUT stays within delta_Vb <= 1% of V_DD while no decoupled DUT leaves it below 1e-4, the decoupled reading of the largest DUT falls short of its ideal-bias reading by at most 1.1%, and DC leakage is negligible against the signal. Simulation of measurability only; no claim about silicon or PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "analyses": [
+    "op",
+    "set tper = $&v(tper)",
+    "set nwin = $&v(nwin)",
+    "set rstart = $&v(rstart)",
+    "set rstop = $&v(rstop)",
+    "set ts0 = $&v(ts0)",
+    "set te0 = $&v(te0)",
+    "set ts1 = $&v(ts1)",
+    "set te1 = $&v(te1)",
+    "set ts2 = $&v(ts2)",
+    "set te2 = $&v(te2)",
+    "set ts3 = $&v(ts3)",
+    "set te3 = $&v(te3)",
+    "set ts4 = $&v(ts4)",
+    "set te4 = $&v(te4)",
+    "set ileak_n3_10 = $&i(vfa_n3_10)",
+    "set vhi_n3_10 = $&v(dut_h_n3_10)",
+    "set ileakdut_n3_10 = $&i(vfa_h_n3_10)",
+    "set vlo_n3_10 = $&v(dut_l_n3_10)",
+    "set ileak_n3_25 = $&i(vfa_n3_25)",
+    "set vhi_n3_25 = $&v(dut_h_n3_25)",
+    "set ileakdut_n3_25 = $&i(vfa_h_n3_25)",
+    "set vlo_n3_25 = $&v(dut_l_n3_25)",
+    "set ileak_n6_10 = $&i(vfa_n6_10)",
+    "set vhi_n6_10 = $&v(dut_h_n6_10)",
+    "set ileakdut_n6_10 = $&i(vfa_h_n6_10)",
+    "set vlo_n6_10 = $&v(dut_l_n6_10)",
+    "set ileak_n6_25 = $&i(vfa_n6_25)",
+    "set vhi_n6_25 = $&v(dut_h_n6_25)",
+    "set ileakdut_n6_25 = $&i(vfa_h_n6_25)",
+    "set vlo_n6_25 = $&v(dut_l_n6_25)",
+    "set ileak_b3 = $&i(vfa_b3)",
+    "set ileak_b6 = $&i(vfa_b6)",
+    "tran 5n $rstop $rstart 5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_rn3_10 = i(vramp_n3_10)",
+    "let q_rn3_10 = mean(0.5*(i_rn3_10[1,n-1]+i_rn3_10[0,n-2])*dt)*length(dt)",
+    "set qr_n3_10 = $&q_rn3_10",
+    "let i_rn3_25 = i(vramp_n3_25)",
+    "let q_rn3_25 = mean(0.5*(i_rn3_25[1,n-1]+i_rn3_25[0,n-2])*dt)*length(dt)",
+    "set qr_n3_25 = $&q_rn3_25",
+    "let i_rn6_10 = i(vramp_n6_10)",
+    "let q_rn6_10 = mean(0.5*(i_rn6_10[1,n-1]+i_rn6_10[0,n-2])*dt)*length(dt)",
+    "set qr_n6_10 = $&q_rn6_10",
+    "let i_rn6_25 = i(vramp_n6_25)",
+    "let q_rn6_25 = mean(0.5*(i_rn6_25[1,n-1]+i_rn6_25[0,n-2])*dt)*length(dt)",
+    "set qr_n6_25 = $&q_rn6_25",
+    "tran 0.1n $te0 $ts0 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_n3_10 = i(vfa_n3_10)",
+    "let q_n3_10 = mean(0.5*(i_n3_10[1,n-1]+i_n3_10[0,n-2])*dt)*length(dt)",
+    "let i_b3s0 = i(vfa_b3)",
+    "let q_b3s0 = mean(0.5*(i_b3s0[1,n-1]+i_b3s0[0,n-2])*dt)*length(dt)",
+    "let i_b6s0 = i(vfa_b6)",
+    "let q_b6s0 = mean(0.5*(i_b6s0[1,n-1]+i_b6s0[0,n-2])*dt)*length(dt)",
+    "let twin0 = time[n-1] - time[0]",
+    "let dvb_n3_10 = vecmax(v(vb)) - vecmin(v(vb))",
+    "let dhi_n3_10 = vecmax(v(dut_n3_10))",
+    "let dlo_n3_10 = vecmin(v(dut_n3_10))",
+    "set q_n3_10 = $&q_n3_10",
+    "set qb3_n3_10 = $&q_b3s0",
+    "set qb6_n3_10 = $&q_b6s0",
+    "set twin_n3_10 = $&twin0",
+    "set dvb_n3_10 = $&dvb_n3_10",
+    "set dhi_n3_10 = $&dhi_n3_10",
+    "set dlo_n3_10 = $&dlo_n3_10",
+    "tran 0.1n $te1 $ts1 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_n3_25 = i(vfa_n3_25)",
+    "let q_n3_25 = mean(0.5*(i_n3_25[1,n-1]+i_n3_25[0,n-2])*dt)*length(dt)",
+    "let i_b3s1 = i(vfa_b3)",
+    "let q_b3s1 = mean(0.5*(i_b3s1[1,n-1]+i_b3s1[0,n-2])*dt)*length(dt)",
+    "let i_b6s1 = i(vfa_b6)",
+    "let q_b6s1 = mean(0.5*(i_b6s1[1,n-1]+i_b6s1[0,n-2])*dt)*length(dt)",
+    "let twin1 = time[n-1] - time[0]",
+    "let dvb_n3_25 = vecmax(v(vb)) - vecmin(v(vb))",
+    "let dhi_n3_25 = vecmax(v(dut_n3_25))",
+    "let dlo_n3_25 = vecmin(v(dut_n3_25))",
+    "set q_n3_25 = $&q_n3_25",
+    "set qb3_n3_25 = $&q_b3s1",
+    "set qb6_n3_25 = $&q_b6s1",
+    "set twin_n3_25 = $&twin1",
+    "set dvb_n3_25 = $&dvb_n3_25",
+    "set dhi_n3_25 = $&dhi_n3_25",
+    "set dlo_n3_25 = $&dlo_n3_25",
+    "tran 0.1n $te2 $ts2 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_n6_10 = i(vfa_n6_10)",
+    "let q_n6_10 = mean(0.5*(i_n6_10[1,n-1]+i_n6_10[0,n-2])*dt)*length(dt)",
+    "let i_b3s2 = i(vfa_b3)",
+    "let q_b3s2 = mean(0.5*(i_b3s2[1,n-1]+i_b3s2[0,n-2])*dt)*length(dt)",
+    "let i_b6s2 = i(vfa_b6)",
+    "let q_b6s2 = mean(0.5*(i_b6s2[1,n-1]+i_b6s2[0,n-2])*dt)*length(dt)",
+    "let twin2 = time[n-1] - time[0]",
+    "let dvb_n6_10 = vecmax(v(vb)) - vecmin(v(vb))",
+    "let dhi_n6_10 = vecmax(v(dut_n6_10))",
+    "let dlo_n6_10 = vecmin(v(dut_n6_10))",
+    "set q_n6_10 = $&q_n6_10",
+    "set qb3_n6_10 = $&q_b3s2",
+    "set qb6_n6_10 = $&q_b6s2",
+    "set twin_n6_10 = $&twin2",
+    "set dvb_n6_10 = $&dvb_n6_10",
+    "set dhi_n6_10 = $&dhi_n6_10",
+    "set dlo_n6_10 = $&dlo_n6_10",
+    "tran 0.1n $te3 $ts3 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_n6_25 = i(vfa_n6_25)",
+    "let q_n6_25 = mean(0.5*(i_n6_25[1,n-1]+i_n6_25[0,n-2])*dt)*length(dt)",
+    "let i_b3s3 = i(vfa_b3)",
+    "let q_b3s3 = mean(0.5*(i_b3s3[1,n-1]+i_b3s3[0,n-2])*dt)*length(dt)",
+    "let i_b6s3 = i(vfa_b6)",
+    "let q_b6s3 = mean(0.5*(i_b6s3[1,n-1]+i_b6s3[0,n-2])*dt)*length(dt)",
+    "let twin3 = time[n-1] - time[0]",
+    "let dvb_n6_25 = vecmax(v(vb)) - vecmin(v(vb))",
+    "let dhi_n6_25 = vecmax(v(dut_n6_25))",
+    "let dlo_n6_25 = vecmin(v(dut_n6_25))",
+    "set q_n6_25 = $&q_n6_25",
+    "set qb3_n6_25 = $&q_b3s3",
+    "set qb6_n6_25 = $&q_b6s3",
+    "set twin_n6_25 = $&twin3",
+    "set dvb_n6_25 = $&dvb_n6_25",
+    "set dhi_n6_25 = $&dhi_n6_25",
+    "set dlo_n6_25 = $&dlo_n6_25",
+    "tran 0.1n $te4 $ts4 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_n3_25i = i(vfa_n3_25i)",
+    "let q_n3_25i = mean(0.5*(i_n3_25i[1,n-1]+i_n3_25i[0,n-2])*dt)*length(dt)",
+    "let i_b3s4 = i(vfa_b3)",
+    "let q_b3s4 = mean(0.5*(i_b3s4[1,n-1]+i_b3s4[0,n-2])*dt)*length(dt)",
+    "let i_b6s4 = i(vfa_b6)",
+    "let q_b6s4 = mean(0.5*(i_b6s4[1,n-1]+i_b6s4[0,n-2])*dt)*length(dt)",
+    "let twin4 = time[n-1] - time[0]",
+    "let dvb_n3_25i = vecmax(v(vb)) - vecmin(v(vb))",
+    "let dhi_n3_25i = vecmax(v(dut_n3_25i))",
+    "let dlo_n3_25i = vecmin(v(dut_n3_25i))",
+    "set q_n3_25i = $&q_n3_25i",
+    "set qb3_n3_25i = $&q_b3s4",
+    "set qb6_n3_25i = $&q_b6s4",
+    "set twin_n3_25i = $&twin4",
+    "set dvb_n3_25i = $&dvb_n3_25i",
+    "set dhi_n3_25i = $&dhi_n3_25i",
+    "set dlo_n3_25i = $&dlo_n3_25i",
+    "let twin = time[n-1] - time[0]"
+  ],
+  "measure": {
+    "vdd": "v(vddc)[0]",
+    "win_cycles": "twin/$tper",
+    "i_n3_10": "-$q_n3_10/$twin_n3_10",
+    "i_b3_n3_10": "-$qb3_n3_10/$twin_n3_10",
+    "cbar_n3_10": "(m_i_n3_10 - m_i_b3_n3_10)*$twin_n3_10/($nwin*m_vdd)",
+    "dvb_n3_10": "$dvb_n3_10/m_vdd",
+    "swing_hi_n3_10": "$dhi_n3_10/m_vdd",
+    "swing_lo_n3_10": "$dlo_n3_10/m_vdd",
+    "i_n3_25": "-$q_n3_25/$twin_n3_25",
+    "i_b3_n3_25": "-$qb3_n3_25/$twin_n3_25",
+    "cbar_n3_25": "(m_i_n3_25 - m_i_b3_n3_25)*$twin_n3_25/($nwin*m_vdd)",
+    "dvb_n3_25": "$dvb_n3_25/m_vdd",
+    "swing_hi_n3_25": "$dhi_n3_25/m_vdd",
+    "swing_lo_n3_25": "$dlo_n3_25/m_vdd",
+    "i_n6_10": "-$q_n6_10/$twin_n6_10",
+    "i_b6_n6_10": "-$qb6_n6_10/$twin_n6_10",
+    "cbar_n6_10": "(m_i_n6_10 - m_i_b6_n6_10)*$twin_n6_10/($nwin*m_vdd)",
+    "dvb_n6_10": "$dvb_n6_10/m_vdd",
+    "swing_hi_n6_10": "$dhi_n6_10/m_vdd",
+    "swing_lo_n6_10": "$dlo_n6_10/m_vdd",
+    "i_n6_25": "-$q_n6_25/$twin_n6_25",
+    "i_b6_n6_25": "-$qb6_n6_25/$twin_n6_25",
+    "cbar_n6_25": "(m_i_n6_25 - m_i_b6_n6_25)*$twin_n6_25/($nwin*m_vdd)",
+    "dvb_n6_25": "$dvb_n6_25/m_vdd",
+    "swing_hi_n6_25": "$dhi_n6_25/m_vdd",
+    "swing_lo_n6_25": "$dlo_n6_25/m_vdd",
+    "i_n3_25i": "-$q_n3_25i/$twin_n3_25i",
+    "i_b3_n3_25i": "-$qb3_n3_25i/$twin_n3_25i",
+    "cbar_n3_25i": "(m_i_n3_25i - m_i_b3_n3_25i)*$twin_n3_25i/($nwin*m_vdd)",
+    "dvb_n3_25i": "$dvb_n3_25i/m_vdd",
+    "swing_hi_n3_25i": "$dhi_n3_25i/m_vdd",
+    "swing_lo_n3_25i": "$dlo_n3_25i/m_vdd",
+    "cqs_n3_10": "-$qr_n3_10/m_vdd",
+    "cbc_err_n3_10": "m_cbar_n3_10/m_cqs_n3_10 - 1",
+    "ileak_idle_n3_10": "$ileak_n3_10",
+    "ileak_dut_n3_10": "$ileakdut_n3_10",
+    "cqs_n3_25": "-$qr_n3_25/m_vdd",
+    "cbc_err_n3_25": "m_cbar_n3_25/m_cqs_n3_25 - 1",
+    "ileak_idle_n3_25": "$ileak_n3_25",
+    "ileak_dut_n3_25": "$ileakdut_n3_25",
+    "cqs_n6_10": "-$qr_n6_10/m_vdd",
+    "cbc_err_n6_10": "m_cbar_n6_10/m_cqs_n6_10 - 1",
+    "ileak_idle_n6_10": "$ileak_n6_10",
+    "ileak_dut_n6_10": "$ileakdut_n6_10",
+    "cqs_n6_25": "-$qr_n6_25/m_vdd",
+    "cbc_err_n6_25": "m_cbar_n6_25/m_cqs_n6_25 - 1",
+    "ileak_idle_n6_25": "$ileak_n6_25",
+    "ileak_dut_n6_25": "$ileakdut_n6_25",
+    "dcs_n3_25": "m_cbar_n3_25/m_cbar_n3_25i - 1"
+  },
+  "options": [
+    "reltol=1e-4",
+    "method=gear"
+  ],
+  "checks": {
+    "win_cycles": {
+      "min": 7.98,
+      "max": 8.02
+    },
+    "cbc_err_n3_10": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_n3_10": {
+      "min": 0.99
+    },
+    "swing_lo_n3_10": {
+      "max": 0.01
+    },
+    "cbar_n3_10": {
+      "min": 2.8e-13,
+      "max": 3.9e-13
+    },
+    "cqs_n3_10": {
+      "min": 2.8e-13,
+      "max": 3.9e-13
+    },
+    "ileak_dut_n3_10": {
+      "max": 1e-09
+    },
+    "i_n3_10": {
+      "min": 4.5e-06
+    },
+    "cbc_err_n3_25": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_n3_25": {
+      "min": 0.99
+    },
+    "swing_lo_n3_25": {
+      "max": 0.01
+    },
+    "cbar_n3_25": {
+      "min": 1.75e-12,
+      "max": 2.4e-12
+    },
+    "cqs_n3_25": {
+      "min": 1.75e-12,
+      "max": 2.4e-12
+    },
+    "ileak_dut_n3_25": {
+      "max": 1e-09
+    },
+    "i_n3_25": {
+      "min": 2.8e-05
+    },
+    "cbc_err_n6_10": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_n6_10": {
+      "min": 0.99
+    },
+    "swing_lo_n6_10": {
+      "max": 0.01
+    },
+    "cbar_n6_10": {
+      "min": 1.5e-13,
+      "max": 2.1e-13
+    },
+    "cqs_n6_10": {
+      "min": 1.5e-13,
+      "max": 2.1e-13
+    },
+    "ileak_dut_n6_10": {
+      "max": 1e-09
+    },
+    "i_n6_10": {
+      "min": 2.4e-06
+    },
+    "cbc_err_n6_25": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_n6_25": {
+      "min": 0.99
+    },
+    "swing_lo_n6_25": {
+      "max": 0.01
+    },
+    "cbar_n6_25": {
+      "min": 9.3e-13,
+      "max": 1.3e-12
+    },
+    "cqs_n6_25": {
+      "min": 9.3e-13,
+      "max": 1.3e-12
+    },
+    "ileak_dut_n6_25": {
+      "max": 1e-09
+    },
+    "i_n6_25": {
+      "min": 1.5e-05
+    },
+    "dvb_n3_10": {
+      "max": 0.01
+    },
+    "dvb_n3_25": {
+      "max": 0.01
+    },
+    "dvb_n6_10": {
+      "max": 0.01
+    },
+    "dvb_n6_25": {
+      "max": 0.01
+    },
+    "dvb_n3_25i": {
+      "max": 0.0001
+    },
+    "swing_hi_n3_25i": {
+      "min": 0.99
+    },
+    "cbar_n3_25i": {
+      "min": 1.75e-12,
+      "max": 2.4e-12
+    },
+    "dcs_n3_25": {
+      "min": -0.011,
+      "max": 0.0
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Structure": "RF-S (rf-cap): cap_nmos_03v3 and cap_nmos_06v0, 10x10 and 25x25 um, plus the shared V_b MIM decoupling bank",
+      "On-die reference": "matched no-DUT CBCM branch per oxide (b3, b6); ideal-bias copy of the largest DUT (n3_25i) for the decoupling shortfall; slow-ramp quasi-static and static held-level copies",
+      "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz; one DUT clocked per slot",
+      "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
+    },
+    "notes": [
+      "cbar_* is the CBCM reading (I_DUT - I_REF)/(V_DD*f) per slot; cqs_* is Q(V_DD)/V_DD from a 1 us gate ramp into an isolated copy at the same V_b; cbc_err_* = cbar/cqs - 1.",
+      "dvb_* is the peak-to-peak ripple of the shared V_b node in that slot divided by V_DD; dvb_n3_25i is the same node while only the ideal-bias copy is clocked (control: no decoupled DUT, no ripple).",
+      "dcs_n3_25 = cbar_n3_25/cbar_n3_25i - 1 is the multiplicative decoupling shortfall of the largest DUT, the delta_swing term (expected about -C_DUT/C_dec).",
+      "The MOSCAPs are the PDK compact models cap_nmos_03v3 / cap_nmos_06v0 written in charge form (exact integral of the PDK C(V) law); cvar and corner parameters are the PDK's own, and the equivalence of both forms is a unit test. The distributed channel RC of the drawn 1 um fingers is not modelled here and belongs to post-layout extraction.",
+      "Without post-layout extraction the DUT branches carry no routing capacitance, so cbc_err_* is the schematic-level switch charge-injection offset only.",
+      "Measured on die as DC currents and the V_b sweep on the guarded force/sense bus; simulation checks measurability, never silicon or model accuracy."
+    ]
+  }
+}
