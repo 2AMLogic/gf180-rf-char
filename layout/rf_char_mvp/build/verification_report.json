@@ -1,0 +1,150 @@
+{
+  "macro": "rf_char_block",
+  "toolchain": {
+    "klt_binary": "klt",
+    "required_commands": [
+      "drc",
+      "extract",
+      "lvs",
+      "socket-check"
+    ],
+    "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774"
+  },
+  "deterministic_gds_sha256": "032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285",
+  "cob_passivation_check": {
+    "layer_37_0_shapes": 0,
+    "files_checked": 14
+  },
+  "drc": {
+    "top": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 80,
+      "deck_hash": "sha256:13628653b42748402964e8139c25b46ffb576da5a8b3d81ecd02d475331fc2c5"
+    },
+    "cells": {
+      "def_ms_m2": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 3
+      },
+      "def_ms_m3": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 11
+      },
+      "def_ms_m4": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 19
+      },
+      "def_ms_m5": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 27
+      },
+      "def_mc_m2": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 3
+      },
+      "def_mc_m3": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 11
+      },
+      "def_mc_m4": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 19
+      },
+      "def_mc_m5": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 27
+      },
+      "rf_mim_bank": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 25
+      },
+      "ro21_3v3": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 51
+      },
+      "ro21_6v0": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 56
+      },
+      "cbcm_blank_pair": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 51
+      },
+      "cbcm_mim_pair": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 73
+      }
+    }
+  },
+  "native_open_pdks_klayout_drc": {
+    "status": "clean",
+    "violations": 0,
+    "decks": "all,-density,-cup",
+    "variant": "gf180mcuD",
+    "run_mode": "deep",
+    "pdk_sources": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
+  "density_pct": {
+    "COMP": 36.646,
+    "Poly2": 46.889,
+    "Metal1": 53.729,
+    "Metal2": 50.436,
+    "Metal3": 45.544,
+    "Metal4": 58.374,
+    "Metal5": 56.176
+  },
+  "socket_lef_and_liberty": {
+    "status": "pass",
+    "size_um": [
+      540.0,
+      560.0
+    ],
+    "pin_count": 54,
+    "liberty_pg_pins": [
+      "VSS",
+      "VDD"
+    ],
+    "liberty_signal_pins": 52,
+    "yosys_check": "pass (read_liberty + read_verilog)",
+    "openroad_sta_pdn_check": "pass (10-corner STA + Metal4/Metal5 pdngen)"
+  },
+  "lvs": {
+    "status": "match",
+    "counts": {
+      "nets": {
+        "layout": 110,
+        "reference": 110,
+        "matched": 110
+      },
+      "devices": {
+        "layout": 150,
+        "reference": 150,
+        "matched": 150
+      },
+      "pins": {
+        "layout": 54,
+        "reference": 54,
+        "matched": 54
+      }
+    },
+    "fault_controls": {
+      "comb_m3_short": "mismatch",
+      "serpentine_m5_open": "mismatch"
+    }
+  },
+  "rtl_compile": "pass (iverilog -g2012 -Wall -DUSE_POWER_PINS)"
+}

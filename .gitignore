@@ -3,6 +3,8 @@
 *.vcd
 *.vvp
 __pycache__/
+.pytest_cache/
+.ruff_cache/
 .DS_Store
 
 # sim/ harness: per-corner ngspice logs under corners/ are committed evidence
@@ -14,6 +16,8 @@ sim/*/_build/
 sim/*/_selftest/
 # synthesis / P&R scratch
 flow/build/
+# standalone subcell GDS scratch (regenerated & DRC-checked by layout/rf_char_mvp/verify.py)
+layout/rf_char_mvp/build/cells/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>

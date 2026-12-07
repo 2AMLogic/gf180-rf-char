@@ -1,0 +1,183 @@
+* rf_char_block: GF180MCU-D MVP Slice v1 LVS reference netlist
+* Generated deterministically by layout/rf_char_mvp/generate.py
+
+.subckt def_ms_m2 fp sp fn sn
+Rlead_p fp sp rm2 l=2u w=0.4u
+Rbody sp sn rm2 l=2859.6u w=0.28u
+Rlead_n sn fn rm2 l=2u w=0.4u
+.ends
+
+.subckt def_ms_m3 fp sp fn sn
+Rlead_p fp sp rm2 l=2u w=0.4u
+Rbody sp sn rm3 l=2859.6u w=0.28u
+Rlead_n sn fn rm2 l=2u w=0.4u
+.ends
+
+.subckt def_ms_m4 fp sp fn sn
+Rlead_p fp sp rm2 l=2u w=0.4u
+Rbody sp sn rm4 l=2859.6u w=0.28u
+Rlead_n sn fn rm2 l=2u w=0.4u
+.ends
+
+.subckt def_ms_m5 fp sp fn sn
+Rlead_p fp sp rm2 l=2u w=0.4u
+Rbody sp sn tm11k l=1779.78u w=0.44u
+Rlead_n sn fn rm2 l=2u w=0.4u
+.ends
+
+.subckt def_mc_m2 af as bf bs
+Rcomb_a af as rm2 l=2u w=0.4u
+Rcomb_b bf bs rm2 l=2u w=0.4u
+.ends
+
+.subckt def_mc_m3 af as bf bs
+Rcomb_a af as rm2 l=2u w=0.4u
+Rcomb_b bf bs rm2 l=2u w=0.4u
+.ends
+
+.subckt def_mc_m4 af as bf bs
+Rcomb_a af as rm2 l=2u w=0.4u
+Rcomb_b bf bs rm2 l=2u w=0.4u
+.ends
+
+.subckt def_mc_m5 af as bf bs
+Rcomb_a af as rm2 l=2u w=0.4u
+Rcomb_b bf bs rm2 l=2u w=0.4u
+.ends
+
+.subckt rf_mim_bank mim10_top mim25_top def_mim_top def_mim_bot vss
+Xmim10 vss mim10_top cap_mim_2f0_m4m5_noshield c_length=10u c_width=10u
+Xmim25 vss mim25_top cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+Xdef0 def_mim_bot def_mim_top cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+Xdef1 def_mim_bot def_mim_top cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+Xdef2 def_mim_bot def_mim_top cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+Xdef3 def_mim_bot def_mim_top cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+Xdef4 def_mim_bot def_mim_top cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+Xdef5 def_mim_bot def_mim_top cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+.ends
+
+.subckt ro21_3v3_inv a y vdd vss
+Xmn y a vss vss nfet_03v3 w=2u l=0.54u
+Xmp y a vdd vdd pfet_03v3 w=4u l=0.54u
+.ends
+.subckt ro21_3v3_nand2 a b y vdd vss
+Xmn1 nmid a vss vss nfet_03v3 w=2u l=0.54u
+Xmn2 y b nmid vss nfet_03v3 w=2u l=0.54u
+Xmp1 y a vdd vdd pfet_03v3 w=4u l=0.54u
+Xmp2 y b vdd vdd pfet_03v3 w=4u l=0.54u
+.ends
+.subckt ro21_3v3 en out vdd vss
+Xnand n20 en n0 vdd vss ro21_3v3_nand2
+Xinv1 n0 n1 vdd vss ro21_3v3_inv
+Xinv2 n1 n2 vdd vss ro21_3v3_inv
+Xinv3 n2 n3 vdd vss ro21_3v3_inv
+Xinv4 n3 n4 vdd vss ro21_3v3_inv
+Xinv5 n4 n5 vdd vss ro21_3v3_inv
+Xinv6 n5 n6 vdd vss ro21_3v3_inv
+Xinv7 n6 n7 vdd vss ro21_3v3_inv
+Xinv8 n7 n8 vdd vss ro21_3v3_inv
+Xinv9 n8 n9 vdd vss ro21_3v3_inv
+Xinv10 n9 n10 vdd vss ro21_3v3_inv
+Xinv11 n10 n11 vdd vss ro21_3v3_inv
+Xinv12 n11 n12 vdd vss ro21_3v3_inv
+Xinv13 n12 n13 vdd vss ro21_3v3_inv
+Xinv14 n13 n14 vdd vss ro21_3v3_inv
+Xinv15 n14 n15 vdd vss ro21_3v3_inv
+Xinv16 n15 n16 vdd vss ro21_3v3_inv
+Xinv17 n16 n17 vdd vss ro21_3v3_inv
+Xinv18 n17 n18 vdd vss ro21_3v3_inv
+Xinv19 n18 n19 vdd vss ro21_3v3_inv
+Xinv20 n19 n20 vdd vss ro21_3v3_inv
+Xbuf0 n20 b0 vdd vss ro21_3v3_inv
+Xbuf1 b0 out vdd vss ro21_3v3_inv
+.ends
+
+.subckt ro21_6v0_inv a y vdd vss
+Xmn y a vss vss nfet_06v0 w=2u l=0.7u
+Xmp y a vdd vdd pfet_06v0 w=4u l=0.7u
+.ends
+.subckt ro21_6v0_nand2 a b y vdd vss
+Xmn1 nmid a vss vss nfet_06v0 w=2u l=0.7u
+Xmn2 y b nmid vss nfet_06v0 w=2u l=0.7u
+Xmp1 y a vdd vdd pfet_06v0 w=4u l=0.7u
+Xmp2 y b vdd vdd pfet_06v0 w=4u l=0.7u
+.ends
+.subckt ro21_6v0 en out vdd vss
+Xnand n20 en n0 vdd vss ro21_6v0_nand2
+Xinv1 n0 n1 vdd vss ro21_6v0_inv
+Xinv2 n1 n2 vdd vss ro21_6v0_inv
+Xinv3 n2 n3 vdd vss ro21_6v0_inv
+Xinv4 n3 n4 vdd vss ro21_6v0_inv
+Xinv5 n4 n5 vdd vss ro21_6v0_inv
+Xinv6 n5 n6 vdd vss ro21_6v0_inv
+Xinv7 n6 n7 vdd vss ro21_6v0_inv
+Xinv8 n7 n8 vdd vss ro21_6v0_inv
+Xinv9 n8 n9 vdd vss ro21_6v0_inv
+Xinv10 n9 n10 vdd vss ro21_6v0_inv
+Xinv11 n10 n11 vdd vss ro21_6v0_inv
+Xinv12 n11 n12 vdd vss ro21_6v0_inv
+Xinv13 n12 n13 vdd vss ro21_6v0_inv
+Xinv14 n13 n14 vdd vss ro21_6v0_inv
+Xinv15 n14 n15 vdd vss ro21_6v0_inv
+Xinv16 n15 n16 vdd vss ro21_6v0_inv
+Xinv17 n16 n17 vdd vss ro21_6v0_inv
+Xinv18 n17 n18 vdd vss ro21_6v0_inv
+Xinv19 n18 n19 vdd vss ro21_6v0_inv
+Xinv20 n19 n20 vdd vss ro21_6v0_inv
+Xbuf0 n20 b0 vdd vss ro21_6v0_inv
+Xbuf1 b0 out vdd vss ro21_6v0_inv
+.ends
+
+.subckt cbcm_blank_pair fa sa fb sb phi1 phi2 vdd vss
+* Local VDD-powered phase conditioner for active-high cbcm_drive phi1/phi2
+Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u
+* Branch A (DUT or REF1) with Kelvin force/sense supply tap
+Rkelvin_a fa sa rm2 l=2u w=0.4u
+Xmp_a dut_node phi1_n sa vdd pfet_03v3 w=4u l=0.54u
+Xmn_a dut_node phi2_b vss vss nfet_03v3 w=2u l=0.54u
+* Branch B (matched no-DUT reference) with Kelvin force/sense supply tap
+Rkelvin_b fb sb rm2 l=2u w=0.4u
+Xmp_b ref_node phi1_n sb vdd pfet_03v3 w=4u l=0.54u
+Xmn_b ref_node phi2_b vss vss nfet_03v3 w=2u l=0.54u
+.ends
+
+.subckt cbcm_mim_pair fa sa fb sb phi1 phi2 vdd vss
+* Local VDD-powered phase conditioner for active-high cbcm_drive phi1/phi2
+Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u
+* Branch A (DUT or REF1) with Kelvin force/sense supply tap
+Rkelvin_a fa sa rm2 l=2u w=0.4u
+Xmp_a dut_node phi1_n sa vdd pfet_03v3 w=4u l=0.54u
+Xmn_a dut_node phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xmim_dut vss dut_node cap_mim_2f0_m4m5_noshield c_length=25u c_width=25u
+* Branch B (matched no-DUT reference) with Kelvin force/sense supply tap
+Rkelvin_b fb sb rm2 l=2u w=0.4u
+Xmp_b ref_node phi1_n sb vdd pfet_03v3 w=4u l=0.54u
+Xmn_b ref_node phi2_b vss vss nfet_03v3 w=2u l=0.54u
+.ends
+
+.subckt rf_char_block VSS VDD ms_m2_fp ms_m2_sp ms_m2_fn ms_m2_sn ms_m3_fp ms_m3_sp ms_m3_fn ms_m3_sn ms_m4_fp ms_m4_sp ms_m4_fn ms_m4_sn ms_m5_fp ms_m5_sp ms_m5_fn ms_m5_sn mc_m2_af mc_m2_as mc_m2_bs mc_m2_bf mc_m3_af mc_m3_as mc_m3_bs mc_m3_bf mc_m4_af mc_m4_as mc_m4_bs mc_m4_bf mc_m5_af mc_m5_as mc_m5_bs mc_m5_bf mim10_top mim25_top def_mim_bot def_mim_top ro6v0_out ro6v0_en ro3v3_out ro3v3_en cbcm_phi1 cbcm_phi2 F1 S1 S2 F2 F3 S3 S4 F4 GUARD GUARD_SENSE
+Xms_m2 ms_m2_fp ms_m2_sp ms_m2_fn ms_m2_sn def_ms_m2
+Xms_m3 ms_m3_fp ms_m3_sp ms_m3_fn ms_m3_sn def_ms_m3
+Xms_m4 ms_m4_fp ms_m4_sp ms_m4_fn ms_m4_sn def_ms_m4
+Xms_m5 ms_m5_fp ms_m5_sp ms_m5_fn ms_m5_sn def_ms_m5
+Xmc_m2 mc_m2_af mc_m2_as mc_m2_bf mc_m2_bs def_mc_m2
+Xmc_m3 mc_m3_af mc_m3_as mc_m3_bf mc_m3_bs def_mc_m3
+Xmc_m4 mc_m4_af mc_m4_as mc_m4_bf mc_m4_bs def_mc_m4
+Xmc_m5 mc_m5_af mc_m5_as mc_m5_bf mc_m5_bs def_mc_m5
+Xmim_bank mim10_top mim25_top def_mim_top def_mim_bot VSS rf_mim_bank
+Xro3v3 ro3v3_en ro3v3_out VDD VSS ro21_3v3
+Xro6v0 ro6v0_en ro6v0_out VDD VSS ro21_6v0
+Xcbcm_blank F1 S1 F2 S2 cbcm_phi1 cbcm_phi2 VDD VSS cbcm_blank_pair
+Xcbcm_mim F3 S3 F4 S4 cbcm_phi1 cbcm_phi2 VDD VSS cbcm_mim_pair
+Rguard_chk GUARD GUARD_SENSE rm2 l=2u w=0.4u
+.ends

@@ -49,10 +49,15 @@
     "                         (klayout-tools' own pyproject.toml pins a",
     "                         floor of its own; recorded here so a drift",
     "                         in *this* repo's pin is visible next to",
-    "                         klt's)."
+    "                         klt's).",
+    "",
+    "Initial pin (rf_char_block MVP Slice v1 bootstrap): pinned klayout-tools",
+    "to commit 7ccd868794371c038f08a74a40a7c06de809e774 (klayout>=0.30 floor in",
+    "klayout-tools pyproject.toml) with required commands drc, extract, lvs, and",
+    "socket-check verified by layout/rf_char_mvp/verify.py."
   ],
-  "klt_install": "<!-- FILL: git+https://github.com/2AMLogic/klayout-tools@<verified-commit-sha> -- the exact commit you verify klt drc (and extract/lvs, once those runners exist) against when this repo's layout/ harness first comes up -->",
-  "klt_required_commands": ["drc"],
-  "klt_last_verified_commit": "<!-- FILL: the same commit sha as klt_install, restated -->",
-  "klayout_package_min": "<!-- FILL: floor for the pip klayout package version -- check klayout-tools' current pyproject.toml for its own floor and record it here -->"
+  "klt_install": "git+https://github.com/2AMLogic/klayout-tools@7ccd868794371c038f08a74a40a7c06de809e774",
+  "klt_required_commands": ["drc", "extract", "lvs", "socket-check"],
+  "klt_last_verified_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+  "klayout_package_min": "0.30"
 }
