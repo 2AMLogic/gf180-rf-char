@@ -163,15 +163,18 @@ def portable_deck(
     return deck.replace(include, fragment)
 
 
-def seeded_deck(deck: str, seed: int) -> tuple[str, dict[str, bytes]]:
-    """Split a complete deck into a control-only wrapper and a `dut.cir` input.
+def seeded_deck(deck: str, seed: int, dut_name: str) -> tuple[str, dict[str, bytes]]:
+    """Split a complete deck into a control-only wrapper and a staged circuit file.
 
     The GF180MCU models draw local mismatch when the circuit is elaborated, so
     the seed must be set *before* the devices are read: the wrapper's control
-    block runs `setseed` and then `source dut.cir` (the sibling precedent is
+    block runs `setseed` and then `source <dut_name>` (the sibling precedent is
     `gf180-cryo-char` `sim/switch-loading/measure_mismatch.py`). Everything the
     composed deck runs after `.control` -- analyses and measurements -- is kept
-    verbatim. Returns `(wrapper_text, {"dut.cir": bytes})`.
+    verbatim. `dut_name` must be unique to the unit (it is staged into the
+    unit's own directory): a seeded campaign whose units all staged
+    `dut.cir` would ship one file for all of them. Returns
+    `(wrapper_text, {dut_name: bytes})`.
     """
     marker = "\n.control\n"
     if marker not in deck or "\n.endc" not in deck:
@@ -183,12 +186,12 @@ def seeded_deck(deck: str, seed: int) -> tuple[str, dict[str, bytes]]:
         "* the circuit is sourced after setseed, so model mismatch follows this seed\n"
         "\n.control\n"
         f"setseed {seed}\n"
-        "source dut.cir\n"
+        f"source {dut_name}\n"
         f"{control}\n"
         ".endc\n"
         ".end\n"
     )
-    return wrapper, {"dut.cir": (circuit.rstrip("\n") + "\n.end\n").encode("utf-8")}
+    return wrapper, {dut_name: (circuit.rstrip("\n") + "\n.end\n").encode("utf-8")}
 
 
 def write_run(
@@ -204,10 +207,18 @@ def write_run(
     directory = Path(directory).resolve()
     decks_dir = directory / "decks"
     decks_dir.mkdir(parents=True, exist_ok=True)
+    staged: dict[str, bytes] = {}
     for unit in units:
         (decks_dir / f"{unit.id}.spice").write_text(unit.deck)
         for name, data in unit.inputs.items():
-            (decks_dir / name).write_bytes(data)
+            if name in staged and staged[name] != data:
+                raise FleetError(
+                    f"units stage different bytes under the same name {name!r}; give each "
+                    "unit's inputs unit-unique names"
+                )
+            staged[name] = data
+    for name, data in staged.items():
+        (decks_dir / name).write_bytes(data)
     entries = []
     for unit in units:
         entry: dict = {"id": unit.id, "deck": f"decks/{unit.id}.spice"}

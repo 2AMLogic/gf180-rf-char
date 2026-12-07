@@ -95,12 +95,12 @@ def test_seeded_deck_sets_seed_before_sourcing_the_circuit() -> None:
     tb = bench.load(bench.FLOOR)
     point = corners.PvtPoint(bench.corners(["ss"])[0], 27.0, 3.3)
     deck = kd.portable_deck(tb, pdk, point)
-    wrapper, inputs = kd.seeded_deck(deck, seed=4242)
+    wrapper, inputs = kd.seeded_deck(deck, 4242, "tt_27c_3.30v.dut.cir")
     lines = wrapper.splitlines()
     assert lines[lines.index(".control") + 1] == "setseed 4242"
-    assert lines[lines.index(".control") + 2] == "source dut.cir"
+    assert lines[lines.index(".control") + 2] == "source tt_27c_3.30v.dut.cir"
     assert wrapper.count(".control") == 1 and wrapper.rstrip().endswith(".end")
-    dut = inputs["dut.cir"].decode("utf-8")
+    dut = inputs["tt_27c_3.30v.dut.cir"].decode("utf-8")
     assert dut.rstrip().endswith(".end") and ".control" not in dut
     assert ".param sw_stat_mismatch=1" in dut
     assert "m_dc_err" in wrapper and "tran 0.1n $tstop $tstart 0.5n" in wrapper
@@ -154,12 +154,17 @@ def test_grids_are_the_mandated_matrix_and_the_documented_campaign() -> None:
     controls = [u for u in units if "_ctrl" in u.point.corner.name]
     assert len(seeds) == bench.FLOOR_SEEDS * len(bench.SECTIONS)
     assert len(controls) == bench.FLOOR_CONTROL_SEEDS * len(bench.SECTIONS)
-    assert all(".param sw_stat_mismatch=1" in u.inputs["dut.cir"].decode() for u in seeds)
-    assert all(".param sw_stat_mismatch=0" in u.inputs["dut.cir"].decode() for u in controls)
+    assert all(".param sw_stat_mismatch=1" in u.inputs[f"{u.id}.dut.cir"].decode() for u in seeds)
+    assert all(".param sw_stat_mismatch=0" in u.inputs[f"{u.id}.dut.cir"].decode() for u in controls)
+    # every unit stages its circuit under its own name: one shared `dut.cir`
+    # shipped the last unit's bytes to the whole campaign on the first fleet run
+    names = [name for u in units for name in u.inputs]
+    assert len(names) == len(set(names))
+    assert all(f"source {u.id}.dut.cir" in u.deck for u in units)
     for i, unit in enumerate(seeds):
         lines = unit.deck.splitlines()
         assert lines[lines.index(".control") + 1] == f"setseed {bench.SEED_BASE + i % bench.FLOOR_SEEDS}"
-        assert lines[lines.index(".control") + 2] == "source dut.cir"
+        assert lines[lines.index(".control") + 2] == f"source {unit.id}.dut.cir"
 
 
 def _small_signal_capacitances(decks: dict[str, str], biases: list[float]) -> dict[str, list[float]]:

@@ -121,7 +121,8 @@ def plan(
         return tb, [kd.Unit(p, kd.portable_deck(tb, pdk, p)) for p in points]
     if point is not None:
         proc, seed = point[0], int(point[1])
-        return tb, _seeded_units(tb, pdk, proc, [(seed, True)])
+        # seeds below SEED_BASE are the campaign's mismatch-off controls
+        return tb, _seeded_units(tb, pdk, proc, [(seed, seed >= SEED_BASE)])
     seeds = [(s, True) for s in range(SEED_BASE, SEED_BASE + FLOOR_SEEDS)]
     seeds += [(s, False) for s in range(FLOOR_CONTROL_SEEDS)]
     units = [u for proc in processes for u in _seeded_units(tb, pdk, proc, seeds)]
@@ -134,10 +135,10 @@ def _seeded_units(tb, pdk, proc: str, seeds: list[tuple[int, bool]]) -> list[kd.
         name = f"{proc}_s{seed:04d}" if mismatch else f"{proc}_ctrl{seed}"
         point = PvtPoint(Corner(name, SECTIONS[proc], f"{proc}, seed {seed}, mismatch {'on' if mismatch else 'off'}"),
                          FLOOR_TEMPERATURE_C, FLOOR_SUPPLY_V)
-        wrapper, inputs = kd.seeded_deck(kd.portable_deck(tb, pdk, point), seed)
+        deck = kd.portable_deck(tb, pdk, point)
         if not mismatch:
-            inputs["dut.cir"] = inputs["dut.cir"].replace(
-                b".param sw_stat_mismatch=1", b".param sw_stat_mismatch=0")
+            deck = deck.replace(".param sw_stat_mismatch=1", ".param sw_stat_mismatch=0")
+        wrapper, inputs = kd.seeded_deck(deck, seed, f"{point.corner_id}.dut.cir")
         units.append(kd.Unit(point, wrapper, inputs))
     return units
 
@@ -247,14 +248,17 @@ def render_floor_markdown(record: dict) -> str:
               "+ I_leak,err/(V_DD*f) in farads. Per-seed values are in `samples.csv` in the "
               "evidence bundle.", ""]
     lines += ["## Summary"]
+
+    def shown(name: str, value) -> str:
+        return f"{value * 1e18:.4f} aF" if name == "dc_err" else f"{value:.6g}"
+
     for name, st in record["summary"].items():
         if st.get("n", 0) == 0:
             lines.append(f"- `{name}`: no successful measurements")
             continue
-        lines.append(f"- `{name}`: min {_fmt(st['min']) if name == 'dc_err' else st['min']:.6g}, "
-                     f"max {_fmt(st['max']) if name == 'dc_err' else st['max']:.6g}, "
-                     f"mean {_fmt(st['mean']) if name == 'dc_err' else st['mean']:.6g}, "
-                     f"spread {st['spread_pct']:.6g}%")
+        spread = "n/a" if st["spread_pct"] is None else f"{st['spread_pct']:.6g}%"
+        lines.append(f"- `{name}`: min {shown(name, st['min'])}, max {shown(name, st['max'])}, "
+                     f"mean {shown(name, st['mean'])}, spread {spread}")
     lines += [
         "",
         "## Environment",
