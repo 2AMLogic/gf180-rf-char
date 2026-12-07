@@ -355,12 +355,14 @@ Xmn_n3_25i dut_n3_25i phi2_b vss vss nfet_03v3 w=2u l=0.54u
 Xcap_n3_25i dut_n3_25i vbi rf_char_moscap03_q l=25u w=25u
 
 
-* Held-level copies (static gates, no clock): settled DUT levels and DUT DC leakage.
+* Held-level copies (static gates, no clock): settled DUT levels; Vsen_h_* senses
+* the DUT's own DC current at V_DD (the I_leak,err term), apart from switch leakage.
 Vfa_h_n3_10 fa_h_n3_10 0 vdd_val
 Xkelvin_h_n3_10 fa_h_n3_10 sa_h_n3_10 rm2 r_length=2u r_width=0.4u
 Xmp_h_n3_10 dut_h_n3_10 hold_p sa_h_n3_10 vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_n3_10 dut_h_n3_10 hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xcap_h_n3_10 dut_h_n3_10 vbi rf_char_moscap03_q l=10u w=10u
+Vsen_h_n3_10 sen_h_n3_10 0 {vb_dc}
+Xcap_h_n3_10 dut_h_n3_10 sen_h_n3_10 rf_char_moscap03_q l=10u w=10u
 Vfa_l_n3_10 fa_l_n3_10 0 vdd_val
 Xmp_l_n3_10 dut_l_n3_10 hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_n3_10 dut_l_n3_10 hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -368,7 +370,8 @@ Vfa_h_n3_25 fa_h_n3_25 0 vdd_val
 Xkelvin_h_n3_25 fa_h_n3_25 sa_h_n3_25 rm2 r_length=2u r_width=0.4u
 Xmp_h_n3_25 dut_h_n3_25 hold_p sa_h_n3_25 vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_n3_25 dut_h_n3_25 hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xcap_h_n3_25 dut_h_n3_25 vbi rf_char_moscap03_q l=25u w=25u
+Vsen_h_n3_25 sen_h_n3_25 0 {vb_dc}
+Xcap_h_n3_25 dut_h_n3_25 sen_h_n3_25 rf_char_moscap03_q l=25u w=25u
 Vfa_l_n3_25 fa_l_n3_25 0 vdd_val
 Xmp_l_n3_25 dut_l_n3_25 hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_n3_25 dut_l_n3_25 hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -376,7 +379,8 @@ Vfa_h_n6_10 fa_h_n6_10 0 vdd_val
 Xkelvin_h_n6_10 fa_h_n6_10 sa_h_n6_10 rm2 r_length=2u r_width=0.4u
 Xmp_h_n6_10 dut_h_n6_10 hold_p sa_h_n6_10 vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_n6_10 dut_h_n6_10 hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xcap_h_n6_10 dut_h_n6_10 vbi rf_char_moscap06_q l=10u w=10u
+Vsen_h_n6_10 sen_h_n6_10 0 {vb_dc}
+Xcap_h_n6_10 dut_h_n6_10 sen_h_n6_10 rf_char_moscap06_q l=10u w=10u
 Vfa_l_n6_10 fa_l_n6_10 0 vdd_val
 Xmp_l_n6_10 dut_l_n6_10 hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_n6_10 dut_l_n6_10 hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -384,7 +388,8 @@ Vfa_h_n6_25 fa_h_n6_25 0 vdd_val
 Xkelvin_h_n6_25 fa_h_n6_25 sa_h_n6_25 rm2 r_length=2u r_width=0.4u
 Xmp_h_n6_25 dut_h_n6_25 hold_p sa_h_n6_25 vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_n6_25 dut_h_n6_25 hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xcap_h_n6_25 dut_h_n6_25 vbi rf_char_moscap06_q l=25u w=25u
+Vsen_h_n6_25 sen_h_n6_25 0 {vb_dc}
+Xcap_h_n6_25 dut_h_n6_25 sen_h_n6_25 rf_char_moscap06_q l=25u w=25u
 Vfa_l_n6_25 fa_l_n6_25 0 vdd_val
 Xmp_l_n6_25 dut_l_n6_25 hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_n6_25 dut_l_n6_25 hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -392,7 +397,8 @@ Vfa_h_n3_25i fa_h_n3_25i 0 vdd_val
 Xkelvin_h_n3_25i fa_h_n3_25i sa_h_n3_25i rm2 r_length=2u r_width=0.4u
 Xmp_h_n3_25i dut_h_n3_25i hold_p sa_h_n3_25i vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_n3_25i dut_h_n3_25i hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xcap_h_n3_25i dut_h_n3_25i vbi rf_char_moscap03_q l=25u w=25u
+Vsen_h_n3_25i sen_h_n3_25i 0 {vb_dc}
+Xcap_h_n3_25i dut_h_n3_25i sen_h_n3_25i rf_char_moscap03_q l=25u w=25u
 Vfa_l_n3_25i fa_l_n3_25i 0 vdd_val
 Xmp_l_n3_25i dut_l_n3_25i hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_n3_25i dut_l_n3_25i hold_n vss vss nfet_03v3 w=2u l=0.54u

@@ -271,17 +271,6 @@ def render_floor_markdown(record: dict) -> str:
     return "\n".join(lines)
 
 
-def write_text_record(record: dict, text: str, experiment_dir: Path) -> Path:
-    """Append-only write of a custom-rendered record (same contract as
-    `report.write_record`: exclusive create, never overwrites)."""
-    records_dir = experiment_dir / report_mod.RECORDS_DIR
-    records_dir.mkdir(parents=True, exist_ok=True)
-    path = records_dir / f"{record['record_id']}.md"
-    with open(path, "x", encoding="utf-8") as fh:
-        fh.write(text)
-    return path
-
-
 def record(run: kd.Run, experiment: str, processes: list[str], *, subset_reason: str = "") -> Path:
     """Append the harness evidence record for a collected run."""
     tb, _ = plan(experiment, processes)
@@ -290,18 +279,23 @@ def record(run: kd.Run, experiment: str, processes: list[str], *, subset_reason:
     if experiment != FLOOR:
         out = kd.record(
             run, tb, pdk, [u.point for u in run.units], repo_root=REPO_ROOT,
-            extra_files={"klt-sim-report.json": report_bytes},
+            subset_reason=subset_reason, extra_files={"klt-sim-report.json": report_bytes},
         )
         return tb.experiment_dir / report_mod.RECORDS_DIR / f"{out['record_id']}.md"
 
     results = kd.to_results(run, tb, log_dir=None)
     stats = floor_stats(results)
     worst = max((s["three_sigma_f"] for s in stats.values()), default=0.0)
-    started = _dt.datetime.now(_dt.timezone.utc)
+    receipt = run.directory / "submit-receipt.json"
+    launched = json.loads(receipt.read_text()).get("launched_at") if receipt.is_file() else None
+    started = (
+        _dt.datetime.fromisoformat(launched.replace("Z", "+00:00"))
+        if launched else _dt.datetime.now(_dt.timezone.utc)
+    )
     git = report_mod.git_provenance(REPO_ROOT)
     record_id, bundle = report_mod.reserve_record_id(REPO_ROOT, tb.experiment_dir, started, git)
     try:
-        report_mod.freeze(tb, bundle / "frozen")
+        testbench.freeze(tb, bundle / "frozen")
         (bundle / "klt-sim-report.json").write_bytes(report_bytes)
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\n")
@@ -326,7 +320,8 @@ def record(run: kd.Run, experiment: str, processes: list[str], *, subset_reason:
         )
         out = report_mod.build_record(
             replace(tb, evidence=evidence), pdk, [u.point for u in run.units], results,
-            kd.engine_version(run), REPO_ROOT, record_id, started.isoformat(), 0.0,
+            kd.engine_version(run), REPO_ROOT, record_id, started.isoformat(),
+            sum(r.seconds for r in results),
             subset_reason=subset_reason or (
                 "seeded mismatch campaign at 27 C and nominal supply: the floor is a "
                 "local-mismatch statistic per process corner, not a PVT sweep"),
@@ -339,7 +334,7 @@ def record(run: kd.Run, experiment: str, processes: list[str], *, subset_reason:
         )
         out["_floor_stats"] = stats
         report_mod.write_netlist_snapshot(tb, tb.experiment_dir, record_id)
-        path = write_text_record(out, render_floor_markdown(out), tb.experiment_dir)
+        path = kd.write_record_text(out, render_floor_markdown(out), tb.experiment_dir)
     except BaseException as exc:
         report_mod.mark_incomplete(bundle, f"record aborted: {type(exc).__name__}: {exc}")
         raise

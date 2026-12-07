@@ -39,6 +39,7 @@ if str(SIM_DIR) not in sys.path:
 
 from harness import report as report_mod  # noqa: E402
 from harness import runner  # noqa: E402
+from harness import testbench as testbench_mod  # noqa: E402
 from harness.corners import PvtPoint  # noqa: E402
 from harness.pdk import Pdk  # noqa: E402
 from harness.testbench import Testbench  # noqa: E402
@@ -454,6 +455,30 @@ def engine_version(run: Run) -> str:
     return str(env.get("engine_version") or "ngspice (klt sim worker)")
 
 
+def render_record_markdown(record: dict, repo_root: Path, experiment_dir: Path) -> str:
+    """The harness's own record text, with the evidence-bundle location corrected.
+
+    `report.render_markdown` prints the bundle relative to `sim/<experiment>/`;
+    an experiment that lives deeper (here `sim/benches/<family>/<experiment>/`)
+    needs its real path relative to the repository root.
+    """
+    text = report_mod.render_markdown(record)
+    shown = f"`sim/{record['experiment']}/`"
+    actual = "`" + experiment_dir.relative_to(repo_root).as_posix() + "/`"
+    return text.replace(shown, actual) if shown in text else text
+
+
+def write_record_text(record: dict, text: str, experiment_dir: Path) -> Path:
+    """Append-only write of a record rendered by `render_record_markdown` (the
+    same exclusive-create contract as `report.write_record`)."""
+    records_dir = experiment_dir / report_mod.RECORDS_DIR
+    records_dir.mkdir(parents=True, exist_ok=True)
+    path = records_dir / f"{record['record_id']}.md"
+    with open(path, "x", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
 def record(
     run: Run,
     tb: Testbench,
@@ -465,21 +490,28 @@ def record(
     statistical_convention: str = "",
     extra_evidence: dict[str, str] | None = None,
     extra_files: dict[str, bytes] | None = None,
-    retain_points: bool = True,
 ) -> dict:
-    """Reserve, build and append one harness evidence record for a grid.
+    """Reserve, build and append one harness evidence record for a collected grid.
 
-    The bundle keeps the frozen inputs, each point's deck and log (unless
-    `retain_points=False`, for a seeded campaign whose decks differ by one
-    line) and `extra_files` -- typically the `klt sim` report, which is the
-    proof the grid ran on the batch fleet (job id under `environment.remote`).
+    The bundle keeps the frozen inputs, each point's deck and log, and
+    `extra_files` -- typically the `klt sim` report, which is the proof the
+    grid ran on the batch fleet (job id under `environment.remote`). The
+    record starts when the fleet job launched (its submit receipt) and its
+    wall time is the engine time summed over the units.
     """
-    started = _dt.datetime.now(_dt.timezone.utc)
+    receipt = run.directory / "submit-receipt.json"
+    launched = None
+    if receipt.is_file():
+        launched = json.loads(receipt.read_text()).get("launched_at")
+    started = (
+        _dt.datetime.fromisoformat(launched.replace("Z", "+00:00"))
+        if launched else _dt.datetime.now(_dt.timezone.utc)
+    )
     git = report_mod.git_provenance(repo_root)
     record_id, bundle = report_mod.reserve_record_id(repo_root, tb.experiment_dir, started, git)
     try:
-        report_mod.freeze(tb, bundle / "frozen")
-        results = to_results(run, tb, log_dir=bundle if retain_points else None)
+        testbench_mod.freeze(tb, bundle / "frozen")
+        results = to_results(run, tb, log_dir=bundle)
         for name, data in (extra_files or {}).items():
             (bundle / name).write_bytes(data)
         evidence = tb.evidence
@@ -495,14 +527,15 @@ def record(
             repo_root,
             record_id,
             started.isoformat(),
-            0.0,
+            sum(r.seconds for r in results),
             subset_reason=subset_reason,
             statistical_convention=statistical_convention,
             git=git,
             evidence_dir=bundle,
         )
         report_mod.write_netlist_snapshot(recorded, tb.experiment_dir, record_id)
-        report_mod.write_record(record_dict, tb.experiment_dir)
+        write_record_text(record_dict, render_record_markdown(record_dict, repo_root, tb.experiment_dir),
+                          tb.experiment_dir)
     except BaseException as exc:
         report_mod.mark_incomplete(bundle, f"record aborted: {type(exc).__name__}: {exc}")
         raise

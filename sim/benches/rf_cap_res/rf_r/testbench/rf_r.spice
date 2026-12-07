@@ -105,12 +105,14 @@ Xmn_pplusu dut_pplusu phi2_b vss vss nfet_03v3 w=2u l=0.54u
 Xr_pplusu dut_pplusu dut_pplusu vdd pplus_u r_length=32u r_width=6u
 
 
-* Held-level copies (static gates, no clock): settled DUT levels and DUT DC leakage.
+* Held-level copies (static gates, no clock): settled DUT levels; Vsen_h_* senses
+* the DUT's own DC current at V_DD (the I_leak,err term), apart from switch leakage.
 Vfa_h_npolyf fa_h_npolyf 0 vdd_val
 Xkelvin_h_npolyf fa_h_npolyf sa_h_npolyf rm2 r_length=2u r_width=0.4u
 Xmp_h_npolyf dut_h_npolyf hold_p sa_h_npolyf vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_npolyf dut_h_npolyf hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xr_h_npolyf dut_h_npolyf dut_h_npolyf vss npolyf_u r_length=60u r_width=20u
+Vsen_h_npolyf sen_h_npolyf 0 0
+Xr_h_npolyf dut_h_npolyf dut_h_npolyf sen_h_npolyf npolyf_u r_length=60u r_width=20u
 Vfa_l_npolyf fa_l_npolyf 0 vdd_val
 Xmp_l_npolyf dut_l_npolyf hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_npolyf dut_l_npolyf hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -118,7 +120,8 @@ Vfa_h_ppolyf fa_h_ppolyf 0 vdd_val
 Xkelvin_h_ppolyf fa_h_ppolyf sa_h_ppolyf rm2 r_length=2u r_width=0.4u
 Xmp_h_ppolyf dut_h_ppolyf hold_p sa_h_ppolyf vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_ppolyf dut_h_ppolyf hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xr_h_ppolyf dut_h_ppolyf dut_h_ppolyf vss ppolyf_u r_length=56u r_width=20u
+Vsen_h_ppolyf sen_h_ppolyf 0 0
+Xr_h_ppolyf dut_h_ppolyf dut_h_ppolyf sen_h_ppolyf ppolyf_u r_length=56u r_width=20u
 Vfa_l_ppolyf fa_l_ppolyf 0 vdd_val
 Xmp_l_ppolyf dut_l_ppolyf hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_ppolyf dut_l_ppolyf hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -126,7 +129,8 @@ Vfa_h_ppolyf1k fa_h_ppolyf1k 0 vdd_val
 Xkelvin_h_ppolyf1k fa_h_ppolyf1k sa_h_ppolyf1k rm2 r_length=2u r_width=0.4u
 Xmp_h_ppolyf1k dut_h_ppolyf1k hold_p sa_h_ppolyf1k vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_ppolyf1k dut_h_ppolyf1k hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xr_h_ppolyf1k dut_h_ppolyf1k dut_h_ppolyf1k vss ppolyf_u_1k r_length=35u r_width=35u
+Vsen_h_ppolyf1k sen_h_ppolyf1k 0 0
+Xr_h_ppolyf1k dut_h_ppolyf1k dut_h_ppolyf1k sen_h_ppolyf1k ppolyf_u_1k r_length=35u r_width=35u
 Vfa_l_ppolyf1k fa_l_ppolyf1k 0 vdd_val
 Xmp_l_ppolyf1k dut_l_ppolyf1k hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_ppolyf1k dut_l_ppolyf1k hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -134,7 +138,8 @@ Vfa_h_nplusu fa_h_nplusu 0 vdd_val
 Xkelvin_h_nplusu fa_h_nplusu sa_h_nplusu rm2 r_length=2u r_width=0.4u
 Xmp_h_nplusu dut_h_nplusu hold_p sa_h_nplusu vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_nplusu dut_h_nplusu hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xr_h_nplusu dut_h_nplusu dut_h_nplusu vss nplus_u r_length=95u r_width=6u
+Vsen_h_nplusu sen_h_nplusu 0 0
+Xr_h_nplusu dut_h_nplusu dut_h_nplusu sen_h_nplusu nplus_u r_length=95u r_width=6u
 Vfa_l_nplusu fa_l_nplusu 0 vdd_val
 Xmp_l_nplusu dut_l_nplusu hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_nplusu dut_l_nplusu hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -142,7 +147,8 @@ Vfa_h_pplusu fa_h_pplusu 0 vdd_val
 Xkelvin_h_pplusu fa_h_pplusu sa_h_pplusu rm2 r_length=2u r_width=0.4u
 Xmp_h_pplusu dut_h_pplusu hold_p sa_h_pplusu vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_pplusu dut_h_pplusu hold_p vss vss nfet_03v3 w=2u l=0.54u
-Xr_h_pplusu dut_h_pplusu dut_h_pplusu vdd pplus_u r_length=32u r_width=6u
+Vsen_h_pplusu sen_h_pplusu 0 vdd_val
+Xr_h_pplusu dut_h_pplusu dut_h_pplusu sen_h_pplusu pplus_u r_length=32u r_width=6u
 Vfa_l_pplusu fa_l_pplusu 0 vdd_val
 Xmp_l_pplusu dut_l_pplusu hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_pplusu dut_l_pplusu hold_n vss vss nfet_03v3 w=2u l=0.54u
