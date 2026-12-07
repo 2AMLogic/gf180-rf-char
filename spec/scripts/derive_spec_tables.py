@@ -91,7 +91,7 @@ def derive_rft_cbcm_estimates() -> list[dict[str, object]]:
     charge integrals and C_gg,sat / Cbar_gg conversion factors).
     """
     vdd = 3.3
-    f_cbcm = 10e6
+    f_cbcm = 6.25e6  # 25 MHz Run 3 CLK / (2 * eff_div_min=2) per pinned cbcm_drive.sv
     # (family, device, toxe_nm, abs_vth0, w_min_um, l_min_um, w_max_um, l_max_um)
     devices = [
         ("RF-T-3V", "nfet_03v3", 8.0, 0.708, 40.0, 0.28, 640.0, 1.0),
@@ -430,7 +430,7 @@ def print_tables() -> None:
         print(
             f"  {r['family']:8s} {r['device']:14s} | Cox={r['cox_ff_um2']:.2f} fF/um2 "
             f"inv_frac={r['inv_frac']:.3f} | Cbar={r['cbar_min_ff']:5.1f}..{r['cbar_max_ff']:6.0f} fF "
-            f"| dI@10MHz={r['di_min_ua']:4.2f}..{r['di_max_ua']:4.0f} uA"
+            f"| dI@6.25MHz={r['di_min_ua']:4.2f}..{r['di_max_ua']:4.0f} uA"
         )
 
     print("\n=== R5: Cumulative Cut Order (Cuts 1-9) ===")

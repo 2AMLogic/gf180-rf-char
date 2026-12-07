@@ -14,7 +14,8 @@ die can be measured with digital and DC signals only (no probe station), plus
 large arrays that bound metal-short, metal-open, gate-oxide and MIM defect
 densities. The open PDK's models have little published silicon correlation at
 gigahertz frequencies and no published defect densities; this chip is meant to
-produce those numbers. The list of questions comes from a published
+measure those on-die RF quantities and bound those defect densities (as 95%
+Poisson upper bounds). The list of questions comes from a published
 characterization wish-list written for an open GF180 transceiver design
 ([characterization-chip.md](https://github.com/deepai-org/svalbard/blob/main/docs/characterization-chip.md)).
 
