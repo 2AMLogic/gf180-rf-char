@@ -35,7 +35,10 @@ designed and verified by AI agents — a **mixed-signal** block.
   on-die reference (CBCM no-device branch, unloaded/fixed-C reference
   oscillator, or detector calibration path), plus the question it answers and
   the readout that answers it. If nobody can say what a structure settles, or
-  it lacks its on-die reference, cut it. (Replaces the earlier probe-frame
+  it lacks its on-die reference, cut it. One declared exception: a DUT the
+  ratified spec itself lists as expected-unqualifiable (below the CBCM
+  qualification floor) or bias-limited is kept, reported as unresolved or
+  bias-limited and never as a measured value (`spec/0001` R1 governs). (Replaces the earlier probe-frame
   de-embedding-dummy rule per operator direction 2026-12-06.)
 - **Do not claim model accuracy.** This chip exists because the PDK models are
   unverified at these frequencies. A simulation here checks that an on-die
