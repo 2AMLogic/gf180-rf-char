@@ -1,0 +1,59 @@
+{
+  "macro": "rf_char_block",
+  "pdk": "gf180mcuD (5LM, 11K Metal5, Option-B 2.0 fF/um^2 MIM)",
+  "outline_um": [
+    0.0,
+    0.0,
+    540.0,
+    560.0
+  ],
+  "area_mm2": 0.3024,
+  "fits_run3_region_um": [
+    0.0,
+    0.0,
+    1748.0,
+    2100.0
+  ],
+  "gds_sha256": "032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285",
+  "pin_count": 54,
+  "standalone_cells": [
+    "def_ms_m2",
+    "def_ms_m3",
+    "def_ms_m4",
+    "def_ms_m5",
+    "def_mc_m2",
+    "def_mc_m3",
+    "def_mc_m4",
+    "def_mc_m5",
+    "rf_mim_bank",
+    "ro21_3v3",
+    "ro21_6v0",
+    "cbcm_blank_pair",
+    "cbcm_mim_pair"
+  ],
+  "density_fill": {
+    "extent_nm": [
+      0,
+      0,
+      540000,
+      560000
+    ],
+    "density_pct": {
+      "COMP": 36.646,
+      "Poly2": 46.889,
+      "Metal1": 53.729,
+      "Metal2": 50.436,
+      "Metal3": 45.544,
+      "Metal4": 58.374,
+      "Metal5": 56.176
+    }
+  },
+  "experiments_covered": [
+    "rf-infra (CBCM blank-vs-blank calibration pair on F1..S2 + driven GUARD + phase driver)",
+    "rf-cap (RF-M 10x10 um & 25x25 um Option-B MIM scaling pair + 1.25 pF CBCM DUT/ref pair on F3..S4)",
+    "rf-def-cap (DEF-MIM 3,750 um^2 isolated-bottom-plate section)",
+    "rf-def-met (DEF-MS 4-wire Kelvin serpentines & DEF-MC combs on Metal2..Metal5)",
+    "rf-t-3v (21-stage gate-enabled 3.3 V thin-oxide reference ring oscillator -> freq_counter.osc_in[1])",
+    "rf-t-6v (21-stage gate-enabled 6.0 V Dualgate reference ring oscillator -> freq_counter.osc_in[2])"
+  ]
+}
