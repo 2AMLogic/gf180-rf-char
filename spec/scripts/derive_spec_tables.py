@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import math
+from pathlib import Path
+import re
 import sys
 
 EPS0_F_PER_M = 8.854187817e-12
@@ -130,12 +132,12 @@ EXPERIMENTS = [
     ("rf-t-6v", 0.28, 0, 3, 3, 2, 0.8, False, ("rf-infra",)),
     ("rf-t-10v", 0.28, 0, 3, 3, 2, 0.7, False, ("rf-infra",)),
     ("rf-t-nvt", 0.14, 0, 2, 3, 2, 0.8, False, ("rf-infra",)),
-    ("rf-cap", 0.10, 0, 3, 2, 3, 0.9, False, ("rf-infra",)),
+    ("rf-cap", 0.24, 0, 3, 2, 3, 0.9, False, ("rf-infra",)),
     ("rf-r", 0.06, 0, 2, 2, 2, 0.9, False, ("rf-infra",)),
     ("rf-tl", 0.40, 0, 2, 2, 2, 0.8, False, ("rf-infra",)),
     ("rf-l-base", 0.18, 0, 3, 3, 2, 0.7, False, ("rf-infra",)),
     ("rf-l-sweep", 0.78, 0, 2, 3, 2, 0.7, False, ("rf-l-base",)),
-    ("rf-v", 0.22, 0, 2, 3, 2, 0.7, False, ("rf-l-base",)),
+    ("rf-v", 0.27, 0, 2, 3, 2, 0.7, False, ("rf-l-base",)),
     ("rf-sub-near", 0.12, 0, 2, 3, 2, 0.6, False, ("rf-infra",)),
     ("rf-sub-far", 0.36, 0, 2, 2, 1, 0.6, False, ("rf-sub-near",)),
     ("rf-def-cap", 0.18, 0, 3, 3, 2, 0.8, True, ("rf-infra",)),
@@ -150,8 +152,8 @@ CUT_SEQUENCE = [
     "rf-sub-far",
     "rf-def-met",
     "rf-tl",
-    "rf-t-10v",
     "rf-v",
+    "rf-t-10v",
     "rf-t-6v",
 ]
 
@@ -167,16 +169,86 @@ SLOT_CORES_MM2 = {
 # Published "% of core" cells of the 0003 cumulative cut table, in the order
 # 1x1, 1x0p5, 0p5x1, box_4p25, 0p5x0p5 (rounded to whole percent).
 PUBLISHED_CUT_PCT = [
-    (44, 114, 128, 134, 329),
-    (32, 82, 93, 97, 239),
-    (26, 67, 75, 79, 194),
-    (23, 60, 67, 71, 173),
-    (19, 48, 54, 56, 139),
-    (15, 40, 45, 47, 115),
-    (13, 34, 39, 40, 99),
-    (12, 30, 34, 35, 87),
-    (9, 24, 27, 29, 70),
+    (46, 117, 132, 139, 340),
+    (34, 86, 97, 102, 250),
+    (27, 71, 80, 84, 205),
+    (25, 64, 72, 75, 184),
+    (20, 52, 58, 61, 149),
+    (17, 44, 49, 52, 126),
+    (15, 38, 43, 45, 111),
+    (13, 33, 37, 39, 95),
+    (11, 27, 31, 32, 78),
 ]
+
+
+def check_swept_bias_decap() -> None:
+    """Verify local option-B MIM decap sizing for swept-bias CBCM families.
+
+    Option-B MIM density is 2.0 fF/um^2 (2000 pF/mm^2). Each swept-bias family
+    bounds multiplicative bias-node ripple delta_Vb = C_DUT / (C_dec + C_DUT) <= 1%.
+    """
+    mim_pf_per_mm2 = 2000.0
+    families = [
+        # (name, c_dut_max_pf, c_dec_pf, plate_mm2_expected, budget_mm2)
+        ("RF-S", 2.49, 250.0, 0.125, 0.14),
+        ("RF-V", 0.80, 80.0, 0.040, 0.05),
+    ]
+    for name, c_dut, c_dec, plate_exp, budget in families:
+        ripple = c_dut / (c_dec + c_dut)
+        assert ripple <= 0.01, f"{name} ripple {ripple:.4f} exceeds 1%"
+        plate_mm2 = c_dec / mim_pf_per_mm2
+        assert abs(plate_mm2 - plate_exp) < 1e-9, (
+            f"{name} plate area {plate_mm2} != {plate_exp}"
+        )
+        assert budget >= plate_mm2, f"{name} budget {budget} < plate area {plate_mm2}"
+
+
+def check_markdown_tables(by_id: dict[str, dict[str, object]]) -> None:
+    """Cross-check published markdown tables in spec/ against EXPERIMENTS and DUT counts."""
+    spec_dir = Path(__file__).resolve().parent.parent
+    die_plan = (spec_dir / "0003-die-plan.md").read_text(encoding="utf-8")
+    row_re = re.compile(
+        r"^\|\s*`(rf-[a-z0-9-]+)`\s*\|[^|]+\|\s*([0-9.]+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|"
+        r"\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|\s*([0-9.]+)\s*\|",
+        re.MULTILINE,
+    )
+    found = {}
+    for m in row_re.finditer(die_plan):
+        eid = m.group(1)
+        found[eid] = (
+            float(m.group(2)),
+            int(m.group(3)),
+            float(m.group(9)),
+            float(m.group(10)),
+        )
+    assert set(found.keys()) == set(by_id.keys()), (
+        f"0003 table IDs mismatch: {set(found.keys()) ^ set(by_id.keys())}"
+    )
+    for eid, (area, pads, val, vpm) in found.items():
+        exp = by_id[eid]
+        assert abs(area - float(exp["area"])) < 1e-9, f"{eid} area mismatch"
+        assert pads == int(exp["pads"]), f"{eid} pads mismatch"
+        assert abs(val - float(exp["val"])) < 0.05, f"{eid} val mismatch"
+        assert abs(vpm - float(exp["vpm"])) < 0.1, f"{eid} val/mm2 mismatch"
+
+    smap = (spec_dir / "structure-map.md").read_text(encoding="utf-8")
+    dut_re = re.compile(
+        r"^\|\s*`(RF-(?!INFRA\b)[A-Z0-9-]+)`.*?\*\*(\d+)\s+(?:DUTs|lines|pairs|spirals)\b",
+        re.MULTILINE,
+    )
+    parsed_duts = {m.group(1): int(m.group(2)) for m in dut_re.finditer(smap)}
+    assert len(parsed_duts) == 11, f"expected 11 RF families, got {parsed_duts}"
+    assert sum(parsed_duts.values()) == 122, (
+        f"structure-map.md DUT sum {sum(parsed_duts.values())} != 122 ({parsed_duts})"
+    )
+    tot_rf_m = re.search(
+        r"^\|\s*\*\*Total RF\*\*.*\*\*`([0-9.]+)\s*mm²`\*\*\s*\|$", smap, re.MULTILINE
+    )
+    assert tot_rf_m is not None, "Total RF row not found in structure-map.md"
+    rf_total = sum(float(v["area"]) for v in by_id.values() if not v["is_arr"])
+    assert abs(float(tot_rf_m.group(1)) - rf_total) < 1e-9, (
+        f"structure-map.md Total RF {tot_rf_m.group(1)} != {rf_total:.2f}"
+    )
 
 
 def tank_f_ghz(l_nh: float, c_pf: float) -> float:
@@ -198,6 +270,7 @@ def check_rfv_tank_band() -> None:
 
 def run_checks() -> None:
     check_rfv_tank_band()
+    check_swept_bias_decap()
     # 1. Poisson 95% upper bounds
     ub_rows = derive_poisson_upper_bounds()
     expected_ub_1 = [
@@ -273,11 +346,11 @@ def run_checks() -> None:
     rf_total = sum(v["area"] for v in by_id.values() if not v["is_arr"])
     arr_1site = by_id["rf-def-cap"]["area"] + by_id["rf-def-met"]["area"]
     arr_3site = arr_1site + by_id["rf-def-rep3"]["area"]
-    assert abs(rf_total - 3.36) < 1e-9
+    assert abs(rf_total - 3.55) < 1e-9
     assert abs(arr_1site - 0.78) < 1e-9
     assert abs(arr_3site - 2.34) < 1e-9
-    assert abs((rf_total + arr_1site) - 4.14) < 1e-9
-    assert abs((rf_total + arr_3site) - 5.70) < 1e-9
+    assert abs((rf_total + arr_1site) - 4.33) < 1e-9
+    assert abs((rf_total + arr_3site) - 5.89) < 1e-9
 
     val_15 = sum(v["val"] for k, v in by_id.items() if k != "rf-def-rep3")
     val_16 = sum(v["val"] for v in by_id.values())
@@ -287,9 +360,18 @@ def run_checks() -> None:
     # Shared Run 3 baseline fit check
     baseline_mm2 = 4.892
     cap_1x1 = 0.85 * SLOT_CORES_MM2["1x1"]
-    assert abs((baseline_mm2 + 4.14) - 9.032) < 1e-9
-    assert baseline_mm2 + 4.14 + 0.99 + 0.93 <= cap_1x1
-    assert baseline_mm2 + 5.70 <= cap_1x1
+    cut3_total = rf_total + arr_1site - by_id["rf-l-sweep"]["area"]
+    assert abs(cut3_total - 3.55) < 1e-9
+    assert abs((baseline_mm2 + 4.33) - 9.222) < 1e-9
+    assert abs((baseline_mm2 + cut3_total + 0.99 + 0.93) - 10.362) < 1e-9
+    assert baseline_mm2 + cut3_total + 0.99 + 0.93 + 0.15 <= cap_1x1
+    assert baseline_mm2 + 4.33 + 0.99 + 0.15 <= cap_1x1
+    assert baseline_mm2 + 5.89 <= cap_1x1
+    assert cut3_total <= 0.85 * SLOT_CORES_MM2["1x0p5"]
+    assert cut3_total <= 0.85 * SLOT_CORES_MM2["0p5x1"]
+    assert cut3_total <= 0.85 * SLOT_CORES_MM2["box_4p25"]
+
+    check_markdown_tables(by_id)
 
     # Published "% of core" columns of the cumulative cut table
     act = set(by_id.keys())
