@@ -145,8 +145,8 @@ reduced row.
 
 ### What is recorded — five corners × three temperatures, Monte Carlo floors, post-layout floors
 
-The current set is `20261208-0741{28,29,30,32}-590698b` (minted at `590698b`, a clean
-tree; the id's sha is `HEAD` at mint
+The current set is `20261208-0805{27,29,30,31}-5d5d8e5` (minted at `5d5d8e5`, a clean
+tree; the `(dirty)` stamp on the last three is the per-family loop sampling git after the first record wrote its files; the id's sha is `HEAD` at mint
 time, not the merge commit). 2,604 corner rows, no errored row; the ids are minted at record time
 and the earlier sets stay as evidence.
 
@@ -216,7 +216,9 @@ Findings the records state:
 
 ### Record lineage
 
-`20261208-0741{28,29,30,32}-590698b` supersede `20261208-0638{38,39,41,42}-4042007`
+`20261208-0805{27,29,30,31}-5d5d8e5` supersede `20261208-0741{28,29,30,32}-590698b`
+(same data, same reduction; the record header now states the ideal-source DC Kelvin premise and
+that the `## Summary` envelope is raw-row), which supersede `20261208-0638{38,39,41,42}-4042007`
 (same data, re-reduced: the geometries that miss a qualification floor are published
 as `unresolved` instead of as measured `C̄_gg` / `Δt_d`; `spec/0001` R1/R2), which
 supersede `20261208-0259{20..23}-3b5cfbd`, which
