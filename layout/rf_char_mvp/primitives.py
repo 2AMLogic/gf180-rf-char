@@ -58,6 +58,7 @@ L_M3_RES = (110, 13)
 L_M4_RES = (110, 14)
 L_M5_RES = (110, 15)
 L_DIODE_MK = (115, 5)
+L_IND_MK = (151, 5)
 
 L_CAP_MK = (117, 5)
 L_MIM_L_MK = (117, 10)

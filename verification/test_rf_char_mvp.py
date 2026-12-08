@@ -201,6 +201,12 @@ def test_rf_char_block_slot_b_expansion() -> None:
         assert rep["cob_passivation_check"]["layer_37_0_shapes"] == 0
         assert rep["cob_passivation_check"]["ldmos_210_226_shapes"] == 0
         assert rep["cob_passivation_check"]["m5_pdn_corridor_shapes"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["status"] == "clean"
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dcf1a_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dcf12_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dpf14_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dpf1_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["ind_mk_polygons"] >= 3
         assert rep["drc"]["top"]["status"] == "clean"
         assert rep["drc"]["top"]["violations"] == 0
         assert len(rep["drc"]["cells"]) == 23
