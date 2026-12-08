@@ -118,6 +118,25 @@ def test_varactor_charge_form_is_the_integral_of_the_pdk_cv():
     assert run.c_var_fF_um2(3.3) > 3.98 and run.c_var_fF_um2(-3.3) < 0.93  # model end-points 3.991 / 0.925
 
 
+def test_probe_creates_runs_dir_on_a_fresh_tree(tmp_path, monkeypatch):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    runs, requests = tmp_path / "runs", tmp_path / "requests"
+    monkeypatch.setattr(run, "RUNS", runs)
+    monkeypatch.setattr(run, "REQUESTS", requests)
+    calls: list[list[str]] = []
+
+    def fake_klt(args: list[str], timeout: int = 7200) -> dict:
+        calls.append(args)
+        return {"_exit_code": 0}
+
+    monkeypatch.setattr(run, "run_klt", fake_klt)
+    assert run.cmd_probe("startup") == 0
+    probe = runs / "startup.probe.json"
+    assert probe.exists() and json.loads(probe.read_text())["backend"] == "local"
+    assert calls and calls[0][0] == str(probe)
+    assert not requests.exists()
+
+
 # ------------------------------------------------------------------ klt verification
 @pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
 def test_rf_lc_cells_drc_lvs_and_connectivity():

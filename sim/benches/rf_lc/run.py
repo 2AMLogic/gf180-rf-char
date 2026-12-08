@@ -528,7 +528,7 @@ def _report_path(name: str) -> Path:
 
 def cmd_probe(name: str) -> int:
     """One unit on the local backend (a debug probe is allowed on the host)."""
-    REQUESTS.mkdir(parents=True, exist_ok=True)
+    RUNS.mkdir(parents=True, exist_ok=True)
     single = _single_unit(BUILDERS[name]())
     single["netlist"] = str(HERE / Path(single["netlist"]).name)
     rp = RUNS / f"{name}.probe.json"  # `runs/` is gitignored; never write a probe into requests/
