@@ -66,10 +66,10 @@ DEFAULT_PDK_GF180D = (
     else (Path.home() / ".ciel" / "gf180mcuD")
 ).resolve()
 
-EXPECTED_LVS_DEVICES = 6779
-EXPECTED_LVS_NETS = 2445
-SLOT_B_EXPECTED_LVS_DEVICES = 9748
-SLOT_B_EXPECTED_LVS_NETS = 3655
+EXPECTED_LVS_DEVICES = 6800
+EXPECTED_LVS_NETS = 2452
+SLOT_B_EXPECTED_LVS_DEVICES = 9781
+SLOT_B_EXPECTED_LVS_NETS = 3666
 EXPECTED_LVS_PINS = 83
 EXPECTED_STANDALONE_CELLS = 17
 SLOT_B_EXPECTED_STANDALONE_CELLS = 23
@@ -297,7 +297,7 @@ def check_precheck_dummy_merge_and_dcf1a(build_dir: Path, *, variant: str = "slo
     ):
         r_drawn = db.Region(top.begin_shapes_rec(ly.layer(lnum, 0)))
         r_dummy = db.Region(top.begin_shapes_rec(ly.layer(lnum, 4))).merged()
-        if variant == "slot_b" and lnum != 30:
+        if lnum != 30:
             dummy_slivers = r_dummy.width_check(1_200, False, db.Metrics.Euclidian).size()
             if dummy_slivers != 0:
                 raise AssertionError(f"{lname} dummy fill contains {dummy_slivers} slivers < 1.20 um wide")
@@ -311,45 +311,44 @@ def check_precheck_dummy_merge_and_dcf1a(build_dir: Path, *, variant: str = "slo
         merged_checks[lname] = {"merged_width_violations": 0, "merged_space_violations": 0}
 
     res: dict[str, object] = {"status": "clean", "layers": merged_checks}
-    if variant == "slot_b":
-        ext = db.Region(top.bbox())
-        comp = db.Region(top.begin_shapes_rec(ly.layer(22, 0))).merged()
-        comp_d = db.Region(top.begin_shapes_rec(ly.layer(22, 4))).merged()
-        poly_d = db.Region(top.begin_shapes_rec(ly.layer(30, 4))).merged()
-        ndmy = db.Region(top.begin_shapes_rec(ly.layer(111, 5))).merged()
-        res_mk = db.Region(top.begin_shapes_rec(ly.layer(110, 5))).merged()
-        pad = db.Region(top.begin_shapes_rec(ly.layer(37, 0))).merged()
-        ind_mk = db.Region(top.begin_shapes_rec(ly.layer(*L_IND_MK))).merged()
-        nw = db.Region(top.begin_shapes_rec(ly.layer(21, 0))).merged()
-        dnw = db.Region(top.begin_shapes_rec(ly.layer(12, 0))).merged()
-        lvpw = db.Region(top.begin_shapes_rec(ly.layer(204, 0))).merged()
-        dg = db.Region(top.begin_shapes_rec(ly.layer(55, 0))).merged()
+    ext = db.Region(top.bbox())
+    comp = db.Region(top.begin_shapes_rec(ly.layer(22, 0))).merged()
+    comp_d = db.Region(top.begin_shapes_rec(ly.layer(22, 4))).merged()
+    poly_d = db.Region(top.begin_shapes_rec(ly.layer(30, 4))).merged()
+    ndmy = db.Region(top.begin_shapes_rec(ly.layer(111, 5))).merged()
+    res_mk = db.Region(top.begin_shapes_rec(ly.layer(110, 5))).merged()
+    pad = db.Region(top.begin_shapes_rec(ly.layer(37, 0))).merged()
+    ind_mk = db.Region(top.begin_shapes_rec(ly.layer(*L_IND_MK))).merged()
+    nw = db.Region(top.begin_shapes_rec(ly.layer(21, 0))).merged()
+    dnw = db.Region(top.begin_shapes_rec(ly.layer(12, 0))).merged()
+    lvpw = db.Region(top.begin_shapes_rec(ly.layer(204, 0))).merged()
+    dg = db.Region(top.begin_shapes_rec(ly.layer(55, 0))).merged()
 
-        dcf1a_l1 = (
-            ndmy
-            + res_mk
-            + pad
-            + ind_mk
-            + (nw.sized(1_000) - nw.sized(-1_000))
-            + (dnw.sized(2_000) - dnw.sized(-2_000))
-            + (lvpw.sized(1_000) - lvpw.sized(-1_000))
-            + (dg.sized(1_000) - dg.sized(-1_000))
-        )
-        dcf1a_l2 = (ext - (comp + comp_d) - dcf1a_l1).sized(-10_000).sized(10_000)
-        if not dcf1a_l2.is_empty():
-            raise AssertionError(f"Slot B DCF.1a active-free gap check failed with {dcf1a_l2.count()} polygons")
-        dcf12 = comp_d.separation_check(ind_mk, 3_000, False, db.Metrics.Euclidian).size()
-        dpf14 = poly_d.separation_check(ind_mk, 3_000, False, db.Metrics.Euclidian).size()
-        dpf1 = poly_d.not_covering(comp_d).count()
-        if dcf12 != 0 or dpf14 != 0 or dpf1 != 0:
-            raise AssertionError(f"Slot B IND_MK/dummy rules failed: DCF.12={dcf12}, DPF.14={dpf14}, DPF.1={dpf1}")
-        if ind_mk.is_empty():
-            raise AssertionError("Slot B expected non-empty IND_MK (151/5) over LC spiral keepouts")
-        res["dcf1a_violations"] = 0
-        res["dcf12_violations"] = 0
-        res["dpf14_violations"] = 0
-        res["dpf1_violations"] = 0
-        res["ind_mk_polygons"] = ind_mk.count()
+    dcf1a_l1 = (
+        ndmy
+        + res_mk
+        + pad
+        + ind_mk
+        + (nw.sized(1_000) - nw.sized(-1_000))
+        + (dnw.sized(2_000) - dnw.sized(-2_000))
+        + (lvpw.sized(1_000) - lvpw.sized(-1_000))
+        + (dg.sized(1_000) - dg.sized(-1_000))
+    )
+    dcf1a_l2 = (ext - (comp + comp_d) - dcf1a_l1).sized(-10_000).sized(10_000)
+    if not dcf1a_l2.is_empty():
+        raise AssertionError(f"{variant} DCF.1a active-free gap check failed with {dcf1a_l2.count()} polygons")
+    dcf12 = comp_d.separation_check(ind_mk, 3_000, False, db.Metrics.Euclidian).size()
+    dpf14 = poly_d.separation_check(ind_mk, 3_000, False, db.Metrics.Euclidian).size()
+    dpf1 = poly_d.not_covering(comp_d).count()
+    if dcf12 != 0 or dpf14 != 0 or dpf1 != 0:
+        raise AssertionError(f"{variant} IND_MK/dummy rules failed: DCF.12={dcf12}, DPF.14={dpf14}, DPF.1={dpf1}")
+    if ind_mk.is_empty():
+        raise AssertionError(f"{variant} expected non-empty IND_MK (151/5) over LC spiral keepouts")
+    res["dcf1a_violations"] = 0
+    res["dcf12_violations"] = 0
+    res["dpf14_violations"] = 0
+    res["dpf1_violations"] = 0
+    res["ind_mk_polygons"] = ind_mk.count()
     return res
 
 
@@ -387,7 +386,7 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
                 "-rd",
                 "run_mode=deep",
                 "-rd",
-                "workers=4",
+                "workers=max",
                 "-rd",
                 "threads=2",
             ]
@@ -425,7 +424,7 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
                 "-rd",
                 "run_mode=deep",
                 "-rd",
-                "workers=4",
+                "workers=max",
                 "-rd",
                 "threads=2",
             ]
@@ -455,7 +454,7 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
                 f"{sorted(set(found))}"
             )
 
-        if variant == "slot_b" and klayout_bin is not None:
+        if klayout_bin is not None:
             opts = db.LoadLayoutOptions()
             lm = db.LayerMap()
             for idx, lnum in enumerate((30, 34, 36, 42, 46, 81)):
@@ -485,7 +484,7 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
                     "-rd",
                     "run_mode=deep",
                     "-rd",
-                    "workers=4",
+                    "workers=max",
                     "-rd",
                     "threads=2",
                 ],
@@ -1244,7 +1243,7 @@ def main() -> None:
         "deterministic_gds_sha256": gds_sha,
         "density_fill_order_independence": fill_order_res,
         "cob_passivation_check": cob_res,
-        **({"precheck_dummy_merge_and_dcf1a": precheck_res} if variant == "slot_b" else {}),
+        "precheck_dummy_merge_and_dcf1a": precheck_res,
         "drc": drc_res,
         "native_open_pdks_klayout_drc": native_drc_res,
         "density_pct": density_res,

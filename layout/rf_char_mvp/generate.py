@@ -792,10 +792,9 @@ def add_density_fill(
     poly_reg = poly_grid.not_interacting(feol_blocker)
     comp_reg = poly_reg.sized(-inset)
 
-    if balance_beol_38_55:
-        if not sp_blocker.is_empty():
-            ind_mk_reg = (sp_blocker.merged() & db.Region(extent)).sized(-3_500)
-            insert_region_sorted(fill.shapes(layout.layer(*L_IND_MK)), ind_mk_reg)
+    if not sp_blocker.is_empty():
+        ind_mk_reg = (sp_blocker.merged() & db.Region(extent)).sized(-3_500)
+        insert_region_sorted(fill.shapes(layout.layer(*L_IND_MK)), ind_mk_reg)
 
         comp_only_blocker = (
             sp_blocker
@@ -2471,7 +2470,7 @@ def build_macro(
         spiral_keepouts=spiral_keepouts,
         feol_extra_keepouts=sub_los_keepouts,
         m5_pdn_keepouts=m5_pdn_keepouts,
-        balance_beol_38_55=is_slot_b,
+        balance_beol_38_55=True,
     )
 
     gds_path = out_dir / f"{MACRO}.gds"

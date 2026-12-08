@@ -60,6 +60,7 @@ from primitives import (
     draw_ant_diode_m3,
     draw_mos_array,
     draw_option_b_mim,
+    draw_unsalicided_resistor,
     mos_spice_cards,
     place_cbcm_logic_grid,
     snap5,
@@ -413,9 +414,15 @@ def build_slot_b_lc_tile(
     drop_m4(div_clk_pt, buf_y, x_jog=10_500)
     div_out_pt = (div_ox + div_pins["div_out"][0], div_oy + div_pins["div_out"][1])
     out_pin = (tile_w - 4_000, div_out_pt[1])
-    p.route(L_M3, [div_out_pt, out_pin], 520)
+    div_out_low_y = 9_200
+    x_out_jog_w = 243_400
+    x_out_jog_e = tile_w - 4_600
+    drop_m4(div_out_pt, div_out_low_y, x_jog=x_out_jog_w)
+    p.route(L_M3, [(x_out_jog_w, div_out_low_y), (x_out_jog_e, div_out_low_y)], 460)
+    drop_m4(out_pin, div_out_low_y, x_jog=x_out_jog_e)
 
-    # Tier 2 (`y = [28_500 .. 41_800]`): `mtail, mna, mnb, c0p_a/b, c0n_a/b, cdp, mswp, cdn, mswn, mbuf_n, mbuf_p`
+    # Tier 2 (`y = [27_400 .. 42_600]`): untouched `mtail..mswn` + `cac_n, cac_p`,
+    # with `rfb, mbuf_n, mbuf_p` placed cleanly in Tier 1 East (`x = 246_000 .. 292_500, y = 5_400 .. 22_400`)
     mtail = draw_mos_array(ly, c, 15_500, 31_200, "nfet_03v3", 5_000, 500, 16)
     mna = draw_mos_array(ly, c, 39_500, 31_200, "nfet_03v3", 5_000, 280, 16)
     mnb = draw_mos_array(ly, c, 60_000, 31_200, "nfet_03v3", 5_000, 280, 16)
@@ -475,18 +482,37 @@ def build_slot_b_lc_tile(
     drop_m4(mswp["G"], cal_y)
     drop_m4(mswn["G"], cal_y)
 
-    mbuf_n = draw_mos_array(ly, c, 270_500, 31_200, "nfet_03v3", 4_000, 280, 2)
-    mbuf_p = draw_mos_array(ly, c, 282_000, 31_200, "pfet_03v3", 4_000, 280, 4)
+    cac_n = draw_option_b_mim(p, 266_500, 28_600, 10_000, 10_000)
+    cac_p = draw_option_b_mim(p, 282_500, 28_600, 10_000, 10_000)
+    drop_m4(cac_n["top_m3"], tn_tr_y)
+    drop_m4(cac_n["bot_m3"], vdd_y, x_jog=263_800)
+    drop_m4(cac_p["top_m3"], tp_tr_y)
+
+    rfb = draw_unsalicided_resistor(ly, c, 246_000, 5_400, "ppolyf_u_1k", 2_000, 44_000)
+    mbuf_n = draw_mos_array(ly, c, 264_500, 14_200, "nfet_03v3", 4_000, 280, 2)
+    mbuf_p = draw_mos_array(ly, c, 273_500, 14_200, "pfet_03v3", 4_000, 280, 4)
     drop_m4(mbuf_n["S"], vss_y)
     drop_m4(mbuf_n["B"], vss_y)
-    drop_m4(mbuf_p["S"], vdd_y)
-    drop_m4(mbuf_p["B"], vdd_y)
-    drop_m4(mbuf_n["G"], tp_tr_y)
-    drop_m4(mbuf_p["G"], tp_tr_y)
 
-    p.route(L_M3, [(10_500, buf_y), (mbuf_p["D"][0], buf_y)], 440)
+    vdd_sub_y = 10_600
+    vdd_gap_x = 279_500
+    p.route(L_M3, [(mbuf_p["S"][0], vdd_sub_y), (vdd_gap_x, vdd_sub_y)], 440)
+    drop_m4(mbuf_p["S"], vdd_sub_y)
+    drop_m4(mbuf_p["B"], vdd_sub_y)
+    drop_m4((vdd_gap_x, vdd_sub_y), vdd_y)
+
+    buf_in_y = 22_400
+    p.route(L_M3, [(rfb["A"][0], buf_in_y), (cac_p["bot_m3"][0], buf_in_y)], 440)
+    drop_m4(rfb["A"], buf_in_y)
+    drop_m4(cac_p["bot_m3"], buf_in_y)
+    drop_m4(mbuf_n["G"], buf_in_y)
+    drop_m4(mbuf_p["G"], buf_in_y)
+
+    rfb_b_jog = 292_500
+    p.route(L_M3, [(10_500, buf_y), (rfb_b_jog, buf_y)], 440)
     drop_m4(mbuf_n["D"], buf_y)
     drop_m4(mbuf_p["D"], buf_y)
+    drop_m4(rfb["B"], buf_y, x_jog=rfb_b_jog)
 
     w_sp = spice_u(w_nm)
     spice = [
@@ -506,8 +532,11 @@ def build_slot_b_lc_tile(
         "Xcd_n tank_n sw_n cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
         *mos_spice_cards("mswp", "sw_p", "cal_en", "vss", "vss", "nfet_03v3", 5_000, 280, 8),
         *mos_spice_cards("mswn", "sw_n", "cal_en", "vss", "vss", "nfet_03v3", 5_000, 280, 8),
-        *mos_spice_cards("mbuf_n", "osc_buf", "tank_p", "vss", "vss", "nfet_03v3", 4_000, 280, 2),
-        *mos_spice_cards("mbuf_p", "osc_buf", "tank_p", "vdd", "vdd", "pfet_03v3", 4_000, 280, 4),
+        "Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
+        "Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
+        "Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u",
+        *mos_spice_cards("mbuf_n", "osc_buf", "buf_in", "vss", "vss", "nfet_03v3", 4_000, 280, 2),
+        *mos_spice_cards("mbuf_p", "osc_buf", "buf_in", "vdd", "vdd", "pfet_03v3", 4_000, 280, 4),
         "Xdiv32 osc_buf div_out vdd vss rf_div32_cell",
         ".ends",
     ]

@@ -14,7 +14,7 @@
     "klt_version": "0.9.3.dev6665+g7ccd86879437",
     "python_version": "3.14.5"
   },
-  "deterministic_gds_sha256": "264c959e46d608b34a3547f1d2ddba28f79cb30ba003b96f407b365f4c46b5b9",
+  "deterministic_gds_sha256": "07153ac1178b92f6aeb3fe3736a4afdc76fe871d4990dcb490c68074c6734e37",
   "density_fill_order_independence": {
     "status": "pass",
     "probe_shapes": 4840,
@@ -26,6 +26,40 @@
     "pr_bndry_0_0_shapes": 1,
     "m5_pdn_corridor_shapes": 0,
     "files_checked": 18
+  },
+  "precheck_dummy_merge_and_dcf1a": {
+    "status": "clean",
+    "layers": {
+      "Poly2": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal1": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal2": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal3": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal4": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal5": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      }
+    },
+    "dcf1a_violations": 0,
+    "dcf12_violations": 0,
+    "dpf14_violations": 0,
+    "dpf1_violations": 0,
+    "ind_mk_polygons": 7
   },
   "drc": {
     "top": {
@@ -103,12 +137,12 @@
       "rf_lc_l1_base": {
         "status": "clean",
         "violations": 0,
-        "rules_checked": 73
+        "rules_checked": 80
       },
       "rf_v_lc_vco": {
         "status": "clean",
         "violations": 0,
-        "rules_checked": 74
+        "rules_checked": 81
       },
       "def_go_bank": {
         "status": "clean",
@@ -132,13 +166,13 @@
     "pdk_sources": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
   },
   "density_pct": {
-    "COMP": 28.07,
-    "Poly2": 33.432,
-    "Metal1": 36.857,
-    "Metal2": 37.382,
-    "Metal3": 30.068,
-    "Metal4": 43.149,
-    "Metal5": 56.407
+    "COMP": 33.856,
+    "Poly2": 32.732,
+    "Metal1": 46.075,
+    "Metal2": 47.678,
+    "Metal3": 43.026,
+    "Metal4": 52.254,
+    "Metal5": 47.855
   },
   "socket_lef_and_liberty": {
     "status": "pass",
@@ -194,14 +228,14 @@
     "status": "match",
     "counts": {
       "nets": {
-        "layout": 2445,
-        "reference": 2445,
-        "matched": 2445
+        "layout": 2452,
+        "reference": 2452,
+        "matched": 2452
       },
       "devices": {
-        "layout": 6779,
-        "reference": 6779,
-        "matched": 6779
+        "layout": 6800,
+        "reference": 6800,
+        "matched": 6800
       },
       "pins": {
         "layout": 83,
