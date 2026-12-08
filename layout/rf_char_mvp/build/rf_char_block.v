@@ -42,10 +42,32 @@ module rf_char_block (
     mim25_top,
     def_mim_bot,
     def_mim_top,
-    ro6v0_out,
-    ro6v0_en,
+    def_go3_top,
+    def_go6_top,
     ro3v3_out,
     ro3v3_en,
+    ro6v0_out,
+    ro6v0_en,
+    meas_en,
+    dut_sel,
+    v_bias_s,
+    v_cbcm_dut,
+    v_cbcm_ref,
+    r_ppoly_a,
+    r_ppoly_b,
+    r_1k_a,
+    r_1k_b,
+    rf_osc_out,
+    t3v_gm_d,
+    t3v_gm_g,
+    t6v_gm_d,
+    t6v_gm_g,
+    cal_en,
+    v_sub_bias,
+    sub_det_out,
+    v_ctrl,
+    gm_rep_d,
+    gm_rep_g,
     cbcm_phi1,
     cbcm_phi2,
     F1,
@@ -99,10 +121,32 @@ module rf_char_block (
     inout mim25_top;
     inout def_mim_bot;
     inout def_mim_top;
-    output ro6v0_out;
-    input ro6v0_en;
+    inout def_go3_top;
+    inout def_go6_top;
     output ro3v3_out;
     input ro3v3_en;
+    output ro6v0_out;
+    input ro6v0_en;
+    input meas_en;
+    input [7:0] dut_sel;
+    inout v_bias_s;
+    inout v_cbcm_dut;
+    inout v_cbcm_ref;
+    inout r_ppoly_a;
+    inout r_ppoly_b;
+    inout r_1k_a;
+    inout r_1k_b;
+    output rf_osc_out;
+    inout t3v_gm_d;
+    inout t3v_gm_g;
+    inout t6v_gm_d;
+    inout t6v_gm_g;
+    input cal_en;
+    inout v_sub_bias;
+    inout sub_det_out;
+    inout v_ctrl;
+    inout gm_rep_d;
+    inout gm_rep_g;
     input cbcm_phi1;
     input cbcm_phi2;
     inout F1;

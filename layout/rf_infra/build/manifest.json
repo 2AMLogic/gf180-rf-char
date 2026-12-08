@@ -1,0 +1,243 @@
+{
+  "top": "rf_infra",
+  "family": "rf-infra",
+  "structure_id": "RF-INFRA",
+  "pdk": "gf180mcuD (5LM)",
+  "gds_sha256": "ebcb3cc77809d55c39307a4a89c53a3f6c766fcd5bdf624b6e0c4f0a73b8196d",
+  "spice_sha256": "36ad830fcaaa59ebd31acbc1a99406bdbd18a37c334953ed4a228d747d8c0dc4",
+  "cells": {
+    "cbcm_blank_pair": {
+      "cell": "cbcm_blank_pair",
+      "with_mim_dut": false,
+      "pins_nm": {
+        "fa": [
+          20860,
+          26000
+        ],
+        "sa": [
+          24060,
+          26000
+        ],
+        "fb": [
+          35260,
+          26000
+        ],
+        "sb": [
+          32060,
+          26000
+        ],
+        "phi1": [
+          8700,
+          26000
+        ],
+        "phi2": [
+          13500,
+          26000
+        ],
+        "vdd": [
+          1000,
+          18400
+        ],
+        "vss": [
+          4000,
+          6000
+        ]
+      },
+      "bbox_nm": [
+        500,
+        2180,
+        40400,
+        26500
+      ],
+      "standalone_gds_sha256": "a3bbc4074cd2bbb9d04c457d10a96e675db8da9680a09d29aa290cdaaae1fcc0",
+      "standalone_bbox_nm": [
+        -23500,
+        -21820,
+        64400,
+        50500
+      ]
+    },
+    "bus_isolate": {
+      "cell": "bus_isolate",
+      "pins_nm": {
+        "pad": [
+          9000,
+          22000
+        ],
+        "dut": [
+          11300,
+          0
+        ],
+        "en_n": [
+          12500,
+          10000
+        ],
+        "en_p": [
+          12500,
+          12000
+        ],
+        "vss": [
+          3800,
+          6000
+        ],
+        "vdd": [
+          3800,
+          18400
+        ]
+      },
+      "switch_w_um": 1.0,
+      "switch_l_um": 1.0,
+      "bbox_nm": [
+        3300,
+        -500,
+        13200,
+        22500
+      ],
+      "standalone_gds_sha256": "d5bd53440489f723ffd44fddaeb9b91af0ac96f430d7af75155f930f6528b8f4",
+      "standalone_bbox_nm": [
+        -20700,
+        -24500,
+        37200,
+        46500
+      ]
+    },
+    "bus_isolate_bank": {
+      "cell": "bus_isolate_bank",
+      "pins_nm": {
+        "en_n": [
+          3500,
+          10000
+        ],
+        "en_p": [
+          3500,
+          12000
+        ],
+        "guard": [
+          1500,
+          32000
+        ],
+        "vdd": [
+          3800,
+          18400
+        ],
+        "vss": [
+          3800,
+          6000
+        ],
+        "pad_f1": [
+          9000,
+          30000
+        ],
+        "pad_s1": [
+          13800,
+          30000
+        ],
+        "pad_f2": [
+          18600,
+          30000
+        ],
+        "pad_s2": [
+          23400,
+          30000
+        ],
+        "pad_f3": [
+          28200,
+          30000
+        ],
+        "pad_s3": [
+          33000,
+          30000
+        ],
+        "pad_f4": [
+          37800,
+          30000
+        ],
+        "pad_s4": [
+          42600,
+          30000
+        ],
+        "int_f1": [
+          11300,
+          -6000
+        ],
+        "int_s1": [
+          16100,
+          -6000
+        ],
+        "int_f2": [
+          20900,
+          -6000
+        ],
+        "int_s2": [
+          25700,
+          -6000
+        ],
+        "int_f3": [
+          30500,
+          -6000
+        ],
+        "int_s3": [
+          35300,
+          -6000
+        ],
+        "int_f4": [
+          40100,
+          -6000
+        ],
+        "int_s4": [
+          44900,
+          -6000
+        ]
+      },
+      "pin_order": [
+        "en_n",
+        "en_p",
+        "guard",
+        "vdd",
+        "vss",
+        "pad_f1",
+        "pad_s1",
+        "pad_f2",
+        "pad_s2",
+        "pad_f3",
+        "pad_s3",
+        "pad_f4",
+        "pad_s4",
+        "int_f1",
+        "int_s1",
+        "int_f2",
+        "int_s2",
+        "int_f3",
+        "int_s3",
+        "int_f4",
+        "int_s4"
+      ],
+      "lines": [
+        "f1",
+        "s1",
+        "f2",
+        "s2",
+        "f3",
+        "s3",
+        "f4",
+        "s4"
+      ],
+      "bbox_nm": [
+        1000,
+        -8400,
+        46800,
+        32500
+      ],
+      "standalone_gds_sha256": "737db598b1b0b3c983e32459bf250663fc66ce8812a92102a34ee78eaac0cd46",
+      "standalone_bbox_nm": [
+        -23000,
+        -32400,
+        70800,
+        56500
+      ]
+    }
+  },
+  "reused_from": [
+    "layout/rf_char_mvp/generate.py:build_cbcm_pair_cell"
+  ]
+}

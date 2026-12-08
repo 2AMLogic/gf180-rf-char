@@ -1,0 +1,5 @@
+{
+  "src/cbcm_drive.sv": "4155b4e26243e5a5c8597c7546c26a1793a37ad33d9eb980936d31c2a66c7120",
+  "src/freq_counter.sv": "33ad0db74717b20af8ab18b0281d9c5803fbb8ea7fbee3281bd9ac6706ab8812",
+  "verification/tb_rf_infra_clocking.sv": "6f3a18b3e3d4367de0dff518c1e9c2953f4a6e8c379a29926a1c53e7b002cd45"
+}

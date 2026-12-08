@@ -1,0 +1,295 @@
+{
+  "netlist": "../netlists/ring_pfet_03v3.spice",
+  "engine": "ngspice",
+  "models": {
+    "pdk": "gf180mcuD",
+    "lib": "libs.tech/ngspice/sm141064.ngspice",
+    "param_file": "libs.tech/ngspice/design.ngspice"
+  },
+  "corners": {
+    "process": [
+      "typical"
+    ],
+    "temperature_c": [
+      27
+    ],
+    "params": {
+      "wf": [
+        4.9999999999999996e-06,
+        4.9999999999999996e-06,
+        4.9999999999999996e-06,
+        4.9999999999999996e-06,
+        9.999999999999999e-06,
+        9.999999999999999e-06,
+        9.999999999999999e-06,
+        9.999999999999999e-06,
+        1.9999999999999998e-05,
+        1.9999999999999998e-05,
+        1.9999999999999998e-05,
+        1.9999999999999998e-05
+      ],
+      "l": [
+        2.8e-07,
+        2.8e-07,
+        1e-06,
+        1e-06,
+        2.8e-07,
+        2.8e-07,
+        1e-06,
+        1e-06,
+        2.8e-07,
+        2.8e-07,
+        1e-06,
+        1e-06
+      ],
+      "m": [
+        8,
+        32,
+        8,
+        32,
+        8,
+        32,
+        8,
+        32,
+        8,
+        32,
+        8,
+        32
+      ]
+    },
+    "supply_v": {
+      "vdd": [
+        3.3
+      ]
+    }
+  },
+  "options": {
+    "timeout_s": 900,
+    "keep_artifacts": true,
+    "stage_model_inputs": true,
+    "pdk_revision": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "ngspice_options": {
+      "reltol": 0.0001,
+      "abstol": 1e-14,
+      "vntol": 1e-07
+    }
+  },
+  "backend": "batch",
+  "batch": {
+    "capacity_wait_s": 600,
+    "job_timeout_s": 3400
+  },
+  "analysis": {
+    "kind": "tran",
+    "args": "1.54586e-11 1.85504e-07"
+  },
+  "analysis_overrides": [
+    {
+      "match": {
+        "params": {
+          "wf": 4.9999999999999996e-06,
+          "l": 2.8e-07,
+          "m": 32
+        }
+      },
+      "args": "1.90345e-11 2.28414e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 4.9999999999999996e-06,
+          "l": 1e-06,
+          "m": 8
+        }
+      },
+      "args": "1.85237e-11 2.22284e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 4.9999999999999996e-06,
+          "l": 1e-06,
+          "m": 32
+        }
+      },
+      "args": "3.12947e-11 3.75536e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 9.999999999999999e-06,
+          "l": 2.8e-07,
+          "m": 8
+        }
+      },
+      "args": "1.66506e-11 1.99807e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 9.999999999999999e-06,
+          "l": 2.8e-07,
+          "m": 32
+        }
+      },
+      "args": "2.38023e-11 2.85628e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 9.999999999999999e-06,
+          "l": 1e-06,
+          "m": 8
+        }
+      },
+      "args": "2.27807e-11 2.73368e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 9.999999999999999e-06,
+          "l": 1e-06,
+          "m": 32
+        }
+      },
+      "args": "4.83227e-11 5.79872e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 1.9999999999999998e-05,
+          "l": 2.8e-07,
+          "m": 8
+        }
+      },
+      "args": "1.90345e-11 2.28414e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 1.9999999999999998e-05,
+          "l": 2.8e-07,
+          "m": 32
+        }
+      },
+      "args": "3.3338e-11 4.00056e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 1.9999999999999998e-05,
+          "l": 1e-06,
+          "m": 8
+        }
+      },
+      "args": "3.12947e-11 3.75536e-07"
+    },
+    {
+      "match": {
+        "params": {
+          "wf": 1.9999999999999998e-05,
+          "l": 1e-06,
+          "m": 32
+        }
+      },
+      "args": "8.23787e-11 9.88544e-07"
+    }
+  ],
+  "measurements": [
+    {
+      "name": "l8",
+      "spice": ".meas tran l8 WHEN v(out_l)=1.65 RISE=8",
+      "unit": "s"
+    },
+    {
+      "name": "l26",
+      "spice": ".meas tran l26 WHEN v(out_l)=1.65 RISE=26",
+      "unit": "s"
+    },
+    {
+      "name": "ls_n9",
+      "spice": ".meas tran ls_n9 WHEN v(xloaded.n9)=1.65 FALL=8",
+      "unit": "s"
+    },
+    {
+      "name": "ls_n10",
+      "spice": ".meas tran ls_n10 WHEN v(n10_l)=1.65 RISE=8",
+      "unit": "s"
+    },
+    {
+      "name": "ls_n11",
+      "spice": ".meas tran ls_n11 WHEN v(xloaded.n11)=1.65 FALL=8",
+      "unit": "s"
+    },
+    {
+      "name": "ls_n12",
+      "spice": ".meas tran ls_n12 WHEN v(xloaded.n12)=1.65 RISE=8",
+      "unit": "s"
+    },
+    {
+      "name": "r8",
+      "spice": ".meas tran r8 WHEN v(out_r)=1.65 RISE=8",
+      "unit": "s"
+    },
+    {
+      "name": "r26",
+      "spice": ".meas tran r26 WHEN v(out_r)=1.65 RISE=26",
+      "unit": "s"
+    },
+    {
+      "name": "rs_n9",
+      "spice": ".meas tran rs_n9 WHEN v(xref.n9)=1.65 FALL=8",
+      "unit": "s"
+    },
+    {
+      "name": "rs_n10",
+      "spice": ".meas tran rs_n10 WHEN v(n10_r)=1.65 RISE=8",
+      "unit": "s"
+    },
+    {
+      "name": "rs_n11",
+      "spice": ".meas tran rs_n11 WHEN v(xref.n11)=1.65 FALL=8",
+      "unit": "s"
+    },
+    {
+      "name": "rs_n12",
+      "spice": ".meas tran rs_n12 WHEN v(xref.n12)=1.65 RISE=8",
+      "unit": "s"
+    },
+    {
+      "name": "f_loaded",
+      "spice": ".meas tran f_loaded PARAM='18 / (l26 - l8)'",
+      "unit": "Hz"
+    },
+    {
+      "name": "f_ref",
+      "spice": ".meas tran f_ref PARAM='18 / (r26 - r8)'",
+      "unit": "Hz"
+    },
+    {
+      "name": "dt_d",
+      "spice": ".meas tran dt_d PARAM='1 / (2 * f_loaded) - 1 / (2 * f_ref)'",
+      "unit": "s"
+    },
+    {
+      "name": "dt_stage",
+      "spice": ".meas tran dt_stage PARAM='(ls_n10 - ls_n9) - (rs_n10 - rs_n9)'",
+      "unit": "s"
+    },
+    {
+      "name": "dt_slew",
+      "spice": ".meas tran dt_slew PARAM='(ls_n11 - ls_n10) - (rs_n11 - rs_n10)'",
+      "unit": "s"
+    },
+    {
+      "name": "dt_residual",
+      "spice": ".meas tran dt_residual PARAM='dt_d - dt_stage - dt_slew'",
+      "unit": "s"
+    },
+    {
+      "name": "dt_downstream",
+      "spice": ".meas tran dt_downstream PARAM='(ls_n12 - ls_n11) - (rs_n12 - rs_n11)'",
+      "unit": "s"
+    }
+  ]
+}

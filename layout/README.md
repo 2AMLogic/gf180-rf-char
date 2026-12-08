@@ -1,6 +1,10 @@
 # layout
 
-GDS and DRC/LVS reports. Empty until there is something to lay out.
+GDS and DRC/LVS reports, one deterministic generator per structure family, each
+cell passing `klt drc` on its own and `klt lvs` where it has devices. `toolchain.json`
+is the `klt` pin every runner checks first (`toolchain_pin.py`).
 
-- `rf_char_mvp/`: the `rf_char_block` MVP Slice v1 macro (see its README).
-- `rf_lc/`: the `RF-L` `Metal5` octagonal spirals and `RF-V` accumulation-mode varactors (`spiral_l1..l6`, `varcap_*`), each `klt drc`-clean standalone, the varactors `klt lvs`-matched (see its README).
+- [`rf_char_mvp/`](rf_char_mvp/README.md) — the `rf_char_block` MVP slice v1 macro
+- [`rf_infra/`](rf_infra/README.md) — the `RF-INFRA` analog cells (issue #8)
+- [`rf_t/`](rf_t/README.md) — the `RF-T` MOSFET structure generators (84 DUTs as DC Kelvin, CBCM and `K = 1` ring cells, 252/252 DRC-clean and LVS-matched)
+- [`rf_lc/`](rf_lc/README.md) — the `RF-L` `Metal5` octagonal spirals and `RF-V` accumulation-mode varactors (`spiral_l1..l6`, `varcap_*`), each `klt drc`-clean standalone, the varactors `klt lvs`-matched

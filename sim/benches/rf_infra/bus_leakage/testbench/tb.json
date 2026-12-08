@@ -1,0 +1,53 @@
+{
+  "name": "rf_infra_bus_leakage",
+  "netlist": "bus_leakage.spice",
+  "description": "Open-bus leakage floor of the RF-INFRA guarded isolation switch bank: every switch off (the open-bus reference code), all pad-side lines swept to both rails, each local-bus line terminated by a 0 V ideal instrument; the current each instrument reads is the floor an array or DUT leakage reading must exceed.",
+  "claim": "Across the mandated PVT matrix the current a 0 V instrument reads on every local-bus line of the RF-INFRA isolation switch bank with all switches off is characterized at both pad rails. This is a simulation of the open-bus floor; it is not a claim about silicon or about PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "op",
+    "set vmax = $&v(vddc)",
+    "dc Vpad 0 $vmax $vmax"
+  ],
+  "measure": {
+    "leak_f1": "i(vsense_f1)[1]",
+    "leak_s1": "i(vsense_s1)[1]",
+    "leak_f2": "i(vsense_f2)[1]",
+    "leak_s2": "i(vsense_s2)[1]",
+    "leak_f3": "i(vsense_f3)[1]",
+    "leak_s3": "i(vsense_s3)[1]",
+    "leak_f4": "i(vsense_f4)[1]",
+    "leak_s4": "i(vsense_s4)[1]",
+    "leak_f1_pad0": "i(vsense_f1)[0]",
+    "leak_guard": "i(vguard)[1]"
+  },
+  "options": [
+    "abstol=1e-17",
+    "gmin=1e-18",
+    "reltol=1e-6"
+  ],
+  "checks": {},
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice dc operating points of the layout generator's schematic netlist (layout/rf_infra/build/rf_infra.spice, bus_isolate_bank; klt lvs-matched to GDS) through klt sim on the batch fleet, GF180MCU-D open_pdks f6eeac7",
+    "structure_id": "RF-INFRA",
+    "question": "What current does a 0 V instrument read on each local-bus line of the guarded isolation switch bank when every switch is off, at the pad rails and across PVT -- the open-bus floor an array leakage reading must exceed?",
+    "on_die_reference": "the open-bus reference code: every switch off. This bench measures that state itself; its per-line current is the floor",
+    "claim_scope": "measurability",
+    "notes": [
+      "Signed as ngspice reports i(vsense_*): positive is current delivered to the 0 V instrument from the pad side. leak_<line> is at the pad rail (V_DD of the point); leak_f1_pad0 is line F1 with the pad side at 0 V.",
+      "The gf180-cryo-char single-switch control (spec/switch-reference.spice, w = l = 1 um) is the precedent; the solver options are its abstol/gmin/reltol. The PMOS well sits at the point's V_DD.",
+      "Guard carries no device in the schematic netlist; leak_guard is the shield net's current and must stay at the solver's zero."
+    ]
+  }
+}

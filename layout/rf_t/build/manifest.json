@@ -1,0 +1,29 @@
+{
+  "generator": "layout/rf_t/generate.py",
+  "families": [
+    {
+      "family": "rf_t_3v",
+      "dut_count": 24,
+      "cells": 72,
+      "gds_sha256": "668837737e8eb91484bb63579aafdd9f1ef5a4419d47033dd37bc6c9a3241b08"
+    },
+    {
+      "family": "rf_t_6v",
+      "dut_count": 24,
+      "cells": 72,
+      "gds_sha256": "d30104772334c55844709840ef0e6f7bef7b5070475a020ab19003bf4710f48b"
+    },
+    {
+      "family": "rf_t_10v",
+      "dut_count": 24,
+      "cells": 72,
+      "gds_sha256": "bd8baf2940e673294351ee472e520ddd47764f4432b1a574411aede5480e639e"
+    },
+    {
+      "family": "rf_t_nvt",
+      "dut_count": 12,
+      "cells": 36,
+      "gds_sha256": "4411c2eb69fa00b641c845600e7ba87d6752bf554149e82933a61912c8b64585"
+    }
+  ]
+}

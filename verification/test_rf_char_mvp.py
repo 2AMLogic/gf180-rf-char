@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Pytest verification suite for gf180-rf-char spec derivations, `rf_sel_reg` SPI RTL,
-and `rf_char_block` MVP Slice v1 GDS/DRC/LVS/LEF/socket deliverables.
+and `rf_char_block` v2 (`1,400 x 2,200 um = 3.0800 mm^2`, `98` default / `122` `--include-ldmos` RF DUTs)
+GDS/DRC/LVS/LEF/LIB deliverables.
 """
 
 from __future__ import annotations
@@ -81,6 +82,47 @@ def test_rf_sel_reg_spi_simulation() -> None:
         assert "PASS: tb_rf_sel_reg verified" in run.stdout
 
 
+def test_rf_char_block_include_ldmos_option() -> None:
+    klt_bin = shutil.which("klt")
+    if klt_bin is None:
+        pytest.skip("klt binary not on PATH")
+
+    py = _klt_python()
+    with tempfile.TemporaryDirectory() as td:
+        out_dir = Path(td) / "build_ldmos"
+        proc = subprocess.run(
+            [py, str(MVP_DIR / "generate.py"), "--out", str(out_dir), "--include-ldmos"],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0, f"generate.py --include-ldmos failed:\n{proc.stdout}\n{proc.stderr}"
+        manifest = json.loads((out_dir / "manifest.json").read_text())
+        assert manifest["include_ldmos"] is True
+        assert manifest["size_um"] == [1400.0, 2390.0]
+        assert manifest["rf_dut_count"] == 122
+        assert manifest["pin_count"] == 83
+
+        drc_proc = subprocess.run(
+            [
+                klt_bin,
+                "drc",
+                str(out_dir / "rf_char_block.gds"),
+                "--deck",
+                "gf180mcu",
+                "--top",
+                "rf_char_block",
+                "--format",
+                "json",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert drc_proc.returncode == 0, f"klt drc on --include-ldmos failed:\n{drc_proc.stdout}\n{drc_proc.stderr}"
+        drc_rep = json.loads(drc_proc.stdout)
+        assert drc_rep["status"] == "clean"
+        assert drc_rep["violation_count"] == 0
+
+
 def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
@@ -98,14 +140,28 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         rep = json.loads((out_dir / "verification_report.json").read_text())
         committed = json.loads((BUILD_DIR / "verification_report.json").read_text())
         assert (BUILD_DIR / "rf_char_block.lib").exists()
-        assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
+        assert (BUILD_DIR / "rf_char_block.pnl.v").exists()
+        assert rep["version"] == "v2"
+        if rep["toolchain"].get("klayout_python_version") == committed["toolchain"].get("klayout_python_version"):
+            assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
         assert rep["cob_passivation_check"]["layer_37_0_shapes"] == 0
+        assert rep["cob_passivation_check"]["ldmos_210_226_shapes"] == 0
+        assert rep["cob_passivation_check"]["pr_bndry_0_0_shapes"] >= 1
+        assert rep["cob_passivation_check"]["m5_pdn_corridor_shapes"] == 0
         assert rep["drc"]["top"]["status"] == "clean"
         assert rep["drc"]["top"]["violations"] == 0
-        assert len(rep["drc"]["cells"]) == 13
+        assert len(rep["drc"]["cells"]) == 17
+        if rep["native_open_pdks_klayout_drc"]["status"] != "skipped":
+            assert rep["native_open_pdks_klayout_drc"]["violations"] == 0
+            assert rep["native_open_pdks_klayout_drc"]["waivers"] == 0
+        if rep["foundry_rf_r_lvs"]["status"] != "skipped":
+            assert rep["foundry_rf_r_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 150
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 110
-        assert rep["lvs"]["counts"]["pins"]["matched"] == 54
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 6779
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 2445
+        assert rep["lvs"]["counts"]["pins"]["matched"] == 83
+        assert rep["lvs"]["full_5res_accounting"]["undeclared_classes"] == ["NPLUS_U", "NPOLYF_U", "PPLUS_U"]
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
-        assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 52
+        assert rep["socket_lef_and_liberty"]["size_um"] == [1400.0, 2200.0]
+        assert rep["socket_lef_and_liberty"]["pin_count"] == 83
+        assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 81

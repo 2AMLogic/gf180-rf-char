@@ -1,0 +1,34 @@
+* seeded wrapper (sim/harness/fleet.py), seed 1129
+* the circuit is sourced after setseed, so model mismatch follows this seed
+
+.control
+setseed 1129
+source tt_mc1129_27c_3.30v.dut.cir
+set numdgt=10
+set noaskquit
+set num_threads=1
+  op
+  set tper = $&v(tper)
+  set nwin = $&v(nwin)
+  set tstart = $&v(tstart)
+  set tstop = $&v(tstop)
+  tran 0.1n $tstop $tstart 0.5n
+  let n = length(time)
+  let dt = time[1,n-1] - time[0,n-2]
+  let i_a = i(vfa_a)
+  let q_a = mean(0.5*(i_a[1,n-1]+i_a[0,n-2])*dt)*length(dt)
+  let i_b = i(vfa_b)
+  let q_b = mean(0.5*(i_b[1,n-1]+i_b[0,n-2])*dt)*length(dt)
+  let twin = time[n-1] - time[0]
+  let m_vdd = v(vddc)[0]
+  let m_win_cycles = twin/$tper
+  let m_i_a = -q_a/twin
+  let m_i_b = -q_b/twin
+  let m_dc_err = (m_i_a - m_i_b)*twin/($nwin*m_vdd)
+  print m_vdd
+  print m_win_cycles
+  print m_i_a
+  print m_i_b
+  print m_dc_err
+.endc
+.end
