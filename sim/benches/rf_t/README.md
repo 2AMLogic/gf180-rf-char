@@ -145,8 +145,8 @@ reduced row.
 
 ### What is recorded — five corners × three temperatures, Monte Carlo floors, post-layout floors
 
-The current set is `20261208-0830{52,54,55,57}-2855bf7` (minted at `2855bf7`, a clean
-tree; the `(dirty)` stamp on the last three is the per-family loop sampling git after the first record wrote its files; the id's sha is `HEAD` at mint
+The current set is `20261208-0853{32,33,34,35}-6135ed1` (minted at `6135ed1`, a clean
+tree; git provenance is read once per reduce, so no record is stamped `(dirty)`; the id's sha is `HEAD` at mint
 time, not the merge commit). 2,604 corner rows, no errored row; the ids are minted at record time
 and the earlier sets stay as evidence.
 
@@ -191,7 +191,11 @@ Findings the records state:
   all 84 CBCM cells qualify, and the nine unresolved `rf-t-10v` geometries flip. The extracted
   `C̄_gg` carries the `nf` vs `nf / 2` representation inflation (`DR-0003` Q4), so it is a
   sensitivity, not a replacement numerator; the schematic `C̄_gg` of the nine stays
-  `unresolved`.
+  `unresolved`. The ring verdict has the same sensitivity (`dt_d >= 10 dt_floor (schematic, sensitivity)`
+  column, `ring_qualified_sch` in the record, the `Qualification numerators` evidence line): on
+  the bench `Δt_d` **62 of 84** rings qualify against **80 of 84** on the post-layout `Δt_d`; `rf-t-10v` goes
+  `24 of 24 → 12 of 24`, `rf-t-6v` `22 → 16`, `rf-t-3v` is unchanged (22) and `rf-t-nvt` (12) has no post-layout leg. The
+  ring counts are therefore contingent on `DR-0003` Q4.
 - **The `gm` bench is DUT-intrinsic.** It biases the DUT from four ideal sources
   (`netlists/gm_*.spice`): no selection switch, force/sense lead or bus IR is in
   the loop (the CBCM bench, by contrast, models its Kelvin lead). Every
@@ -229,7 +233,8 @@ Findings the records state:
 
 ### Record lineage
 
-`20261208-0830{52,54,55,57}-2855bf7` supersede `20261208-0805{27,29,30,31}-5d5d8e5`
+`20261208-0853{32,33,34,35}-6135ed1` supersede `20261208-0830{52,54,55,57}-2855bf7`
+(same data, same verdicts; the ring verdict now publishes its bench-`Δt_d` sensitivity beside the post-layout one, and the records are clean-stamped), which supersede `20261208-0805{27,29,30,31}-5d5d8e5`
 (same data, same verdicts; the records now state which representation each verdict's numerator is,
 publish the extracted-`C̄_gg` sensitivity beside the schematic one, and extend the `rf-t-nvt` DUT-model
 caveat to its ring verdict), which supersede `20261208-0741{28,29,30,32}-590698b`
