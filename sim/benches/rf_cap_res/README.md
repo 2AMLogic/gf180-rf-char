@@ -11,7 +11,7 @@ check measurability, never model accuracy.
 |---|---|---|---|
 | `rf_m` | `cap_mim_2f0_m4m5_noshield` `10×10` and `25×25 µm` | one matched no-DUT branch | [PASS](rf_m/records/20261207-235416-cf74021.md) |
 | `rf_s` | `cap_nmos_03v3` / `cap_nmos_06v0` `10×10` and `25×25 µm`, bottom plates on the `V_b` MIM bank | no-DUT branch per oxide, an ideal-bias copy of the largest DUT | [PASS](rf_s/records/20261207-235821-9952f70.md) |
-| `rf_r` | `npolyf_u`, `ppolyf_u`, `ppolyf_u_1k`, `nplus_u`, `pplus_u` (~1 kΩ each) | no-DUT branch; 100 µA 4-terminal Kelvin copy | [FAIL](rf_r/records/20261207-234853-952bf2b.md) on the `pplus_u` head fraction at `ff` |
+| `rf_r` | `npolyf_u`, `ppolyf_u`, `ppolyf_u_1k`, `nplus_u`, `pplus_u` 8×43 µm (~1 kΩ each) | no-DUT branch; 100 µA 4-terminal Kelvin copy | [PASS](rf_r/records/20261208-011257-076322f.md); supersedes the [FAIL](rf_r/records/20261207-234853-952bf2b.md) at `pplus_u` 6×32 µm, whose head fraction was read at `tnom` |
 | `cbcm_floor` | the blank-vs-blank CBCM pair every family is read against | itself | [PASS](cbcm_floor/records/20261207-235728-9952f70.md) |
 
 The restated charge-averaged values, the two results that the ratified rows do
@@ -49,7 +49,7 @@ force/sense lead, and the DUT from the drain node to its reference rail.
   `ripple_ratio` compares it with the charge count `cqs·V_DD/C_dec`;
   `dcs_n3_25 = cbar_dec/cbar_ideal − 1` isolates the multiplicative shortfall.
 - **`rf_r` only.** `r_kelvin = V/I` at 100 µA includes the model's `rt1`/`rt2`
-  1 µm heads; `head_frac` is their share.
+  1 µm heads; `head_frac` is their share, taken as `1 − V(body)/V(total)` from the model's body nodes so it is at the simulated temperature.
 - **`cbcm_floor`.** Two identical no-DUT branches; `dc_err = (I_A − I_B)/(V_DD·f)`
   per seed with `sw_stat_global=0`, `sw_stat_mismatch=1`. The GF180MCU models
   draw mismatch when the circuit is elaborated, so each deck is a control-only
@@ -101,9 +101,9 @@ an earlier one by citing it, never by editing it.
 | `RF-M` `C̄` CBCM vs quasi-static | `211.5` vs `208.5 fF`, `1273.0` vs `1267.6 fF` (+1.4%, +0.4%) |
 | `RF-S` `C̄` density, `V_b = 0` | `3.227 fF/µm²` (3.3 V), `1.743 fF/µm²` (6.0 V); plateau / `C̄` = `1.23`, `1.25` |
 | `RF-S` `δ_Vb` over PVT | `0.82%` worst (`nmos03_25x25`), ripple = charge count within 3%; shortfall `≤ 0.97%` |
-| `RF-R` `C̄` | `106`, `99`, `108 fF` (poly `C_sub`); `426 fF`, `138 fF` (`C_eff`, junction law cited in 0004) |
-| `RF-R` `R` Kelvin | `934`, `988`, `1004`, `943`, `1015 Ω`; heads `0.43–1.66%` typical |
-| `RF-R` `pplus_u` heads over PVT | `1.20–2.30%`: above the structure map's `< 2%` at `ff` (decision C of 0004) |
+| `RF-R` `C̄` | `106`, `99`, `108 fF` (poly `C_sub`); `426 fF`, `243 fF` (`C_eff`, junction law cited in 0004) |
+| `RF-R` `R` Kelvin | `934`, `988`, `1004`, `943`, `1017 Ω`; heads `0.43–1.24%` typical |
+| `RF-R` `pplus_u` heads over PVT | `0.76–1.90%` at `8×43 µm`, inside the structure map's `< 2%` (`6×32 µm` was `2.53%` at `ff`, `−40 °C`; decision C of 0004) |
 | CBCM `3σ_mismatch` | `8–42 aF` per corner, 128 seeds; mismatch-off controls agree to `0 aF` |
 | DUT-vs-reference injection offset | `+0.5 … +5.3 fF` systematic at tt/27 °C (`cbc_err` `−2.8% … +4.4%` over PVT); every DUT here is `≥ 174 fF` |
 

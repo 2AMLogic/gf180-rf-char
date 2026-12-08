@@ -1,6 +1,6 @@
 # 0004 — RF-M, RF-S, RF-R: charge-averaged CBCM values from the issue #11 benches
 
-Status: proposed
+Status: RATIFIED
 
 This record takes effect on merge after independent EE and market review and operator approval of the same revision ([CLAUDE.md](../CLAUDE.md)). It is the "later record that cites the #3 simulation evidence" that [0001](0001-rf-structure-list.md) names for the numbers of [structure-map.md](structure-map.md) that were marked **proposed**. It restates the `RF-M`, `RF-S` and `RF-R` capacitance and `ΔI` values as charge-averaged values, cites the junction parameters the `RF-R` row left uncited, and records two results that the ratified rows do not hold. The structure-map rows are not edited here; each change to a row is a decision below.
 
@@ -12,7 +12,7 @@ Every value is simulation of the PDK compact models at `open_pdks` `f6eeac7` (`G
 |---|---|---|---|
 | `sim/benches/rf_cap_res/rf_m` | [records/20261207-235416-cf74021.md](../sim/benches/rf_cap_res/rf_m/records/20261207-235416-cf74021.md) | 5 process × −40/27/125 °C × 2.97/3.30/3.63 V | PASS |
 | `sim/benches/rf_cap_res/rf_s` | [records/20261207-235821-9952f70.md](../sim/benches/rf_cap_res/rf_s/records/20261207-235821-9952f70.md) | same 45 points | PASS |
-| `sim/benches/rf_cap_res/rf_r` | [records/20261207-234853-952bf2b.md](../sim/benches/rf_cap_res/rf_r/records/20261207-234853-952bf2b.md) | same 45 points | FAIL on the `pplus_u` head fraction (decision C) |
+| `sim/benches/rf_cap_res/rf_r` | [records/20261208-011257-076322f.md](../sim/benches/rf_cap_res/rf_r/records/20261208-011257-076322f.md) | same 45 points | PASS (supersedes [records/20261207-234853-952bf2b.md](../sim/benches/rf_cap_res/rf_r/records/20261207-234853-952bf2b.md), see decision C) |
 | `sim/benches/rf_cap_res/cbcm_floor` | [records/20261207-235728-9952f70.md](../sim/benches/rf_cap_res/cbcm_floor/records/20261207-235728-9952f70.md) | 128 mismatch seeds × 5 process corners at 27 °C, 3.30 V, plus 3 mismatch-off controls per corner | PASS |
 
 All four grids ran through `klt sim` on the Spot batch fleet (`--wait-for-capacity 600`), ngspice 47, one deck per unit; the fleet result equals the local single-unit probe of the same deck to every printed digit. The closed forms below are reproduced and asserted by [`python3 spec/scripts/derive_spec_tables.py --check`](scripts/derive_spec_tables.py); the simulated columns are read from the evidence records.
@@ -43,7 +43,7 @@ The PDK compact models are `c(V) = cvar1 + cvar2 · tanh(cvar3 · V + cvar4)` pe
 
 The structure map quotes `0.40`/`2.49 pF` and `0.22`/`1.36 pF` from the plateau and `ΔI ≈ 4.5–51 µA`; the charge-averaged values are `0.32`/`2.02 pF` and `0.17`/`1.09 pF`, `ΔI ≈ 3.6–41.6 µA`. The PDK MOSCAP corner runs the other way from the MIM corner (`moscap_ss` is `×1.1`, `moscap_ff` `×0.9`), so the simulated `ΔI` ranges above are wider than the model's typical values suggest.
 
-**Swept-`V_b` decoupling (`δ_Vb ≤ 1%`).** With the bias node held only by the on-die MIM bank (50 isolated `50 × 50 µm` plates, `251.1 pF` at the typical MIM corner, behind a `1 MΩ` bias impedance):
+**Swept-`V_b` decoupling (`δ_Vb ≤ 1%`).** No named public part publishes a swept-bias-node ripple term (an MFCMU-class CV analyzer holds the bias off-chip and stops at `5 MHz`, below the pinned `6.25 MHz`), so this row has no public comparison and is a simulated value only. With the bias node held only by the on-die MIM bank (50 isolated `50 × 50 µm` plates, `251.1 pF` at the typical MIM corner, behind a `1 MΩ` bias impedance):
 
 | DUT | `δ_Vb = ΔV_b / V_DD` over PVT | `ΔV_b` vs charge count `C̄ · V_DD / C_dec` | 
 |---|---:|---:|
@@ -60,15 +60,15 @@ The parasitic capacitance is the field-oxide capacitance `8.85e-5 F/m² · W · 
 
 | ID | PDK device | `W × L` | `R` at tnom incl. heads | Heads | `C̄` | `ΔI` @ 6.25 MHz, 3.3 V | `C_j0` | Simulated `R` tt/27 °C | Simulated `R` over PVT | Simulated head fraction over PVT |
 |---|---|---|---:|---:|---:|---:|---:|---:|---|---|
-| `npolyf_u` | `npolyf_u` | `20 × 60 µm` | 936.5 Ω | 0.43% | 105.9 fF | 2.18 µA | — | 933.9 Ω | 667–1229 Ω | 0.33–0.60% |
-| `ppolyf_u` | `ppolyf_u` | `20 × 56 µm` | 988.5 Ω | 0.61% | 98.9 fF | 2.04 µA | — | 988.3 Ω | 790–1196 Ω | 0.50–0.76% |
-| `ppolyf_u_1k` | `ppolyf_u_1k` | `35 × 35 µm` | 1005.7 Ω | 0.49% | 108.3 fF | 2.23 µA | — | 1003.8 Ω | 749–1295 Ω | 0.38–0.65% |
-| `nplus_u` | `nplus_u` | `6 × 95 µm` | 940.5 Ω | 0.64% | 426.0 fF | 8.79 µA | 592.6 fF | 943.1 Ω | 647–1341 Ω | 0.45–0.94% |
-| `pplus_u` | `pplus_u` | `6 × 32 µm` | 1012.6 Ω | 1.66% | 137.9 fF | 2.84 µA | 190.9 fF | 1015.3 Ω | 733–1404 Ω | 1.20–2.30% |
+| `npolyf_u` | `npolyf_u` | `20 × 60 µm` | 936.5 Ω | 0.43% | 105.9 fF | 2.18 µA | — | 933.9 Ω | 667–1229 Ω | 0.34–0.55% |
+| `ppolyf_u` | `ppolyf_u` | `20 × 56 µm` | 988.5 Ω | 0.61% | 98.9 fF | 2.04 µA | — | 988.3 Ω | 790–1196 Ω | 0.44–0.83% |
+| `ppolyf_u_1k` | `ppolyf_u_1k` | `35 × 35 µm` | 1005.7 Ω | 0.49% | 108.3 fF | 2.23 µA | — | 1003.8 Ω | 749–1295 Ω | 0.28–0.96% |
+| `nplus_u` | `nplus_u` | `6 × 95 µm` | 940.5 Ω | 0.64% | 426.0 fF | 8.79 µA | 592.6 fF | 943.1 Ω | 647–1341 Ω | 0.50–0.89% |
+| `pplus_u` | `pplus_u` | `8 × 43 µm` | 1013.8 Ω | 1.24% | 242.7 fF | 5.01 µA | 337.7 fF | 1016.6 Ω | 732–1408 Ω | 0.76–1.90% |
 
-The nominal resistances match the structure map's `937`, `989`, `1,006`, `941` and `1,013 Ω` to `0.1%`. The charge-averaged `C_eff` values `426.0 fF` and `137.9 fF` replace the row's "proposed; `mj`/`pb` not yet cited" `≈ 426 fF` and `≈ 138 fF`. The simulated quasi-static charge equals the closed form at every point (the junction capacitance is temperature and corner dependent: `nplus_u` `404–449 fF`, `pplus_u` `130–146 fF`).
+The nominal resistances match the structure map's `937`, `989`, `1,006`, `941` and `1,013 Ω` to `0.1%`. The charge-averaged `C_eff` values `426.0 fF` (`nplus_u`) and `242.7 fF` (`pplus_u` at the `8 × 43 µm` of decision C) replace the row's "proposed; `mj`/`pb` not yet cited" `≈ 426 fF` and `≈ 138 fF` (the latter was for `6 × 32 µm`). The head fraction is `1 − V(body)/V(total)` from the model's internal body nodes, so it is evaluated at the simulated temperature. `ppolyf_u_1k` has no public spec-sheet `R_sh` row (GF `elec_specs` 5.1 lists only N+/P+ poly and N+/P+ diffusion), so its `1005.7 Ω` is a model-only value. The simulated quasi-static charge equals the closed form at every point (the junction capacitance is temperature and corner dependent: `nplus_u` `404–449 fF`, `pplus_u` `229–257 fF`).
 
-The `pplus_u` DUT's DC current at `V_DD` is `6.6 pA` at 27 °C for `nplus_u` (reverse-biased `n+/p-sub` junction) and below `1e-19 A` for the others; `I_leak,err/(V_DD · f)` is `0.32 fF` at `6.25 MHz`.
+Each DUT's own DC current at `V_DD` is `6.6 pA` at 27 °C for `nplus_u` (reverse-biased `n+/p-sub` junction) and below `1e-19 A` for the others; `I_leak,err/(V_DD · f)` is `0.32 aF` at `6.25 MHz`.
 
 ## D. CBCM qualification floor at schematic level
 
@@ -79,15 +79,15 @@ The `pplus_u` DUT's DC current at `V_DD` is `6.6 pA` at 27 °C for `nplus_u` (re
 | `3σ_mismatch` | `tt` 27.9 aF, `ff` 39.6 aF, `ss` 8.1 aF, `fs` 11.8 aF, `sf` 41.9 aF | blank-vs-blank pair, 128 seeds per corner, 27 °C; the three mismatch-off controls per corner agree to `0 aF` |
 | `I_leak,err/(V_DD · f)` | `≤ 0.04 fF` | DUT DC current: `6.6 pA` for `nplus_u`, nil for the others; the switches' idle leakage (`19 pA` at `ff`, `125 °C`) is common to the DUT and reference branches |
 | `\|ΔC_route,sys\|` | not visible without PEX | layout term; the structure map's `≤ 1 fF` target stands |
-| DUT-vs-reference charge-injection offset | `+0.5 … +5.3 fF` | `C̄_CBCM − C̄_quasi-static` of each DUT at tt/27 °C (`+3.0` and `+5.3 fF` for `RF-M`, `+0.5 … +2.6 fF` for `RF-S` on the ideal-bias copy, `+2.7 … +4.4 fF` for `RF-R`): the systematic part of `ΔQ_inj`, absent from the blank-vs-blank pair because it comes from the load the DUT adds |
+| DUT-vs-reference charge-injection offset | `+0.5 … +5.3 fF` | `C̄_CBCM − C̄_quasi-static` of each DUT at tt/27 °C (`+3.0` and `+5.3 fF` for `RF-M`, `+0.5 … +2.6 fF` for `RF-S` on the ideal-bias copy, `+2.7 … +4.6 fF` for `RF-R`): the systematic part of `ΔQ_inj`, absent from the blank-vs-blank pair because it comes from the load the DUT adds |
 
-The last term is not in the ratified formula: the blank-vs-blank pair bounds only the *mismatch* between two unloaded branches, while a loaded branch injects a different charge than its unloaded reference. At schematic level it is `0.3–4.0%` of each DUT here (the CBCM reading exceeds the quasi-static charge by `−2.8% … +4.4%` over PVT, the negative end being the `RF-S` decoupling shortfall at the slow hot corner), so every `RF-M`, `RF-S` and `RF-R` DUT (all `≥ 174 fF`) is at least `33×` above the schematic floor and qualifies. It scales with the switch sizing, not with the DUT, so it is the term that decides the smallest `RF-T` DUTs; the `rf_t` bench should carry it explicitly.
+The last term is not in the ratified formula: the blank-vs-blank pair bounds only the *mismatch* between two unloaded branches, while a loaded branch injects a different charge than its unloaded reference. At schematic level it is `0.3–4.0%` of each DUT here (the CBCM reading exceeds the quasi-static charge by `−2.8% … +4.4%` over PVT, the negative end being the `RF-S` decoupling shortfall at the slow hot corner), so every `RF-M`, `RF-S` and `RF-R` DUT qualifies: the smallest is `ppolyf_u` at `98.9 fF`, against a worst-case schematic floor of `0.042 + 0.04 + 5.3 ≈ 5.4 fF`, at least `18×` above it (`≥ 10×` holds for every DUT). The term is not size-independent: over the `RF-M` pair it grows `+3.0 → +5.3 fF` for a `6×` DUT range, so it is bounded here only for the DUTs simulated; the `RF-T` DUTs are smaller still, and `rf_t` must measure and carry the term itself, not inherit this bound. At `+0.5 … +5.3 fF` it is about `100×` the `aF`-class offset that published offset-calibrated CBCM reports (IEDM'96 CBCM `≈ 0.01 fF`; Realov/Shepard JSSC 2013 and Baruch ICMTS 2011 `≈ 1 aF`), so the floor here is not state of the art.
 
 ## Decisions
 
 - **A.** The `RF-M`, `RF-S` and `RF-R` capacitance and `ΔI` values in [structure-map.md](structure-map.md) are restated as the charge-averaged values in sections A–C. The plateau-based pF values stay as the model end-points they are; the `ΔI` caveat paragraph is satisfied by this record.
 - **B.** `RF-S` `δ_Vb ≤ 1%` and `RF-R`'s `C_eff(0 → 3.3 V)` move from **proposed** to simulated values (sections B and C), still pending post-layout extraction of the routing capacitance and the drawn fingers' channel resistance.
-- **C.** The `RF-R` row's "heads `< 2%`" does not hold for `pplus_u` over PVT: `1.66%` typical, and `2.10%` at `ff`, `27 °C` and `2.30%` at `ff`, `−40 °C` (all three supplies each), because the `res_ff` section lowers the body sheet resistance to `145 Ω/sq` while the head material keeps `50 Ω/sq`. Options, for the EE and market reviewers: (1) keep `6 × 32 µm` and restate the bound as "heads `≤ 2.3%` over PVT, `< 2%` typical"; (2) widen the DUT to `W = 8 µm`, `L = 43 µm`, which the same model arithmetic puts at `1014 Ω` with heads `1.24%` typical and about `1.7%` at `ff`, `−40 °C`, for `+79%` of diffusion area. This record proposes (1): the head resistance is reported with every Kelvin reading either way, and the structure count does not change.
+- **C.** The `RF-R` row's ratified "heads `< 2%`" bound is **held, not relaxed**, by resizing `pplus_u` from `6 × 32 µm` to `W = 8 µm`, `L = 43 µm` (`+79%` diffusion area, `1013.8 Ω` at tnom, `C_eff` `242.7 fF`). At `6 × 32 µm` the bound fails over PVT: `1.66%` typical and `2.53%` at `ff`, `−40 °C`, because the `res_ff` section lowers the body sheet resistance to `145 Ω/sq` while the head material keeps `50 Ω/sq`, and the head's `tc1 = −1.528e-3` opposes the body's `+1.375e-3`, so the share is largest cold. The first bench read of this record (`records/20261207-234853-952bf2b.md`, left in place as evidence) reported `2.30%` there because the bench took the heads from `@r.<x>.rt1[resistance]`, the `tnom` value, over a temperature-scaled Kelvin total; the bench now takes the share from the model's internal body nodes at the simulated temperature, and the corrected record (`20261208-011257-076322f.md`) supersedes it. At `8 × 43 µm` the worst case is `1.90%` (`ff`, `−40 °C`; `1.57%` at `ff`, `27 °C`; `1.24%` typical). The weaker bound this record first proposed (`heads ≤ 2.3% over PVT`) is withdrawn: it was below the true `6 × 32 µm` worst case, and the reason given for it (head resistance is reported with every Kelvin reading) is the model's own value, which [0001](0001-rf-structure-list.md) R1 does not allow it to be trusted for, while one geometry per type cannot separate the heads on die. Layout and netlist: `layout/rf_passives` regenerated at `8 × 43 µm`, `klt drc` and both LVS checks unchanged.
 - **D.** The DUT-vs-reference charge-injection offset (section D) is added to the `ΔC_floor` budget as a simulated, family-level systematic term.
 
 ## Not decided here
