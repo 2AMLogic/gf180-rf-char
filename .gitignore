@@ -115,4 +115,12 @@ sim/benches/rf_t/runs/
 
 # Repo Skills Codex-side machine-local install metadata (never committed)
 .agents/skills/repo/.install-local.json
+
+# layout/rf_infra: the standalone filled cells are regenerated and DRC/LVS-checked by
+# layout/rf_infra/verify.py (the GDS, SPICE, manifest and verification.json are committed)
+layout/rf_infra/build/cells/
+# sim/benches/<family>/<experiment>/ is the harness layout two levels deeper
+!sim/*/*/*/corners/**/*.log
+sim/*/*/*/_build/
+sim/*/*/*/_selftest/
 sim/benches/rf_t/nominal/
