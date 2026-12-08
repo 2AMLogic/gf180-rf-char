@@ -21,6 +21,7 @@ layout/rf_char_mvp/build/cells/
 layout/rf_t/build/cells/
 layout/rf_t/build/pcells/
 layout/rf_t/build/*.gds
+sim/benches/rf_t/runs/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>
@@ -114,3 +115,4 @@ layout/rf_t/build/*.gds
 
 # Repo Skills Codex-side machine-local install metadata (never committed)
 .agents/skills/repo/.install-local.json
+sim/benches/rf_t/nominal/
