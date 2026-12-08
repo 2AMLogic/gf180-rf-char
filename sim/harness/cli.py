@@ -425,7 +425,9 @@ def _pending_fleet_run(tb, record_id: str | None) -> dict | None:
     return pending
 
 
-def _fleet_run(args, tb, pdk, units, record_id, workdir_name: str) -> tuple[fleet_mod.Run, str] | int:
+def _fleet_run(
+    args, tb, pdk, units, record_id, bundle, workdir_name: str
+) -> tuple[fleet_mod.Run, str] | int:
     """Submit (or finish) the fleet job and collect its report.
 
     Returns ``(run, job_id)`` -- ``job_id`` is ``""`` for a single-unit local
@@ -511,7 +513,9 @@ def _fleet_and_record(
     kept.
     """
     try:
-        outcome = _fleet_run(args, tb, pdk, units, record_id, workdir.name if workdir else "")
+        outcome = _fleet_run(
+            args, tb, pdk, units, record_id, bundle, workdir.name if workdir else ""
+        )
     except fleet_mod.FleetError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
