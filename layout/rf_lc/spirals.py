@@ -92,7 +92,7 @@ class Spiral:
     def path_length(self) -> float:
         """Total `Metal5` centreline length (um)."""
         pts = self.vertices()
-        return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        return sum(math.dist(a, b) for a, b in zip(pts, pts[1:], strict=False))
 
     def underpass_length(self) -> float:
         """`Metal4` underpass length (um): inner-end chord under the first side, then radially out under every turn.

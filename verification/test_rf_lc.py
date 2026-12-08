@@ -43,8 +43,8 @@ def _klt_python() -> str:
 # ------------------------------------------------------------------ geometry
 def test_spiral_table_matches_the_map():
     spirals.validate()
-    l1, *sweep = spirals.SPIRALS
-    assert (l1.turns, l1.width, l1.space, l1.d_in) == (4.5, 15.0, 4.0, 100.0)
+    base, *sweep = spirals.SPIRALS
+    assert (base.turns, base.width, base.space, base.d_in) == (4.5, 15.0, 4.0, 100.0)
     assert {s.turns for s in sweep} == {3.5, 5.0, 6.5}
     assert {s.width for s in sweep} == {10.0, 15.0, 20.0}
     assert all(s.space == 2.0 for s in sweep)
@@ -101,7 +101,7 @@ def test_bench_netlists_are_klt_sim_circuit_bodies():
     for sp in sorted(BENCH.glob("*.spice")):
         lines = sp.read_text().splitlines()
         assert lines[0].startswith("*"), sp.name  # no title line under .include
-        body = "\n".join(l for l in lines if not l.lstrip().startswith("*"))
+        body = "\n".join(row for row in lines if not row.lstrip().startswith("*"))
         assert ".control" not in body and not body.rstrip().endswith(".end"), sp.name
         assert "ngspice -b" not in body
 
@@ -111,7 +111,8 @@ def test_varactor_charge_form_is_the_integral_of_the_pdk_cv():
     # ln cosh derivative is tanh: dQ/dV must return the model's C(V).
     v, dv = 1.1, 1e-6
     area = run.CV_AREA_UM2
-    q = lambda x: area * 1e-12 * (run.CV_A * x + (run.CV_B / run.CV_C) * math.log(math.cosh(run.CV_C * x + run.CV_D)))
+    def q(x):
+        return area * 1e-12 * (run.CV_A * x + (run.CV_B / run.CV_C) * math.log(math.cosh(run.CV_C * x + run.CV_D)))
     c = (q(v + dv) - q(v - dv)) / (2 * dv)  # F
     assert abs(c * 1e15 / area - run.c_var_fF_um2(v)) < 1e-6
     assert run.c_var_fF_um2(3.3) > 3.98 and run.c_var_fF_um2(-3.3) < 0.93  # model end-points 3.991 / 0.925

@@ -633,11 +633,9 @@ def analyse_startup(rep: dict) -> dict:
         key = (i.get("process"), i.get("vdd"), i.get("temp_c"))
         points.setdefault(key, []).append((i.get("ibias", float("nan")), c))
     rows = []
-    worst_margin = float("inf")
     for key, items in sorted(points.items()):
         items.sort(key=lambda t: t[0])
         onset = sensed = None
-        amp_prev = None
         for ib, c in items:
             amp = _m(c, "amp_late") or 0.0
             early = _m(c, "amp_early") or 0.0
@@ -793,7 +791,7 @@ def analyse_mc_gm(rep: dict) -> dict:
     for (proc, ib, var), items in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
         core = [g for g, _, _, _ in items]
         rep = [r for _, r, _, _ in items]
-        delta = [(r - cc) / cc for cc, r in zip(core, rep) if cc > 0]
+        delta = [(r - cc) / cc for cc, r in zip(core, rep, strict=True) if cc > 0]
         mu, sd = _mc_sigma(delta)
         d_c = [(t - r) / r for _, _, t, r in items if r > 1e-15 and t > 1e-15]
         mu_c, sd_c = _mc_sigma(d_c) if d_c else (float("nan"), float("nan"))
@@ -844,7 +842,7 @@ def analyse_prescaler(rep: dict) -> dict:
     by = {}
     for r in rows:
         by.setdefault((r["process"], r["vdd"], r["temp_c"], r["amp_v"]), []).append(r)
-    for key, rs in by.items():
+    for rs in by.values():
         rs.sort(key=lambda r: r["f_in_hz"])
         fmax = 0.0
         for r in rs:
@@ -1012,7 +1010,7 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         lines.append(f"- {len(rows)} units at `I_bias` = {IBIAS_NOMINAL_A} A, switch off; oscillating (>= {OSC_MIN_V} V pp differential): {len(osc)}; not oscillating: {len(no_osc)}; oscillating but prescaler `/4` wrong: {len(bad_div)}")
         if fs:
             lines.append(f"- `f_osc` range {min(fs) / 1e9:.3f}-{max(fs) / 1e9:.3f} GHz; in-band (1.4-2.1 GHz): {sum(1 for f in fs if 1.4e9 <= f <= 2.1e9)} of {len(fs)}")
-        lines.append("- per spiral (GHz): " + ", ".join(f"{l:.2f} nH {min(v):.3f}-{max(v):.3f}" for l, v in sorted(by_l.items())))
+        lines.append("- per spiral (GHz): " + ", ".join(f"{lh:.2f} nH {min(v):.3f}-{max(v):.3f}" for lh, v in sorted(by_l.items())))
         lines += _table([r for r in no_osc], ["process", "vdd", "temp_c", "spiral_l_nh", "amp_late_v"]) if no_osc else []
         lines += _table(bad_div[:12], ["process", "vdd", "temp_c", "spiral_l_nh", "f_osc_hz", "amp_late_v"])
         ok = not no_osc and not bad_div and fs and all(1.4e9 <= f <= 2.1e9 for f in fs)
@@ -1022,7 +1020,10 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         lines.append(f"- `delta-C_ref` (differential) = {an['delta_c_ref_pf']} pF; `L_ext = (1/(2 pi f2)^2 - 1/(2 pi f1)^2)/delta-C_ref` with `f1` = switch off, `f2` = switch on")
         lines += _table(rows, ["process", "spiral_l_wheeler_nh", "f1_hz", "f2_hz", "amp1_v", "amp2_v", "l_extracted_nh", "l_error_vs_wheeler_pct", "c0_pf"])
         errs = [abs(r["l_error_vs_wheeler_pct"]) for r in rows if "l_error_vs_wheeler_pct" in r]
-        lines.append(f"- |L_ext / L_wheeler - 1| range: {_fmt(min(errs)) if errs else 'n/a'} - {_fmt(max(errs)) if errs else 'n/a'} % (amplitude and switch parasitics included; this is the systematic residual the on-die method carries)")
+        lines.append(
+            f"- |L_ext / L_wheeler - 1| range: {_fmt(min(errs)) if errs else 'n/a'} - {_fmt(max(errs)) if errs else 'n/a'} % "
+            "(amplitude and switch parasitics included; this is the systematic residual the on-die method carries)"
+        )
         return "characterized", lines
     if name == "loss_partition":
         rows = an["rows"]
@@ -1124,7 +1125,6 @@ def cmd_record(name: str, report_path: str) -> int:
     for c in units:
         status_counts[c.get("status")] = status_counts.get(c.get("status"), 0) + 1
     env = rep.get("environment", {})
-    req = json.loads((REQUESTS / f"{name}.request.json").read_text())
     lines.insert(0, f"- units: {len(units)} ({', '.join(f'{k}={v}' for k, v in sorted(status_counts.items()))}); report status `{rep.get('status')}`, sha256 `{digest[:16]}`")
     lines.insert(1, f"- backend: `{rep.get('backend')}`; engine {env.get('engine_version', rep.get('engine_version', 'n/a'))}; PDK `{MODELS['pdk']}`; request `requests/{name}.request.json`; raw report `{rid}.report.json.gz`")
     body = [
@@ -1133,7 +1133,7 @@ def cmd_record(name: str, report_path: str) -> int:
         f"- Record kind: characterization ({name})",
         "- Data provenance: simulated (ngspice via `klt sim`, gf180mcuD models; drawn-geometry spiral estimate)",
         f"- Verdict: **{verdict.upper()}**",
-        f"- Question: {next((l.split('|')[1].strip() for l in __doc__.splitlines() if l.startswith(f'| `{name}`')), name)}",
+        f"- Question: {next((row.split('|')[1].strip() for row in __doc__.splitlines() if row.startswith(f'| `{name}`')), name)}",
         "- No model-accuracy claim: this checks measurability of the on-die circuit, not that silicon or the PDK models match.",
         "- Spiral model: series `R_dc` + modified-Wheeler `L` from `layout/rf_lc/spirals.py` (DC-only spiral loss; an upper bound on `Q_tank`); substrate/skin loss not modelled.",
         *lines,
@@ -1141,8 +1141,8 @@ def cmd_record(name: str, report_path: str) -> int:
     ]
     (RECORDS / f"{rid}.md").write_text("\n".join(body))
     print(f"{rid}: {verdict}")
-    for l in lines[:3]:
-        print("  ", l)
+    for row in lines[:3]:
+        print("  ", row)
     return 0 if verdict != "fail" else 1
 
 

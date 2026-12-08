@@ -32,8 +32,8 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import sys
 import math
+import sys
 from pathlib import Path
 
 import klayout.db as db
