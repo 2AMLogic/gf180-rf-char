@@ -1,0 +1,458 @@
+{
+  "family": "def-arrays",
+  "structure_id": [
+    "DEF-MC",
+    "DEF-MS",
+    "DEF-GO",
+    "DEF-MIM"
+  ],
+  "klt": {
+    "binary": "klt",
+    "version": "klt 0.10.1.dev1253+g1d4c078e31e7",
+    "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+    "required_commands": [
+      "drc",
+      "extract",
+      "lvs",
+      "socket-check"
+    ]
+  },
+  "gds_sha256": "a234a6a5e83446352a09e43d419aecf5860eaaff6fb9f0300fe20204b94fa724",
+  "spice_sha256": "4257a1199df54965ede7d0465ff7f3bcf2a3f4df7b44872ae472b796bedb6af4",
+  "deterministic": "two builds hash identically (GDS, SPICE, standalone cells)",
+  "drc": {
+    "def_mc_m1": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_mc_m2": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_mc_m3": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_mc_m4": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_mc_m5": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 67,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_ms_m1": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_ms_m2": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_ms_m3": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_ms_m4": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_ms_m5": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 67,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_go_03v3": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 60,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_go_06v0": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 66,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    },
+    "def_mim": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 73,
+      "deck_hash": "sha256:8dcb4331556edf653c14c8c9dc582c91f790670801e87b79046495a7e301ab86"
+    }
+  },
+  "lvs": {
+    "def_mc_m1": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 58,
+          "reference": 58,
+          "matched": 58
+        },
+        "devices": {
+          "layout": 36,
+          "reference": 36,
+          "matched": 36
+        },
+        "pins": {
+          "layout": 40,
+          "reference": 40,
+          "matched": 40
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_a",
+        "status": "mismatch",
+        "error_count": 7
+      }
+    },
+    "def_mc_m2": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 58,
+          "reference": 58,
+          "matched": 58
+        },
+        "devices": {
+          "layout": 36,
+          "reference": 36,
+          "matched": 36
+        },
+        "pins": {
+          "layout": 40,
+          "reference": 40,
+          "matched": 40
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_a",
+        "status": "mismatch",
+        "error_count": 7
+      }
+    },
+    "def_mc_m3": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 58,
+          "reference": 58,
+          "matched": 58
+        },
+        "devices": {
+          "layout": 36,
+          "reference": 36,
+          "matched": 36
+        },
+        "pins": {
+          "layout": 40,
+          "reference": 40,
+          "matched": 40
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_a",
+        "status": "mismatch",
+        "error_count": 7
+      }
+    },
+    "def_mc_m4": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 58,
+          "reference": 58,
+          "matched": 58
+        },
+        "devices": {
+          "layout": 36,
+          "reference": 36,
+          "matched": 36
+        },
+        "pins": {
+          "layout": 40,
+          "reference": 40,
+          "matched": 40
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_a",
+        "status": "mismatch",
+        "error_count": 7
+      }
+    },
+    "def_mc_m5": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 58,
+          "reference": 58,
+          "matched": 58
+        },
+        "devices": {
+          "layout": 36,
+          "reference": 36,
+          "matched": 36
+        },
+        "pins": {
+          "layout": 40,
+          "reference": 40,
+          "matched": 40
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_a",
+        "status": "mismatch",
+        "error_count": 7
+      }
+    },
+    "def_ms_m1": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 113,
+          "reference": 113,
+          "matched": 113
+        },
+        "devices": {
+          "layout": 194,
+          "reference": 194,
+          "matched": 194
+        },
+        "pins": {
+          "layout": 42,
+          "reference": 42,
+          "matched": 42
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_fp",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    },
+    "def_ms_m2": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 113,
+          "reference": 113,
+          "matched": 113
+        },
+        "devices": {
+          "layout": 194,
+          "reference": 194,
+          "matched": 194
+        },
+        "pins": {
+          "layout": 42,
+          "reference": 42,
+          "matched": 42
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_fp",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    },
+    "def_ms_m3": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 113,
+          "reference": 113,
+          "matched": 113
+        },
+        "devices": {
+          "layout": 194,
+          "reference": 194,
+          "matched": 194
+        },
+        "pins": {
+          "layout": 42,
+          "reference": 42,
+          "matched": 42
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_fp",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    },
+    "def_ms_m4": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 113,
+          "reference": 113,
+          "matched": 113
+        },
+        "devices": {
+          "layout": 194,
+          "reference": 194,
+          "matched": 194
+        },
+        "pins": {
+          "layout": 42,
+          "reference": 42,
+          "matched": 42
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_fp",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    },
+    "def_ms_m5": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 113,
+          "reference": 113,
+          "matched": 113
+        },
+        "devices": {
+          "layout": 194,
+          "reference": 194,
+          "matched": 194
+        },
+        "pins": {
+          "layout": 42,
+          "reference": 42,
+          "matched": 42
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_fp",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    },
+    "def_go_03v3": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 57,
+          "reference": 57,
+          "matched": 57
+        },
+        "devices": {
+          "layout": 2436,
+          "reference": 2436,
+          "matched": 2436
+        },
+        "pins": {
+          "layout": 39,
+          "reference": 39,
+          "matched": 39
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_g",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    },
+    "def_go_06v0": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 57,
+          "reference": 57,
+          "matched": 57
+        },
+        "devices": {
+          "layout": 2436,
+          "reference": 2436,
+          "matched": 2436
+        },
+        "pins": {
+          "layout": 39,
+          "reference": 39,
+          "matched": 39
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_g",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    },
+    "def_mim": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 58,
+          "reference": 58,
+          "matched": 58
+        },
+        "devices": {
+          "layout": 132,
+          "reference": 132,
+          "matched": 132
+        },
+        "pins": {
+          "layout": 40,
+          "reference": 40,
+          "matched": 40
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_Xsw_0_b",
+        "status": "mismatch",
+        "error_count": 8
+      }
+    }
+  },
+  "cells": [
+    "def_mc_m1",
+    "def_mc_m2",
+    "def_mc_m3",
+    "def_mc_m4",
+    "def_mc_m5",
+    "def_ms_m1",
+    "def_ms_m2",
+    "def_ms_m3",
+    "def_ms_m4",
+    "def_ms_m5",
+    "def_go_03v3",
+    "def_go_06v0",
+    "def_mim"
+  ]
+}
