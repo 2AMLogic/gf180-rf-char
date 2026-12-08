@@ -69,7 +69,7 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
 - `verification.json` — the record below. `build/cells/` and `build/pcells/`
   are regenerable scratch (gitignored).
 
-## Verification record (klt `0.10.1.dev1039`, KLayout 0.30.14, `open_pdks f6eeac7`)
+## Verification record (klt `0.10.1.dev1055`, first run `0.10.1.dev1039`, KLayout 0.30.14, `open_pdks f6eeac7`)
 
 - Deterministic: two builds of every family bank hash identically.
 - `klt drc --deck gf180mcu`: **252/252** standalone cells clean.

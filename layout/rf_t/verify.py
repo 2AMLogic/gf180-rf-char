@@ -90,7 +90,14 @@ def check_toolchain() -> dict:
         raise RuntimeError(
             f"`{KLT}` is missing required subcommands {missing} (layout/rf_t uses `klt gen`)"
         )
-    return {**info, "extra_required_commands": list(EXTRA_REQUIRED_COMMANDS)}
+    version = subprocess.run(
+        [KLT, "--version"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    return {
+        **info,
+        "extra_required_commands": list(EXTRA_REQUIRED_COMMANDS),
+        "klt_version": version,
+    }
 
 
 def lvs_request(gds: Path, spice: Path, top: str, pins: list[str], *, combine: bool) -> dict:

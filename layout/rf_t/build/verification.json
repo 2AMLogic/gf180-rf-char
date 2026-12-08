@@ -12,7 +12,8 @@
     "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
     "extra_required_commands": [
       "gen"
-    ]
+    ],
+    "klt_version": "klt 0.10.1.dev1055+g9f5820ccc51b"
   },
   "deterministic_gds_sha256": {
     "rf_t_3v": "668837737e8eb91484bb63579aafdd9f1ef5a4419d47033dd37bc6c9a3241b08",
