@@ -22,8 +22,6 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
-import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -44,9 +42,8 @@ def _load_generator():
 
 
 generate = _load_generator()
-from layout.toolchain_pin import check_klt_capabilities  # noqa: E402
+from layout.toolchain_pin import KLT, check_klt_capabilities, run_klt  # noqa: E402, F401
 
-KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 DEVICE_CLASSES = {
     "cap_nmos_03v3_b": {"kind": "capacitor", "class": "cap_nmos_03v3_b"},
     "cap_pmos_03v3_b": {"kind": "capacitor", "class": "cap_pmos_03v3_b"},
@@ -57,13 +54,6 @@ SPIRAL_STACK = {
     "vias": [{"name": "via3", "layer": [40, 0], "between": ["m3", "m4"]}, {"name": "via4", "layer": [41, 0], "between": ["m4", "m5"]}],
     "label_layers": [{"name": "lbl3", "layer": [42, 10], "conductor": "m3"}],
 }
-
-
-def run_klt(args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)) -> dict:
-    proc = subprocess.run([KLT, *args, "--format", "json"], input=json.dumps(request) if request is not None else None, text=True, capture_output=True)
-    if proc.returncode not in codes:
-        raise RuntimeError(f"klt {args} exited {proc.returncode} (expected {codes}):\n{proc.stdout[-1500:]}\n{proc.stderr[-800:]}")
-    return json.loads(proc.stdout)
 
 
 def check_determinism(cells_dir: Path) -> str:
