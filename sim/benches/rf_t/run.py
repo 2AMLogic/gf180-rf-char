@@ -748,20 +748,28 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
                 if flips
                 else ""
             )
-            + "); the 'Cbar_gg PEX' columns of the floor table carry it. Ring sensitivity: on the bench"
-            f" (schematic) dt_d, dt_d >= 10 x dt_floor holds for {tallies['ring_sch']['qualified']} of"
-            f" {tallies['ring_sch']['evaluated']} geometries with a post-layout leg, against"
-            f" {sum(bool(r['ring_qualified']) for r in r_sch)} of {len(r_sch)} on the post-layout dt_d"
-            f" ({len(r_flips)} verdicts flip"
+            + "); the 'Cbar_gg PEX' columns of the floor table carry it. Ring sensitivity: "
             + (
-                ": "
-                + ", ".join(
-                    f"{r['model']} {r['geometry'][0]:g}x{r['geometry'][1]:g}x{r['geometry'][2]}" for r in r_flips
+                "no geometry here has a post-layout ring leg, so the ring verdict is already the"
+                " schematic one"
+                if not r_sch
+                else (
+                    "on the bench (schematic) dt_d, dt_d >= 10 x dt_floor holds for"
+                    f" {tallies['ring_sch']['qualified']} of {tallies['ring_sch']['evaluated']} geometries,"
+                    f" against {sum(bool(r['ring_qualified']) for r in r_sch)} of {len(r_sch)} on the"
+                    f" post-layout dt_d ({len(r_flips)} verdicts flip"
+                    + (
+                        ": "
+                        + ", ".join(
+                            f"{r['model']} {r['geometry'][0]:g}x{r['geometry'][1]:g}x{r['geometry'][2]}"
+                            for r in r_flips
+                        )
+                        if r_flips
+                        else ""
+                    )
+                    + "); the ring counts are contingent on the representation question (DR-0003 Q4)"
                 )
-                if r_flips
-                else ""
-            )
-            + "); the ring counts are contingent on the representation question (DR-0003 Q4)",
+            ),
         )
     )
     for label, flag in (("CBCM", "cbc_qualified"), ("ring", "ring_qualified")):
@@ -807,6 +815,18 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
     return lines
 
 
+_GIT_STAMP: dict | None = None
+
+
+def _git_once() -> dict:
+    """Git provenance read once per reduce: records written earlier in the same run must not
+    make the tree look dirty to the later ones (sim/harness/report.py documents the hazard)."""
+    global _GIT_STAMP
+    if _GIT_STAMP is None:
+        _GIT_STAMP = harness_report.git_provenance(ROOT)
+    return _GIT_STAMP
+
+
 def write_record(
     family: str,
     rows: list[dict],
@@ -817,7 +837,7 @@ def write_record(
 ) -> Path:
     """One append-only evidence record per structure family (format: sim/harness)."""
     experiment_dir = summary_dir
-    git = harness_report.git_provenance(ROOT)
+    git = _git_once()
     record_id, bundle = harness_report.reserve_record_id(ROOT, experiment_dir, git=git)
     started = bench.started_utc()
     pex = load_pex()
