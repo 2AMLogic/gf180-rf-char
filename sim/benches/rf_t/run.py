@@ -475,6 +475,7 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
             row.update(
                 c_bar_f=r["c_bar"],
                 d_c_route_sys_f=p["d_c_route_sys_f"] if p else None,
+                d_c_route_source=p.get("d_c_route_source") if p else None,
                 d_c_repr_f=p.get("d_c_repr_f") if p else None,
                 dut_model_mismatch=bool(p and p.get("dut_model_mismatch")),
                 sigma3_mismatch_f=s3,
@@ -500,7 +501,7 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
                 row["ring_qualified"] = dt >= bench.QUALIFICATION_FACTOR * row["d_t_floor_s"]
     ordered = [rows[k] for k in sorted(rows, key=lambda k: (k[0], k[1]))]
 
-    def tally(prefix: str, flag: str) -> dict:
+    def tally(flag: str) -> dict:
         ev = [r for r in ordered if flag in r]
         return {
             "evaluated": len(ev),
@@ -509,8 +510,8 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
         }
 
     tallies = {
-        "cbcm": tally("d_c_", "cbc_qualified"),
-        "ring": tally("d_t_", "ring_qualified"),
+        "cbcm": tally("cbc_qualified"),
+        "ring": tally("ring_qualified"),
         "blank_sigma3_f": blank3,
         "mc_live": sorted(live),
         "mc_dead": sorted({m["request"] for m in mc} - live),

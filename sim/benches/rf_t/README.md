@@ -127,7 +127,7 @@ every envelope and extracted netlist in the record's bundle.
   flavour (`nfet_03v3`, klayout-tools#9443). `klt pex` reports it as a
   `model_set` mismatch; the interconnect terms are read with that caveat, and no
   post-layout delay or representation term is published.
-- Four `rf-t-10v` pFET CBCM cells (`W_f = 5/10 µm`, `nf = 16`) have a device-only
+- Four `rf-t-10v` pFET CBCM cells (`W_f x L` = 5x2, 10x0.6, 10x2 and 25x0.6 µm, `nf = 16`) have a device-only
   leg that does not converge (ngspice `timestep too small`, with `method=gear` as
   well); their `dC_route,sys` is the extracted netlist's ground-and-coupling
   capacitance difference and the row says so (`d_c_route_source`).
