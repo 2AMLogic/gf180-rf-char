@@ -66,7 +66,7 @@ every reduced row.
 ### What is recorded so far — nominal corner (typical, 27 °C, 3.3 V), 84/84 DUTs
 
 Recorded in the `records/<id>.md` files (one per family; the ids are minted at record time). The
-current set is `20261208-0236{39..42}-dd261ce`; the two earlier sets are superseded (see "Record lineage").
+current set is `20261208-0259{20..23}-3b5cfbd`; the three earlier sets are superseded (see "Record lineage").
 
 | Family | `C̄_gg` (fF) | `C_gg,sat / C̄_gg` | `I_D` at 3.3 V / 3.3 V, in-budget DUTs only | `Δt_d` (ps) | `δt_slew / Δt_d` |
 |---|---|---|---|---|---|
@@ -115,14 +115,20 @@ Findings the records state:
 
 ### Record lineage
 
-`20261208-0236{39..42}-dd261ce` supersede `20261208-0213{44..47}-82170bb`, which
+`20261208-0259{20..23}-3b5cfbd` supersede `20261208-0236{39..42}-dd261ce`, which
+supersede `20261208-0213{44..47}-82170bb`, which
 supersede `20261208-0142{36..39}-1d5de67` (same data, re-reduced each time).
 The first correction fixed the headline `Claim` (it asserted floor qualification
 and in-budget bias points the data did not support), the out-of-budget
 `I_D`/`gm` values and one-significant-figure printing. The second replaced
 `fT,qs`, which `82170bb` formed with `C_gg,sat` (the spec's `fT`), by
 `gm / (2π C̄_gg)` as the spec defines it, and added the `C_gg,sat / C̄_gg`
-column. The earlier records stay as evidence and are not to be quoted.
+column. The third corrected the record's self-description: the provenance
+line no longer names the batch fleet for a purely local run (the test compared
+plan names, which collide between the local and fleet plans; it now keys on
+where each report was produced), and the Claim no longer asserts a blank-pair
+nominal offset that was never run (it names branch B of the CBCM cell as the
+matched reference). The earlier records stay as evidence and are not to be quoted.
 
 ### Still due on the batch fleet
 
