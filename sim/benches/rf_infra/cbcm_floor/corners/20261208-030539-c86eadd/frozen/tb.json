@@ -1,0 +1,64 @@
+{
+  "name": "rf_infra_cbcm_floor",
+  "netlist": "cbcm_floor.spice",
+  "description": "CBCM blank-vs-blank mismatch floor: the layout generator's cbcm_blank_pair (two identical no-DUT branches on the same cbcm_drive phases at the pinned 6.25 MHz ceiling, each on its own Kelvin force/sense tap) with local mismatch on and global variation off; dc_err = (I_A - I_B)/(V_DD*f_CBCM) per seed is the CBCM offset floor every CBCM reading on the die is qualified against.",
+  "claim": "The schematic-level local-mismatch term (3 sigma) of the CBCM blank-vs-blank offset floor is measured at the pinned 6.25 MHz cbcm_drive ceiling per process corner at 27 C and nominal supply by a seeded Monte Carlo, and a mismatch-off control collapses the spread. This is a simulation of measurability; it is not a claim about silicon or about PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0,
+  "temperatures_c": [27],
+  "corners": ["mos"],
+  "analyses": [
+    "op",
+    "set tper = $&v(tper)",
+    "set nwin = $&v(nwin)",
+    "set tstart = $&v(tstart)",
+    "set tstop = $&v(tstop)",
+    "tran 0.1n $tstop $tstart 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_a = i(vfa_a)",
+    "let q_a = mean(0.5*(i_a[1,n-1]+i_a[0,n-2])*dt)*length(dt)",
+    "let i_b = i(vfa_b)",
+    "let q_b = mean(0.5*(i_b[1,n-1]+i_b[0,n-2])*dt)*length(dt)",
+    "let twin = time[n-1] - time[0]"
+  ],
+  "measure": {
+    "vdd": "v(vddc)[0]",
+    "win_cycles": "twin/$tper",
+    "i_a": "-q_a/twin",
+    "i_b": "-q_b/twin",
+    "dc_err": "(m_i_a - m_i_b)*twin/($nwin*m_vdd)"
+  },
+  "options": [
+    "reltol=1e-4",
+    "method=gear"
+  ],
+  "checks": {
+    "win_cycles": {
+      "min": 7.98,
+      "max": 8.02
+    }
+  },
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice transient of the layout generator's schematic netlist (layout/rf_infra/build/rf_infra.spice, cbcm_blank_pair; klt lvs-matched to GDS) through klt sim on the batch fleet, GF180MCU-D open_pdks f6eeac7",
+    "structure_id": "RF-INFRA",
+    "question": "What is the additive CBCM branch-mismatch offset floor dC_err = (I_REF1 - I_REF2)/(V_DD*f_CBCM) of the blank-vs-blank pair at the pinned 6.25 MHz cbcm_drive ceiling, i.e. the 3 sigma_mismatch term of Delta_C_floor = |Delta C_route,sys| + 3 sigma_mismatch + I_leak,err/(V_DD*f_CBCM)?",
+    "on_die_reference": "the other blank branch: two identical no-DUT CBCM branches on the same phases, each with its own Kelvin force/sense tap (blank-vs-blank)",
+    "claim_scope": "measurability",
+    "monte_carlo": {
+      "n": 128,
+      "controls": 3,
+      "seed": 1001,
+      "vary": "mismatch",
+      "measurement": "dc_err",
+      "convention": "128 local-mismatch samples per process corner at 27 C and 3.3 V, seeds 1001..1128 (setseed before the circuit is sourced; sw_stat_global=0, sw_stat_mismatch=1), plus 3 mismatch-off control samples per corner (seeds 1129..1131); sigma is the sample standard deviation over the 128 samples and is reported as 3 sigma"
+    },
+    "notes": [
+      "dc_err is in farads per seed; the record's Summary gives the pooled min/max/mean over every corner and the per-corner mean, sigma and 3 sigma are under Extra, reduced by sim/harness/fleet.py:sample_statistics.",
+      "Without post-layout extraction the two branches carry no routing capacitance and no clock skew: |Delta C_route,sys| and the non-overlap asymmetry are layout terms this bench cannot see; the schematic pair differs only by device mismatch.",
+      "Mismatch-off control samples (corner description 'control') must give the same dc_err to the solver's precision; their spread is the control_spread of each corner's statistics."
+    ]
+  }
+}
