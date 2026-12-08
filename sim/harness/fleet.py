@@ -935,7 +935,10 @@ def _summarise_seeded(record_dict: dict, tb: Testbench, points: list[PvtPoint]) 
         return
     record_dict["matrix"] = report_mod.matrix_conformance(tb, base_points)
     # One raw-evidence line per base corner instead of one per sample; a
-    # sample that did not complete keeps its own line.
+    # sample that did not complete keeps its own line. Every reference is
+    # relative to the experiment directory, as the record's Raw evidence
+    # heading promises (``report._ref``'s convention for a local run's rows).
+    samples_csv = f"{report_mod.EVIDENCE_DIR}/{record_dict['record_id']}/samples.csv"
     rows = record_dict["points"]
     bad = [row for row in rows if row["status"] != "ok"]
     counted: dict[str, list[int]] = {}
@@ -946,7 +949,7 @@ def _summarise_seeded(record_dict: dict, tb: Testbench, points: list[PvtPoint]) 
         {
             "corner_id": f"{base} ({n_ok} seeded samples and controls completed)",
             "status": "ok",
-            "log": "samples.csv",
+            "log": samples_csv,
             "deck": next(
                 (
                     row["deck"]
