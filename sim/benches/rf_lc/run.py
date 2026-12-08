@@ -595,9 +595,13 @@ def _ident(c: dict) -> dict:
     cid = c.get("corner_id", "")
     out = {"corner_id": cid}
     # tt/2.970V/27C/params:... or tt/vdd=2.970_vsw=0.000V/27C/@cref_off/params:...
-    m = re.match(r"(\w+)/(?:vdd=)?([\d.]+)(?:_[^/]*)?V/(-?\d+)C", cid)
+    m = re.match(r"(\w+)/(?:[a-z_]+=)?([\d.]+)(?:_[^/]*)?V/(-?\d+)C", cid)
     if m:
         out.update(process=m.group(1), vdd=float(m.group(2)), temp_c=int(m.group(3)))
+    sv = c.get("supply_v") or {}
+    if sv:
+        out["supply_v"] = sv
+        out["vdd"] = sv.get("vdd", next(iter(sv.values())))
     pm = re.search(r"params:([^/]+)", cid)
     if pm:
         for kv in pm.group(1).split(","):
@@ -924,7 +928,9 @@ def analyse_rfv_cbcm(rep: dict) -> dict:
         i = _ident(c)
         idut, iref = _m(c, "idut"), _m(c, "iref")
         vpp = _m(c, "vctrl_pp")
-        vdd = i.get("vdd")
+        vdd = (i.get("supply_v") or {}).get("vdd_dut")
+        if idut is None or iref is None or vpp is None or not vdd:
+            continue
         if idut is None or iref is None or vpp is None:
             continue
         cbar = (idut - iref) / (vdd * f)
@@ -937,7 +943,12 @@ def analyse_rfv_cbcm(rep: dict) -> dict:
                 "ripple_ok": vpp / vdd <= DECAP_RIPPLE_MAX,
             }
         )
-    return {"rows": rows, "f_cbcm_hz": f, "dut_area_um2": area_um2}
+    no_result = [
+        {"corner_id": (c.get("corner_id") or "")[:64], "diagnostic": (c.get("diagnostics") or [{}])[0].get("code")}
+        for c in rep.get("corners", [])
+        if c.get("status") != "pass" and not _lost(c)
+    ]
+    return {"rows": rows, "f_cbcm_hz": f, "dut_area_um2": area_um2, "no_result": no_result}
 
 
 ANALYSERS = {
@@ -1085,7 +1096,11 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         lines.append(f"- `delta_Vb = pp(V_ctrl)/V_DD` worst case {_fmt(worst, 3)} % (bound <= 1 %): {'pass' if worst <= 1 else 'FAIL'}")
         lines.append(f"- charge-averaged density range over all corners: {_fmt(lo)} - {_fmt(hi)} fF/um^2 (ratio {_fmt(hi / lo)}); model end-points are 0.925-3.991 fF/um^2 and are not reachable by the 0-3.3 V average")
         lines += _table(tt, ["vctrl_v", "i_dut_a", "i_ref_a", "c_bar_pf", "c_bar_fF_um2", "delta_vb_pct"])
-        return ("pass" if worst <= DECAP_RIPPLE_MAX * 100 and rows else "fail"), lines
+        non = an.get("no_result", [])
+        if non:
+            lines.append(f"- units without a result: {len(non)} of {len(an['rows']) + len(non)} (fleet per-unit timeout at 900 s or a transient that did not converge); these carry no `delta_Vb` verdict")
+            lines += _table([{"corner_id": c.get("corner_id", "")[:60], "diagnostic": (c.get("diagnostics") or [{}])[0].get("code")} for c in non[:12]], ["corner_id", "diagnostic"])
+        return ("pass" if worst <= DECAP_RIPPLE_MAX * 100 and rows and not non else "fail"), lines
     return "characterized", lines
 
 

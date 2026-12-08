@@ -199,6 +199,21 @@
    "unit": "S"
   },
   {
+   "name": "gm_n2",
+   "expr": "@m.xn2.m0[gm]",
+   "unit": "S"
+  },
+  {
+   "name": "gm_r1",
+   "expr": "@m.xr1.m0[gm]",
+   "unit": "S"
+  },
+  {
+   "name": "gm_r2",
+   "expr": "@m.xr2.m0[gm]",
+   "unit": "S"
+  },
+  {
    "name": "gds_p1",
    "expr": "@m.xp1.m0[gds]",
    "unit": "S"
