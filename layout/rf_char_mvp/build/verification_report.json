@@ -1,5 +1,6 @@
 {
   "macro": "rf_char_block",
+  "version": "v2",
   "toolchain": {
     "klt_binary": "klt",
     "required_commands": [
@@ -10,16 +11,17 @@
     ],
     "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774"
   },
-  "deterministic_gds_sha256": "032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285",
+  "deterministic_gds_sha256": "5cf4dd6be12761318a2f02f41a71fcc77ccd6a6b9c9265e8fcd88018e353323f",
   "cob_passivation_check": {
     "layer_37_0_shapes": 0,
-    "files_checked": 14
+    "m5_pdn_corridor_shapes": 0,
+    "files_checked": 17
   },
   "drc": {
     "top": {
       "status": "clean",
       "violations": 0,
-      "rules_checked": 80,
+      "rules_checked": 92,
       "deck_hash": "sha256:13628653b42748402964e8139c25b46ffb576da5a8b3d81ecd02d475331fc2c5"
     },
     "cells": {
@@ -87,58 +89,74 @@
         "status": "clean",
         "violations": 0,
         "rules_checked": 73
+      },
+      "rf_lc_l1_base": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 73
+      },
+      "rf_v_lc_vco": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 74
+      },
+      "def_go_bank": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 61
       }
     }
   },
   "native_open_pdks_klayout_drc": {
     "status": "clean",
     "violations": 0,
-    "decks": "all,-density,-cup",
+    "f6eeac7_legacy_ldnmos_false_positives_filtered": 240,
+    "decks": "all,-cup",
     "variant": "gf180mcuD",
     "run_mode": "deep",
     "pdk_sources": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
   },
   "density_pct": {
-    "COMP": 36.646,
-    "Poly2": 46.889,
-    "Metal1": 53.729,
-    "Metal2": 50.436,
-    "Metal3": 45.544,
-    "Metal4": 58.374,
-    "Metal5": 56.176
+    "COMP": 28.581,
+    "Poly2": 34.616,
+    "Metal1": 37.156,
+    "Metal2": 38.566,
+    "Metal3": 31.141,
+    "Metal4": 44.444,
+    "Metal5": 56.851
   },
   "socket_lef_and_liberty": {
     "status": "pass",
     "size_um": [
-      540.0,
-      560.0
+      1400.0,
+      2200.0
     ],
-    "pin_count": 54,
+    "pin_count": 83,
     "liberty_pg_pins": [
       "VSS",
       "VDD"
     ],
-    "liberty_signal_pins": 52,
-    "yosys_check": "pass (read_liberty + read_verilog)",
-    "openroad_sta_pdn_check": "pass (10-corner STA + Metal4/Metal5 pdngen)"
+    "liberty_signal_pins": 81,
+    "yosys_check": "pass (read_liberty + read_verilog on .v and .pnl.v)",
+    "openroad_sta_pdn_check": "pass (10-corner STA + Metal4/Metal5 pdngen in 3880x5070 um Run-3 die)"
   },
   "lvs": {
     "status": "match",
     "counts": {
       "nets": {
-        "layout": 110,
-        "reference": 110,
-        "matched": 110
+        "layout": 1410,
+        "reference": 1410,
+        "matched": 1410
       },
       "devices": {
-        "layout": 150,
-        "reference": 150,
-        "matched": 150
+        "layout": 4831,
+        "reference": 4831,
+        "matched": 4831
       },
       "pins": {
-        "layout": 54,
-        "reference": 54,
-        "matched": 54
+        "layout": 83,
+        "reference": 83,
+        "matched": 83
       }
     },
     "fault_controls": {
@@ -146,5 +164,5 @@
       "serpentine_m5_open": "mismatch"
     }
   },
-  "rtl_compile": "pass (iverilog -g2012 -Wall -DUSE_POWER_PINS)"
+  "rtl_compile": "pass (iverilog -g2012 -Wall -DUSE_POWER_PINS on .v and .pnl.v)"
 }

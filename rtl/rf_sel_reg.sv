@@ -15,8 +15,8 @@
 //   | Addr | Name    | R/W | Reset | Description                                     |
 //   |------|---------|-----|-------|-------------------------------------------------|
 //   | 0x00 | RF_CTRL | R/W | 0x00  | [0]=MEAS_EN, [1]=RO3V3_EN, [2]=RO6V0_EN, [3]=CAL|
-//   | 0x01 | DUT_SEL | R/W | 0x00  | [7:0]=local structure / defect-section index    |
-//   | 0x02 | RF_ID   | R   | 0x52  | 'R' (0x52) silicon signature for rf-char MVP v1 |
+//   | 0x01 | DUT_SEL | R/W | 0x00  | [7]=EN_T, [6]=TL_N_LC, [5]=DIV4_EN, [4:0]=CH_SEL|
+//   | 0x02 | RF_ID   | R   | 0x52  | 'R' (0x52) silicon signature for gf180-rf-char  |
 
 `default_nettype none
 

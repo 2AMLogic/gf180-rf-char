@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Pytest verification suite for gf180-rf-char spec derivations, `rf_sel_reg` SPI RTL,
-and `rf_char_block` MVP Slice v1 GDS/DRC/LVS/LEF/socket deliverables.
+and `rf_char_block` v2 (`1,400 x 2,200 um = 3.0800 mm^2`, `110` / `122` RF DUTs) GDS/DRC/LVS/LEF/LIB deliverables.
 """
 
 from __future__ import annotations
@@ -81,6 +81,26 @@ def test_rf_sel_reg_spi_simulation() -> None:
         assert "PASS: tb_rf_sel_reg verified" in run.stdout
 
 
+def test_rf_char_block_include_ldpmos_option() -> None:
+    if shutil.which("klt") is None:
+        pytest.skip("klt binary not on PATH")
+
+    py = _klt_python()
+    with tempfile.TemporaryDirectory() as td:
+        out_dir = Path(td) / "build_ldpmos"
+        proc = subprocess.run(
+            [py, str(MVP_DIR / "generate.py"), "--out", str(out_dir), "--include-ldpmos"],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0, f"generate.py --include-ldpmos failed:\n{proc.stdout}\n{proc.stderr}"
+        manifest = json.loads((out_dir / "manifest.json").read_text())
+        assert manifest["include_ldpmos"] is True
+        assert manifest["size_um"] == [1400.0, 2250.0]
+        assert manifest["rf_dut_count"] == 122
+        assert manifest["pin_count"] == 83
+
+
 def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
@@ -98,14 +118,19 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         rep = json.loads((out_dir / "verification_report.json").read_text())
         committed = json.loads((BUILD_DIR / "verification_report.json").read_text())
         assert (BUILD_DIR / "rf_char_block.lib").exists()
+        assert (BUILD_DIR / "rf_char_block.pnl.v").exists()
+        assert rep["version"] == "v2"
         assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
         assert rep["cob_passivation_check"]["layer_37_0_shapes"] == 0
+        assert rep["cob_passivation_check"]["m5_pdn_corridor_shapes"] == 0
         assert rep["drc"]["top"]["status"] == "clean"
         assert rep["drc"]["top"]["violations"] == 0
-        assert len(rep["drc"]["cells"]) == 13
+        assert len(rep["drc"]["cells"]) == 16
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 150
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 110
-        assert rep["lvs"]["counts"]["pins"]["matched"] == 54
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 4831
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 1410
+        assert rep["lvs"]["counts"]["pins"]["matched"] == 83
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
-        assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 52
+        assert rep["socket_lef_and_liberty"]["size_um"] == [1400.0, 2200.0]
+        assert rep["socket_lef_and_liberty"]["pin_count"] == 83
+        assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 81
