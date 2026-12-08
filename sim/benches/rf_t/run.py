@@ -356,11 +356,17 @@ def write_record(
 
     # per-geometry measurability table at the nominal corner
     table = []
+    # C̄_gg of the same DUT from the CBCM bench (the spec's fT,qs denominator)
+    cbar_of = {
+        (r["model"], r["wf_m"], r["l_m"], r["m"]): r["c_bar"]
+        for r in nominal
+        if r["bench"] == "cbcm" and isinstance(r.get("c_bar"), float)
+    }
     for r in sorted(nominal, key=lambda r: (r["model"], r["wf_m"], r["l_m"], r["m"])):
         geo = geometry_label(r)
         entry = {"model": r["model"], "geometry": geo, "bench": r["bench"], "status": r["status"]}
         if r["bench"] == "gm":
-            entry.update(gm_row(r))
+            entry.update(gm_row(r, cbar_of.get((r["model"], r["wf_m"], r["l_m"], r["m"]))))
         elif r["bench"] == "cbcm":
             entry.update(cbcm_row(r, mc))
         elif r["bench"] == "ring":
@@ -508,9 +514,10 @@ def geometry_label(r: dict) -> str:
     return f"W_f={w_f:g}um L={length:g}um nf={nf}"
 
 
-def gm_row(r: dict) -> dict:
+def gm_row(r: dict, c_bar: float | None) -> dict:
     """DC Kelvin readout. A bias point outside the proposed budget (I_D and P_D = I_D * V_ds,
-    V_ds = 3.3 V here) is unresolved: its I_D / gm are not published, only the flag."""
+    V_ds = 3.3 V here) is unresolved: its I_D / gm are not published, only the flag.
+    `c_bar` is the same DUT's CBCM charge-averaged C̄_gg (F); without it fT,qs is not formed."""
     out: dict = {"unresolved_points_V": []}
     for vgs in (3.3, 2.5, 1.8, 1.2):
         pt = f"vgs{bench._num(vgs)}_vds3p3"
@@ -518,12 +525,17 @@ def gm_row(r: dict) -> dict:
             continue
         i_d = r[f"id_{pt}"]
         out[f"cgg_{vgs:g}"] = r[f"cgg_{pt}"]
+        if c_bar:
+            # spec/0001 R2 conversion factor, shipped with fT,qs: fT,qs / fT = C_gg,sat / C̄_gg
+            out[f"cgg_ratio_{vgs:g}"] = r[f"cgg_{pt}"] / c_bar
         if i_d <= bench.ID_BUDGET_A and i_d * 3.3 <= bench.PD_BUDGET_W:
             out[f"id_{vgs:g}"] = i_d
             out[f"gm_{vgs:g}"] = r[f"gm_{pt}"]
             out[f"gme_{vgs:g}"] = r[f"gme_{pt}"]
-            # quasi-static proxy, never fT: gm / (2 pi C_gg) at the same bias point
-            out[f"ft_qs_{vgs:g}"] = r[f"gm_{pt}"] / (2 * math.pi * r[f"cgg_{pt}"])
+            # spec/structure-map.md: fT,qs = gm,sat / (2 pi C̄_gg) on the charge-averaged CBCM
+            # C̄_gg, never fT and never gm / (2 pi C_gg,sat) (that quotient is the spec's fT)
+            if c_bar:
+                out[f"ft_qs_{vgs:g}"] = r[f"gm_{pt}"] / (2 * math.pi * c_bar)
         else:
             out["unresolved_points_V"].append(vgs)
     out["bias_limited"] = 3.3 in out["unresolved_points_V"]
@@ -568,12 +580,12 @@ def ring_row(r: dict, mc: list[dict]) -> dict:
 
 def render_family_table(table: list[dict]) -> list[str]:
     lines = [
-        "| Model | Geometry | Bench | Cbar_gg (fF) | swing (V) | 3sigma Cbar (fF) | I_D @3.3V (mA) | gm @3.3V (mS) | fT,qs @3.3V (GHz) | C_gg,sat (fF) | in-budget V_gs (V) | bias-limited | f_loaded (MHz) | dt_d (ps) | dt_stage (ps) | dt_slew (ps) | 3sigma dt (ps) |",
-        "|" + "---|" * 17,
+        "| Model | Geometry | Bench | Cbar_gg (fF) | swing (V) | 3sigma Cbar (fF) | I_D @3.3V (mA) | gm @3.3V (mS) | fT,qs @3.3V (GHz) | C_gg,sat (fF) | C_gg,sat / Cbar_gg | in-budget V_gs (V) | bias-limited | f_loaded (MHz) | dt_d (ps) | dt_stage (ps) | dt_slew (ps) | 3sigma dt (ps) |",
+        "|" + "---|" * 18,
     ]
     for e in table:
         lines.append(
-            "| {model} | {geometry} | {bench} | {c} | {sw} | {s3} | {i} | {g} | {ft} | {cg} | {ib} | {bl} | {f} | {d} | {ds} | {dw} | {sd} |".format(
+            "| {model} | {geometry} | {bench} | {c} | {sw} | {s3} | {i} | {g} | {ft} | {cg} | {cr} | {ib} | {bl} | {f} | {d} | {ds} | {dw} | {sd} |".format(
                 model=e["model"],
                 geometry=e["geometry"],
                 bench=e["bench"],
@@ -584,6 +596,7 @@ def render_family_table(table: list[dict]) -> list[str]:
                 g=_gm_cell(e, "gm_3.3", 1e3, 3),
                 ft=_gm_cell(e, "ft_qs_3.3", 1e-9, 3),
                 cg=_num((e.get("cgg_3.3") or float("nan")) * 1e15, 1) if e["bench"] == "gm" else "",
+                cr=_num(e.get("cgg_ratio_3.3"), 2) if e["bench"] == "gm" else "",
                 ib=_in_budget(e),
                 bl=("yes" if e.get("bias_limited") else "no") if e["bench"] == "gm" else "",
                 f=_num(e.get("f_loaded_MHz"), 1) if e["bench"] == "ring" else "",
