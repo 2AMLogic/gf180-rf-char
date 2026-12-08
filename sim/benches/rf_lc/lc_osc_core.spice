@@ -1,0 +1,74 @@
+* sim/benches/rf_lc/lc_osc_core.spice -- everything but the cross-coupled pair.
+* Circuit body fragment (no title line, no .control/.end). The including
+* top file defines the pair Mn1/Mn2 on nets vg1/vg2 (direct cross-coupling
+* for transient runs, a blended gate drive for the small-signal partition).
+*
+* Topology per spec/structure-map.md item 3: a Metal5 spiral (series R_dc + L,
+* drawn-geometry estimate) between vop and von, a fixed differential MIM tank,
+* a switched delta-C_ref step on each node, nfet_03v3 cross-coupled pair with
+* a tail sink mirrored from the bus bias, pfet_03v3 current-source DC feed,
+* a DC replica of the pair (diode-connected, same W/L) on the bus, and the
+* CML /4 + ripple /256 readout chain tapping the tank. The spiral has no
+* centre tap, so the tail current's DC path is the PMOS feed; its g_ds is a
+* named term of the tank loss partition (sim/benches/rf_lc/README.md).
+
+.param ibias=2m
+.param l_sp=3.95n r_sp=11.2 c_tank=2.0p c_ref=0.25p
+* Model bins cap one instance at W = 100 um (nfet_03v3.12/.13), so wide
+* devices are parallel multiples: the core pair is 2 x (100 um, 10 fingers).
+.param wn_c=100u l_n=0.30u wn_t=100u nf_c=10 nf_t=10 m_c=2
+.param wp_d=100u wp_f=100u lp_f=2.0u mp_d=20 mp_f=10
+.param wn_sw=80u nf_sw=8
+.param ct_w=20u
+.param w_cml=20u ln_cml=0.30u r_cml=1k i_cml=0.5m
+.param w_conv=40u w_conv_m=5u l_conv=0.5u i_conv=0.5m
+.param w_inv=2u l_inv=0.30u w_tg=2u
+.param vsw=3.3
+* gf180mcu per-instance mismatch switch (design.ngspice default 0); declared
+* here so a klt sim request can turn it on with corners.params.
+.param sw_stat_mismatch=0
+
+.include dividers.spice
+
+* --- supplies and the guarded-bus bias (I_bias forced into the nFET diode) ---
+vdd vdd 0 3.3
+Ibias 0 ibias {ibias}
+Vsw vsw 0 {vsw}
+
+* --- bias mirrors: nFET diode on the bus pin, PMOS diode fed by its copy ---
+Xbn  ibias ibias 0 0 nfet_03v3 w=wn_t l={l_n} nf=nf_t
+Xbn2 nbn2 ibias 0 0 nfet_03v3 w=wn_t l={l_n} nf=nf_t
+Xbp  nbn2 nbn2 vdd vdd pfet_03v3 w=wp_d l=lp_f m=mp_d
+Xp1  vop nbn2 vdd vdd pfet_03v3 w=wp_f l=lp_f m=mp_f
+Xp2  von nbn2 vdd vdd pfet_03v3 w=wp_f l=lp_f m=mp_f
+Xtail tail ibias 0 0 nfet_03v3 w=wn_t l={l_n} nf=nf_t
+
+* --- tank: spiral (R_dc + L), fixed MIM, switched delta-C_ref per node ---
+Rsp vop nsp {r_sp}
+Lsp nsp von {l_sp}
+Vcs vcs vop 0
+Xct von vcs cap_mim_2f0_m4m5_noshield c_length=25u c_width={ct_w} m=2
+Xcref1 cref1 vop cap_mim_2f0_m4m5_noshield c_length=25u c_width=5u
+Xcref2 cref2 von cap_mim_2f0_m4m5_noshield c_length=25u c_width=5u
+Xsw1 cref1 vsw sws1 0 nfet_03v3 w=wn_sw l={l_n} nf=nf_sw
+Xsw2 cref2 vsw sws2 0 nfet_03v3 w=wn_sw l={l_n} nf=nf_sw
+Vsws1 sws1 0 0
+Vsws2 sws2 0 0
+
+* --- DC replica of the pair: two core-matched diode-connected devices fed
+* the full I_bias by a copy of the PMOS feed (mp_d = 2 x mp_f), sunk by a
+* copy of the tail. The bus senses V(gmrep) against the forced I_bias.
+Xrt reptail ibias 0 0 nfet_03v3 w=wn_t l={l_n} nf=nf_t
+Xr1 gmrep gmrep reptail 0 nfet_03v3 w=wn_c l={l_n} nf=nf_c m=m_c
+Xr2 gmrep gmrep reptail 0 nfet_03v3 w=wn_c l={l_n} nf=nf_c m=m_c
+Xpr gmrep nbn2 vdd vdd pfet_03v3 w=wp_f l=lp_f m=mp_d
+
+* --- replica of the switched delta-C_ref branch (switch-parasitic mismatch) ---
+XcrefR crefr tapref cap_mim_2f0_m4m5_noshield c_length=25u c_width=5u
+XswR crefr vsw swsr 0 nfet_03v3 w=wn_sw l={l_n} nf=nf_sw
+Vswsr swsr 0 0
+
+* --- readout tap: CML /4 -> CMOS -> ripple /256; 0 V senses give its input current ---
+Vtap_p tap_p vop 0
+Vtap_n tap_n von 0
+Xro tap_p tap_n div_out vdd 0 readout_chain

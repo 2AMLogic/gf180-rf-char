@@ -1,0 +1,53 @@
+{
+  "name": "rf_infra_bus_on_state",
+  "netlist": "bus_on_state.spice",
+  "description": "On-state IR drop of the RF-INFRA isolation switch bank: every switch on, the four force lines delivering 1 uA, 10 uA, 100 uA and 1 mA to 4-terminal loads that tie each to its own sense line; each instrument sense input is a 1 GOhm voltmeter. The force switch drops I*R_on; the sense switch carries no current, so its landing stays at the DUT terminal potential.",
+  "claim": "Across the mandated PVT matrix the on-state voltage drop and resistance of each force-line switch of the RF-INFRA isolation bank is characterized at four probe currents (1 uA to 1 mA), and the sense-line error of its matched sense switch is characterized beside it. This is a simulation of the on-state path; it is not a claim about silicon or about PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "op"
+  ],
+  "measure": {
+    "ir_drop_f1": "v(padf) - v(int_f1)",
+    "r_on_f1": "(v(padf) - v(int_f1))/$&v(i_f1c)",
+    "sense_err_f1": "v(pads_s1) - v(int_s1)",
+    "ir_drop_f2": "v(padf) - v(int_f2)",
+    "r_on_f2": "(v(padf) - v(int_f2))/$&v(i_f2c)",
+    "sense_err_f2": "v(pads_s2) - v(int_s2)",
+    "ir_drop_f3": "v(padf) - v(int_f3)",
+    "r_on_f3": "(v(padf) - v(int_f3))/$&v(i_f3c)",
+    "sense_err_f3": "v(pads_s3) - v(int_s3)",
+    "ir_drop_f4": "v(padf) - v(int_f4)",
+    "r_on_f4": "(v(padf) - v(int_f4))/$&v(i_f4c)",
+    "sense_err_f4": "v(pads_s4) - v(int_s4)"
+  },
+  "options": [
+    "abstol=1e-15",
+    "gmin=1e-18",
+    "reltol=1e-6"
+  ],
+  "checks": {},
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice operating point of the layout generator's schematic netlist (layout/rf_infra/build/rf_infra.spice, bus_isolate_bank; klt lvs-matched to GDS) through klt sim on the batch fleet, GF180MCU-D open_pdks f6eeac7",
+    "structure_id": "RF-INFRA",
+    "question": "How much voltage does the on-state isolation switch drop on a force line from 1 uA to 1 mA across PVT, and does the matched sense line remove that error from a Kelvin reading?",
+    "on_die_reference": "the matched sense-line switch of the same bank: identical geometry behind its own 1 GOhm voltmeter, so it carries no current and its landing equals the DUT terminal potential; the difference is the 2-wire error the Kelvin bus removes",
+    "claim_scope": "measurability",
+    "notes": [
+      "ir_drop_f1/f2/f3/f4 is v(padf) - v(int_*) in volts at the line's probe current (1 uA, 10 uA, 100 uA, 1 mA); r_on_* is that drop over the probe current in ohms; sense_err_* is v(pads_s*) - v(int_s*) in volts.",
+      "The switch is the gf180-cryo-char geometry (w = l = 1 um): r_on at 1 uA is its small-signal on-resistance; the larger currents show where the drop leaves the Ohmic regime.",
+      "The probe currents are the bench's, not a spec bound; the bus current budget is #3's to state."
+    ]
+  }
+}

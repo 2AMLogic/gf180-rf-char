@@ -1,0 +1,236 @@
+{
+ "netlist": "../lc_osc_ac.spice",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD",
+  "lib": "libs.tech/ngspice/sm141064.ngspice",
+  "param_file": "libs.tech/ngspice/design.ngspice"
+ },
+ "backend": "batch",
+ "batch": {
+  "capacity_wait_s": 600
+ },
+ "corners": {
+  "process": [
+   {
+    "name": "tt",
+    "sections": [
+     "typical",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   },
+   {
+    "name": "ff",
+    "sections": [
+     "ff",
+     "mimcap_ff",
+     "moscap_ff"
+    ]
+   },
+   {
+    "name": "ss",
+    "sections": [
+     "ss",
+     "mimcap_ss",
+     "moscap_ss"
+    ]
+   },
+   {
+    "name": "fs",
+    "sections": [
+     "fs",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   },
+   {
+    "name": "sf",
+    "sections": [
+     "sf",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   }
+  ],
+  "temperature_c": [
+   -40,
+   27,
+   125
+  ],
+  "supply_v": {
+   "vdd": [
+    2.97,
+    3.3,
+    3.63
+   ]
+  },
+  "params": {
+   "ibias": [
+    0.001,
+    0.001,
+    0.002,
+    0.002,
+    0.004,
+    0.004,
+    0.008,
+    0.008,
+    0.012,
+    0.012
+   ],
+   "l_sp": [
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09
+   ],
+   "r_sp": [
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218
+   ],
+   "ct_w": [
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05,
+    1.9999999999999998e-05
+   ],
+   "k_fb": [
+    0.0,
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    1.0
+   ]
+  }
+ },
+ "analysis": {
+  "kind": "ac",
+  "args": "lin 81 1.6e+09 2e+09"
+ },
+ "measurements": [
+  {
+   "name": "yd_re",
+   "expr": "real(i(vdinp)[40]/(v(vop)[40]-v(von)[40]))",
+   "unit": "S"
+  },
+  {
+   "name": "yd_im",
+   "expr": "imag(i(vdinp)[40]/(v(vop)[40]-v(von)[40]))",
+   "unit": "S"
+  },
+  {
+   "name": "ypr_re",
+   "expr": "real(i(vtap_p)[40]/(v(vop)[40]-v(von)[40]))",
+   "unit": "S"
+  },
+  {
+   "name": "ypr_im",
+   "expr": "imag(i(vtap_p)[40]/(v(vop)[40]-v(von)[40]))",
+   "unit": "S"
+  },
+  {
+   "name": "ymim_re",
+   "expr": "real(i(vcs)[40]/(v(vop)[40]-v(von)[40]))",
+   "unit": "S"
+  },
+  {
+   "name": "ymim_im",
+   "expr": "imag(i(vcs)[40]/(v(vop)[40]-v(von)[40]))",
+   "unit": "S"
+  },
+  {
+   "name": "ysw_re",
+   "expr": "real(i(vsws1)[40]/v(vop)[40])",
+   "unit": "S"
+  },
+  {
+   "name": "ysw_im",
+   "expr": "imag(i(vsws1)[40]/v(vop)[40])",
+   "unit": "S"
+  },
+  {
+   "name": "yref_re",
+   "expr": "real(1/v(tapref)[40])",
+   "unit": "S"
+  },
+  {
+   "name": "yref_im",
+   "expr": "imag(1/v(tapref)[40])",
+   "unit": "S"
+  },
+  {
+   "name": "yrep_re",
+   "expr": "real(1/v(gmrep)[40])",
+   "unit": "S"
+  },
+  {
+   "name": "gds_n1",
+   "expr": "@m.xn1.m0[gds]",
+   "unit": "S"
+  },
+  {
+   "name": "gm_n1",
+   "expr": "@m.xn1.m0[gm]",
+   "unit": "S"
+  },
+  {
+   "name": "gm_n2",
+   "expr": "@m.xn2.m0[gm]",
+   "unit": "S"
+  },
+  {
+   "name": "gm_r1",
+   "expr": "@m.xr1.m0[gm]",
+   "unit": "S"
+  },
+  {
+   "name": "gm_r2",
+   "expr": "@m.xr2.m0[gm]",
+   "unit": "S"
+  },
+  {
+   "name": "gds_p1",
+   "expr": "@m.xp1.m0[gds]",
+   "unit": "S"
+  },
+  {
+   "name": "gds_sw1",
+   "expr": "@m.xsw1.m0[gds]",
+   "unit": "S"
+  }
+ ],
+ "options": {
+  "timeout_s": 900,
+  "keep_artifacts": true,
+  "ngspice_options": {
+   "reltol": 0.0001,
+   "abstol": 1e-12,
+   "vntol": 1e-07
+  }
+ }
+}

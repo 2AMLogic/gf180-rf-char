@@ -81,6 +81,23 @@ Only the single addressed DUT branch switches on `v_cbcm_dut`, and only its sing
 - `rf_char_block.v` & `rf_char_block.pnl.v`: `(* blackbox *)` Verilog stub (`` `ifdef USE_POWER_PINS ``) and powered gate-level netlist stub (`inout VDD; inout VSS;`) for LibreLane synthesis, STA, and Netgen LVS.
 - `rf_char_block.spice` & `rf_char_block.socket.json`: full 5-resistor LVS reference netlist (`6,779/6,779` extracted `klt lvs` devices + `3` `#9403` resistor classes verified 5/5 by foundry `gf180mcu.lvs` on `cells/rf_r_bank.{gds,spice}`, `2,445/2,445` nets, `83/83` pins `compare_mos_flavour=True` match + comb-short, serpentine-open, and `RF-TL` `1000u` meander-length fault controls) and `klt.socket/1` pin contract.
 
+## Build Provenance (`build/rf_char_block.gds`)
+
+Current committed `deterministic_gds_sha256`: `5421529437885cd1c0e4dbcb8679f28f1888fca11309d3dab97dd3014ede8ffa` (v2),
+produced by `klt 0.10.1.dev1136+g8a40b3279f3b` / klayout `0.30.14` (`build/verification_report.json` → `toolchain`).
+It reproduces from `generate.py` alone on that toolchain.
+
+**Superseded hashes** (append-only record, issue #17). The v1 build `032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285`
+was committed without its klayout version. On klayout `0.30.14` the same v1 generator reproduced the same geometry but hashed
+`f2aff98926226196db4da6d747d3935e1a69cbb37a4e8aad05860b54ad4e360a`. A record-level diff of the two streams showed the same
+structure order, 14 of 15 structures byte-identical, and `rf_char_block__density_fill` holding the same 24,828 shapes in a
+different order: the fill was written with `Shapes.insert(db.Region)`, which keeps the Region's internal iteration order, a
+KLayout-build detail. `primitives.insert_region_sorted` (used by `add_density_fill`) inserts in sorted order, so the fill stream no
+longer depends on Region order, and `verify.py` proves it (`density_fill_order_independence` in the report, boxes and non-box
+polygons, forward vs reverse insertion). The v2 macro then replaced v1 (PR #16), giving the chain
+`032343d0…` → `f2aff989…` → `5421529437885cd1…`. Within the fill, stream order is KLayout's spatial shape traversal, so the hash
+still pins the klayout build recorded above; the DRC/LVS census is v2's, not v1's `13` cells / `150/110/54`.
+
 ## Reproduction & Verification
 
 Run `generate.py` and `verify.py` under the Python interpreter paired with `klt` (carrying `klayout.db` pinned in `layout/toolchain.json`):

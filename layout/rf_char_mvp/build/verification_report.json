@@ -10,9 +10,16 @@
       "socket-check"
     ],
     "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
-    "klayout_python_version": "0.30.14"
+    "klayout_python_version": "0.30.14",
+    "klt_version": "0.10.1.dev1136+g8a40b3279f3b",
+    "python_version": "3.13.18"
   },
   "deterministic_gds_sha256": "5421529437885cd1c0e4dbcb8679f28f1888fca11309d3dab97dd3014ede8ffa",
+  "density_fill_order_independence": {
+    "status": "pass",
+    "probe_shapes": 4840,
+    "probe_gds_sha256": "15e907ea112129d089bc174f0970125fa4a9dea940112e4d39bcd832e9ff583b"
+  },
   "cob_passivation_check": {
     "layer_37_0_shapes": 0,
     "ldmos_210_226_shapes": 0,
@@ -24,8 +31,8 @@
     "top": {
       "status": "clean",
       "violations": 0,
-      "rules_checked": 89,
-      "deck_hash": "sha256:13628653b42748402964e8139c25b46ffb576da5a8b3d81ecd02d475331fc2c5"
+      "rules_checked": 90,
+      "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074"
     },
     "cells": {
       "def_ms_m2": {
@@ -111,7 +118,7 @@
       "rf_r_bank": {
         "status": "clean",
         "violations": 0,
-        "rules_checked": 66
+        "rules_checked": 67
       }
     }
   },

@@ -1,0 +1,10 @@
+* sim/benches/rf_lc/lc_osc.spice -- transient top: directly cross-coupled pair.
+* Circuit body (no title line, no .control/.end) for klt sim: startup margin,
+* tank band, two-frequency L extraction, prescaler onset and RF-V f(V_ctrl).
+.include lc_osc_core.spice
+
+Xn1 vop von tail 0 nfet_03v3 w=wn_c l={l_n} nf=nf_c m=m_c
+Xn2 von vop tail 0 nfet_03v3 w=wn_c l={l_n} nf=nf_c m=m_c
+
+* Startup kick: 1 mA, 1 ns pulse into vop at 1 ns (breaks the DC equilibrium).
+Ikick vop 0 pulse(0 1m 1n 0.1n 0.1n 1n 1m)

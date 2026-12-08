@@ -119,6 +119,18 @@ MANIFEST_NAME = "tb.json"
 #: Name of the per-experiment subdirectory that holds the testbench.
 TESTBENCH_DIRNAME = "testbench"
 
+#: ``sim/`` -- the root every experiment directory lives under, directly
+#: (``sim/<slug>/``) or one level deeper per structure family
+#: (``sim/benches/<family>/<slug>/``).
+SIM_DIR = Path(__file__).resolve().parent.parent
+
+#: Where an experiment may sit under ``sim/``: ``<slug>/testbench/tb.json`` or
+#: ``benches/<family>/<slug>/testbench/tb.json``.
+_EXPERIMENT_GLOBS: tuple[str, ...] = (
+    f"*/{TESTBENCH_DIRNAME}/{MANIFEST_NAME}",
+    f"benches/*/*/{TESTBENCH_DIRNAME}/{MANIFEST_NAME}",
+)
+
 #: Canonical names of the directives a fragment may not carry. Matching is
 #: by :func:`directive_kind`, i.e. by the spellings ngspice honors, not by
 #: these exact strings: ``.inc`` / ``.INCLUDE`` are ``.include``,
@@ -473,8 +485,19 @@ class Testbench:
 
     @property
     def experiment(self) -> str:
-        """``sim/<experiment-slug>/testbench/tb.json`` -> ``<experiment-slug>``."""
-        return self.directory.parent.name
+        """``sim/<experiment-slug>/testbench/tb.json`` -> ``<experiment-slug>``.
+
+        An experiment nested deeper (``sim/benches/<family>/<slug>/``) keeps
+        its path relative to ``sim/`` (``benches/<family>/<slug>``), so the
+        record's name for it and the raw-evidence location the record prints
+        (``sim/<experiment>/``) stay unambiguous across families. A testbench
+        outside ``sim/`` (a test fixture) keeps the bare slug.
+        """
+        experiment_dir = self.directory.parent
+        try:
+            return experiment_dir.resolve().relative_to(SIM_DIR).as_posix()
+        except ValueError:
+            return experiment_dir.name
 
     @property
     def experiment_dir(self) -> Path:
@@ -910,13 +933,27 @@ def validate_netlist(tb: Testbench) -> None:
     validate_fragment_param_ownership(tb)
 
 
+def experiment_key(experiment_dir: str | Path) -> str:
+    """An experiment directory's name as ``Testbench.experiment`` spells it:
+    its path relative to ``sim/`` (``benches/rf_infra/cbcm_floor``), or the
+    bare directory name outside ``sim/``."""
+    experiment_dir = Path(experiment_dir).resolve()
+    try:
+        return experiment_dir.relative_to(SIM_DIR).as_posix()
+    except ValueError:
+        return experiment_dir.name
+
+
 def discover(root: str | Path) -> list[Path]:
     """Every experiment directory under ``root`` that owns a testbench.
 
-    Looks for ``<root>/<experiment-slug>/testbench/tb.json`` and returns the
-    ``<experiment-slug>`` directories, sorted.
+    Looks for ``<root>/<experiment-slug>/testbench/tb.json`` and for the
+    family-nested ``<root>/benches/<family>/<experiment-slug>/testbench/tb.json``
+    (one directory per structure family), and returns the ``<experiment-slug>``
+    directories, sorted.
     """
     root = Path(root)
-    return sorted(
-        p.parent.parent for p in root.glob(f"*/{TESTBENCH_DIRNAME}/{MANIFEST_NAME}")
-    )
+    found: list[Path] = []
+    for pattern in _EXPERIMENT_GLOBS:
+        found.extend(p.parent.parent for p in root.glob(pattern))
+    return sorted(set(found))

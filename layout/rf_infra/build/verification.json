@@ -1,0 +1,123 @@
+{
+  "family": "rf-infra",
+  "structure_id": "RF-INFRA",
+  "klt": {
+    "binary": "klt",
+    "version": "klt 0.10.1.dev1094+g0cd2c1665f3b",
+    "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+    "required_commands": [
+      "drc",
+      "extract",
+      "lvs",
+      "socket-check"
+    ]
+  },
+  "gds_sha256": "ebcb3cc77809d55c39307a4a89c53a3f6c766fcd5bdf624b6e0c4f0a73b8196d",
+  "spice_sha256": "36ad830fcaaa59ebd31acbc1a99406bdbd18a37c334953ed4a228d747d8c0dc4",
+  "deterministic": "two builds hash identically (GDS, SPICE, standalone cells)",
+  "drc": {
+    "cbcm_blank_pair": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 51,
+      "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074"
+    },
+    "bus_isolate": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 51,
+      "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074"
+    },
+    "bus_isolate_bank": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 51,
+      "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074"
+    }
+  },
+  "lvs": {
+    "cbcm_blank_pair": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 13,
+          "reference": 13,
+          "matched": 13
+        },
+        "devices": {
+          "layout": 12,
+          "reference": 12,
+          "matched": 12
+        },
+        "pins": {
+          "layout": 8,
+          "reference": 8,
+          "matched": 8
+        }
+      },
+      "fault_control": {
+        "injected": "dropped_kelvin_lead_b",
+        "status": "mismatch",
+        "error_count": 3
+      }
+    },
+    "bus_isolate": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 6,
+          "reference": 6,
+          "matched": 6
+        },
+        "devices": {
+          "layout": 2,
+          "reference": 2,
+          "matched": 2
+        },
+        "pins": {
+          "layout": 6,
+          "reference": 6,
+          "matched": 6
+        }
+      },
+      "fault_control": {
+        "injected": "swapped_enable_en_n_en_p",
+        "status": "mismatch",
+        "error_count": 5
+      }
+    },
+    "bus_isolate_bank": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 21,
+          "reference": 21,
+          "matched": 21
+        },
+        "devices": {
+          "layout": 16,
+          "reference": 16,
+          "matched": 16
+        },
+        "pins": {
+          "layout": 21,
+          "reference": 21,
+          "matched": 21
+        }
+      },
+      "fault_control": {
+        "injected": "stuck_on_bridge_pad_f1_int_f1",
+        "status": "mismatch",
+        "error_count": 9
+      }
+    }
+  },
+  "cells": [
+    "cbcm_blank_pair",
+    "bus_isolate",
+    "bus_isolate_bank"
+  ]
+}

@@ -144,6 +144,8 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         assert rep["version"] == "v2"
         if rep["toolchain"].get("klayout_python_version") == committed["toolchain"].get("klayout_python_version"):
             assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
+        assert rep["density_fill_order_independence"]["status"] == "pass"
+        assert rep["toolchain"]["klt_version"] and committed["toolchain"]["klt_version"]
         assert rep["cob_passivation_check"]["layer_37_0_shapes"] == 0
         assert rep["cob_passivation_check"]["ldmos_210_226_shapes"] == 0
         assert rep["cob_passivation_check"]["pr_bndry_0_0_shapes"] >= 1
