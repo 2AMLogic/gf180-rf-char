@@ -43,7 +43,12 @@ CAPACITY_WAIT_S = 600
 CLAIM_TAIL = " This is a measurability check of simulated circuits, never a model-accuracy claim."
 
 
-def claim_for(floors_run: bool, blank_run: bool, errored: bool) -> str:
+def claim_for(
+    floors_run: bool,
+    blank_run: bool,
+    errored: bool,
+    floors: dict | None = None,
+) -> str:
     """Per-record claim: only what the data in that record establishes."""
     head = (
         "At the recorded corner(s) the CBCM branch current difference Delta I = Cbar_gg * V_DD * f "
@@ -53,7 +58,7 @@ def claim_for(floors_run: bool, blank_run: bool, errored: bool) -> str:
         "Kelvin gm / fT,qs points inside the proposed current and power budget are identified; "
         "out-of-budget points are reported as unresolved."
     )
-    floors = (
+    floors_txt = (
         " Mismatch floors, including the 3 sigma of the CBCM blank pair, were run; "
         "qualification against them is tabulated per DUT."
         if floors_run and blank_run
@@ -63,7 +68,33 @@ def claim_for(floors_run: bool, blank_run: bool, errored: bool) -> str:
         else " Mismatch floors (CBCM blank-pair and K = 1 ring Delta t_floor) and therefore "
         "floor qualification are UNRESOLVED in this record: not yet run."
     )
-    return head + floors + CLAIM_TAIL + (" Some points errored." if errored else "")
+    pex_txt = ""
+    if floors:
+        c, t = floors["cbcm"], floors["ring"]
+        if c["evaluated"]:
+            pex_txt += (
+                f" The CBCM floor dC_floor = |dC_route,sys| + 3 sigma_mismatch was evaluated per DUT from"
+                f" post-layout extraction and Monte Carlo ({c['evaluated']} of {c['total']} geometries):"
+                f" Cbar_gg >= 10 x dC_floor holds for {c['qualified']} of {c['evaluated']}; the leakage"
+                " term I_leak,err / (V_DD f) is not simulated here (RF-INFRA open-bus code)."
+            )
+        else:
+            pex_txt += (
+                " The CBCM floor is UNRESOLVED in this record: its post-layout |dC_route,sys| and / or"
+                " 3 sigma_mismatch term is missing."
+            )
+        if t["evaluated"]:
+            pex_txt += (
+                f" The ring floor dt_floor = |dt_attach,sys| + 3 sigma_ring was evaluated per DUT from"
+                f" post-layout extraction and Monte Carlo ({t['evaluated']} of {t['total']} geometries):"
+                f" dt_d >= 10 x dt_floor holds for {t['qualified']} of {t['evaluated']}."
+            )
+        else:
+            pex_txt += (
+                " The ring floor is UNRESOLVED in this record: its post-layout |dt_attach,sys| and / or"
+                " 3 sigma_ring term is missing."
+            )
+    return head + floors_txt + pex_txt + CLAIM_TAIL + (" Some points errored." if errored else "")
 
 
 def run_klt(args: list[str], *, timeout: int | None = None) -> dict:
@@ -157,7 +188,15 @@ def cmd_dry_run(args: argparse.Namespace) -> int:
 def cmd_submit(args: argparse.Namespace) -> int:
     run_dir = HERE / "runs" / CAMPAIGN
     run_dir.mkdir(parents=True, exist_ok=True)
-    requests = sorted((HERE / "requests").glob("*.request.json"))
+    # Monte Carlo floors first: they are the term the records cannot do without, so
+    # they are the members a stalled fleet must not leave pending.
+    requests = sorted(
+        (HERE / "requests").glob("*.request.json"),
+        key=lambda p: ("_mc" not in p.stem.replace(".request", ""), p.name),
+    )
+    if args.requests:
+        wanted = tuple(args.requests.split(","))
+        requests = [p for p in requests if any(p.name.startswith(w) for w in wanted)]
     cmd = [
         KLT,
         "sim",
@@ -312,7 +351,7 @@ def collect(run_dir: Path) -> tuple[list[dict], list[dict], dict]:
 
 
 def cmd_reduce(args: argparse.Namespace) -> int:
-    run_dir = HERE / "runs" / CAMPAIGN
+    run_dir = Path(args.run_dir).resolve() if args.run_dir else HERE / "runs" / CAMPAIGN
     rows, mc, reports = collect(run_dir)
     if not rows:
         print("no reports found; run `submit` first")
@@ -353,6 +392,298 @@ def cmd_reduce(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Qualification floors (spec/structure-map.md, CBCM dC_floor and ring dt_floor)
+# ---------------------------------------------------------------------------
+PEX_SUMMARY = HERE / "evidence" / "pex" / "summary.json"
+PEX_RUN = HERE / "runs" / "pex"
+LEAK_NOTE = "I_leak,err / (V_DD f) is not simulated here (RF-INFRA open-bus code)"
+
+
+def load_pex() -> dict:
+    """PEX rows of `pex.py reduce` keyed by (model, W_f um, L um, nf) per bench."""
+    if not PEX_SUMMARY.is_file():
+        return {"cbcm": {}, "ring": {}, "provenance": [], "rows": []}
+    summary = json.loads(PEX_SUMMARY.read_text())
+    out: dict = {"cbcm": {}, "ring": {}, "provenance": summary.get("provenance", []), "rows": []}
+    for r in summary.get("rows", []):
+        if r.get("status") != "pass":
+            continue
+        out["rows"].append(r)
+        key = (r["model"], round(r["wf_m"] * 1e6, 6), round(r["l_m"] * 1e6, 6), r["m"])
+        if r["bench"] == "cbcm" and "d_c_route_sys_f" in r:
+            out["cbcm"][key] = r
+        elif r["bench"] == "ring" and "d_t_attach_sys_s" in r:
+            out["ring"][key] = r
+    return out
+
+
+def _sigma3(mc: list[dict], request: str, measurement: str, key: tuple | None = None) -> float | None:
+    """Largest 3 sigma of `measurement` over one request's rows (one geometry with `key`)."""
+    vals = [
+        m["sigma_3"]
+        for m in mc
+        if m["request"] == request
+        and m["measurement"] == measurement
+        and (key is None or (m["wf_m"], m["l_m"], m["m"]) == key)
+    ]
+    return max(vals) if vals else None
+
+
+def _sigma3_nearest(mc: list[dict], request: str, measurement: str, geometry: tuple) -> float | None:
+    """3 sigma of `measurement` at the request's Monte Carlo member nearest in gate
+    area (W_total x L); the campaign samples the smallest and largest W_total only."""
+    rows = [m for m in mc if m["request"] == request and m["measurement"] == measurement]
+    if not rows:
+        return None
+    area = geometry[0] * geometry[1] * geometry[2]
+
+    def member_area(m: dict) -> float:
+        return m["wf_m"] * 1e6 * m["l_m"] * 1e6 * m["m"]
+
+    best = min(rows, key=lambda m: abs(math.log(member_area(m) / area)))
+    return best["sigma_3"]
+
+
+def live_mc_requests(mc: list[dict]) -> set[str]:
+    """Requests whose samples actually spread. A Monte Carlo whose every row has
+    sigma = 0 sampled nothing (gf180mcu's `sw_stat_mismatch` left at 0), and a
+    zero from such a run is a dead sampler, not a floor."""
+    return {
+        req
+        for req in {m["request"] for m in mc}
+        if any(m["sigma"] > 0 for m in mc if m["request"] == req)
+    }
+
+
+def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dict], dict]:
+    """One row per DUT geometry with both qualification floors and their verdicts,
+    plus the per-bench tallies the claim quotes."""
+    live = live_mc_requests(mc)
+    blank3 = _sigma3(mc, "cbcm_blank_mc", "c_bar", (None, None, None)) if "cbcm_blank_mc" in live else None
+    rows: dict[tuple, dict] = {}
+    for r in nominal:
+        key = (r["model"], r.get("geometry"))
+        if key[1] is None:
+            continue
+        row = rows.setdefault(key, {"model": r["model"], "geometry": r["geometry"]})
+        pex_key = (r["model"], *(round(v, 6) for v in r["geometry"]))
+        if r["bench"] == "cbcm":
+            p = pex["cbcm"].get(pex_key)
+            req = f"cbcm_mc_{r['model']}"
+            s3 = _sigma3_nearest(mc, req, "c_bar", r["geometry"]) if req in live else None
+            row.update(
+                c_bar_f=r["c_bar"],
+                d_c_route_sys_f=p["d_c_route_sys_f"] if p else None,
+                d_c_repr_f=p.get("d_c_repr_f") if p else None,
+                dut_model_mismatch=bool(p and p.get("dut_model_mismatch")),
+                sigma3_mismatch_f=s3,
+            )
+            if p and s3 is not None:
+                row["d_c_floor_f"] = abs(p["d_c_route_sys_f"]) + s3
+                row["cbc_qualified"] = r["c_bar"] >= bench.QUALIFICATION_FACTOR * row["d_c_floor_f"]
+        elif r["bench"] == "ring":
+            p = pex["ring"].get(pex_key)
+            req = f"ring_mc_{r['model']}"
+            s3 = _sigma3(mc, req, "dt_d") if req in live else None
+            row.update(
+                dt_d_s=r["dt_d"],
+                dt_d_pex_s=p["dt_d_extracted_s"] if p and not p.get("dut_model_mismatch") else None,
+                d_t_attach_sys_s=p["d_t_attach_sys_s"] if p else None,
+                d_t_repr_s=p.get("d_t_repr_s") if p else None,
+                sigma3_ring_s=s3,
+            )
+            if p and s3 is not None:
+                row["d_t_floor_s"] = abs(p["d_t_attach_sys_s"]) + s3
+                # the verdict is taken on the post-layout delay the ring would show
+                dt = row["dt_d_pex_s"] if row["dt_d_pex_s"] is not None else r["dt_d"]
+                row["ring_qualified"] = dt >= bench.QUALIFICATION_FACTOR * row["d_t_floor_s"]
+    ordered = [rows[k] for k in sorted(rows, key=lambda k: (k[0], k[1]))]
+
+    def tally(prefix: str, flag: str) -> dict:
+        ev = [r for r in ordered if flag in r]
+        return {
+            "evaluated": len(ev),
+            "total": len(ordered),
+            "qualified": sum(bool(r[flag]) for r in ev),
+        }
+
+    tallies = {
+        "cbcm": tally("d_c_", "cbc_qualified"),
+        "ring": tally("d_t_", "ring_qualified"),
+        "blank_sigma3_f": blank3,
+        "mc_live": sorted(live),
+        "mc_dead": sorted({m["request"] for m in mc} - live),
+    }
+    return ordered, tallies
+
+
+def _cell(v, scale: float, digits: int) -> str:
+    return "n/a" if v is None else _num(v * scale, digits)
+
+
+def _verdict(row: dict, flag: str) -> str:
+    return "n/a" if flag not in row else ("yes" if row[flag] else "NO")
+
+
+def _repr(row: dict, key: str, scale: float, digits: int) -> str:
+    if row.get("dut_model_mismatch"):
+        return "n/a (DUT model)"
+    return _cell(row.get(key), scale, digits)
+
+
+def render_floor_table(rows: list[dict]) -> list[str]:
+    lines = [
+        "| Model | Geometry | Cbar_gg (fF) | dC_route,sys PEX (fF) | dC device repr. (fF) | 3sigma mismatch (fF) | dC_floor (fF) | Cbar_gg >= 10 dC_floor | dt_d (ps) | dt_d PEX (ps) | dt_attach,sys PEX (ps) | dt device repr. (ps) | 3sigma ring (ps) | dt_floor (ps) | dt_d >= 10 dt_floor |",
+        "|" + "---|" * 15,
+    ]
+    for r in rows:
+        lines.append(
+            "| {model} | {geometry} | {c} | {dc} | {dcr} | {s3c} | {fc} | {qc} | {t} | {tp} | {dt} | {dtr} | {s3t} | {ft} | {qt} |".format(
+                model=r["model"],
+                geometry=f"W_f={r['geometry'][0]:g}um L={r['geometry'][1]:g}um nf={r['geometry'][2]}",
+                c=_cell(r.get("c_bar_f"), 1e15, 2),
+                dc=_cell(r.get("d_c_route_sys_f"), 1e15, 2),
+                dcr=_repr(r, "d_c_repr_f", 1e15, 2),
+                s3c=_cell(r.get("sigma3_mismatch_f"), 1e15, 3),
+                fc=_cell(r.get("d_c_floor_f"), 1e15, 2),
+                qc=_verdict(r, "cbc_qualified"),
+                t=_cell(r.get("dt_d_s"), 1e12, 1),
+                tp=_cell(r.get("dt_d_pex_s"), 1e12, 1),
+                dt=_cell(r.get("d_t_attach_sys_s"), 1e12, 1),
+                dtr=_repr(r, "d_t_repr_s", 1e12, 1),
+                s3t=_cell(r.get("sigma3_ring_s"), 1e12, 2),
+                ft=_cell(r.get("d_t_floor_s"), 1e12, 1),
+                qt=_verdict(r, "ring_qualified"),
+            )
+        )
+    return lines
+
+
+def _span(values: list[float], scale: float, digits: int) -> str:
+    vals = [v * scale for v in values if v is not None]
+    if not vals:
+        return "n/a"
+    return f"{min(vals):.{digits}g}" if max(vals) == min(vals) else f"{min(vals):.{digits}g} - {max(vals):.{digits}g}"
+
+
+def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str, str]]:
+    """(key, value) evidence lines for the two floors; `n/a` names a missing term."""
+    c_ev = [r for r in rows if "d_c_floor_f" in r]
+    t_ev = [r for r in rows if "d_t_floor_s" in r]
+    c_route = [abs(r["d_c_route_sys_f"]) for r in rows if r.get("d_c_route_sys_f") is not None]
+    t_attach = [abs(r["d_t_attach_sys_s"]) for r in rows if r.get("d_t_attach_sys_s") is not None]
+    s3c = [r["sigma3_mismatch_f"] for r in rows if r.get("sigma3_mismatch_f") is not None]
+    s3t = [r["sigma3_ring_s"] for r in rows if r.get("sigma3_ring_s") is not None]
+    blank3 = tallies["blank_sigma3_f"]
+    accounted = [
+        r for r in rows if str(r.get("d_c_route_source", "")).startswith("ground")
+    ]
+    flavoured = [r for r in rows if r.get("dut_model_mismatch")]
+    lines = [
+        (
+            "CBCM floor terms (fF)",
+            (
+                f"|dC_route,sys| (PEX) {_span(c_route, 1e15, 3)}; 3sigma_mismatch (CBCM pair MC at the"
+                f" Monte Carlo member nearest in gate area; it carries the DUT's own gate-capacitance"
+                f" mismatch as well as the driver offset) {_span(s3c, 1e15, 3)}; blank-pair 3sigma"
+                f" {_span([blank3] if blank3 is not None else [], 1e15, 3)}; dC_floor = |dC_route,sys| +"
+                f" 3sigma_mismatch = {_span([r['d_c_floor_f'] for r in c_ev], 1e15, 3)}; {LEAK_NOTE};"
+                f" target |dC_route,sys| <= {bench.DC_ROUTE_SYS_F * 1e15:g} fF"
+                + ("" if c_route else " (PEX term not run)")
+                + ("" if s3c else " (Monte Carlo term not run)")
+                + (
+                    f"; for {len(accounted)} geometries the device-only leg did not converge and the"
+                    " PEX term is the extracted netlist's ground and coupling capacitance difference"
+                    if accounted
+                    else ""
+                )
+            ),
+        ),
+        (
+            "CBCM qualification",
+            (
+                f"Cbar_gg >= 10 x dC_floor for {tallies['cbcm']['qualified']} of {tallies['cbcm']['evaluated']}"
+                f" evaluated geometries ({tallies['cbcm']['total']} in the family)"
+                if c_ev
+                else "UNRESOLVED: dC_floor not evaluated for any geometry"
+            ),
+        ),
+        (
+            "Ring floor terms (ps)",
+            (
+                f"|dt_attach,sys| (PEX) {_span(t_attach, 1e12, 3)}; 3sigma_ring (ring MC at the smallest"
+                f" DUT, applied to every geometry of the device) {_span(s3t, 1e12, 3)}; dt_floor ="
+                f" |dt_attach,sys| + 3sigma_ring = {_span([r['d_t_floor_s'] for r in t_ev], 1e12, 3)}"
+                + ("" if t_attach else " (PEX term not run)")
+                + ("" if s3t else " (Monte Carlo term not run)")
+            ),
+        ),
+        (
+            "Ring qualification",
+            (
+                f"dt_d >= 10 x dt_floor for {tallies['ring']['qualified']} of {tallies['ring']['evaluated']}"
+                f" evaluated geometries ({tallies['ring']['total']} in the family)"
+                if t_ev
+                else "UNRESOLVED: dt_floor not evaluated for any geometry"
+            ),
+        ),
+    ]
+    if flavoured:
+        lines.append(
+            (
+                "PEX DUT model",
+                "for "
+                + ", ".join(sorted({r["model"] for r in flavoured}))
+                + " the extraction binds the drawn native device to the default flavour, so the"
+                " extracted legs carry another DUT model than the schematic: the interconnect terms"
+                " are read with that caveat and no post-layout delay or representation term is"
+                " published (klayout-tools#9443)",
+            )
+        )
+    for label, flag in (("CBCM", "cbc_qualified"), ("ring", "ring_qualified")):
+        per_model = []
+        for model in sorted({r["model"] for r in rows}):
+            ok = [r for r in rows if r["model"] == model and r.get(flag)]
+            if not ok:
+                per_model.append(f"{model}: none")
+                continue
+            best = min(ok, key=lambda r: (r["geometry"][0] * r["geometry"][2], r["geometry"][1]))
+            per_model.append(
+                f"{model}: W_f={best['geometry'][0]:g}um L={best['geometry'][1]:g}um nf={best['geometry'][2]}"
+            )
+        lines.append(
+            (
+                f"Smallest {label}-qualified geometry per device",
+                "; ".join(per_model)
+                + f" (of {tallies['cbcm' if label == 'CBCM' else 'ring']['qualified']} qualified;"
+                " geometries below are reported unresolved per spec/0001 R1)",
+            )
+        )
+    if tallies["mc_dead"]:
+        lines.append(
+            (
+                "Monte Carlo without spread",
+                "every sample of "
+                + ", ".join(tallies["mc_dead"])
+                + " equals the nominal run (sigma = 0 on every row): a dead sampler, not a floor; its"
+                " sigma is not used",
+            )
+        )
+    if c_route or t_attach:
+        lines.append(
+            (
+                "PEX",
+                "klt pex on the layout/rf_t family banks (SHA-256 per verification.json), deck gf180mcu,"
+                " legs schematic / device-only / extracted, one typical 27 C corner each, hard substrate"
+                " tie (0.001 ohm); the floor term is extracted minus device-only; lateral sidewall"
+                " coupling on the unlabeled internal test nodes is not in the extraction model"
+                + (f"; klt {', '.join(pex['provenance'])}" if pex.get("provenance") else ""),
+            )
+        )
+    return lines
+
+
 def write_record(
     family: str,
     rows: list[dict],
@@ -366,11 +697,21 @@ def write_record(
     git = harness_report.git_provenance(ROOT)
     record_id, bundle = harness_report.reserve_record_id(ROOT, experiment_dir, git=git)
     started = bench.started_utc()
+    pex = load_pex()
     bundle_reports = bundle / "reports"
     bundle_reports.mkdir()
     for name, path in sorted(reports.items()):
         with gzip.GzipFile(bundle_reports / f"{name}.report.json.gz", "wb", mtime=0) as fh:
             fh.write(path.read_bytes())
+    # the PEX envelopes and extracted netlists behind the floor terms of this family
+    for r in pex.get("rows", []):
+        if r["family"] != family:
+            continue
+        cell_dir = PEX_RUN / r["bench"] / r["cell"]
+        for src, tag in ((cell_dir / "pex.json", "pex.json"), (cell_dir / f"{r['cell']}.extracted.spice", "extracted.spice")):
+            if src.is_file():
+                with gzip.GzipFile(bundle / f"{r['bench']}-{r['cell']}.{tag}.gz", "wb", mtime=0) as fh:
+                    fh.write(src.read_bytes())
 
     nominal = [r for r in rows if r["process"] == "typical" and r["temperature_c"] == 27]
     errored = [r for r in rows if r["status"] not in ("pass", "fail")]
@@ -384,19 +725,24 @@ def write_record(
         for r in nominal
         if r["bench"] == "cbcm" and isinstance(r.get("c_bar"), float)
     }
+    # only Monte Carlo requests whose samples spread feed a floor or a sigma column
+    mc_live = [m for m in mc if m["request"] in live_mc_requests(mc)]
     for r in sorted(nominal, key=lambda r: (r["model"], r["wf_m"], r["l_m"], r["m"])):
         geo = geometry_label(r)
         entry = {"model": r["model"], "geometry": geo, "bench": r["bench"], "status": r["status"]}
         if r["bench"] == "gm":
             entry.update(gm_row(r, cbar_of.get((r["model"], r["wf_m"], r["l_m"], r["m"]))))
         elif r["bench"] == "cbcm":
-            entry.update(cbcm_row(r, mc))
+            entry.update(cbcm_row(r, mc_live))
         elif r["bench"] == "ring":
-            entry.update(ring_row(r, mc))
+            entry.update(ring_row(r, mc_live))
         table.append(entry)
     lines = render_family_table(table)
-    mc_table = render_mc_table(mc)
-    blank_floor = _mc_sigma(mc, "cbcm_blank_mc", (None, None, None), "c_bar")
+    mc_table = render_mc_table(mc_live)
+    floors, tallies = floor_rows(nominal, mc, pex)
+    floor_table = render_floor_table(floors)
+    blank_floor = tallies["blank_sigma3_f"]
+    pex_run = any(r.get("d_c_route_sys_f") is not None or r.get("d_t_attach_sys_s") is not None for r in floors)
 
     processes = sorted({r["process"] for r in rows})
     temps = sorted({r["temperature_c"] for r in rows})
@@ -411,7 +757,12 @@ def write_record(
                 else "(batch fleet and single-corner local runs) "
             )
             + "against gf180mcuD (open_pdks f6eeac7); schematic netlists of the layout/rf_t cells; "
-            "measurability only, no model-accuracy claim"
+            + (
+                "post-layout extraction of the layout/rf_t cells through klt pex (schematic, device-only and extracted legs); "
+                if pex_run
+                else ""
+            )
+            + "measurability only, no model-accuracy claim"
         ),
         extra={
             "Family": f"rf-t-{family}",
@@ -420,12 +771,8 @@ def write_record(
             "Errored rows": str(len(errored)),
             "DC Kelvin budget (proposed)": f"I_D <= {bench.ID_BUDGET_A * 1e3:g} mA, P_D <= {bench.PD_BUDGET_W * 1e3:g} mW",
             "CBCM": f"f_CBCM = {bench.F_CBCM:g} Hz, V_DD = {bench.VDD:g} V, window {bench.CBCM_MEAS_FROM:g}-{bench.CBCM_MEAS_TO:g} s",
-            "Blank-pair 3 sigma (fF)": "n/a"
-            if blank_floor is None
-            else f"{blank_floor * 1e15:.3g}",
-            "CBCM qualification floor (fF)": "n/a"
-            if blank_floor is None
-            else f"{bench.DC_ROUTE_SYS_F * 1e15 + blank_floor * 1e15:.3g} (|dC_route,sys| target 1 fF + blank 3 sigma; PEX term pending)",
+            "Blank-pair 3 sigma (fF)": "n/a" if blank_floor is None else f"{blank_floor * 1e15:.3g}",
+            **dict(floor_evidence(floors, tallies, pex)),
         },
         notes=[],
     )
@@ -436,7 +783,7 @@ def write_record(
         "status": status,
         "started_utc": started,
         "wall_seconds": 0.0,
-        "claim": claim_for(bool(mc), blank_floor is not None, bool(errored)),
+        "claim": claim_for(bool(mc_live), blank_floor is not None, bool(errored), floors=tallies),
         "supersedes": "",
         "statistical_convention": (
             f"Monte Carlo: mismatch only (sw_stat_mismatch), n = {bench.MC_N} per point, seed {bench.MC_SEED}, "
@@ -509,6 +856,9 @@ def write_record(
             "## Mismatch floors (3 sigma, mismatch only)",
             *mc_table,
             "",
+            "## Qualification floors (nominal corner; spec/structure-map.md dC_floor and dt_floor)",
+            *floor_table,
+            "",
             "## Per-point status",
             *[
                 f"- `{r['request']}` {r['process']} {r['temperature_c']} C {geometry_label(r)}: {r['status']}"
@@ -523,7 +873,7 @@ def write_record(
     with open(path, "x", encoding="utf-8") as fh:  # append-only: never overwrite
         fh.write(text)
     (records_dir / f"{record_id}.json").write_text(
-        json.dumps({"table": table, "monte_carlo": mc}, indent=1) + "\n"
+        json.dumps({"table": table, "monte_carlo": mc, "floors": floors}, indent=1) + "\n"
     )
     harness_report.finalize_bundle(bundle)
     return path
@@ -706,10 +1056,15 @@ def measurement_summary(rows: list[dict]) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("render", "dry-run", "submit"):
+    for name in ("render", "dry-run"):
         sub.add_parser(name)
+    submit = sub.add_parser("submit", help="fleet: --batch-set, --wait-for-capacity 600")
+    submit.add_argument(
+        "--requests", help="comma-separated request-name prefixes to submit (default: all 36)"
+    )
     reduce = sub.add_parser("reduce", help="reports -> summary.json + evidence records")
     reduce.add_argument("--out", help="write evidence elsewhere (debug)")
+    reduce.add_argument("--run-dir", help="read reports from another campaign directory (debug)")
     local = sub.add_parser("local-nominal", help="single-corner characterization on this host")
     local.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
