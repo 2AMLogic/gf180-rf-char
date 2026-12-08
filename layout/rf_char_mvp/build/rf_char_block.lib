@@ -29,11 +29,19 @@ library (rf_char_block) {
   voltage_map (VDD, 3.3);
   voltage_map (VSS, 0.0);
 
+  type (bus_8) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 8;
+    bit_from : 7;
+    bit_to : 0;
+  }
+
   cell (rf_char_block) {
     dont_touch : true;
     dont_use : true;
     is_macro_cell : true;
-    area : 302400.000000;
+    area : 3080000.000000;
     pg_pin (VSS) {
       voltage_name : VSS;
       pg_type : primary_ground;
@@ -258,18 +266,15 @@ library (rf_char_block) {
       related_power_pin : VDD;
       related_ground_pin : VSS;
     }
-    pin (ro6v0_out) {
-      direction : output;
-      capacitance : 0.0;
-      max_capacitance : 0.500;
-      max_transition : 8.6;
+    pin (def_go3_top) {
+      direction : inout;
+      capacitance : 0.015;
       related_power_pin : VDD;
       related_ground_pin : VSS;
     }
-    pin (ro6v0_en) {
-      direction : input;
-      capacitance : 0.012;
-      max_transition : 8.6;
+    pin (def_go6_top) {
+      direction : inout;
+      capacitance : 0.015;
       related_power_pin : VDD;
       related_ground_pin : VSS;
     }
@@ -285,6 +290,177 @@ library (rf_char_block) {
       direction : input;
       capacitance : 0.012;
       max_transition : 8.6;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (ro6v0_out) {
+      direction : output;
+      capacitance : 0.0;
+      max_capacitance : 0.500;
+      max_transition : 8.6;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (ro6v0_en) {
+      direction : input;
+      capacitance : 0.012;
+      max_transition : 8.6;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (meas_en) {
+      direction : input;
+      capacitance : 0.012;
+      max_transition : 8.6;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    bus (dut_sel) {
+      bus_type : bus_8;
+      direction : input;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+      pin (dut_sel[7]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+      pin (dut_sel[6]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+      pin (dut_sel[5]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+      pin (dut_sel[4]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+      pin (dut_sel[3]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+      pin (dut_sel[2]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+      pin (dut_sel[1]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+      pin (dut_sel[0]) {
+        capacitance : 0.012;
+        max_transition : 8.6;
+      }
+    }
+    pin (v_bias_s) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (v_cbcm_dut) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (v_cbcm_ref) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (r_ppoly_a) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (r_ppoly_b) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (r_1k_a) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (r_1k_b) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (rf_osc_out) {
+      direction : output;
+      capacitance : 0.0;
+      max_capacitance : 0.500;
+      max_transition : 8.6;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (t3v_gm_d) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (t3v_gm_g) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (t6v_gm_d) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (t6v_gm_g) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (cal_en) {
+      direction : input;
+      capacitance : 0.012;
+      max_transition : 8.6;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (v_sub_bias) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (sub_det_out) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (v_ctrl) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (gm_rep_d) {
+      direction : inout;
+      capacitance : 0.015;
+      related_power_pin : VDD;
+      related_ground_pin : VSS;
+    }
+    pin (gm_rep_g) {
+      direction : inout;
+      capacitance : 0.015;
       related_power_pin : VDD;
       related_ground_pin : VSS;
     }
