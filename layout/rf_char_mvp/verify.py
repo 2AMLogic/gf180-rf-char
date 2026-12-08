@@ -3,7 +3,8 @@
 """End-to-end physical, Liberty/STA/PDN, and netlist verification suite for `rf_char_block`.
 
 Verifies:
-  1. Byte-for-byte deterministic GDSII, SPICE, LEF, Liberty (.lib), socket JSON, and Verilog generation.
+  1. Byte-for-byte deterministic GDSII, SPICE, LEF, Liberty (.lib), socket JSON, and Verilog generation,
+     with the density-fill GDS stream independent of `db.Region` iteration order.
   2. Zero `37/0` (`Pad` / passivation opening) shapes across `rf_char_block.gds` and all 13 subcells (`--cob` safe).
   3. `klt drc --deck gf180mcu` == 0 violations across all 13 standalone structure cells AND `rf_char_block`,
      plus native `open_pdks` KLayout 0.30 DRC + Antenna (`decks=all,-density,-cup`, `deep`) == 0 violations
@@ -63,6 +64,15 @@ def run_klt(args: list[str], *, request: dict | None = None, codes: tuple[int, .
     return json.loads(proc.stdout)
 
 
+def klt_version() -> str:
+    proc = subprocess.run([KLT, "--version"], capture_output=True, text=True)
+    return re.sub(r"^klt\s+", "", (proc.stdout or proc.stderr).strip())
+
+
+def klayout_version() -> str:
+    return db.__version__
+
+
 def lvs_request(gds: Path, spice: Path, pins: list[str]) -> dict:
     return {
         "layout": {
@@ -117,6 +127,27 @@ def check_determinism(build_dir: Path) -> str:
         if manifest_a["gds_sha256"] != manifest_b["gds_sha256"]:
             raise AssertionError("Manifest GDS SHA-256 mismatch across builds")
     return manifest_a["gds_sha256"]
+
+
+def check_fill_order_independence() -> dict:
+    """Prove the density-fill GDS stream does not depend on `db.Region` iteration order."""
+    probe = [
+        db.Box(x * 7_000, y * 7_000, x * 7_000 + 4_400, y * 7_000 + 4_400) for x in range(60) for y in range(80)
+    ]
+    hashes = []
+    for order in (probe, list(reversed(probe))):
+        ly = db.Layout()
+        ly.dbu = 0.001
+        cell = ly.create_cell("fill_order_probe")
+        region = db.Region()
+        for box in order:
+            region.insert(box)
+        generate.insert_canonical(cell.shapes(ly.layer(*generate.L_COMP_DUMMY)), region)
+        with tempfile.TemporaryDirectory() as td:
+            hashes.append(generate.write_deterministic_gds(ly, Path(td) / "fill_order_probe.gds"))
+    if hashes[0] != hashes[1]:
+        raise AssertionError("Density-fill GDS stream depends on db.Region iteration order")
+    return {"status": "pass", "probe_shapes": len(probe), "probe_gds_sha256": hashes[0]}
 
 
 def check_cob_passivation_free(build_dir: Path, cell_names: list[str]) -> dict:
@@ -527,7 +558,11 @@ def main() -> None:
     args = parser.parse_args()
 
     toolchain_res = check_klt_capabilities(KLT)
+    toolchain_res.update(
+        klt_version=klt_version(), klayout_version=klayout_version(), python_version=sys.version.split()[0]
+    )
     gds_sha = check_determinism(args.build)
+    fill_order_res = check_fill_order_independence()
     manifest = json.loads((args.build / "manifest.json").read_text())
     cob_res = check_cob_passivation_free(args.build, manifest["standalone_cells"])
     drc_res = check_drc(args.build, manifest["standalone_cells"])
@@ -541,6 +576,7 @@ def main() -> None:
         "macro": generate.MACRO,
         "toolchain": toolchain_res,
         "deterministic_gds_sha256": gds_sha,
+        "density_fill_order_independence": fill_order_res,
         "cob_passivation_check": cob_res,
         "drc": drc_res,
         "native_open_pdks_klayout_drc": native_drc_res,
@@ -553,6 +589,7 @@ def main() -> None:
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print("ALL VERIFICATION CHECKS PASSED:")
     print(f"  - Deterministic GDS SHA-256: {gds_sha}")
+    print(f"  - Density-fill Region-order independence: {fill_order_res}")
     print(f"  - COB passivation check (`37/*` == 0): {cob_res}")
     print(
         f"  - DRC (`klt drc --deck gf180mcu`): top={drc_res['top']['status']} (0 violations), "

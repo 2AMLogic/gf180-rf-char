@@ -99,6 +99,9 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         committed = json.loads((BUILD_DIR / "verification_report.json").read_text())
         assert (BUILD_DIR / "rf_char_block.lib").exists()
         assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
+        assert rep["density_fill_order_independence"]["status"] == "pass"
+        for key in ("klt_version", "klayout_version"):
+            assert committed["toolchain"][key] and rep["toolchain"][key]
         assert rep["cob_passivation_check"]["layer_37_0_shapes"] == 0
         assert rep["drc"]["top"]["status"] == "clean"
         assert rep["drc"]["top"]["violations"] == 0

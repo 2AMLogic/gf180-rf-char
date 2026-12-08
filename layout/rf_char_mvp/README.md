@@ -31,6 +31,22 @@ Deterministic Python/KLayout (`klayout.db`) physical generator and verification 
 - `rf_char_block.v`: `(* blackbox *)` Verilog stub with `` `ifdef USE_POWER_PINS `` (compatible with Yosys, OpenROAD, and Icarus Verilog).
 - `rf_char_block.spice` & `rf_char_block.socket.json`: LVS reference netlist (`150/150` devices, `110/110` nets, `54/54` pins `klt lvs` match + open/short fault-injection controls) and `klt.socket/1` pin contract.
 
+## Build Provenance (`build/rf_char_block.gds`)
+
+Current committed `deterministic_gds_sha256`: `f41943064c32f8342ee9e2d0d4e2b490d666402ba5111c5e1dfa97cfe005a908`, produced by
+`klt 0.10.1.dev1094+g0cd2c1665f3b` / klayout `0.30.14` (`build/verification_report.json` → `toolchain`).
+
+**Superseded hash** `032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285` (issue #17): the first committed build,
+whose klayout version was never recorded. On klayout `0.30.14` the same generator reproduced the same geometry but hashed
+`f2aff98926226196db4da6d747d3935e1a69cbb37a4e8aad05860b54ad4e360a`. A record-level diff of the two GDS streams showed the same
+structure order, 14 of 15 structures byte-identical, and `rf_char_block__density_fill` holding the same 24,828 shapes in a
+different order: the fill was written with `Shapes.insert(db.Region)`, which keeps the Region's internal iteration order, and
+that order is a KLayout-build detail. `add_density_fill` now inserts fill shapes through `insert_canonical` (sorted by
+`left, bottom, right, top`), and `verify.py` proves the fill stream no longer depends on Region order
+(`density_fill_order_independence` in the report). DRC (`0` violations, `13` cells) and LVS (`match`, `150/110/54`) are unchanged.
+Within the fill, stream order is KLayout's spatial shape traversal with shapes sorted inside it, so the hash still pins the
+klayout build recorded above.
+
 ## Reproduction & Verification
 
 ```bash

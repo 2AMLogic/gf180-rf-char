@@ -14,7 +14,7 @@
     1748.0,
     2100.0
   ],
-  "gds_sha256": "032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285",
+  "gds_sha256": "f41943064c32f8342ee9e2d0d4e2b490d666402ba5111c5e1dfa97cfe005a908",
   "pin_count": 54,
   "standalone_cells": [
     "def_ms_m2",

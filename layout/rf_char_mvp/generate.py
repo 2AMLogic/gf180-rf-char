@@ -944,6 +944,19 @@ def build_cbcm_pair_cell(layout: db.Layout, with_mim_dut: bool) -> tuple[db.Cell
 # ---------------------------------------------------------------------------
 # 6. Foundry-DRC-Clean Deterministic FEOL + BEOL Density Fill
 # ---------------------------------------------------------------------------
+def insert_canonical(shapes: db.Shapes, region: db.Region) -> None:
+    """Insert `region` into `shapes` in `(left, bottom, right, top)` geometry order.
+
+    `db.Region` iteration order is a KLayout-build implementation detail, so an unsorted
+    `Shapes.insert(Region)` makes the "deterministic" GDS hash depend on the KLayout build (#17).
+    """
+    polys = list(region.each())
+    if not all(p.is_box() for p in polys):
+        raise ValueError("density fill produced non-box shapes; canonical insert requires boxes")
+    for box in sorted((p.bbox() for p in polys), key=lambda b: (b.left, b.bottom, b.right, b.top)):
+        shapes.insert(box)
+
+
 def _lattice(extent: db.Box, blocker: db.Region, size: int, keep: int) -> db.Region:
     free = db.Region(extent) - blocker
     bbox = free.bbox()
@@ -991,8 +1004,8 @@ def add_density_fill(layout: db.Layout, top: db.Cell, extent: db.Box, pin_boxes:
         b = shape.bbox()
         comp_reg.insert(db.Box(b.left + inset, b.bottom + inset, b.right - inset, b.top - inset))
 
-    fill.shapes(layout.layer(*L_COMP_DUMMY)).insert(comp_reg)
-    fill.shapes(layout.layer(*L_POLY2_DUMMY)).insert(poly_reg)
+    insert_canonical(fill.shapes(layout.layer(*L_COMP_DUMMY)), comp_reg)
+    insert_canonical(fill.shapes(layout.layer(*L_POLY2_DUMMY)), poly_reg)
 
     fusetop_reg = db.Region(layout.begin_shapes(top, layout.layer(*L_FUSETOP))).merged()
     fusetop_keep = fusetop_reg.sized(6_400) if not fusetop_reg.is_empty() else db.Region()
@@ -1013,7 +1026,7 @@ def add_density_fill(layout: db.Layout, top: db.Cell, extent: db.Box, pin_boxes:
             cand = _lattice(extent, blocker, sq, gap)
             placed += cand
             blocker = (blocker + cand.sized(gap)).merged()
-        fill.shapes(layout.layer(*mdummy)).insert(placed)
+        insert_canonical(fill.shapes(layout.layer(*mdummy)), placed)
         densities[mname] = drawn.area() + placed.area()
 
     top.insert(db.CellInstArray(fill.cell_index(), db.Trans()))
