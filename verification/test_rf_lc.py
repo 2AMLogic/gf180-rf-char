@@ -53,6 +53,7 @@ def test_spiral_table_matches_the_map():
 def test_l1_wheeler_and_dc_estimates():
     l1 = spirals.SPIRALS[0]
     assert abs(l1.l_wheeler_nh() - 4.0) < 0.25  # the map's "~4.0 nH"
+    assert abs(l1.d_out_edge - l1.d_out - l1.width) < 1e-9 and abs(l1.d_out_edge - 301.0) < 1e-6
     assert 8.0 < l1.r_dc() < 14.0  # winding + underpass at the pinned sheet resistances
     # Adjacent turns are parallel sides exactly one pitch apart.
     pts = l1.vertices()
@@ -68,7 +69,6 @@ def test_spiral_width_and_space_respect_tm11k_minimums():
 
 
 def test_tank_arithmetic_round_trips():
-    assert abs(spirals.tank_c_pf_for(3.95, 1.8) - spirals.tank_c_pf_for(3.95, 1.8)) == 0
     c = spirals.tank_c_pf_for(4.0, 1.0)
     assert abs(spirals.tank_f_ghz(4.0, c) - 1.0) < 1e-9
 
@@ -128,7 +128,7 @@ def test_rf_lc_cells_drc_lvs_and_connectivity():
             text=True,
         )
         assert proc.returncode == 0, f"verify.py failed:\n{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}"
-    rep = json.loads((LC / "build" / "verification_report.json").read_text())
+        rep = json.loads((Path(td) / "verification_report.json").read_text())
     assert len(rep["drc"]) == 10 and all(v["violations"] == 0 for v in rep["drc"].values())
     assert len(rep["spirals"]) == 6 and all(v["labels"] == ["inn", "out"] for v in rep["spirals"].values())
     assert len(rep["varcaps"]) == 4 and all(v["status"] == "match" and v["fault_control_g_b_short"] == "mismatch" for v in rep["varcaps"].values())

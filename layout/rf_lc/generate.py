@@ -59,10 +59,10 @@ DEFAULT_OUT = HERE / "build"
 GRID = 5  # nm manufacturing grid (Metal5 / Via4 on-grid rules)
 
 L_NWELL, L_COMP, L_POLY2, L_PPLUS, L_NPLUS = mvp.L_NWELL, mvp.L_COMP, mvp.L_POLY2, mvp.L_PPLUS, mvp.L_NPLUS
-L_CONTACT, L_M1, L_VIA1, L_M2, L_VIA2, L_M3 = mvp.L_CONTACT, mvp.L_M1, mvp.L_VIA1, mvp.L_M2, mvp.L_VIA2, mvp.L_M3
+L_CONTACT, L_M1, L_VIA1, L_M2, L_M3 = mvp.L_CONTACT, mvp.L_M1, mvp.L_VIA1, mvp.L_M2, mvp.L_M3
 L_VIA3, L_M4, L_VIA4, L_M5, L_DUALGATE = mvp.L_VIA3, mvp.L_M4, mvp.L_VIA4, mvp.L_M5, mvp.L_DUALGATE
 L_M2_LBL, L_M3_LBL, L_M4_LBL = mvp.L_M2_LBL, mvp.L_M3_LBL, mvp.L_M4_LBL
-L_MOS_CAP_MK = (166, 5)
+L_MOS_CAP_MK = mvp.L_MOS_CAP_MK
 
 UM = S.UM
 VIA4_PITCH_NM = 800  # the MVP MIM unit's proven Via4 pitch (0.54 um gap)

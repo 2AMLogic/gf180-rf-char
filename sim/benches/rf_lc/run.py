@@ -81,7 +81,6 @@ C_REF_SE_PF = 0.25  # one switched MIM branch per tank node (25 um x 5 um, 2.0 f
 DELTA_C_REF_PF = C_REF_SE_PF / 2
 STARTUP_MARGIN_MIN = 3.0
 DECAP_RIPPLE_MAX = 0.01
-DIVIDER_TOTAL = 1024  # CML /4 then ripple /256
 AC_F_HZ = 1.8e9
 AC_POINTS = 81
 AC_F0_HZ = 1.6e9
@@ -532,7 +531,7 @@ def cmd_probe(name: str) -> int:
     REQUESTS.mkdir(parents=True, exist_ok=True)
     single = _single_unit(BUILDERS[name]())
     single["netlist"] = str(HERE / Path(single["netlist"]).name)
-    rp = Path(single["netlist"]).parent / "requests" / f"{name}.probe.json"
+    rp = RUNS / f"{name}.probe.json"  # `runs/` is gitignored; never write a probe into requests/
     rp.write_text(json.dumps(single, indent=1) + "\n")
     rep = run_klt([str(rp), "-o", str(RUNS / f"{name}-probe"), "--report-out", str(RUNS / f"{name}.probe.report.json")])
     print(json.dumps({k: v for k, v in rep.items() if k != "corners"}, indent=1)[:1500])
@@ -790,15 +789,15 @@ def analyse_mc_gm(rep: dict) -> dict:
     rows = []
     for (proc, ib, var), items in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2])):
         core = [g for g, _, _, _ in items]
-        rep = [r for _, r, _, _ in items]
-        delta = [(r - cc) / cc for cc, r in zip(core, rep, strict=True) if cc > 0]
+        replica = [r for _, r, _, _ in items]
+        delta = [(r - cc) / cc for cc, r in zip(core, replica, strict=True) if cc > 0]
         mu, sd = _mc_sigma(delta)
         d_c = [(t - r) / r for _, _, t, r in items if r > 1e-15 and t > 1e-15]
         mu_c, sd_c = _mc_sigma(d_c) if d_c else (float("nan"), float("nan"))
         rows.append(
             {
                 "process": proc, "ibias_a": ib, "variant": var, "n": len(delta),
-                "gm_core_mean_s": sum(core) / len(core), "gm_replica_mean_s": sum(rep) / len(rep),
+                "gm_core_mean_s": sum(core) / len(core), "gm_replica_mean_s": sum(replica) / len(replica),
                 "gm_replica_to_core_mean_pct": mu * 100,
                 "gm_replica_to_core_sigma_pct": sd * 100,
                 "c_branch_tank_fF": (sum(t for _, _, t, _ in items) / len(items)) * 1e15,
@@ -816,9 +815,12 @@ def _lost(c: dict) -> bool:
 
 def analyse_prescaler(rep: dict) -> dict:
     rows = []
-    for c in _corners(rep):
+    lost = []
+    for c in rep.get("corners", []):
         if _lost(c):
-            continue
+            i = _ident(c)
+            lost.append((i.get("process"), i.get("vdd"), i.get("temp_c"), i.get("amp"), i.get("f_drv")))
+    for c in _corners(rep):
         i = _ident(c)
         f = i.get("f_drv")
         if not f:
@@ -842,17 +844,25 @@ def analyse_prescaler(rep: dict) -> dict:
     by = {}
     for r in rows:
         by.setdefault((r["process"], r["vdd"], r["temp_c"], r["amp_v"]), []).append(r)
-    for rs in by.values():
+    gap_groups = 0
+    for key, rs in by.items():
         rs.sort(key=lambda r: r["f_in_hz"])
         fmax = 0.0
+        stop = None  # first failing frequency
         for r in rs:
             if r["toggling"]:
                 fmax = r["f_in_hz"]
             else:
+                stop = r["f_in_hz"]
                 break
+        # a lost unit below the first failure (or anywhere when none failed) means
+        # the walk may have stepped over a failing frequency it never saw
+        gap = any(lk[:4] == key and lk[4] and (stop is None or lk[4] < stop) for lk in lost)
+        gap_groups += gap
         for r in rs:
             r["f_cml_max_ghz"] = fmax / 1e9
-    return {"rows": rows}
+            r["f_max_walk_has_gap"] = gap
+    return {"rows": rows, "lost_units": len(lost), "groups": len(by), "groups_with_gap": gap_groups}
 
 
 OSC_MIN_V = 0.05  # differential peak-to-peak that counts as oscillating
@@ -928,8 +938,6 @@ def analyse_rfv_cbcm(rep: dict) -> dict:
         vpp = _m(c, "vctrl_pp")
         vdd = (i.get("supply_v") or {}).get("vdd_dut")
         if idut is None or iref is None or vpp is None or not vdd:
-            continue
-        if idut is None or iref is None or vpp is None:
             continue
         cbar = (idut - iref) / (vdd * f)
         rows.append(
@@ -1034,7 +1042,12 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         rp = [r["rp_tank_ohm"] for r in rows]
         lg = [r["loop_gain"] for r in rows if r["ibias_a"] == IBIAS_MAX_A]
         lines.append(f"- `R_p,tank` range {_fmt(min(rp))} - {_fmt(max(rp))} ohm; worst small-signal loop gain at `I_bias` = {IBIAS_MAX_A} A: {_fmt(min(lg)) if lg else 'n/a'}")
-        return "characterized", lines
+        if not lg:
+            lines.append(f"- startup-margin bound `gm_max >= {STARTUP_MARGIN_MIN:g}x (2/R_p,tank)` (spec `RF-L`, inherited by `RF-V`): not evaluable, no row at `I_bias` = {IBIAS_MAX_A} A")
+            return "fail", lines
+        met = min(lg) >= STARTUP_MARGIN_MIN
+        lines.append(f"- startup-margin bound `gm_max >= {STARTUP_MARGIN_MIN:g}x (2/R_p,tank)` (spec `RF-L`, inherited by `RF-V`), i.e. loop gain >= {STARTUP_MARGIN_MIN:g} at `I_bias` = {IBIAS_MAX_A} A: worst case {_fmt(min(lg))}: {'pass' if met else 'FAIL'}")
+        return ("pass" if met else "fail"), lines
     if name == "replica_dc":
         rows = an["rows"]
         lines.append("- `gm_replica` = d(I_bias)/d(V_gmrep) of the two-device replica pair (central difference, 0.1 mA); the spec's per-device `gm(I_start)` is half of it")
@@ -1058,6 +1071,7 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         amps = sorted({r["amp_v"] for r in an["rows"]})
         lines.append(f"- amplitudes swept (V, single-ended): {amps}; the band requirement is 1.4-2.1 GHz")
         worst = min(by.values()) if by else 0
+        lines.append(f"- units lost to fleet shard loss and excluded: {an.get('lost_units', 0)}; (process, vdd, temp, amplitude) groups: {an.get('groups', 0)}, of which {an.get('groups_with_gap', 0)} have a missing frequency at or below their reported `f_max` walk, so those `f_max` values are upper bounds the record cannot confirm")
         return ("pass" if worst >= 2.1 else "fail"), lines
     if name == "rfv_fvctrl":
         rows = an["rows"]
@@ -1090,6 +1104,9 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         return ("pass" if rows and not non else "fail"), lines
     if name == "rfv_cbcm":
         rows = an["rows"]
+        if not rows:
+            lines.append(f"- no unit produced a result ({len(an.get('no_result', []))} without one); `delta_Vb` bound not evaluable")
+            return "fail", lines
         worst = max(r["delta_vb_pct"] for r in rows)
         tt = [r for r in rows if r["process"] == "tt" and r["temp_c"] == 27]
         lo = min(r["c_bar_fF_um2"] for r in rows)
@@ -1111,11 +1128,11 @@ def mint_id(name: str) -> str:
     return f"{stamp}-{sha}-{name}"
 
 
-def cmd_record(name: str, report_path: str) -> int:
+def cmd_record(name: str, report_path: str, rid: str | None = None, note: str | None = None) -> int:
     rep = json.loads(Path(report_path).read_text())
     an = ANALYSERS[name](rep)
     verdict, lines = _verdict(name, an)
-    rid = mint_id(name)
+    rid = rid or mint_id(name)
     RECORDS.mkdir(parents=True, exist_ok=True)
     rep_bytes = Path(report_path).read_bytes()
     digest = hashlib.sha256(rep_bytes).hexdigest()
@@ -1125,17 +1142,22 @@ def cmd_record(name: str, report_path: str) -> int:
     for c in units:
         status_counts[c.get("status")] = status_counts.get(c.get("status"), 0) + 1
     env = rep.get("environment", {})
+    backend = (env.get("backend") or {}).get("resolved", "unknown")
+    remote = env.get("remote") or {}
+    ids = [remote["job_id"]] if remote.get("job_id") else [j.get("job_id") if isinstance(j, dict) else j for j in remote.get("job_ids") or []]
+    job_id = ", ".join(str(j) for j in ids if j) or "n/a"
     lines.insert(0, f"- units: {len(units)} ({', '.join(f'{k}={v}' for k, v in sorted(status_counts.items()))}); report status `{rep.get('status')}`, sha256 `{digest[:16]}`")
-    lines.insert(1, f"- backend: `{rep.get('backend')}`; engine {env.get('engine_version', rep.get('engine_version', 'n/a'))}; PDK `{MODELS['pdk']}`; request `requests/{name}.request.json`; raw report `{rid}.report.json.gz`")
+    lines.insert(1, f"- backend: `{backend}`; batch job id(s) `{job_id}`; engine {env.get('engine_version', rep.get('engine_version', 'n/a'))}; PDK `{MODELS['pdk']}`; request `requests/{name}.request.json`; raw report `{rid}.report.json.gz`")
     body = [
         f"# {name} -- {rid}",
         "",
         f"- Record kind: characterization ({name})",
         "- Data provenance: simulated (ngspice via `klt sim`, gf180mcuD models; drawn-geometry spiral estimate)",
         f"- Verdict: **{verdict.upper()}**",
-        f"- Question: {next((row.split('|')[1].strip() for row in __doc__.splitlines() if row.startswith(f'| `{name}`')), name)}",
+        f"- Question: {next((row.split('|')[2].strip() for row in __doc__.splitlines() if row.startswith(f'| `{name}`')), name)}",
         "- No model-accuracy claim: this checks measurability of the on-die circuit, not that silicon or the PDK models match.",
         "- Spiral model: series `R_dc` + modified-Wheeler `L` from `layout/rf_lc/spirals.py` (DC-only spiral loss; an upper bound on `Q_tank`); substrate/skin loss not modelled.",
+        *([f"- Re-rendered: {note}"] if note else []),
         *lines,
         "",
     ]
@@ -1175,6 +1197,8 @@ def main() -> int:
     p = sub.add_parser("record")
     p.add_argument("name", choices=BUILDERS)
     p.add_argument("report")
+    p.add_argument("--rid", help="re-render an existing, unmerged record id from its unchanged raw report")
+    p.add_argument("--note", help="why the record text was re-rendered")
     sub.add_parser("summary")
     a = ap.parse_args()
     if a.cmd == "requests":
@@ -1185,7 +1209,7 @@ def main() -> int:
     if a.cmd == "submit":
         return cmd_submit(a.names, a.wait_for_capacity, a.dry_run)
     if a.cmd == "record":
-        return cmd_record(a.name, a.report)
+        return cmd_record(a.name, a.report, a.rid, a.note)
     return cmd_summary()
 
 

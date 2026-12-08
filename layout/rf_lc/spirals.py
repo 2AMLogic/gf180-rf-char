@@ -6,8 +6,10 @@ Standard library only (no `klayout` import) so the bench driver can import the
 drawn geometry without the layout interpreter.
 
 `RF-L` per ratified `spec/structure-map.md`: base `L1` (`4.5` turns, `w = 15 um`,
-`s = 4 um`, `d_in = 100 um`) and the `L2`-`L6` sweep (`3.5 / 5 / 6.5` turns,
-`w = 10 / 15 / 20 um`, `s = 2 um`). Every analytical number here (`L` by the
+`s = 4 um`, `d_in = 100 um`) and the `L2`-`L6` sweep (the row lists turns `3.5 / 6.5`,
+width `10 / 20 um`, `s = 2 um`: four combinations for five spirals; `L4` is the
+undeclared-by-the-row mid-point `5.0` turns / `15 um`, see `README.md`
+"Divergences from the ratified row"). Every analytical number here (`L` by the
 modified-Wheeler expression for an octagon, `R_dc` from the drawn centreline at
 the pinned `40 mOhm/sq` `Metal5` sheet resistance plus the `Metal4` underpass at
 `90 mOhm/sq`) is a **drawn-geometry estimate**, never a measured or
@@ -34,9 +36,7 @@ MU0 = 4.0e-7 * math.pi
 # Metal5 tm11k minimum width / space and the Via4 fixed square (klt deck gf180mcu).
 M5_MIN_WIDTH_UM = 0.44
 M5_MIN_SPACE_UM = 0.46
-M4_MIN_WIDTH_UM = 0.28
 VIA4_SIZE_UM = 0.26
-VIA4_PITCH_UM = 0.60
 UNDERPASS_WIDTH_UM = 3.0
 KEEPOUT_UM = 50.0
 
@@ -57,15 +57,22 @@ class Spiral:
 
     @property
     def d_out(self) -> float:
-        """Outer diameter (um) measured to the metal edge of the last segment.
+        """Outer **centreline** diameter (um) of the last segment (not the metal edge).
 
         The winding is one continuous Archimedean octagon: the centreline
         apothem grows `pitch/8` per vertex, so after `turns` turns the outer
-        edge sits at `d_in/2 + turns*pitch + width`. (The closed-form
-        `d_in + 2n*w + 2(n-1)*s` in the map assumes an integer `n`; for the
-        half-integer `L1` it reads 263 um where the drawn edge is 301 um.)
+        centreline sits at `d_in/2 + turns*pitch + width/2`; the drawn metal
+        edge is a further `width/2` out (`d_out_edge`; `L1`: 286 um centreline,
+        301 um edge). The wheeler `L` / `R_dc` numbers and the recorded sims use
+        this centreline value. (The closed-form `d_in + 2n*w + 2(n-1)*s` in the
+        map assumes an integer `n`; for the half-integer `L1` it reads 263 um.)
         """
         return 2.0 * (self.d_in / 2 + self.turns * self.pitch + self.width / 2)
+
+    @property
+    def d_out_edge(self) -> float:
+        """Outer diameter (um) to the drawn metal edge: the centreline value plus one width."""
+        return self.d_out + self.width
 
     @property
     def n_segments(self) -> int:
