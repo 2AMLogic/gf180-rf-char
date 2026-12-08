@@ -291,6 +291,10 @@ def collect(run_dir: Path) -> tuple[list[dict], list[dict], dict]:
     for origin, name, rep_path in candidates:
         if not rep_path.is_file():
             continue
+        # A fleet report of the same request name already holds the typical/27 point by
+        # construction, so the local report would count every nominal row twice.
+        if origin == "local" and ("fleet", name) in reports:
+            continue
         bench_name, model, _corners, mc_on = plans[origin][name]
         report = json.loads(rep_path.read_text())
         reports[(origin, name)] = rep_path
