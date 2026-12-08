@@ -65,20 +65,25 @@ every reduced row.
 
 ### What is recorded so far — nominal corner (typical, 27 °C, 3.3 V), 84/84 DUTs
 
-Recorded in the four `records/<id>.md` files (one per family; the ids are minted at record time).
+Recorded in the `records/<id>.md` files (one per family; the ids are minted at record time). The
+current set is `20261208-0236{39..42}-dd261ce`; the two earlier sets are superseded (see "Record lineage").
 
-| Family | `C̄_gg` (fF) | `C_gg,sat / C̄_gg` | `I_D` at 3.3 V / 3.3 V | `Δt_d` (ps) | `δt_slew / Δt_d` |
+| Family | `C̄_gg` (fF) | `C_gg,sat / C̄_gg` | `I_D` at 3.3 V / 3.3 V, in-budget DUTs only | `Δt_d` (ps) | `δt_slew / Δt_d` |
 |---|---|---|---|---|---|
-| `rf-t-3v` | 58 – 2529 | 0.47 – 0.84 | 10 mA – 326 mA | 210 – 2942 | 12 % at the smallest load; not additive at the largest |
-| `rf-t-6v` | 57 – 2557 | 0.54 – 0.86 | 0.9 mA – 147 mA | 352 – 4112 | idem |
-| `rf-t-10v` | 86 – 1510 | 0.12 – 0.90 | 0.4 mA – 41 mA | 301 – 2500 | idem |
-| `rf-t-nvt` | 90 – 2791 | 0.58 – 0.67 | 2.7 mA – 82 mA | 315 – 2936 | idem |
+| `rf-t-3v` | 58 – 2529 | 0.47 – 0.84 | 2.90 – 9.98 mA (4 of 24; 20 `unresolved`) | 210 – 2942 | 12 % at the smallest load; not additive at the largest |
+| `rf-t-6v` | 57 – 2557 | 0.54 – 0.86 | 0.94 – 9.21 mA (10 of 24; 14 `unresolved`) | 352 – 4112 | idem |
+| `rf-t-10v` | 86 – 1510 | 0.12 – 0.90 | 0.44 – 9.06 mA (18 of 24; 6 `unresolved`) | 301 – 2500 | idem |
+| `rf-t-nvt` | 90 – 2790 | 0.58 – 0.67 | 2.73 – 5.46 mA (3 of 12; 9 `unresolved`) | 315 – 2936 | idem |
 
 Findings the records state:
 
-- Every DUT's CBCM branch draws `ΔI = C̄_gg · V_DD · f` between 0.36 µA and
-  18 µA at 6.25 MHz, above the blank pair's nominal offset (−1.2e-18 A);
-  the mismatch part of `ΔC_floor` is still to be measured on the fleet.
+- Every DUT's CBCM branch draws `ΔI = C̄_gg · V_DD · f` between 1.18 µA and
+  57.6 µA at 6.25 MHz (the measured `delta_i` of the 84 nominal CBCM rows in
+  `summary.json`). The blank pair has **not been measured**: no `cbcm_blank` row
+  exists in `summary.json` (the only blank request, `cbcm_blank_mc`, is part of
+  the queued fleet campaign), so neither its nominal offset nor its mismatch
+  floor is claimed here, and the CBCM measurability claim is bounded below by
+  the blank pair that is still to be run.
 - With the **proposed** DC budget (`I_D ≤ 10 mA`, `P_D ≤ 33 mW`, both
   evaluated per bias point at `V_ds = 3.3 V`), `gm,sat` at `V_gs = V_ds = 3.3 V`
   is bias-limited for 49 of 84 DUTs. For a bias-limited point the records
@@ -93,10 +98,14 @@ Findings the records state:
   inside the map's 10–20 %); above roughly 1 ns of `Δt_d` the 50 %-crossing
   decomposition stops being additive (residuals to −1 ns), so the record
   tabulates all three terms rather than folding them.
-- `fT,qs = gm,sat / (2π C_gg,sat)` at 3.3 V / 3.3 V, with `C_gg,sat` the gate
-  capacitance at the same bias point, is computed by `gm_row` in `run.py` for
-  the 35 in-budget DUTs only and runs 0.78 – 40 GHz across them (the other 49
-  are `unresolved`). It is a quasi-static proxy, never `fT`.
+- `fT,qs = gm,sat / (2π C̄_gg)` at `V_gs = V_ds = 3.3 V`, with `C̄_gg` the
+  charge-averaged CBCM value of the same DUT (`spec/structure-map.md`, `spec/0001`
+  R2), is computed by `write_record`/`gm_row` in `run.py` for the 35 in-budget
+  DUTs only and runs 0.38 – 13.5 GHz across them (the other 49 are
+  `unresolved`). It is a quasi-static proxy, never `fT`. The spec's companion
+  conversion factor `C_gg,sat / C̄_gg` (`fT,qs / fT`) is tabulated per DUT in
+  the `C_gg,sat / Cbar_gg` column; `C_gg,sat` is the op-point gate capacitance
+  of the `V_gs = 3.3 V` step, whereas `gm` comes from the `V_gs ± 25 mV` step.
 - Not-yet-run: the Monte Carlo mismatch floors, so no record claims floor
   qualification; each record's `Claim` says so.
 - `C̄_gg` is derived with `V_sense ≈ V_DD`, but the DUT node swings up to
@@ -106,11 +115,14 @@ Findings the records state:
 
 ### Record lineage
 
-`20261208-0213{44..47}-82170bb` supersede `20261208-0142{36..39}-1d5de67`
-(same data, re-reduced): the earlier headline `Claim` asserted floor
-qualification and in-budget bias points the data did not support, the tables
-published out-of-budget `I_D`/`gm` as values, and numbers were printed at one
-significant figure. The earlier records stay as evidence.
+`20261208-0236{39..42}-dd261ce` supersede `20261208-0213{44..47}-82170bb`, which
+supersede `20261208-0142{36..39}-1d5de67` (same data, re-reduced each time).
+The first correction fixed the headline `Claim` (it asserted floor qualification
+and in-budget bias points the data did not support), the out-of-budget
+`I_D`/`gm` values and one-significant-figure printing. The second replaced
+`fT,qs`, which `82170bb` formed with `C_gg,sat` (the spec's `fT`), by
+`gm / (2π C̄_gg)` as the spec defines it, and added the `C_gg,sat / C̄_gg`
+column. The earlier records stay as evidence and are not to be quoted.
 
 ### Still due on the batch fleet
 
