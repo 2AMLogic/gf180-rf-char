@@ -545,7 +545,9 @@ def _fleet_and_record(
             started=started, git=git, claim=args.claim or tb.claim,
             supersedes=args.supersedes or "", subset_reason=getattr(args, "subset_reason", ""),
             statistical_convention=statistical_convention,
-            toolchain=tc_summary, ngspice_min_major=pins.get("ngspice_min_major"),
+            toolchain=tc_summary,
+            ngspice_min_major=pins.get("ngspice_min_major"),
+            wall_seconds=(_dt.datetime.now(_dt.timezone.utc) - started).total_seconds(),
         )
     except fleet_mod.FleetError as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -48,6 +48,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -565,7 +566,11 @@ def unit_text(run: Run, unit_id: str) -> str:
 
 
 def results(
-    run: Run, tb: Testbench, *, log_dir: Path | None = None
+    run: Run,
+    tb: Testbench,
+    *,
+    log_dir: Path | None = None,
+    retain: Callable[[Unit], bool] | None = None,
 ) -> list[runner.PointResult]:
     """Turn every unit of a collected run into a harness :class:`runner.PointResult`.
 
@@ -573,14 +578,20 @@ def results(
     ``<corner-id>.log`` and the exact deck the fleet ran as ``<corner-id>.spice``
     -- the two files ``runner.run_point`` retains for a local grid -- beside the
     unit's staged inputs; the result's ``deck`` / ``log`` name them relative to
-    that directory.
+    that directory. ``retain`` (default: every unit) selects which units get
+    those files: a seeded campaign keeps one representative sample per base
+    corner and every sample's values in ``samples.csv``, instead of hundreds
+    of decks that differ in one line.
     """
     out: list[runner.PointResult] = []
     for unit in run.units:
         entry = run.unit_report(unit.id)
         text = unit_text(run, unit.id)
-        refs: dict = {"deck": f"{unit.id}.spice", "log": f"{unit.id}.log"}
-        if log_dir is not None:
+        kept = log_dir is not None and (retain is None or retain(unit))
+        refs: dict = (
+            {"deck": f"{unit.id}.spice", "log": f"{unit.id}.log"} if kept else {}
+        )
+        if kept:
             log_dir.mkdir(parents=True, exist_ok=True)
             (log_dir / f"{unit.id}.spice").write_text(unit.deck)
             (log_dir / f"{unit.id}.log").write_text(text)
@@ -749,6 +760,7 @@ def record(
     statistical_convention: str = "",
     toolchain: dict | None = None,
     ngspice_min_major: int | None = None,
+    wall_seconds: float | None = None,
     extra_evidence: dict[str, str] | None = None,
     extra_notes: list[str] | None = None,
 ) -> dict:
@@ -763,13 +775,15 @@ def record(
     every sample stays a point row.
     """
     fleet = provenance(run, pdk, ngspice_min_major=ngspice_min_major)
-    results_list = results(run, tb, log_dir=bundle)
+    monte_carlo = tb.evidence.monte_carlo
+    results_list = results(
+        run, tb, log_dir=bundle, retain=_representatives(run, monte_carlo)
+    )
     (bundle / "klt-sim-report.json").write_text(json.dumps(run.report, indent=2) + "\n")
     receipt = run.directory / "submit-receipt.json"
     if receipt.is_file():
         (bundle / "submit-receipt.json").write_bytes(receipt.read_bytes())
 
-    monte_carlo = tb.evidence.monte_carlo
     if monte_carlo is not None and monte_carlo.get("measurement"):
         # A seeded campaign's record carries its per-corner statistics, the
         # way a cryo-char manifest tabulates its mismatch control.
@@ -804,7 +818,9 @@ def record(
         repo_root,
         record_id,
         started.isoformat(),
-        sum(r.seconds for r in results_list),
+        wall_seconds
+        if wall_seconds is not None
+        else sum(r.seconds for r in results_list),
         claim=claim,
         supersedes=supersedes,
         statistical_convention=statistical_convention,
@@ -865,6 +881,36 @@ def write_record(tb: Testbench, record_dict: dict) -> Path:
     return report_mod.write_record(record_dict, tb.experiment_dir)
 
 
+def _representatives(
+    run: Run, monte_carlo: dict | None
+) -> Callable[[Unit], bool] | None:
+    """Which units keep their deck and log in the bundle: all of a plain grid;
+    for a seeded campaign a failed unit, a control unit and the first sample of
+    every base corner (every sample's value is a row of ``samples.csv``)."""
+    if monte_carlo is None:
+        return None
+    first: set[str] = set()
+    seen: set[tuple] = set()
+    for unit in run.units:
+        key = (
+            base_corner_name(unit.point.corner.name),
+            round(unit.point.temp_c, 6),
+            round(unit.point.vdd, 6),
+        )
+        if key not in seen:
+            seen.add(key)
+            first.add(unit.id)
+
+    def keep(unit: Unit) -> bool:
+        return (
+            unit.id in first
+            or "control" in unit.point.corner.description
+            or run.unit_report(unit.id).get("status") != "pass"
+        )
+
+    return keep
+
+
 def _summarise_seeded(record_dict: dict, tb: Testbench, points: list[PvtPoint]) -> None:
     """Rewrite a seeded grid's corner list and matrix as its base corners.
 
@@ -888,6 +934,33 @@ def _summarise_seeded(record_dict: dict, tb: Testbench, points: list[PvtPoint]) 
     if len(base_points) == len(points):
         return
     record_dict["matrix"] = report_mod.matrix_conformance(tb, base_points)
+    # One raw-evidence line per base corner instead of one per sample; a
+    # sample that did not complete keeps its own line.
+    rows = record_dict["points"]
+    bad = [row for row in rows if row["status"] != "ok"]
+    counted: dict[str, list[int]] = {}
+    for row in rows:
+        base = base_corner_name(row["corner"].rsplit("_mc", 1)[0])
+        counted.setdefault(base, [0, 0])[0 if row["status"] == "ok" else 1] += 1
+    record_dict["points"] = [
+        {
+            "corner_id": f"{base} ({n_ok} seeded samples and controls completed)",
+            "status": "ok",
+            "log": "samples.csv",
+            "deck": next(
+                (
+                    row["deck"]
+                    for row in rows
+                    if row["deck"]
+                    and base_corner_name(row["corner"].rsplit("_mc", 1)[0]) == base
+                ),
+                "",
+            ),
+            "message": "every sample's value is a row of samples.csv; the deck shown is "
+            "the first retained sample's (the others differ only in their seed line)",
+        }
+        for base, (n_ok, _n_bad) in counted.items()
+    ] + bad
     corners: list[dict] = []
     named: set[str] = set()
     for point in base_points:
