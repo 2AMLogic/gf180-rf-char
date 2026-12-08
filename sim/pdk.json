@@ -1,0 +1,12 @@
+{
+  "_comment": [
+    "GF180MCU-D, the process option pinned by spec/0002-reuse.md (open_pdks",
+    "f6eeac7). `model_lib` is the library whose .lib sections corners.py",
+    "selects; `design_include` carries the global switches (sw_stat_global,",
+    "sw_stat_mismatch) those sections reference and must load ahead of them."
+  ],
+  "name": "gf180",
+  "default_variant": "gf180mcuD",
+  "model_lib": "libs.tech/ngspice/sm141064.ngspice",
+  "design_include": "libs.tech/ngspice/design.ngspice"
+}

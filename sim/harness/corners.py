@@ -45,13 +45,15 @@ from dataclasses import dataclass, field
 # from, not a substitute for that statement.
 DEFAULT_TEMPERATURES_C: tuple[float, ...] = (-40.0, 27.0, 125.0)
 DEFAULT_SUPPLY_TOLERANCE: float = 0.10  # +/-10 %
-DEFAULT_NOMINAL_SUPPLY_V: float = 1.8   # FILL: this block's nominal supply
+DEFAULT_NOMINAL_SUPPLY_V: float = 3.3  # gf180-rf-char V_DD (spec/0001: 3.3 V rails)
 
 #: Device families in the order their ``.lib`` sections are included in the
 #: generated deck (see runner.compose_deck). The generic core sweeps only
 #: "mos" by default; a block adds families (and per-corner sections for them)
-#: as it needs them.
-FAMILIES: tuple[str, ...] = ("mos",)
+#: as it needs them. gf180-rf-char's DUTs mix MOS, unsalicided resistors,
+#: option-B MIM and MOSCAPs, so a GF180MCU-D corner carries one section per
+#: family below, in this order (see :data:`CORNERS`).
+FAMILIES: tuple[str, ...] = ("mos", "resistor", "mim", "moscap")
 
 
 @dataclass(frozen=True)
@@ -68,12 +70,42 @@ class Corner:
 #: most open PDKs use exactly these strings as their `.lib` section names --
 #: if this PDK's model library uses different ones, edit the tuples below
 #: rather than the surrounding mechanics.
+#:
+#: GF180MCU-D (``sm141064.ngspice``, the one PDK-specific edit this repo
+#: needs): the nominal MOS section is ``typical`` -- there is no ``tt`` -- and
+#: a mixed-signal corner is a *bundle*: the resistor, MIM and MOSCAP families
+#: live in their own sections of the same library, so every corner lists the
+#: MOS section first and then the passive sections its DUTs may use. Only
+#: ``nfet_03v3`` / ``pfet_03v3`` are skewed in ``ff`` / ``ss`` / ``fs`` /
+#: ``sf``; the PDK ships no ``fs`` / ``sf`` passive sections, so those two
+#: corners carry the typical ones. ``sabotage`` pins every corner to
+#: ``CORNERS["tt"]``'s bundle, which is therefore all-typical.
 CORNERS: dict[str, Corner] = {
-    "tt": Corner("tt", ("tt",), "typical NMOS / typical PMOS"),
-    "ff": Corner("ff", ("ff",), "fast NMOS / fast PMOS"),
-    "ss": Corner("ss", ("ss",), "slow NMOS / slow PMOS"),
-    "fs": Corner("fs", ("fs",), "fast NMOS / slow PMOS"),
-    "sf": Corner("sf", ("sf",), "slow NMOS / fast PMOS"),
+    "tt": Corner(
+        "tt",
+        ("typical", "res_typical", "mimcap_typical", "moscap_typical"),
+        "typical NMOS / typical PMOS, typical resistors, MIM and MOSCAPs",
+    ),
+    "ff": Corner(
+        "ff",
+        ("ff", "res_ff", "mimcap_ff", "moscap_ff"),
+        "fast NMOS / fast PMOS, fast resistors, MIM and MOSCAPs",
+    ),
+    "ss": Corner(
+        "ss",
+        ("ss", "res_ss", "mimcap_ss", "moscap_ss"),
+        "slow NMOS / slow PMOS, slow resistors, MIM and MOSCAPs",
+    ),
+    "fs": Corner(
+        "fs",
+        ("fs", "res_typical", "mimcap_typical", "moscap_typical"),
+        "fast NMOS / slow PMOS, typical resistors, MIM and MOSCAPs",
+    ),
+    "sf": Corner(
+        "sf",
+        ("sf", "res_typical", "mimcap_typical", "moscap_typical"),
+        "slow NMOS / fast PMOS, typical resistors, MIM and MOSCAPs",
+    ),
 }
 
 CORNER_SETS: dict[str, tuple[str, ...]] = {
