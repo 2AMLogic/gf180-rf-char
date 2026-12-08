@@ -494,10 +494,15 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
                 d_c_repr_f=p.get("d_c_repr_f") if p else None,
                 dut_model_mismatch=bool(p and p.get("dut_model_mismatch")),
                 sigma3_mismatch_f=s3,
+                c_bar_pex_f=p.get("c_bar_extracted_f") if p else None,
             )
             if p and s3 is not None:
                 row["d_c_floor_f"] = abs(p["d_c_route_sys_f"]) + s3
+                # the verdict is taken on the SCHEMATIC C̄_gg (the DUT's own capacitance, as the map's
+                # `C_DUT >= 10 x dC_floor` reads); the extracted C̄_gg is the sensitivity beside it
                 row["cbc_qualified"] = r["c_bar"] >= bench.QUALIFICATION_FACTOR * row["d_c_floor_f"]
+                if row["c_bar_pex_f"] is not None:
+                    row["cbc_qualified_pex"] = row["c_bar_pex_f"] >= bench.QUALIFICATION_FACTOR * row["d_c_floor_f"]
         elif r["bench"] == "ring":
             p = pex["ring"].get(pex_key)
             req = f"ring_mc_{r['model']}"
@@ -514,6 +519,9 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
                 # the verdict is taken on the post-layout delay the ring would show
                 dt = row["dt_d_pex_s"] if row["dt_d_pex_s"] is not None else r["dt_d"]
                 row["ring_qualified"] = dt >= bench.QUALIFICATION_FACTOR * row["d_t_floor_s"]
+                # no post-layout delay for a DUT-model mismatch: the schematic delay is graded
+                # against a floor extracted on the default-flavour device (klayout-tools#9443)
+                row["ring_verdict_mixed_devices"] = row["dt_d_pex_s"] is None
     ordered = [rows[k] for k in sorted(rows, key=lambda k: (k[0], k[1]))]
 
     def tally(flag: str) -> dict:
@@ -527,6 +535,7 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
     tallies = {
         "cbcm": tally("cbc_qualified"),
         "ring": tally("ring_qualified"),
+        "cbcm_pex": tally("cbc_qualified_pex"),
         "blank_sigma3_f": blank3,
         "mc_live": sorted(live),
         "mc_dead": sorted({m["request"] for m in mc} - live),
@@ -599,27 +608,30 @@ def _repr(row: dict, key: str, scale: float, digits: int) -> str:
 
 def render_floor_table(rows: list[dict]) -> list[str]:
     lines = [
-        "| Model | Geometry | Cbar_gg (fF) | dC_route,sys PEX (fF) | dC device repr. (fF) | 3sigma mismatch (fF) | dC_floor (fF) | Cbar_gg >= 10 dC_floor | dt_d (ps) | dt_d PEX (ps) | dt_attach,sys PEX (ps) | dt device repr. (ps) | 3sigma ring (ps) | dt_floor (ps) | dt_d >= 10 dt_floor |",
-        "|" + "---|" * 15,
+        "| Model | Geometry | Cbar_gg (fF) | Cbar_gg PEX (fF) | dC_route,sys PEX (fF) | dC device repr. (fF) | 3sigma mismatch (fF) | dC_floor (fF) | Cbar_gg >= 10 dC_floor (schematic) | Cbar_gg PEX >= 10 dC_floor (sensitivity) | dt_d (ps) | dt_d PEX (ps) | dt_attach,sys PEX (ps) | dt device repr. (ps) | 3sigma ring (ps) | dt_floor (ps) | dt_d >= 10 dt_floor |",
+        "|" + "---|" * 17,
     ]
     for r in rows:
         lines.append(
-            "| {model} | {geometry} | {c} | {dc} | {dcr} | {s3c} | {fc} | {qc} | {t} | {tp} | {dt} | {dtr} | {s3t} | {ft} | {qt} |".format(
+            "| {model} | {geometry} | {c} | {cp} | {dc} | {dcr} | {s3c} | {fc} | {qc} | {qcp} | {t} | {tp} | {dt} | {dtr} | {s3t} | {ft} | {qt} |".format(
                 model=r["model"],
                 geometry=f"W_f={r['geometry'][0]:g}um L={r['geometry'][1]:g}um nf={r['geometry'][2]}",
                 c="unresolved" if r.get("c_bar_unresolved") else _cell(r.get("c_bar_f"), 1e15, 2),
+                cp=_cell(r.get("c_bar_pex_f"), 1e15, 2),
                 dc=_cell(r.get("d_c_route_sys_f"), 1e15, 2),
                 dcr=_repr(r, "d_c_repr_f", 1e15, 2),
                 s3c=_cell(r.get("sigma3_mismatch_f"), 1e15, 3),
                 fc=_cell(r.get("d_c_floor_f"), 1e15, 2),
                 qc=_verdict(r, "cbc_qualified"),
+                qcp=_verdict(r, "cbc_qualified_pex"),
                 t="unresolved" if r.get("dt_d_unresolved") else _cell(r.get("dt_d_s"), 1e12, 1),
                 tp="unresolved" if r.get("dt_d_unresolved") else _cell(r.get("dt_d_pex_s"), 1e12, 1),
                 dt=_cell(r.get("d_t_attach_sys_s"), 1e12, 1),
                 dtr=_repr(r, "d_t_repr_s", 1e12, 1),
                 s3t=_cell(r.get("sigma3_ring_s"), 1e12, 2),
                 ft=_cell(r.get("d_t_floor_s"), 1e12, 1),
-                qt=_verdict(r, "ring_qualified"),
+                qt=_verdict(r, "ring_qualified")
+                + (" (schematic dt_d vs other-device floor)" if r.get("ring_verdict_mixed_devices") else ""),
             )
         )
     return lines
@@ -703,9 +715,34 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
                 + " the extraction binds the drawn native device to the default flavour, so the"
                 " extracted legs carry another DUT model than the schematic: the interconnect terms"
                 " are read with that caveat and no post-layout delay or representation term is"
-                " published (klayout-tools#9443)",
+                " published; the ring-qualified verdict of these geometries compares the schematic"
+                " dt_d against a floor extracted on the other device and carries the same caveat"
+                " (klayout-tools#9443)",
             )
         )
+    c_pex = [r for r in rows if "cbc_qualified_pex" in r]
+    flips = [r for r in c_pex if r.get("cbc_qualified") is False and r["cbc_qualified_pex"]]
+    lines.append(
+        (
+            "Qualification numerators",
+            "the CBCM verdict grades the schematic Cbar_gg (the DUT's own capacitance) against the"
+            " post-layout dC_floor; the ring verdict grades the post-layout dt_d against the"
+            " post-layout dt_floor (schematic dt_d where the extraction binds another device); the two"
+            " benches therefore differ. Sensitivity: on the extracted Cbar_gg (the nf vs nf / 2"
+            " representation inflates it, DR-0003 Q4) Cbar_gg >= 10 x dC_floor holds for"
+            f" {tallies['cbcm_pex']['qualified']} of {tallies['cbcm_pex']['evaluated']} evaluated"
+            f" geometries ({len(flips)} unresolved on the schematic numerator flip"
+            + (
+                ": "
+                + ", ".join(
+                    f"{r['model']} {r['geometry'][0]:g}x{r['geometry'][1]:g}x{r['geometry'][2]}" for r in flips
+                )
+                if flips
+                else ""
+            )
+            + "); the 'Cbar_gg PEX' columns of the floor table carry it",
+        )
+    )
     for label, flag in (("CBCM", "cbc_qualified"), ("ring", "ring_qualified")):
         per_model = []
         for model in sorted({r["model"] for r in rows}):
