@@ -78,7 +78,7 @@ RF_R_DUTS = {
     "ppolyf": ("ppolyf_u", 20_000, 56_000, "poly_p", None),
     "ppolyf1k": ("ppolyf_u_1k", 35_000, 35_000, "poly_1k", None),
     "nplusu": ("nplus_u", 6_000, 95_000, "diff_n", None),
-    "pplusu": ("pplus_u", 6_000, 32_000, "diff_p", "vdd"),
+    "pplusu": ("pplus_u", 8_000, 43_000, "diff_p", "vdd"),
 }
 
 

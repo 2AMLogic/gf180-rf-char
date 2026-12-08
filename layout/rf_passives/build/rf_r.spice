@@ -26,7 +26,7 @@ Xr_nplusu dut_3 r_nplusu_b vss nplus_u r_length=95u r_width=6u
 Xrkelvin_4 f_4 s_4 rm2 r_length=2u r_width=0.4u
 Xmp_4 dut_4 phi1_n s_4 vdd pfet_03v3 w=4u l=0.54u
 Xmn_4 dut_4 phi2_b vss vss nfet_03v3 w=2u l=0.54u
-Xr_pplusu dut_4 r_pplusu_b vdd pplus_u r_length=32u r_width=6u
+Xr_pplusu dut_4 r_pplusu_b vdd pplus_u r_length=43u r_width=8u
 Xrkelvin_5 f_5 s_5 rm2 r_length=2u r_width=0.4u
 Xmp_5 dut_5 phi1_n s_5 vdd pfet_03v3 w=4u l=0.54u
 Xmn_5 dut_5 phi2_b vss vss nfet_03v3 w=2u l=0.54u

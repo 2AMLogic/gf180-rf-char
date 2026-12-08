@@ -97,12 +97,12 @@ Xmn_nplusu dut_nplusu phi2_b vss vss nfet_03v3 w=2u l=0.54u
 Xr_nplusu dut_nplusu dut_nplusu vss nplus_u r_length=95u r_width=6u
 
 
-* Branch pplusu: pplus_u 6 x 32 um, both terminals on the CBCM node
+* Branch pplusu: pplus_u 8 x 43 um, both terminals on the CBCM node
 Vfa_pplusu fa_pplusu 0 vdd_val
 Xkelvin_pplusu fa_pplusu sa_pplusu rm2 r_length=2u r_width=0.4u
 Xmp_pplusu dut_pplusu phi1_n sa_pplusu vdd pfet_03v3 w=4u l=0.54u
 Xmn_pplusu dut_pplusu phi2_b vss vss nfet_03v3 w=2u l=0.54u
-Xr_pplusu dut_pplusu dut_pplusu vdd pplus_u r_length=32u r_width=6u
+Xr_pplusu dut_pplusu dut_pplusu vdd pplus_u r_length=43u r_width=8u
 
 
 * Held-level copies (static gates, no clock): settled DUT levels; Vsen_h_* senses
@@ -148,7 +148,7 @@ Xkelvin_h_pplusu fa_h_pplusu sa_h_pplusu rm2 r_length=2u r_width=0.4u
 Xmp_h_pplusu dut_h_pplusu hold_p sa_h_pplusu vdd pfet_03v3 w=4u l=0.54u
 Xmn_h_pplusu dut_h_pplusu hold_p vss vss nfet_03v3 w=2u l=0.54u
 Vsen_h_pplusu sen_h_pplusu 0 vdd_val
-Xr_h_pplusu dut_h_pplusu dut_h_pplusu sen_h_pplusu pplus_u r_length=32u r_width=6u
+Xr_h_pplusu dut_h_pplusu dut_h_pplusu sen_h_pplusu pplus_u r_length=43u r_width=8u
 Vfa_l_pplusu fa_l_pplusu 0 vdd_val
 Xmp_l_pplusu dut_l_pplusu hold_n vdd vdd pfet_03v3 w=4u l=0.54u
 Xmn_l_pplusu dut_l_pplusu hold_n vss vss nfet_03v3 w=2u l=0.54u
@@ -171,7 +171,7 @@ Xqs_nplusu ramp_nplusu ramp_nplusu vss nplus_u r_length=95u r_width=6u
 
 
 Vramp_pplusu ramp_pplusu 0 PWL(0 0 1u 0 '1u+t_ramp' vdd_val '1.5u+t_ramp' vdd_val)
-Xqs_pplusu ramp_pplusu ramp_pplusu vdd pplus_u r_length=32u r_width=6u
+Xqs_pplusu ramp_pplusu ramp_pplusu vdd pplus_u r_length=43u r_width=8u
 
 
 * 4-terminal DC Kelvin copies: 100 uA forced, voltage sensed at the terminals.
@@ -189,4 +189,4 @@ Vk_nplusu k2_nplusu 0 0
 Xk_nplusu k1_nplusu k2_nplusu vss nplus_u r_length=95u r_width=6u
 Ik_pplusu 0 k1_pplusu dc 100u
 Vk_pplusu k2_pplusu 0 0
-Xk_pplusu k1_pplusu k2_pplusu vdd pplus_u r_length=32u r_width=6u
+Xk_pplusu k1_pplusu k2_pplusu vdd pplus_u r_length=43u r_width=8u

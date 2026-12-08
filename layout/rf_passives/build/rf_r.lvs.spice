@@ -25,7 +25,7 @@ Rr_nplusu dut_3 r_nplusu_b vss nplus_u l=95u w=6u
 Rrkelvin_4 f_4 s_4 rm2 l=2u w=0.4u
 Mmp_4 dut_4 phi1_n s_4 vdd pfet_03v3 w=4u l=0.54u
 Mmn_4 dut_4 phi2_b vss vss nfet_03v3 w=2u l=0.54u
-Rr_pplusu dut_4 r_pplusu_b vdd pplus_u l=32u w=6u
+Rr_pplusu dut_4 r_pplusu_b vdd pplus_u l=43u w=8u
 Rrkelvin_5 f_5 s_5 rm2 l=2u w=0.4u
 Mmp_5 dut_5 phi1_n s_5 vdd pfet_03v3 w=4u l=0.54u
 Mmn_5 dut_5 phi2_b vss vss nfet_03v3 w=2u l=0.54u

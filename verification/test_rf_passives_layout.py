@@ -94,7 +94,7 @@ def test_netlists_carry_the_matched_reference(verify_report: dict) -> None:
         ("ppolyf_u", "r_length=56u r_width=20u"),
         ("ppolyf_u_1k", "r_length=35u r_width=35u"),
         ("nplus_u", "r_length=95u r_width=6u"),
-        ("pplus_u", "r_length=32u r_width=6u"),
+        ("pplus_u", "r_length=43u r_width=8u"),
     ):
         assert f" {model} {geometry}" in spice, model
     assert "Xr_pplusu dut_4 r_pplusu_b vdd pplus_u" in spice, (
