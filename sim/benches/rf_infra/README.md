@@ -55,7 +55,7 @@ Both run the mandated matrix — `tt/ff/ss/fs/sf × −40/27/125 °C ×
 - On-state: the `W = L = 1 µm` switch is Ohmic only at the smallest probe —
   `10 … 23 kΩ` at `1 µA` (`10 … 23 mV`) — and drops `0.10 … 0.25 V` at
   `10 µA`, `1.4 … 2.3 V` at `100 µA` and `3.5 … 4.5 V` at `1 mA`. The sense
-  switch's error stays under `70 µV` up to `100 µA`.
+  switch's error stays under `75 µV` up to `100 µA`.
 
 The probe currents are the bench's, not a spec bound; the bus current budget
 is issue #3's to state.
@@ -71,7 +71,7 @@ setting counts its gate to within half a period from `eff_div = 2`
 (`6.25 MHz`) to `65535` (band `186.1 … 190.7 Hz`, which contains the map's
 `190.7 Hz`); 0 overlaps and 0 width or dead-time errors over 7406 judged
 phases. `eff_div` ends at `65535`, not the map's `65536`: `DIV` is 16 bits
-(`190.754 Hz` vs `190.735 Hz`; both round to `190.7 Hz`).
+(`190.738 Hz` vs `190.735 Hz`; both round to `190.7 Hz`).
 
 ## Netlist fragments
 

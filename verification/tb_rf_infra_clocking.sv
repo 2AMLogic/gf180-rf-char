@@ -11,7 +11,7 @@
 //   R2  `cbcm_drive` range: phi1 is counted at each divider setting over a
 //       gate of N periods plus half a period and returns exactly N, so
 //       f_CBCM = f_CLK / (2 * eff_div) holds from eff_div = 2 (6.25 MHz) to
-//       eff_div = 65535 (190.754 Hz);
+//       eff_div = 65535 (190.738 Hz);
 //   R3  strict non-overlap: phi1 and phi2 are never both high, each phase
 //       lasts eff_high CLK cycles and each dead time eff_dead cycles
 //       (clamped to at least one cycle), also across a mid-run DIV / DEAD
@@ -288,7 +288,7 @@ module tb_rf_infra_clocking;
         measure_div("div1000",  1000,  1, 50);     // eff_div = 1000:  12.5 kHz
         measure_div("div1d9",   1,     9, 500);    // DIV <= DEAD: eff_div = eff_dead + 1 = 10
         measure_div("div0d255", 0,   255, 100);    // eff_div = eff_dead + 1 = 256: 48.8 kHz
-        measure_div("div65535", 65535, 1, 40);     // eff_div = 65535: 190.754 Hz (the floor)
+        measure_div("div65535", 65535, 1, 40);     // eff_div = 65535: 190.738 Hz (the floor)
 
         // R3: a mid-run DIV / DEAD rewrite keeps the phases apart and sized.
         // The active timing reloads only at the end of the running cycle, so

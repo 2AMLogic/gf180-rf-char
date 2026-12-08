@@ -229,8 +229,11 @@ def write_record(
                 "the estimate's quantization, not a drift: the cycle-exact width monitor is "
                 "what pins f_CBCM = f_CLK / (2 * eff_div).",
                 "eff_div runs over [2..65535]: DIV is 16 bits and DEAD 8 bits, so the map's "
-                "eff_div = 65536 endpoint is one beyond the DIV register (190.754 Hz vs "
+                "eff_div = 65536 endpoint is one beyond the DIV register (190.738 Hz vs "
                 "190.735 Hz; both round to the map's 190.7 Hz).",
+                "Supersedes record 20261208-031002-c86eadd, whose Claim and Note printed the "
+                "eff_div = 65535 frequency as 190.754 Hz; 25e6 / (2 * 65535) = 190.738 Hz. "
+                "Only that hardcoded figure changed; the measured counts are the same.",
             ],
         )
         evidence.validate()
@@ -242,7 +245,7 @@ def write_record(
             f"**Started (UTC)**: {started.isoformat()}",
             "",
             "**Claim**: At the RTL level the shared cbcm_drive makes f_CBCM = f_CLK / (2 * "
-            "eff_div) from 6.25 MHz (eff_div = 2) to 190.754 Hz (eff_div = 65535) with "
+            "eff_div) from 6.25 MHz (eff_div = 2) to 190.738 Hz (eff_div = 65535) with "
             "strictly non-overlapping phases of the programmed widths, and the shared "
             "freq_counter returns exactly its gate when counting the known CLK. This is a "
             "digital functional check; it is not a claim about silicon, timing closure or "
