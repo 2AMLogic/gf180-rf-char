@@ -25,13 +25,23 @@ subclass (see evidence.py) needs no change here. A block wanting additional
 provenance block) should post-process the dict :func:`build_record` returns
 before calling :func:`render_markdown`, or fork that one function -- the
 minting/summary/check machinery above it stays shared.
+
+RAW REPORTS: a ``klt sim`` report names its per-unit artifacts and the
+simulator binary by the generating worker's absolute path, so a report
+committed as evidence would publish that worker's home directory and
+checkout layout. :func:`redact_report` rewrites those paths and
+:func:`bundle_report` gzips the redacted bytes into the bundle; the sha256 it
+returns is the digest a record cites. Every bench bundles its raw reports
+through that one helper, never with a ``gzip`` writer of its own.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
 import getpass
+import gzip
 import hashlib
+import json
 import math
 import platform
 import re
@@ -39,7 +49,7 @@ import socket
 import subprocess
 import sys
 from collections import defaultdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import HARNESS_VERSION, UPSTREAM_PATTERN
 from .corners import DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
@@ -190,6 +200,67 @@ def mark_incomplete(bundle_dir: Path, reason: str) -> None:
 def finalize_bundle(bundle_dir: Path) -> None:
     """Drop the :data:`INCOMPLETE_MARKER` once the record has been written."""
     (bundle_dir / INCOMPLETE_MARKER).unlink(missing_ok=True)
+
+
+class ReportPathLeak(ValueError):
+    """A raw report still names a worker path after redaction."""
+
+
+def _redact_path(value: str, repo_root: Path) -> str:
+    """One absolute path: relative to ``repo_root`` when it lies under it,
+    else its bare basename -- never an absolute host path."""
+    prefix = repo_root.as_posix().rstrip("/")
+    if value == prefix:
+        return "."
+    if prefix and value.startswith(prefix + "/"):
+        return value[len(prefix) + 1 :]
+    return PurePosixPath(value).name
+
+
+def _redact(node, repo_root: Path, where: str):
+    if isinstance(node, dict):
+        return {key: _redact(value, repo_root, f"{where}/{key}") for key, value in node.items()}
+    if isinstance(node, list):
+        return [_redact(value, repo_root, f"{where}[{index}]") for index, value in enumerate(node)]
+    if not isinstance(node, str):
+        return node
+    out = _redact_path(node, repo_root) if node.startswith("/") else node
+    if "/home/" in out or str(repo_root) in out:
+        raise ReportPathLeak(f"{where}: {node!r} still names a worker path after redaction")
+    return out
+
+
+def redact_report(raw: bytes, repo_root: Path) -> bytes:
+    """Rewrite the absolute worker paths a raw ``klt sim`` report embeds.
+
+    Every string value that is an absolute path becomes relative to
+    ``repo_root`` (the checkout the report was produced in) when it lies
+    under it, else its bare basename -- the same rule ``PointResult._ref``
+    applies to a recorded artifact; everything else round-trips unchanged
+    (same key order, two-space indent, trailing newline). The rewrite
+    depends on nothing but the bytes and the root, so the same report
+    produced under two different checkouts redacts to the same bytes.
+
+    A string that still names a home directory or the checkout root
+    afterwards -- an embedded path this rewrite does not know -- is refused
+    with :class:`ReportPathLeak` rather than bundled into public evidence.
+    """
+    repo_root = Path(repo_root)
+    if not repo_root.is_absolute():
+        raise ValueError(f"repo_root must be absolute, got {repo_root}")
+    report = _redact(json.loads(raw), repo_root, "")
+    return (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def bundle_report(reports_dir: Path, name: str, raw: bytes, repo_root: Path) -> str:
+    """Gzip one raw ``klt sim`` report, paths redacted first, into
+    ``reports_dir/<name>.report.json.gz`` and return the sha256 of the
+    redacted bytes -- the digest a record cites. ``mtime=0`` and no embedded
+    file name keep the archive itself deterministic."""
+    redacted = redact_report(raw, repo_root)
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    (reports_dir / f"{name}.report.json.gz").write_bytes(gzip.compress(redacted, mtime=0))
+    return hashlib.sha256(redacted).hexdigest()
 
 
 def summarize(results: list[PointResult], measure_names: list[str]) -> dict:

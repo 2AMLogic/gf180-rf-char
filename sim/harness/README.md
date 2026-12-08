@@ -24,7 +24,7 @@ re-derive it.
 | `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics. Fully generic already. |
 | `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `run_point()` / `run_grid()` execute it and parse measurements. |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
-| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
+| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, an append-only Markdown writer, and path-redacted bundling of raw `klt sim` reports. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
 | `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together. |
 
@@ -350,6 +350,18 @@ when no run is active. Scaffolded repos git-ignore `sim/*/_build/` and
 `sim/*/_selftest/`. (Earlier versions reused one `_build/` / `_selftest/`
 directory for every run, and wrote disposable logs to `corners/_scratch/`;
 those leftovers can be deleted.)
+
+**Raw `klt sim` reports are bundled path-redacted.** `klt` names each
+unit's artifacts and the simulator binary by the generating worker's
+absolute path, so a report committed as evidence would publish that
+worker's home directory and checkout layout. `report.bundle_report`
+rewrites those paths (relative to the checkout, or the bare basename of
+anything outside it) before gzipping and returns the sha256 of the
+redacted bytes for the record to cite; a report that still names a home
+directory afterwards is refused, not bundled. Every bench bundles its raw
+reports through that one helper. Bundles committed before this convention
+keep their original bytes: records cite them by digest, and append-only
+evidence is never rewritten.
 
 `harness/` needs no third-party dependencies — everything above is Python
 standard library, so it runs the same way in a fresh agent container as on a

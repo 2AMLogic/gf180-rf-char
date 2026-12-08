@@ -16,7 +16,6 @@ here launches a local `ngspice -b` grid. Results are append-only evidence under
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import math
@@ -699,11 +698,10 @@ def write_record(
     record_id, bundle = harness_report.reserve_record_id(ROOT, experiment_dir, git=git)
     started = bench.started_utc()
     pex = load_pex()
-    bundle_reports = bundle / "reports"
-    bundle_reports.mkdir()
-    for name, path in sorted(reports.items()):
-        with gzip.GzipFile(bundle_reports / f"{name}.report.json.gz", "wb", mtime=0) as fh:
-            fh.write(path.read_bytes())
+    digests = {
+        name: harness_report.bundle_report(bundle / "reports", name, path.read_bytes(), ROOT)
+        for name, path in sorted(reports.items())
+    }
     # the PEX envelopes and extracted netlists behind the floor terms of this family
     for r in pex.get("rows", []):
         if r["family"] != family:
@@ -817,7 +815,7 @@ def write_record(
         },
         "testbench": {
             "netlist_sha256": hashlib.sha256(
-                b"".join(p.read_bytes() for p in sorted(reports.values()))
+                "".join(f"{name} {digest}\n" for name, digest in digests.items()).encode()
             ).hexdigest(),
             "netlist_provenance": "schematic",
         },
