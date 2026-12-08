@@ -55,6 +55,7 @@ from primitives import (  # noqa: E402
     L_DNWELL,
     L_DUALGATE,
     L_FUSETOP,
+    L_IND_MK,
     L_LDMOS_XTOR,
     L_LVPWELL,
     L_M1,
@@ -791,6 +792,33 @@ def add_density_fill(
     poly_reg = poly_grid.not_interacting(feol_blocker)
     comp_reg = poly_reg.sized(-inset)
 
+    if balance_beol_38_55:
+        if not sp_blocker.is_empty():
+            ind_mk_reg = (sp_blocker.merged() & db.Region(extent)).sized(-3_500)
+            insert_region_sorted(fill.shapes(layout.layer(*L_IND_MK)), ind_mk_reg)
+
+        comp_only_blocker = (
+            sp_blocker
+            + comp_reg.sized(2_000)
+            + poly_reg.sized(1_600)
+        )
+        for lyr, halo in (
+            (L_COMP, 3_600),
+            (L_POLY2, 1_600),
+            (L_NWELL, 1_400),
+            (L_DNWELL, 4_100),
+            (L_LVPWELL, 1_400),
+            (L_DUALGATE, 1_400),
+            (L_RES_MK, 3_600),
+        ):
+            reg = db.Region(top.begin_shapes_rec(layout.layer(*lyr))).merged()
+            if not reg.is_empty():
+                comp_only_blocker += reg.sized(halo)
+        comp_only_blocker = comp_only_blocker.merged()
+        comp_infill_grid = _build_full_grid(extent, 4_000, 2_000)
+        comp_extra = comp_infill_grid.not_interacting(comp_only_blocker)
+        comp_reg = (comp_reg + comp_extra).merged()
+
     insert_region_sorted(fill.shapes(layout.layer(*L_COMP_DUMMY)), comp_reg)
     insert_region_sorted(fill.shapes(layout.layer(*L_POLY2_DUMMY)), poly_reg)
 
@@ -861,6 +889,9 @@ def add_density_fill(
                 blk = _sq_size(_sq_size(blk, 520), -520)
                 avail = (db.Region(extent) - blk) & waffles[mnum]
                 placed = _sq_size(_sq_size(avail, -600), 600)
+                bad_w = placed.width_check(1_200, False, db.Metrics.Euclidian).polygons()
+                if not bad_w.is_empty():
+                    placed = placed.not_interacting(bad_w)
                 bad = placed.space_check(1_000, False, db.Metrics.Euclidian).polygons()
                 if not bad.is_empty():
                     placed = placed.not_interacting(bad)

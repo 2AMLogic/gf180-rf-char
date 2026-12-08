@@ -15,7 +15,7 @@
     "klt_version": "0.9.3.dev6665+g7ccd86879437",
     "python_version": "3.14.5"
   },
-  "deterministic_gds_sha256": "b9bcb1cfcac6844ca4eacebc48af48fd1569b7b84321b654e5ef5f1b4f959ae9",
+  "deterministic_gds_sha256": "dc7c3827dca31b0821673b82f9dede4816c4226650bcdc55f9bad13be2019b24",
   "density_fill_order_independence": {
     "status": "pass",
     "probe_shapes": 4840,
@@ -27,6 +27,40 @@
     "pr_bndry_0_0_shapes": 1,
     "m5_pdn_corridor_shapes": 0,
     "files_checked": 24
+  },
+  "precheck_dummy_merge_and_dcf1a": {
+    "status": "clean",
+    "layers": {
+      "Poly2": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal1": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal2": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal3": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal4": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      },
+      "Metal5": {
+        "merged_width_violations": 0,
+        "merged_space_violations": 0
+      }
+    },
+    "dcf1a_violations": 0,
+    "dcf12_violations": 0,
+    "dpf14_violations": 0,
+    "dpf1_violations": 0,
+    "ind_mk_polygons": 8
   },
   "drc": {
     "top": {
@@ -163,12 +197,12 @@
     "pdk_sources": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
   },
   "density_pct": {
-    "COMP": 25.91,
+    "COMP": 30.521,
     "Poly2": 30.786,
     "Metal1": 43.705,
-    "Metal2": 44.824,
-    "Metal3": 39.485,
-    "Metal4": 46.607,
+    "Metal2": 44.569,
+    "Metal3": 39.425,
+    "Metal4": 46.603,
     "Metal5": 46.043
   },
   "socket_lef_and_liberty": {

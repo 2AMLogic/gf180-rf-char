@@ -10,7 +10,7 @@
     2800.0
   ],
   "area_mm2": 4.2,
-  "gds_sha256": "b9bcb1cfcac6844ca4eacebc48af48fd1569b7b84321b654e5ef5f1b4f959ae9",
+  "gds_sha256": "dc7c3827dca31b0821673b82f9dede4816c4226650bcdc55f9bad13be2019b24",
   "pin_count": 83,
   "rf_dut_count": 146,
   "families": {
@@ -508,12 +508,12 @@
       2800000
     ],
     "density_pct": {
-      "COMP": 25.91,
+      "COMP": 30.521,
       "Poly2": 30.786,
       "Metal1": 43.705,
-      "Metal2": 44.824,
-      "Metal3": 39.485,
-      "Metal4": 46.607,
+      "Metal2": 44.569,
+      "Metal3": 39.425,
+      "Metal4": 46.603,
       "Metal5": 46.043
     }
   }
