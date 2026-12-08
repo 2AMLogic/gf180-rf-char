@@ -1,0 +1,146 @@
+{
+  "gds_sha256": {
+    "rf_r": "ba10781d36d9955a66cc29ea9768aa7183c54e9946036881d42ec9e8f63b452e",
+    "rf_r_lvs": "d918b30db0056d1108f221421bf4510c51e4d23d664613d79c53d13a8d8ac603"
+  },
+  "deterministic": true,
+  "cob": {
+    "layer_37_0_shapes": 0,
+    "files_checked": 2
+  },
+  "drc": {
+    "rf_r": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59
+    },
+    "rf_r_lvs": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 59
+    }
+  },
+  "klt_lvs": {
+    "rf_r": {
+      "status": "mismatch",
+      "error_count": 20,
+      "counts": {
+        "nets": {
+          "layout": 29,
+          "reference": 32,
+          "matched": 24
+        },
+        "devices": {
+          "layout": 27,
+          "reference": 30,
+          "matched": 21
+        },
+        "pins": {
+          "layout": 23,
+          "reference": 23,
+          "matched": 23
+        }
+      },
+      "per_class": {
+        "NFET": {
+          "layout": 9,
+          "reference": 9
+        },
+        "NPLUS_U": {
+          "layout": 0,
+          "reference": 1
+        },
+        "NPOLYF_U": {
+          "layout": 0,
+          "reference": 1
+        },
+        "PFET": {
+          "layout": 9,
+          "reference": 9
+        },
+        "PPLUS_U": {
+          "layout": 0,
+          "reference": 1
+        },
+        "PPOLYF_U": {
+          "layout": 1,
+          "reference": 1
+        },
+        "PPOLYF_U_1K": {
+          "layout": 1,
+          "reference": 1
+        },
+        "RM2": {
+          "layout": 7,
+          "reference": 7
+        }
+      },
+      "blocked_by": "2AMLogic/klayout-tools#9403",
+      "undeclared_classes": [
+        "NPLUS_U",
+        "NPOLYF_U",
+        "PPLUS_U"
+      ]
+    },
+    "rf_r_lvs": {
+      "status": "match",
+      "counts": {
+        "nets": {
+          "layout": 20,
+          "reference": 20,
+          "matched": 20
+        },
+        "devices": {
+          "layout": 18,
+          "reference": 18,
+          "matched": 18
+        },
+        "pins": {
+          "layout": 14,
+          "reference": 14,
+          "matched": 14
+        }
+      },
+      "per_class": {
+        "NFET": [
+          6,
+          6
+        ],
+        "PFET": [
+          6,
+          6
+        ],
+        "PPOLYF_U": [
+          1,
+          1
+        ],
+        "PPOLYF_U_1K": [
+          1,
+          1
+        ],
+        "RM2": [
+          4,
+          4
+        ]
+      }
+    }
+  },
+  "native_lvs": {
+    "rf_r": {
+      "status": "match",
+      "deck": "gf180mcu.lvs",
+      "fault_controls": {
+        "dut_terminal_short": "mismatch",
+        "dut_lead_open": "mismatch"
+      }
+    },
+    "rf_r_lvs": {
+      "status": "match",
+      "deck": "gf180mcu.lvs",
+      "fault_controls": {
+        "dut_terminal_short": "mismatch",
+        "dut_lead_open": "mismatch"
+      }
+    }
+  }
+}

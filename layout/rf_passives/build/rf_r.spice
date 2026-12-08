@@ -1,0 +1,34 @@
+.subckt rf_r phi1 phi2 vdd vss f_0 s_0 f_1 s_1 f_2 s_2 f_3 s_3 f_4 s_4 f_5 s_5 r_npolyf_b r_ppolyf_b r_ppolyf1k_b r_nplusu_b r_pplusu_b short_a short_b
+* rf_r: VDD-powered phase conditioner (pmos_gate = ~phi1, nmos_gate = phi2)
+* branch 5 is the matched no-DUT reference; short_a/short_b is the Kelvin bus short
+Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u
+Xrkelvin_0 f_0 s_0 rm2 r_length=2u r_width=0.4u
+Xmp_0 dut_0 phi1_n s_0 vdd pfet_03v3 w=4u l=0.54u
+Xmn_0 dut_0 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_npolyf dut_0 r_npolyf_b vss npolyf_u r_length=60u r_width=20u
+Xrkelvin_1 f_1 s_1 rm2 r_length=2u r_width=0.4u
+Xmp_1 dut_1 phi1_n s_1 vdd pfet_03v3 w=4u l=0.54u
+Xmn_1 dut_1 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_ppolyf dut_1 r_ppolyf_b vss ppolyf_u r_length=56u r_width=20u
+Xrkelvin_2 f_2 s_2 rm2 r_length=2u r_width=0.4u
+Xmp_2 dut_2 phi1_n s_2 vdd pfet_03v3 w=4u l=0.54u
+Xmn_2 dut_2 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_ppolyf1k dut_2 r_ppolyf1k_b vss ppolyf_u_1k r_length=35u r_width=35u
+Xrkelvin_3 f_3 s_3 rm2 r_length=2u r_width=0.4u
+Xmp_3 dut_3 phi1_n s_3 vdd pfet_03v3 w=4u l=0.54u
+Xmn_3 dut_3 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_nplusu dut_3 r_nplusu_b vss nplus_u r_length=95u r_width=6u
+Xrkelvin_4 f_4 s_4 rm2 r_length=2u r_width=0.4u
+Xmp_4 dut_4 phi1_n s_4 vdd pfet_03v3 w=4u l=0.54u
+Xmn_4 dut_4 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_pplusu dut_4 r_pplusu_b vdd pplus_u r_length=32u r_width=6u
+Xrkelvin_5 f_5 s_5 rm2 r_length=2u r_width=0.4u
+Xmp_5 dut_5 phi1_n s_5 vdd pfet_03v3 w=4u l=0.54u
+Xmn_5 dut_5 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xrshort short_a short_b rm2 r_length=2u r_width=0.4u
+.ends
