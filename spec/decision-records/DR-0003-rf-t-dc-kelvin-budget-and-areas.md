@@ -36,7 +36,7 @@ The structure map makes two numbers of the `RF-T` rows conditional on issue `#3`
 - At `V_gs = 2.5 V`, `V_ds = 3.3 V`, 46 of 84 DUTs fit; at `1.8 V`, 59 of 84; at `1.2 V`, 75 of 84. The nine DUTs over budget even at `V_gs = 1.2 V` are the `W_total ≥ 160 µm` geometries of `nfet_03v3` (5), `nfet_06v0` (1), `nfet_06v0_nvt` (2) and `pfet_03v3` (1): for them no `V_ds = 3.3 V` point is in budget and the record reports `in-budget V_gs: none`.
 - The largest `nfet_03v3` DUT measures 325.7 mA / 1.07 W, reproducing the EE reviewer's operating point quoted in the map.
 - The records publish no `I_D`, `gm` or `fT,qs` for an out-of-budget point (`spec/0001` R1: unresolved, never a measured value).
-- Over the five-corner × three-temperature sweep (`records/20261208-0638{38,39,41,42}-4042007`) 22 of 84 DUTs stay inside the budget at every corner and 43 at at least one corner; the largest `nfet_03v3` DUT reaches 415 mA / 1.37 W at `ff / −40 °C`.
+- Over the five-corner × three-temperature sweep (`records/20261208-0741{28,29,30,32}-590698b`) 22 of 84 DUTs stay inside the budget at every corner and 43 at at least one corner; the largest `nfet_03v3` DUT reaches 415 mA / 1.37 W at `ff / −40 °C`.
 
 ### 2. Drawn family areas (sums of the cell bounding boxes of the committed `layout/rf_t/build/rf_t_<family>.gds.gz` banks, cells named in `rf_t_<family>.json`; also tabulated in `layout/rf_t/README.md` § "Drawn areas")
 
