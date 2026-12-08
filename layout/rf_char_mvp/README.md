@@ -81,11 +81,13 @@ Only the single addressed DUT branch switches on `v_cbcm_dut`, and only its sing
 - `rf_char_block.v` & `rf_char_block.pnl.v`: `(* blackbox *)` Verilog stub (`` `ifdef USE_POWER_PINS ``) and powered gate-level netlist stub (`inout VDD; inout VSS;`) for LibreLane synthesis, STA, and Netgen LVS.
 - `rf_char_block.spice` & `rf_char_block.socket.json`: full 5-resistor LVS reference netlist (`6,779/6,779` extracted `klt lvs` devices + `3` `#9403` resistor classes verified 5/5 by foundry `gf180mcu.lvs` on `cells/rf_r_bank.{gds,spice}`, `2,445/2,445` nets, `83/83` pins `compare_mos_flavour=True` match + comb-short, serpentine-open, and `RF-TL` `1000u` meander-length fault controls) and `klt.socket/1` pin contract.
 
-## Build Provenance (`build/rf_char_block.gds`)
+## Build Provenance (`build/rf_char_block.gds` & `build_slot_b/rf_char_block.gds`)
 
-Current committed `deterministic_gds_sha256`: `5421529437885cd1c0e4dbcb8679f28f1888fca11309d3dab97dd3014ede8ffa` (v2),
-produced by `klt 0.10.1.dev1136+g8a40b3279f3b` / klayout `0.30.14` (`build/verification_report.json` → `toolchain`).
-It reproduces from `generate.py` alone on that toolchain.
+Current committed `deterministic_gds_sha256`:
+- **Slot A (`build/rf_char_block.gds`, `1,400 × 2,200 µm` v2)**: `264c959e46d608b34a3547f1d2ddba28f79cb30ba003b96f407b365f4c46b5b9` (recorded in `build/verification_report.json`), superseding `5421529437885cd1c0e4dbcb8679f28f1888fca11309d3dab97dd3014ede8ffa` after adding `LVPWELL (204/0)` recognition shapes to `cap_nmos_03v3` / `cap_nmos_06v0` (`def_go_bank` & `rf_passives_mux_bay`) and migrating `rf_lc_v_cal_bank`'s `nd_vp3..v_ctrl` PMOS varactor to `cap_pmos_03v3` (`Nwell`) so all 7 MOScap/varactor banks extract 1:1 under Stage-2 Foundry `gf180mcu.lvs` as well as `klt lvs`.
+- **Slot B (`build_slot_b/rf_char_block.gds`, `1,500 × 2,800 µm` v3-slot-b)**: `b9bcb1cfcac6844ca4eacebc48af48fd1569b7b84321b654e5ef5f1b4f959ae9` (recorded in `build_slot_b/verification_report.json`).
+
+Both streams reproduce byte-for-byte from `generate.py` (`--variant slot_a` / `--variant slot_b`) on `klt 0.10.1.dev1136+g8a40b3279f3b` / klayout `0.30.14` (`verification_report.json` → `toolchain`).
 
 **Superseded hashes** (append-only record, issue #17). The v1 build `032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285`
 was committed without its klayout version. On klayout `0.30.14` the same v1 generator reproduced the same geometry but hashed
@@ -95,7 +97,7 @@ different order: the fill was written with `Shapes.insert(db.Region)`, which kee
 KLayout-build detail. `primitives.insert_region_sorted` (used by `add_density_fill`) inserts in sorted order, so the fill stream no
 longer depends on Region order, and `verify.py` proves it (`density_fill_order_independence` in the report, boxes and non-box
 polygons, forward vs reverse insertion). The v2 macro then replaced v1 (PR #16), giving the chain
-`032343d0…` → `f2aff989…` → `5421529437885cd1…`. Within the fill, stream order is KLayout's spatial shape traversal, so the hash
+`032343d0…` → `f2aff989…` → `5421529437885cd1…` → `264c959e46d608b3…`. Within the fill, stream order is KLayout's spatial shape traversal, so the hash
 still pins the klayout build recorded above; the DRC/LVS census is v2's, not v1's `13` cells / `150/110/54`.
 
 ## Reproduction & Verification
@@ -104,8 +106,48 @@ Run `generate.py` and `verify.py` under the Python interpreter paired with `klt`
 
 ```bash
 KLT_PY="$(dirname "$(command -v klt)")/python"
+# Slot A default (1,400 x 2,200 um = 3.0800 mm^2 -> layout/rf_char_mvp/build/)
 "$KLT_PY" layout/rf_char_mvp/generate.py
 "$KLT_PY" layout/rf_char_mvp/verify.py
+
+# Slot B Extended expansion (1,500 x 2,800 um = 4.2000 mm^2 -> layout/rf_char_mvp/build_slot_b/)
+"$KLT_PY" layout/rf_char_mvp/generate.py --variant slot_b
+"$KLT_PY" layout/rf_char_mvp/verify.py --variant slot_b
+
 ruff check --isolated layout/rf_char_mvp/ verification/test_rf_char_mvp.py
 pytest -v
 ```
+
+## Slot B Extended Expansion (`--variant slot_b` / `--profile slot-b`, `1,500.0 × 2,800.0 µm` = `4.2000 mm²`)
+
+Passing `--variant slot_b` (or `--profile slot-b`) preserves the exact 83-pin `rf_char_block` socket and
+`CS_N_RF` SPI protocol while expanding the macro to **`1,500.0 × 2,800.0 µm` (`4.2000 mm²`, `146` RF DUTs,
+`48` post-divider oscillator mux channels)** for Slot B (`[464.80, 482.16] .. [1964.80, 3282.16] µm`):
+
+1. **Expanded `RF-L` Spiral Matrix (`10` `RF-L` + `1` `RF-V` = `11` `Metal5` LC Oscillators, `≥ 75 µm` Keepout)**:
+   adds `rf_lc_l9_pgs_ref` (`4.5t, w=15 µm, s=4 µm, d_in=120 µm` unshielded baseline), `rf_lc_l10_pgs`
+   (matched spiral over slotted orthogonal `Poly2` + `Metal1` Patterned Ground Shield tied to `VSS`),
+   `rf_lc_l7_din140` (`3.5t, w=10 µm, s=3 µm, d_in=140 µm`), and `rf_lc_l8_sym_din180` (`3.0t`
+   mirror-symmetric center-tapped differential QVCO spiral, `w=10 µm, s=3 µm, d_in=180 µm`) on
+   `dut_sel = 0xC8..0xCB` (direct `÷32`) / `0xE8..0xEB` (`÷128`).
+2. **Single-Sided vs. Double-Sided Gate-Contact RF MOSFET Split (`R_g`)**:
+   `16` `1:1` per-DUT selectable CBCM geometries (`0x60..0x6F`) across `nfet_03v3`, `pfet_03v3`,
+   `nfet_06v0`, `pfet_06v0` (`5 µm × 8` and `10 µm × 16`, `1-sided` vs `2-sided` gate ring) plus
+   `8` dedicated `K = 1` gate-loaded 21-stage delay rings + `2` co-located `DUT-omitted` reference
+   rings (`0xCC..0xD5` / `0xEC..0xF5`).
+3. **Stacked `Metal4 + Via4-Array + Metal5` Shielded LO/Clock Transmission Lines (`1.0 mm` & `3.0 mm`)**:
+   parallel-strapped `w = 2.0 µm` `rm4 || tm11k` meanders over `MSLOT2.1`-clean slotted `Metal2`
+   ground plane + coplanar `M4+M5` `VSS` shields on `K = 1` 21-stage delay rings + `1` co-located
+   `line-omitted` reference ring (`0xD6..0xD8` / `0xF6..0xF8`).
+4. **OpenRCX R+C Extraction Benchmarks & `60 × 60 µm` Pad/ESD `C(V)` Replica Coupons**:
+   `12` `Metal2..Metal5` interdigitated combs at `1x, 2x, 4x` min spacing (`0x70..0x7B`), `3` ILD
+   parallel-plate overlap capacitors (`M2/M3`, `M3/M4`, `M4/M5`, `0x7C..0x7E`), and `3` internal
+   bondpad/ESD coupons (`0x7F` `pad_bare_60x60` with `0` `37/0` passivation shapes, `0x18`
+   `pad_esd_60x60` with `10×10 µm` `diode_nd2ps_06v0` + `diode_pd2nw_06v0`, and `0x19`
+   `esd_only_witness`).
+5. **Whole-Die `ANT.16_ii_ANT.4` (`Metal3`) Protection**:
+   all `17` digital `Metal3` boundary pins (`ro3v3_out`, `ro3v3_en`, `ro6v0_out`, `ro6v0_en`,
+   `rf_osc_out`, `cbcm_phi1`, `cbcm_phi2`, `meas_en`, `cal_en`, `dut_sel[0..7]`) include both a
+   boundary `Metal4` jumper (`≤ 21 µm` stub) and a direct `Contact -> M1 -> Via1 -> M2 -> Via2 -> M3`
+   `2 × 2 µm` (`4.0 µm²`) `diode_nd2ps_06v0` clamp + layer-qualified LEF 5.8 `ANTENNAPARTIALMETALAREA`,
+   `ANTENNAPARTIALMETALSIDEAREA`, and `ANTENNADIFFAREA` attributes.
