@@ -1,0 +1,27 @@
+* RF-T CBCM pair: DUT branch (A) + matched no-DUT reference branch (B).
+* Active-high non-overlapping phi1/phi2 from cbcm_drive at the pinned 6.25 MHz;
+* the local VDD-powered phase conditioner gives pmos_gate = ~phi1, nmos_gate = phi2.
+* CBCM displacement current returns through the Kelvin force taps fa/fb.
+.param wf=5e-06 l=5.5e-07 m=8
+Vfa fa 0 3.3
+Vfb fb 0 3.3
+Vdd vdd 0 3.3
+Vss vss 0 0
+Vphi1 phi1 0 PULSE(0 3.3 0 1n 1n 7.04e-08 1.6e-07)
+Vphi2 phi2 0 PULSE(0 3.3 8e-08 1n 1n 7.04e-08 1.6e-07)
+.subckt cbcm_pair fa sa fb sb phi1 phi2 vdd vss
+Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u
+Xkelvin_a fa sa rm2 r_length=2u r_width=0.4u
+Xmp_a dut_node phi1_n sa vdd pfet_03v3 w=4u l=0.54u
+Xmn_a dut_node phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xdut vdd dut_node vdd vdd pfet_06v0 w={wf} l={l} nf=1 m={m}
+Xkelvin_b fb sb rm2 r_length=2u r_width=0.4u
+Xmp_b ref_node phi1_n sb vdd pfet_03v3 w=4u l=0.54u
+Xmn_b ref_node phi2_b vss vss nfet_03v3 w=2u l=0.54u
+.ends cbcm_pair
+Xcbcm fa sa fb sb phi1 phi2 vdd vss cbcm_pair

@@ -1,0 +1,45 @@
+* RF-T K = 1 ring pair with 3v3 stages: loaded ring + DUT-omitted attach-path reference.
+* Stage 11's input (n10) of each ring is a port; only the loaded
+* ring lands the DUT gate there, exactly as the layout cell does.
+.param wf=5e-06 l=1.8e-06 m=4
+Ven en 0 PULSE(0 3.3 5n 1n 1n 1 1)
+Vdd vdd 0 3.3
+Vss vss 0 0
+.subckt inv a y vdd vss
+Xmn y a vss vss nfet_03v3 w=2u l=0.54u
+Xmp y a vdd vdd pfet_03v3 w=4u l=0.54u
+.ends inv
+.subckt nand2 a b y vdd vss
+Xmn1 nmid a vss vss nfet_03v3 w=2u l=0.54u
+Xmn2 y b nmid vss nfet_03v3 w=2u l=0.54u
+Xmp1 y a vdd vdd pfet_03v3 w=4u l=0.54u
+Xmp2 y b vdd vdd pfet_03v3 w=4u l=0.54u
+.ends nand2
+.subckt ro21 en out n10 vdd vss
+Xnand n20 en n0 vdd vss nand2
+Xinv1 n0 n1 vdd vss inv
+Xinv2 n1 n2 vdd vss inv
+Xinv3 n2 n3 vdd vss inv
+Xinv4 n3 n4 vdd vss inv
+Xinv5 n4 n5 vdd vss inv
+Xinv6 n5 n6 vdd vss inv
+Xinv7 n6 n7 vdd vss inv
+Xinv8 n7 n8 vdd vss inv
+Xinv9 n8 n9 vdd vss inv
+Xinv10 n9 n10 vdd vss inv
+Xinv11 n10 n11 vdd vss inv
+Xinv12 n11 n12 vdd vss inv
+Xinv13 n12 n13 vdd vss inv
+Xinv14 n13 n14 vdd vss inv
+Xinv15 n14 n15 vdd vss inv
+Xinv16 n15 n16 vdd vss inv
+Xinv17 n16 n17 vdd vss inv
+Xinv18 n17 n18 vdd vss inv
+Xinv19 n18 n19 vdd vss inv
+Xinv20 n19 n20 vdd vss inv
+Xbuf0 n20 b0 vdd vss inv
+Xbuf1 b0 out vdd vss inv
+.ends ro21
+Xloaded en out_l n10_l vdd vss ro21
+Xdut vss n10_l vss vss nfet_06v0_nvt w={wf} l={l} nf=1 m={m}
+Xref en out_r n10_r vdd vss ro21
