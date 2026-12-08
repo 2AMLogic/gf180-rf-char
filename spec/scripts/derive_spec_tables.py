@@ -7,6 +7,10 @@ Derives and (with --check) asserts every published numeric table in:
     analytical RF-T charge-averaged Cbar_gg / Delta-I estimates)
   - spec/0003-die-plan.md (16 experiments.csv rows, Run 3 shared-die fit,
     and Cuts 1-9 strictly monotonic val/mm^2 ordering and % core fits)
+  - spec/0004-rf-cap-res-charge-averaged.md (RF-M, RF-S and RF-R charge-
+    averaged CBCM values: the PDK compact-model charge laws integrated over
+    the 0 -> 3.3 V CBCM window, resistor body and head resistance, and the
+    CBCM mismatch floor tabulated from the seeded campaign record)
 
 Standard library only; no PDK files required at runtime (analytical device
 parameters from GF180MCU-D open_pdks f6eeac7 are recorded inline).
@@ -124,6 +128,131 @@ def derive_rft_cbcm_estimates() -> list[dict[str, object]]:
         )
     return out
 
+
+# ---------------------------------------------------------------------------
+# RF-M / RF-S / RF-R charge-averaged CBCM values (issue #11, record 0004).
+#
+# GF180MCU-D compact-model constants of open_pdks f6eeac7, recorded inline:
+#   cap_mim_2f0_m4m5_noshield        libs.tech/ngspice/sm141064_mim.ngspice
+#   cap_nmos_03v3, cap_nmos_06v0     sm141064.spice, section moscap
+#   npolyf_u, ppolyf_u, ppolyf_u_1k, nplus_u, pplus_u, fox_sub
+#                                    sm141064.ngspice, section res
+# CBCM returns the charge average Cbar = Q(V_DD) / V_DD over the 0 -> 3.3 V
+# plate swing, not the small-signal plateau.
+VDD_RF = 3.3
+F_CBCM_HZ = 6.25e6
+
+MIM_C_OX_F_PER_M2 = 1.99e-3
+MIM_C_PSW_F_PER_M = 2.383e-10
+
+#: c(V) = cvar1 + cvar2*tanh(cvar3*V + cvar4) in F/m^2, V = v(gate) - v(plate)
+MOSCAP_LAW = {
+    "cap_nmos_03v3": {"cvar1": 2.003e-3, "cvar2": 1.980e-3, "cvar3": 6.25, "cvar4": -3.9375},
+    "cap_nmos_06v0": {"cvar1": 1.107e-3, "cvar2": 1.070e-3, "cvar3": 6.25, "cvar4": -4.1875},
+}
+
+RES_FOX_C_OX_F_PER_M2 = 8.85e-5
+
+#: Junction law of the diffusion resistors' diodes: cj in F/m^2, cjsw in F/m, built-in V
+JUNCTION_LAW = {
+    "nplus_u": {"cj": 0.00096797, "cjsw": 1.5663e-10, "mj": 0.32071, "mjsw": 0.1,
+                "pb": 0.70172, "php": 0.8062},
+    "pplus_u": {"cj": 0.00094344, "cjsw": 1.5078e-10, "mj": 0.32084, "mjsw": 0.05,
+                "pb": 0.69939, "php": 0.8022},
+}
+
+#: (model, W um, L um, rsh ohm/sq, r_dw m, head rsh ohm/sq, parasitic kind)
+RF_R_RESISTORS = [
+    ("npolyf_u", 20.0, 60.0, 310.0, 0.0265e-6, 40.0, "fox"),
+    ("ppolyf_u", 20.0, 56.0, 350.0, 2.55e-8, 60.0, "fox"),
+    ("ppolyf_u_1k", 35.0, 35.0, 1000.0, 0.0148e-6, 85.45, "fox"),
+    ("nplus_u", 6.0, 95.0, 60.0, -5e-8, 18.5, "junction"),
+    ("pplus_u", 6.0, 32.0, 185.0, 2.75e-8, 50.0, "junction"),
+]
+
+RF_M_DUTS = [("mim_10x10", 10.0, 10.0), ("mim_25x25", 25.0, 25.0)]
+RF_S_DUTS = [("nmos03_10x10", "cap_nmos_03v3", 10.0), ("nmos03_25x25", "cap_nmos_03v3", 25.0),
+             ("nmos06_10x10", "cap_nmos_06v0", 10.0), ("nmos06_25x25", "cap_nmos_06v0", 25.0)]
+
+
+def mim_charge_f(w_um: float, l_um: float) -> float:
+    """Option-B MIM charge at V_DD: area term plus perimeter term (voltage independent)."""
+    return (MIM_C_OX_F_PER_M2 * (w_um * 1e-6) * (l_um * 1e-6)
+            + MIM_C_PSW_F_PER_M * 2.0 * (w_um + l_um) * 1e-6) * VDD_RF
+
+
+def _ln_cosh(x: float) -> float:
+    return abs(x) + math.log1p(math.exp(-2.0 * abs(x))) - math.log(2.0)
+
+
+def moscap_c_density(model: str, v: float) -> float:
+    law = MOSCAP_LAW[model]
+    return law["cvar1"] + law["cvar2"] * math.tanh(law["cvar3"] * v + law["cvar4"])
+
+
+def moscap_q_density(model: str, v: float) -> float:
+    """Charge per unit area: the exact integral of the PDK capacitance law."""
+    law = MOSCAP_LAW[model]
+    return law["cvar1"] * v + (law["cvar2"] / law["cvar3"]) * (
+        _ln_cosh(law["cvar3"] * v + law["cvar4"]) - _ln_cosh(law["cvar4"]))
+
+
+def moscap_cbar_density(model: str, v_lo: float = 0.0, v_hi: float = VDD_RF) -> float:
+    """Charge-averaged density over the CBCM plate swing [v_lo, v_hi] in F/m^2."""
+    return (moscap_q_density(model, v_hi) - moscap_q_density(model, v_lo)) / (v_hi - v_lo)
+
+
+def junction_ceff_f(law: dict, area_um2: float, perim_um: float, v: float) -> float:
+    """Charge-averaged junction capacitance Q(V)/V in F for a reverse bias 0 -> V."""
+    area = law["cj"] * area_um2 * 1e-12 * law["pb"] / (1.0 - law["mj"]) * (
+        (1.0 + v / law["pb"]) ** (1.0 - law["mj"]) - 1.0)
+    side = law["cjsw"] * perim_um * 1e-6 * law["php"] / (1.0 - law["mjsw"]) * (
+        (1.0 + v / law["php"]) ** (1.0 - law["mjsw"]) - 1.0)
+    return (area + side) / v
+
+
+def derive_rf_r() -> list[dict[str, object]]:
+    """RF-R rows at the model's nominal (tnom 25 C): body and head resistance, parasitic C."""
+    out = []
+    for model, w, l, rsh, r_dw, head_rsh, kind in RF_R_RESISTORS:
+        rw, rl = w - 2.0 * r_dw * 1e6, l
+        body = rsh * rl / rw
+        heads = 2.0 * head_rsh / rw
+        if kind == "fox":
+            cj0_ff = RES_FOX_C_OX_F_PER_M2 * (rl * 1e-6) * (rw * 1e-6) * 1e15
+            cbar_ff = cj0_ff
+        else:
+            law = JUNCTION_LAW[model]
+            cj0_ff = (law["cj"] * rw * rl * 1e-12 + law["cjsw"] * 2.0 * (rw + rl) * 1e-6) * 1e15
+            cbar_ff = junction_ceff_f(law, rw * rl, 2.0 * (rw + rl), VDD_RF) * 1e15
+        out.append({
+            "model": model, "w_um": w, "l_um": l, "rw_um": rw,
+            "r_body_ohm": body, "r_heads_ohm": heads, "r_total_ohm": body + heads,
+            "head_frac": heads / (body + heads), "c_kind": kind,
+            "cj0_ff": cj0_ff, "cbar_ff": cbar_ff,
+            "di_a": cbar_ff * 1e-15 * VDD_RF * F_CBCM_HZ,
+        })
+    return out
+
+
+def derive_rf_cap_res() -> dict[str, list[dict[str, object]]]:
+    """Charge-averaged CBCM values of RF-M, RF-S and RF-R at V_DD = 3.3 V, f = 6.25 MHz."""
+    rf_m = []
+    for dut, w, l in RF_M_DUTS:
+        q = mim_charge_f(w, l)
+        rf_m.append({"dut": dut, "area_um2": w * l, "cbar_ff": q / VDD_RF * 1e15,
+                     "di_a": q * F_CBCM_HZ})
+    rf_s = []
+    for dut, model, side in RF_S_DUTS:
+        area = (side * 1e-6) ** 2
+        cbar = moscap_cbar_density(model) * area
+        plateau = moscap_c_density(model, VDD_RF) * area
+        rf_s.append({"dut": dut, "model": model, "area_um2": side * side,
+                     "density_ff_um2": moscap_cbar_density(model) * 1e3,
+                     "plateau_ff_um2": moscap_c_density(model, VDD_RF) * 1e3,
+                     "cbar_ff": cbar * 1e15, "plateau_over_cbar": plateau / cbar,
+                     "di_a": cbar * VDD_RF * F_CBCM_HZ})
+    return {"RF-M": rf_m, "RF-S": rf_s, "RF-R": derive_rf_r()}
 
 EXPERIMENTS = [
     # id, area_mm2, ring_pads, decides, novel, power, ready, is_array, requires
@@ -372,6 +501,7 @@ def run_checks() -> None:
     assert cut3_total <= 0.85 * SLOT_CORES_MM2["box_4p25"]
 
     check_markdown_tables(by_id)
+    check_rf_cap_res_record()
 
     # Published "% of core" columns of the cumulative cut table
     act = set(by_id.keys())
@@ -403,6 +533,68 @@ def run_checks() -> None:
         active.remove(drop_id)
 
 
+RECORD_0004 = "0004-rf-cap-res-charge-averaged.md"
+
+
+def _record_rows(pattern: str, text: str) -> list[tuple[str, ...]]:
+    rows = re.findall(pattern, text, re.MULTILINE)
+    assert rows, f"{RECORD_0004}: no row matches {pattern!r}"
+    return rows
+
+
+def _close(published: str, derived: float, what: str, scale: float = 1.0) -> None:
+    """A published number equals its derivation to within half a unit of the
+    last decimal it is printed with (after `scale`, e.g. 1e6 for µA)."""
+    value = float(published.replace(",", ""))
+    decimals = len(published.split(".")[1]) if "." in published.split(",")[-1] else 0
+    half_ulp = 0.5 * 10.0 ** (-decimals)
+    assert abs(value - derived * scale) <= half_ulp + 1e-9 * abs(derived * scale), (
+        f"{RECORD_0004}: {what} published {published} != derived {derived * scale:.6g}"
+    )
+
+
+def check_rf_cap_res_record() -> None:
+    """The charge-averaged tables of record 0004 equal their closed-form derivations."""
+    text = (Path(__file__).resolve().parent.parent / RECORD_0004).read_text(encoding="utf-8")
+    derived = derive_rf_cap_res()
+
+    rows = _record_rows(
+        r"^\| `(mim_\d+x\d+)` \| `cap_mim_2f0_m4m5_noshield` \| [^|]+ \| "
+        r"([0-9.]+) fF \| [^|]+ \| ([0-9.]+) µA \|", text)
+    assert len(rows) == len(derived["RF-M"]), f"{RECORD_0004}: RF-M row count"
+    for row, (dut, cbar, di) in zip(derived["RF-M"], rows):
+        assert row["dut"] == dut, f"{RECORD_0004}: RF-M row order {dut} != {row['dut']}"
+        _close(cbar, row["cbar_ff"], f"{dut} Cbar")
+        _close(di, row["di_a"], f"{dut} dI", scale=1e6)
+
+    rows = _record_rows(
+        r"^\| `(nmos\d+_\d+x\d+)` \| `cap_nmos_\w+` \| [^|]+ \| "
+        r"([0-9.]+) fF/µm² \| `([0-9.]+)` \| `([0-9.]+)` \| ([0-9.]+) fF \| ([0-9.]+) µA \|", text)
+    assert len(rows) == len(derived["RF-S"]), f"{RECORD_0004}: RF-S row count"
+    for row, (dut, density, plateau, ratio, cbar, di) in zip(derived["RF-S"], rows):
+        assert row["dut"] == dut, f"{RECORD_0004}: RF-S row order {dut} != {row['dut']}"
+        _close(density, row["density_ff_um2"], f"{dut} charge-averaged density")
+        _close(plateau.strip("`"), row["plateau_ff_um2"], f"{dut} plateau density")
+        _close(ratio.strip("`"), row["plateau_over_cbar"], f"{dut} plateau/Cbar")
+        _close(cbar, row["cbar_ff"], f"{dut} Cbar")
+        _close(di, row["di_a"], f"{dut} dI", scale=1e6)
+
+    rows = _record_rows(
+        r"^\| `(\w+)` \| `\w+` \| [^|]+ \| ([0-9,.]+) Ω \| ([0-9.]+)% \| ([0-9.]+) fF \| "
+        r"([0-9.]+) µA \| ([0-9.]+ fF|—) \|", text)
+    assert len(rows) == len(derived["RF-R"]), f"{RECORD_0004}: RF-R row count"
+    for row, (model, r, heads, cbar, di, cj0) in zip(derived["RF-R"], rows):
+        assert row["model"] == model, f"{RECORD_0004}: RF-R row order {model} != {row['model']}"
+        _close(r, row["r_total_ohm"], f"{model} R")
+        _close(heads, row["head_frac"] * 100.0, f"{model} head fraction")
+        _close(cbar, row["cbar_ff"], f"{model} charge-averaged C")
+        _close(di, row["di_a"], f"{model} dI", scale=1e6)
+        if row["c_kind"] == "junction":
+            _close(cj0.split()[0], row["cj0_ff"], f"{model} C_j0")
+        else:
+            assert cj0 == "—", f"{RECORD_0004}: {model} has no zero-bias junction C, got {cj0!r}"
+
+
 def print_tables() -> None:
     print(
         "=== R3: 95% Poisson Upper Bounds (-ln(0.05) / (A * N), per cm^2 drawn area) ==="
@@ -432,6 +624,20 @@ def print_tables() -> None:
             f"inv_frac={r['inv_frac']:.3f} | Cbar={r['cbar_min_ff']:5.1f}..{r['cbar_max_ff']:6.0f} fF "
             f"| dI@6.25MHz={r['di_min_ua']:4.2f}..{r['di_max_ua']:4.0f} uA"
         )
+
+    print("\n=== R1/R2: RF-M / RF-S / RF-R charge-averaged CBCM values (0 -> 3.3 V, 6.25 MHz) ===")
+    tables = derive_rf_cap_res()
+    for row in tables["RF-M"]:
+        print(f"  RF-M {row['dut']:10s} | Cbar={row['cbar_ff']:8.2f} fF | dI={row['di_a']*1e6:6.2f} uA")
+    for row in tables["RF-S"]:
+        print(f"  RF-S {row['dut']:12s} | Cbar={row['density_ff_um2']:.3f} fF/um^2 "
+              f"(plateau {row['plateau_ff_um2']:.3f}, C_plateau/Cbar={row['plateau_over_cbar']:.3f}) "
+              f"| Cbar={row['cbar_ff']:8.1f} fF | dI={row['di_a']*1e6:6.2f} uA")
+    for row in tables["RF-R"]:
+        c_txt = (f"C_sub {row['cbar_ff']:.1f} fF" if row["c_kind"] == "fox"
+                 else f"C_j0 {row['cj0_ff']:.1f} fF, C_eff {row['cbar_ff']:.1f} fF")
+        print(f"  RF-R {row['model']:12s} {row['w_um']:g}x{row['l_um']:g} | R={row['r_total_ohm']:7.1f} ohm "
+              f"(heads {row['head_frac']*100:.2f}%) | {c_txt} | dI={row['di_a']*1e6:5.2f} uA")
 
     print("\n=== R5: Cumulative Cut Order (Cuts 1-9) ===")
     by_id = {
