@@ -29,11 +29,13 @@ units turn `sw_stat_mismatch` off. The record keeps one representative deck
 per base corner, every sample's value in `corners/<id>/samples.csv`, and the
 per-corner mean / σ / 3 σ.
 
-Latest record: `20261208-030539-c86eadd` superseded by the record that
-names it under *Supersedes* (same campaign; the earlier record's seeded rows
-cited `samples.csv` relative to the bundle instead of the experiment). 3 σ
-of `dc_err` is `8.1 aF` (`ss`) to `42 aF` (`sf`) over the five corners; the
-mismatch-off controls collapse to a spread of `0`.
+Record `20261208-034302-f245f7f` supersedes `20261208-030539-c86eadd`
+(the first record's seeded rows cited `samples.csv` relative to the bundle
+instead of the experiment). Both are the same campaign on the batch fleet,
+and their per-corner statistics are identical to every printed digit: the
+seeded deck wrappers reproduce. 3 σ of `dc_err` is `8.1 aF` (`ss`) to
+`42 aF` (`sf`) over the five corners; the mismatch-off controls collapse to
+a spread of `0`.
 
 **What it does not see:** without post-layout extraction the two branches
 carry no routing capacitance and no clock skew, so `|ΔC_route,sys|` and the

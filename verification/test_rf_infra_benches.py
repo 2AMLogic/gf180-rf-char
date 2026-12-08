@@ -252,21 +252,31 @@ def test_recorded_grids_are_complete_and_above_their_floors() -> None:
     assert "45 of 45 requested points completed" in text
     assert "Full PVT matrix." in text
     assert "`leak_guard`: min 0 (@tt_-40c_2.97v), max 0" in text
-    floor = sorted((BENCH_DIR / "cbcm_floor" / "records").glob("*.md"))[-1].read_text()
-    assert "655 of 655 requested points completed" in floor
-    samples = (BENCH_DIR / "cbcm_floor" / "corners" / "20261208-030539-c86eadd").joinpath(
+    floor = sorted((BENCH_DIR / "cbcm_floor" / "records").glob("*.md"))[-1]
+    text = floor.read_text()
+    assert "655 of 655 requested points completed" in text
+    assert "**Supersedes**: 20261208-030539-c86eadd" in text
+    first = (BENCH_DIR / "cbcm_floor" / "records" / "20261208-030539-c86eadd.md").read_text()
+
+    def stat_lines(record: str) -> list[str]:
+        return [line for line in record.splitlines() if " dc_err**: " in line]
+
+    # The same seeds on two batch jobs: every printed statistic repeats.
+    assert len(stat_lines(text)) == 5 and stat_lines(text) == stat_lines(first)
+    samples = (BENCH_DIR / "cbcm_floor" / "corners" / floor.stem).joinpath(
         "samples.csv"
     ).read_text().splitlines()
     assert samples[0] == "base_corner,seed,control,corner_id,status,dc_err"
     assert len(samples) == 1 + 655
     assert sum(line.split(",")[2] == "1" for line in samples[1:]) == 15
     assert all(line.split(",")[4] == "ok" for line in samples[1:])
-    assert "control spread 0.000000e+00 over 3 mismatch-off samples" in floor
+    assert "control spread 0.000000e+00 over 3 mismatch-off samples" in text
+    assert "- git: " in text and "(dirty)" not in text
     # The mismatch floor must stay far under the smallest DUT the map
     # qualifies (tens of fF); a value near it would end the 10x rule.
     for base in ("tt", "ff", "ss", "fs", "sf"):
         three_sigma = float(
-            re.search(rf"\*\*{base} dc_err\*\*:.*?3 sigma ([0-9.e+-]+)", floor).group(1)
+            re.search(rf"\*\*{base} dc_err\*\*:.*?3 sigma ([0-9.e+-]+)", text).group(1)
         )
         assert 1e-19 < three_sigma < 1e-15, base
 

@@ -463,7 +463,9 @@ def test_resolve_backend_follows_the_host_default(monkeypatch: pytest.MonkeyPatc
 
 
 def test_record_of_the_seeded_campaign_keeps_base_corner_statistics() -> None:
-    record = (RF_INFRA / "cbcm_floor" / "records" / "20261208-030539-c86eadd.md").read_text()
+    record = (
+        RF_INFRA / "cbcm_floor" / "records" / "20261208-034302-f245f7f.md"
+    ).read_text()
     for line in (
         "**Status**: characterized",
         "- **Claim scope**: measurability",
