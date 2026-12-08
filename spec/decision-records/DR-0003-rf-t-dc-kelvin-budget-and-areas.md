@@ -16,6 +16,8 @@ The structure map makes two numbers of the `RF-T` rows conditional on issue `#3`
 
 `sim/benches/rf_t/` and `layout/rf_t/` now exist (PR `#15` and its follow-up), so both can be stated from evidence.
 
+**Premise of every DC Kelvin count below.** The `gm` bench biases the DUT from ideal sources with no selection switch, force/sense lead or bus IR in the loop, so each "in budget" / "bias-limited" count is **DUT-intrinsic** and an upper bound on what the readout can claim. The RF-INFRA bus record (`sim/benches/rf_infra/bus_on_state/records/20261208-025607-b9faf19.md`) puts the force-switch drop at 1.40 – 2.33 V at 100 µA and 3.46 – 4.46 V at 1 mA against a 2.97 – 3.63 V rail: the present force path resolves `gm,sat` only at `≲ 0.1 mA`-class currents. The bus-in-the-loop re-tabulation is a follow-on (`#8` / a revision of this record), not part of this one.
+
 ## Evidence (`sim/benches/rf_t/evidence/records/`; schematic bench at `typical` / `27 °C` / `3.3 V` unless stated)
 
 ### 1. Drain current at `V_gs = V_ds = 3.3 V` against the proposed budget `I_D ≤ 10 mA`, `P_D ≤ 33 mW`
@@ -60,11 +62,11 @@ Which drain-current / dissipation bound does the guarded bus support, so that `g
 
 | Option | Bound | `V_gs = V_ds = 3.3 V` points claimable | Consequence |
 |---|---|---:|---|
-| A | `I_D ≤ 10 mA`, `P_D ≤ 33 mW` (as proposed) | 35 of 84 DUTs | `gm,sat` at full gate bias is unresolved for 49 DUTs; the `3.3 V` nFET class loses 11 of 12 |
+| A | `I_D ≤ 10 mA`, `P_D ≤ 33 mW` (as proposed) | 35 of 84 DUTs (DUT-intrinsic) | `gm,sat` at full gate bias is unresolved for 49 DUTs; the `3.3 V` nFET class loses 11 of 12; **not reachable through the present force path** (switch drop 3.5 – 4.5 V at 1 mA), so it is conditional on a force-path upgrade |
 | B | `I_D ≤ 40 mA`, `P_D ≤ 132 mW` | 66 of 84 DUTs | Needs switch, pad and bus electromigration / IR evidence the bus does not have yet (`gf180-cryo-char` switch and pad ratings) |
 | C | `I_D ≤ 330 mA`, `P_D ≤ 1.1 W` | 84 of 84 DUTs | Covers the EE reviewer's worst operating point; far above the leakage-class bus design; needs the same evidence as B at a much larger current |
 
-The Builder's recommendation is **A as the ratified bound with B's evidence requested separately**: A is the only option the existing bus characterization can support today, and the records already tabulate the in-budget `V_gs` points of every bias-limited DUT so no geometry is left without a `gm` reading.
+The Builder's recommendation is **A as the ratified bound with B's evidence requested separately**: A is the smallest of the three, but the existing bus characterization supports none of them: it resolves `gm,sat` only at `≲ 0.1 mA`-class currents, and a compliance-limited option (a bound at that class, claiming only the in-compliance `V_gs` points) is the alternative the EE may prefer; and the records already tabulate the in-budget `V_gs` points of every bias-limited DUT so no geometry is left without a `gm` reading.
 
 ### Q2. `rf-t-10v` drawn area
 

@@ -179,6 +179,17 @@ Findings the records state:
   ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved,
   judged on the post-layout `Δt_d`). The `I_leak,err / (V_DD · f)` term of the
   CBCM floor is RF-INFRA's open-bus code (#8) and is not simulated here.
+- **The `gm` bench is DUT-intrinsic.** It biases the DUT from four ideal sources
+  (`netlists/gm_*.spice`): no selection switch, force/sense lead or bus IR is in
+  the loop (the CBCM bench, by contrast, models its Kelvin lead). Every
+  "in budget" / "bias-limited" count below is therefore an upper bound on what
+  the readout can claim. `sim/benches/rf_infra/bus_on_state/records/20261208-025607-b9faf19.md`
+  puts the force-switch drop at 1.40 – 2.33 V at 100 µA and 3.46 – 4.46 V at
+  1 mA against a 2.97 – 3.63 V rail, so the present force path resolves `gm,sat`
+  only at `≲ 0.1 mA`-class currents and no `DR-0003` Q1 option is reachable
+  through it without a force-path upgrade. The bus-in-the-loop re-tabulation is
+  a follow-on (`#8` / a `DR-0003` revision). The ring bench likewise uses ideal
+  `Vdd` / `Vss` with no divider or mux in the loop; it carries no current-budget claim.
 - With the **proposed** DC budget (`I_D ≤ 10 mA`, `P_D ≤ 33 mW`, both evaluated
   per bias point at `V_ds = 3.3 V`), `gm,sat` at `V_gs = V_ds = 3.3 V` is
   bias-limited for 49 of 84 DUTs at the nominal corner, and only 22 of 84 DUTs
@@ -188,7 +199,9 @@ Findings the records state:
   `bias-limited` column is `yes`, and `in-budget V_gs` lists the points that do
   fit (down to `none`). `records/<id>.json` omits the out-of-budget values too.
   `summary.json` and the gzipped `reports/` stay the raw, unmasked simulator
-  output; they are not published measurements. The budget is a proposal awaiting
+  output, and so does the record's own `## Summary` envelope (it spans every
+  geometry, unresolved ones included, and names the geometry at each extremum);
+  none of them are published measurements. The budget is a proposal awaiting
   an EE decision record (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`).
 - `fT,qs = gm,sat / (2π C̄_gg)` at `V_gs = V_ds = 3.3 V` is published for the
   in-budget DUTs only. It is a quasi-static proxy, never `fT`; the companion

@@ -397,6 +397,21 @@ def cmd_reduce(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 PEX_SUMMARY = HERE / "evidence" / "pex" / "summary.json"
 PEX_RUN = HERE / "runs" / "pex"
+DC_KELVIN_NOTE = (
+    "the gm bench biases the DUT from ideal sources with no selection switch, force/sense lead or bus"
+    " IR in the loop, so every in-budget / bias-limited count and in-budget V_gs is DUT-intrinsic: an"
+    " upper bound on what the readout can claim, not a statement about the bus. The RF-INFRA"
+    " bus_on_state record (20261208-025607-b9faf19) puts the force-switch drop at 1.4 - 2.3 V at"
+    " 100 uA and 3.5 - 4.5 V at 1 mA against a 2.97 - 3.63 V rail, so the present force path resolves"
+    " gm,sat only at <~ 0.1 mA-class currents and none of the 10 / 40 / 330 mA budgets is reachable"
+    " through it without a force-path upgrade; the bus-in-the-loop re-tabulation is a follow-on"
+    " (#8 / a DR-0003 revision)"
+)
+SUMMARY_NOTE = (
+    "the ## Summary block below is the raw-row envelope over every geometry, the unresolved ones"
+    " included; its extrema are not published per-DUT measurements, and a geometry named there that"
+    " the tables mark unresolved stays unresolved"
+)
 LEAK_NOTE = "I_leak,err / (V_DD f) is not simulated here (RF-INFRA open-bus code)"
 
 
@@ -829,6 +844,8 @@ def write_record(
             "Errored rows": str(len(errored)),
             "DC Kelvin budget (proposed)": f"I_D <= {bench.ID_BUDGET_A * 1e3:g} mA, P_D <= {bench.PD_BUDGET_W * 1e3:g} mW",
             "CBCM": f"f_CBCM = {bench.F_CBCM:g} Hz, V_DD = {bench.VDD:g} V, window {bench.CBCM_MEAS_FROM:g}-{bench.CBCM_MEAS_TO:g} s",
+            "DC Kelvin readout path": DC_KELVIN_NOTE,
+            "Summary envelope": SUMMARY_NOTE,
             "Blank-pair 3 sigma (fF)": "n/a" if blank_floor is None else f"{blank_floor * 1e15:.3g}",
             **dict(floor_evidence(floors, tallies, pex)),
         },
