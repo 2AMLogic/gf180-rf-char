@@ -40,9 +40,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 from layout.rf_t import generate as gen
-from layout.toolchain_pin import check_klt_capabilities
+from layout.toolchain_pin import KLT, check_klt_capabilities, klt_version, run_klt
 
-KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 DEFAULT_PDK_GF180D = (
     Path(os.environ["GF180MCUD_PDK"])
     if "GF180MCUD_PDK" in os.environ
@@ -60,22 +59,6 @@ DEVICE_MAP = {
 }
 
 
-def run_klt(args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)) -> dict:
-    proc = subprocess.run(
-        [KLT, *args, "--format", "json"],
-        input=json.dumps(request) if request is not None else None,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if proc.returncode not in codes:
-        raise RuntimeError(
-            f"klt {args} exited {proc.returncode} (expected {codes}):\n"
-            f"STDOUT: {proc.stdout[-1200:]}\nSTDERR: {proc.stderr[-800:]}"
-        )
-    return json.loads(proc.stdout)
-
-
 def check_toolchain() -> dict:
     info = check_klt_capabilities(KLT)
     available = set(
@@ -90,9 +73,7 @@ def check_toolchain() -> dict:
         raise RuntimeError(
             f"`{KLT}` is missing required subcommands {missing} (layout/rf_t uses `klt gen`)"
         )
-    version = subprocess.run(
-        [KLT, "--version"], capture_output=True, text=True, check=True
-    ).stdout.strip()
+    version = klt_version()
     return {
         **info,
         "extra_required_commands": list(EXTRA_REQUIRED_COMMANDS),

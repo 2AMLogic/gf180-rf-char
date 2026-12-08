@@ -48,10 +48,14 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402, I001
-from layout.toolchain_pin import check_klt_capabilities  # noqa: E402, I001
+from layout.toolchain_pin import (  # noqa: E402, I001
+    KLT,
+    check_klt_capabilities,
+    klt_version,
+    run_klt,
+)
 from primitives import L_COMP_DUMMY, insert_region_sorted  # noqa: E402, I001
 
-KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 MACOS_KLAYOUT_APP = Path("/Applications/KLayout/klayout.app/Contents/MacOS/klayout")
 DEFAULT_PDK_GF180D = (
     Path(os.environ["GF180MCUD_PDK"])
@@ -64,26 +68,6 @@ EXPECTED_LVS_NETS = 2445
 EXPECTED_LVS_PINS = 83
 EXPECTED_STANDALONE_CELLS = 17
 KLT_UNDECLARED_CLASSES = {"NPOLYF_U", "NPLUS_U", "PPLUS_U"}
-
-
-def run_klt(args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)) -> dict:
-    proc = subprocess.run(
-        [KLT, *args, "--format", "json"],
-        input=json.dumps(request) if request is not None else None,
-        text=True,
-        capture_output=True,
-    )
-    if proc.returncode not in codes:
-        raise RuntimeError(
-            f"klt {args} exited {proc.returncode} (expected {codes}):\n"
-            f"STDOUT: {proc.stdout[-1200:]}\nSTDERR: {proc.stderr[-800:]}"
-        )
-    return json.loads(proc.stdout)
-
-
-def klt_version() -> str:
-    proc = subprocess.run([KLT, "--version"], capture_output=True, text=True)
-    return re.sub(r"^klt\s+", "", (proc.stdout or proc.stderr).strip())
 
 
 def lvs_request(gds: Path, spice: Path, pins: list[str], *, include_9403_map: bool = False) -> dict:
@@ -804,7 +788,7 @@ def main() -> None:
     toolchain_res = {
         **check_klt_capabilities(KLT),
         "klayout_python_version": importlib.metadata.version("klayout"),
-        "klt_version": klt_version(),
+        "klt_version": re.sub(r"^klt\s+", "", klt_version()),
         # informative only: changes whenever the klt environment is rebuilt, never asserted on.
         "python_version": sys.version.split()[0],
     }
