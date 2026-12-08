@@ -1,0 +1,9 @@
+* RF-T DC Kelvin bench: 4-terminal DUT, |Vgs|, |Vds| <= 3.3 V (the pad/switch rating).
+* Vg/Vd are altered per analysis step; for a pFET they are rail-referred (Vs = Vb = 3.3 V).
+.param wf=5e-06 l=2.8e-07 m=8
+Vg g 0 0
+Vd d 0 0
+Vs s 0 3.3
+Vb b 0 3.3
+Xdut d g s b pfet_03v3 w={wf} l={l} nf=1 m={m}
+* drain current is i(Vd) into the DUT

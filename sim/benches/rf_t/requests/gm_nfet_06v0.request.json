@@ -1,0 +1,831 @@
+{
+  "netlist": "../netlists/gm_nfet_06v0.spice",
+  "engine": "ngspice",
+  "models": {
+    "pdk": "gf180mcuD",
+    "lib": "libs.tech/ngspice/sm141064.ngspice",
+    "param_file": "libs.tech/ngspice/design.ngspice"
+  },
+  "corners": {
+    "process": [
+      "typical",
+      "ss",
+      "ff",
+      "fs",
+      "sf"
+    ],
+    "temperature_c": [
+      -40,
+      27,
+      125
+    ],
+    "params": {
+      "wf": [
+        4.9999999999999996e-06,
+        4.9999999999999996e-06,
+        4.9999999999999996e-06,
+        4.9999999999999996e-06,
+        9.999999999999999e-06,
+        9.999999999999999e-06,
+        9.999999999999999e-06,
+        9.999999999999999e-06,
+        1.9999999999999998e-05,
+        1.9999999999999998e-05,
+        1.9999999999999998e-05,
+        1.9999999999999998e-05
+      ],
+      "l": [
+        7e-07,
+        7e-07,
+        2e-06,
+        2e-06,
+        7e-07,
+        7e-07,
+        2e-06,
+        2e-06,
+        7e-07,
+        7e-07,
+        2e-06,
+        2e-06
+      ],
+      "m": [
+        8,
+        32,
+        8,
+        32,
+        8,
+        32,
+        8,
+        32,
+        8,
+        32,
+        8,
+        32
+      ]
+    }
+  },
+  "options": {
+    "timeout_s": 900,
+    "keep_artifacts": true,
+    "stage_model_inputs": true,
+    "pdk_revision": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "ngspice_options": {
+      "reltol": 0.0001,
+      "abstol": 1e-14,
+      "vntol": 1e-07
+    }
+  },
+  "backend": "batch",
+  "batch": {
+    "capacity_wait_s": 600,
+    "job_timeout_s": 3400
+  },
+  "analysis_steps": [
+    {
+      "name": "vgs3p3_vds3p3_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 3.3,
+        "Vd": 3.3
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs3p3_vds3p3_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 3.275,
+        "Vd": 3.3
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs3p3_vds0p1_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 3.3,
+        "Vd": 0.1
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs3p3_vds0p1_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 3.275,
+        "Vd": 0.1
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs2p5_vds3p3_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 2.5,
+        "Vd": 3.3
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs2p5_vds3p3_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 2.525,
+        "Vd": 3.3
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs2p5_vds0p1_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 2.5,
+        "Vd": 0.1
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs2p5_vds0p1_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 2.525,
+        "Vd": 0.1
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p8_vds3p3_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.8,
+        "Vd": 3.3
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p8_vds3p3_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.825,
+        "Vd": 3.3
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p8_vds0p1_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.8,
+        "Vd": 0.1
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p8_vds0p1_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.825,
+        "Vd": 0.1
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p2_vds3p3_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.2,
+        "Vd": 3.3
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p2_vds3p3_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.2249999999999999,
+        "Vd": 3.3
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p2_vds0p1_a",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.2,
+        "Vd": 0.1
+      },
+      "reset": true,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    },
+    {
+      "name": "vgs1p2_vds0p1_b",
+      "analysis": {
+        "kind": "op",
+        "args": ""
+      },
+      "alter": {
+        "Vg": 1.2249999999999999,
+        "Vd": 0.1
+      },
+      "reset": false,
+      "measurements": [
+        {
+          "name": "id",
+          "expr": "-i(Vd)",
+          "unit": "A"
+        },
+        {
+          "name": "gm",
+          "expr": "@m.xdut.m0[gm]",
+          "unit": "S"
+        },
+        {
+          "name": "gds",
+          "expr": "@m.xdut.m0[gds]",
+          "unit": "S"
+        },
+        {
+          "name": "cgg",
+          "expr": "@m.xdut.m0[cgg]",
+          "unit": "F"
+        }
+      ]
+    }
+  ],
+  "measurements": [
+    {
+      "name": "id_vgs3p3_vds3p3",
+      "expr": "vgs3p3_vds3p3_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs3p3_vds3p3",
+      "expr": "vgs3p3_vds3p3_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs3p3_vds3p3",
+      "expr": "(vgs3p3_vds3p3_b.id - vgs3p3_vds3p3_a.id) / -0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs3p3_vds3p3",
+      "expr": "vgs3p3_vds3p3_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs3p3_vds3p3",
+      "expr": "vgs3p3_vds3p3_b.gds",
+      "unit": "S"
+    },
+    {
+      "name": "id_vgs3p3_vds0p1",
+      "expr": "vgs3p3_vds0p1_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs3p3_vds0p1",
+      "expr": "vgs3p3_vds0p1_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs3p3_vds0p1",
+      "expr": "(vgs3p3_vds0p1_b.id - vgs3p3_vds0p1_a.id) / -0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs3p3_vds0p1",
+      "expr": "vgs3p3_vds0p1_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs3p3_vds0p1",
+      "expr": "vgs3p3_vds0p1_b.gds",
+      "unit": "S"
+    },
+    {
+      "name": "id_vgs2p5_vds3p3",
+      "expr": "vgs2p5_vds3p3_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs2p5_vds3p3",
+      "expr": "vgs2p5_vds3p3_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs2p5_vds3p3",
+      "expr": "(vgs2p5_vds3p3_b.id - vgs2p5_vds3p3_a.id) / 0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs2p5_vds3p3",
+      "expr": "vgs2p5_vds3p3_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs2p5_vds3p3",
+      "expr": "vgs2p5_vds3p3_b.gds",
+      "unit": "S"
+    },
+    {
+      "name": "id_vgs2p5_vds0p1",
+      "expr": "vgs2p5_vds0p1_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs2p5_vds0p1",
+      "expr": "vgs2p5_vds0p1_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs2p5_vds0p1",
+      "expr": "(vgs2p5_vds0p1_b.id - vgs2p5_vds0p1_a.id) / 0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs2p5_vds0p1",
+      "expr": "vgs2p5_vds0p1_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs2p5_vds0p1",
+      "expr": "vgs2p5_vds0p1_b.gds",
+      "unit": "S"
+    },
+    {
+      "name": "id_vgs1p8_vds3p3",
+      "expr": "vgs1p8_vds3p3_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs1p8_vds3p3",
+      "expr": "vgs1p8_vds3p3_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs1p8_vds3p3",
+      "expr": "(vgs1p8_vds3p3_b.id - vgs1p8_vds3p3_a.id) / 0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs1p8_vds3p3",
+      "expr": "vgs1p8_vds3p3_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs1p8_vds3p3",
+      "expr": "vgs1p8_vds3p3_b.gds",
+      "unit": "S"
+    },
+    {
+      "name": "id_vgs1p8_vds0p1",
+      "expr": "vgs1p8_vds0p1_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs1p8_vds0p1",
+      "expr": "vgs1p8_vds0p1_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs1p8_vds0p1",
+      "expr": "(vgs1p8_vds0p1_b.id - vgs1p8_vds0p1_a.id) / 0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs1p8_vds0p1",
+      "expr": "vgs1p8_vds0p1_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs1p8_vds0p1",
+      "expr": "vgs1p8_vds0p1_b.gds",
+      "unit": "S"
+    },
+    {
+      "name": "id_vgs1p2_vds3p3",
+      "expr": "vgs1p2_vds3p3_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs1p2_vds3p3",
+      "expr": "vgs1p2_vds3p3_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs1p2_vds3p3",
+      "expr": "(vgs1p2_vds3p3_b.id - vgs1p2_vds3p3_a.id) / 0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs1p2_vds3p3",
+      "expr": "vgs1p2_vds3p3_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs1p2_vds3p3",
+      "expr": "vgs1p2_vds3p3_b.gds",
+      "unit": "S"
+    },
+    {
+      "name": "id_vgs1p2_vds0p1",
+      "expr": "vgs1p2_vds0p1_a.id",
+      "unit": "A"
+    },
+    {
+      "name": "gm_vgs1p2_vds0p1",
+      "expr": "vgs1p2_vds0p1_b.gm",
+      "unit": "S"
+    },
+    {
+      "name": "gme_vgs1p2_vds0p1",
+      "expr": "(vgs1p2_vds0p1_b.id - vgs1p2_vds0p1_a.id) / 0.025",
+      "unit": "S"
+    },
+    {
+      "name": "cgg_vgs1p2_vds0p1",
+      "expr": "vgs1p2_vds0p1_a.cgg",
+      "unit": "F"
+    },
+    {
+      "name": "gds_vgs1p2_vds0p1",
+      "expr": "vgs1p2_vds0p1_b.gds",
+      "unit": "S"
+    }
+  ]
+}
