@@ -54,7 +54,10 @@ from layout.toolchain_pin import (  # noqa: E402, I001
     klt_version,
     run_klt,
 )
-from primitives import L_COMP_DUMMY, insert_region_sorted  # noqa: E402, I001
+from primitives import L_COMP_DUMMY, L_M3_LBL, insert_region_sorted  # noqa: E402, I001
+import primitives as prim_mod  # noqa: E402, I001
+import rf_lc  # noqa: E402, I001
+import rf_t_passives  # noqa: E402, I001
 
 MACOS_KLAYOUT_APP = Path("/Applications/KLayout/klayout.app/Contents/MacOS/klayout")
 DEFAULT_PDK_GF180D = (
@@ -65,12 +68,22 @@ DEFAULT_PDK_GF180D = (
 
 EXPECTED_LVS_DEVICES = 6779
 EXPECTED_LVS_NETS = 2445
+SLOT_B_EXPECTED_LVS_DEVICES = 9748
+SLOT_B_EXPECTED_LVS_NETS = 3655
 EXPECTED_LVS_PINS = 83
 EXPECTED_STANDALONE_CELLS = 17
+SLOT_B_EXPECTED_STANDALONE_CELLS = 23
 KLT_UNDECLARED_CLASSES = {"NPOLYF_U", "NPLUS_U", "PPLUS_U"}
 
 
-def lvs_request(gds: Path, spice: Path, pins: list[str], *, include_9403_map: bool = False) -> dict:
+def lvs_request(
+    gds: Path,
+    spice: Path,
+    pins: list[str],
+    *,
+    include_9403_map: bool = False,
+    is_slot_b: bool = False,
+) -> dict:
     reference: dict[str, object] = {
         "netlist": str(spice),
         "top": generate.MACRO,
@@ -82,6 +95,28 @@ def lvs_request(gds: Path, spice: Path, pins: list[str], *, include_9403_map: bo
             name: {"kind": "resistor", "class": name}
             for name in ("npolyf_u", "nplus_u", "pplus_u")
         }
+    cmp_params = {
+        "nfet": ["L", "W"],
+        "nfet__06v0": ["L", "W"],
+        "nfet__06v0_nvt": ["L", "W"],
+        "pfet": ["L", "W"],
+        "pfet__06v0": ["L", "W"],
+        "ppolyf_u": ["L", "W"],
+        "ppolyf_u_1k": ["L", "W"],
+        "rm2": ["L", "W"],
+        "rm3": ["L", "W"],
+        "rm4": ["L", "W"],
+        "tm11k": ["L", "W"],
+        "cap_mim_2f0_m4m5_noshield": ["A", "P"],
+        "cap_nmos_03v3": ["A", "P"],
+        "cap_nmos_06v0": ["A", "P"],
+        "cap_nmos_03v3_b": ["A", "P"],
+        "cap_nmos_06v0_b": ["A", "P"],
+        "cap_pmos_03v3": ["A", "P"],
+    }
+    if is_slot_b:
+        cmp_params["diode_nd2ps_06v0"] = ["A", "P"]
+        cmp_params["diode_pd2nw_06v0"] = ["A", "P"]
     return {
         "layout": {
             "file": str(gds),
@@ -97,34 +132,16 @@ def lvs_request(gds: Path, spice: Path, pins: list[str], *, include_9403_map: bo
             "combine_devices": False,
             "anchor_top_level_pins": True,
             "compare_mos_flavour": True,
-            "compare_parameters": {
-                "nfet": ["L", "W"],
-                "nfet__06v0": ["L", "W"],
-                "nfet__06v0_nvt": ["L", "W"],
-                "pfet": ["L", "W"],
-                "pfet__06v0": ["L", "W"],
-                "ppolyf_u": ["L", "W"],
-                "ppolyf_u_1k": ["L", "W"],
-                "rm2": ["L", "W"],
-                "rm3": ["L", "W"],
-                "rm4": ["L", "W"],
-                "tm11k": ["L", "W"],
-                "cap_mim_2f0_m4m5_noshield": ["A", "P"],
-                "cap_nmos_03v3": ["A", "P"],
-                "cap_nmos_06v0": ["A", "P"],
-                "cap_nmos_03v3_b": ["A", "P"],
-                "cap_nmos_06v0_b": ["A", "P"],
-                "cap_pmos_03v3_b": ["A", "P"],
-            },
+            "compare_parameters": cmp_params,
         },
     }
 
 
-def check_determinism(build_dir: Path) -> str:
-    manifest_a = generate.build_macro(build_dir)
+def check_determinism(build_dir: Path, *, variant: str = "slot_a") -> str:
+    manifest_a = generate.build_macro(build_dir, variant=variant)
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
-        manifest_b = generate.build_macro(td_path)
+        manifest_b = generate.build_macro(td_path, variant=variant)
         for fname in (
             f"{generate.MACRO}.gds",
             f"{generate.MACRO}.spice",
@@ -226,9 +243,10 @@ def check_cob_and_pdn_corridors(build_dir: Path, cell_names: list[str]) -> dict:
     }
 
 
-def check_drc(build_dir: Path, cell_names: list[str]) -> dict:
-    if len(cell_names) != EXPECTED_STANDALONE_CELLS:
-        raise AssertionError(f"Expected {EXPECTED_STANDALONE_CELLS} standalone cells, got {len(cell_names)}")
+def check_drc(build_dir: Path, cell_names: list[str], *, variant: str = "slot_a") -> dict:
+    exp_cells = SLOT_B_EXPECTED_STANDALONE_CELLS if variant == "slot_b" else EXPECTED_STANDALONE_CELLS
+    if len(cell_names) != exp_cells:
+        raise AssertionError(f"Expected {exp_cells} standalone cells, got {len(cell_names)}")
     cell_results = {}
     for cname in cell_names:
         gds = build_dir / "cells" / f"{cname}.gds"
@@ -369,25 +387,76 @@ def check_native_open_pdks_klayout_drc(build_dir: Path) -> dict:
         }
 
 
-def check_density_bounds(manifest: dict) -> dict:
+def check_density_bounds(manifest: dict, *, variant: str = "slot_a") -> dict:
     pct = manifest["density_fill"]["density_pct"]
+    m_bounds = (38.0, 55.0) if variant == "slot_b" else (30.0, 70.0)
     bounds = {
         "COMP": (25.0, 70.0),
         "Poly2": (14.0, 70.0),
-        "Metal1": (30.0, 70.0),
-        "Metal2": (30.0, 70.0),
-        "Metal3": (30.0, 70.0),
-        "Metal4": (30.0, 70.0),
-        "Metal5": (30.0, 70.0),
+        "Metal1": m_bounds,
+        "Metal2": m_bounds,
+        "Metal3": m_bounds,
+        "Metal4": m_bounds,
+        "Metal5": m_bounds,
     }
     for layer, (lo, hi) in bounds.items():
         val = pct[layer]
         if not (lo <= val <= hi):
-            raise AssertionError(f"Density out of foundry [{lo}, {hi}]% window on {layer}: {val}%")
+            raise AssertionError(f"Density out of [{lo}, {hi}]% window on {layer}: {val}%")
     return pct
 
 
-def check_socket_lef_and_liberty(build_dir: Path) -> dict:
+def _check_lef_pin_obs_zero_overlap(lef_text: str) -> dict[str, float]:
+    """Parse LEF PIN PORT geometries and OBS geometries per layer and assert 0.000 um^2 overlap."""
+    pg_regs: dict[str, db.Region] = {}
+    sig_regs: dict[str, db.Region] = {}
+    obs_regs: dict[str, db.Region] = {}
+
+    def to_nm(s: str) -> int:
+        return round(float(s) * 1000.0)
+
+    mode: str | None = None
+    cur_use = "SIGNAL"
+    cur_layer: str | None = None
+    for raw_ln in lef_text.splitlines():
+        ln = raw_ln.strip()
+        if ln.startswith("PIN "):
+            mode = "PIN"
+            cur_use = "SIGNAL"
+            cur_layer = None
+        elif ln.startswith("END ") and mode == "PIN" and ln != "END":
+            mode = None
+            cur_layer = None
+        elif ln == "OBS":
+            mode = "OBS"
+            cur_layer = None
+        elif ln == "END" and mode == "OBS":
+            mode = None
+            cur_layer = None
+        elif mode == "PIN" and ln.startswith("USE "):
+            cur_use = ln.split()[1].rstrip(";").upper()
+        elif mode in ("PIN", "OBS") and ln.startswith("LAYER "):
+            cur_layer = ln.split()[1].rstrip(";")
+        elif mode in ("PIN", "OBS") and cur_layer is not None and ln.startswith("RECT "):
+            toks = ln.rstrip(";").split()
+            b = db.Box(to_nm(toks[1]), to_nm(toks[2]), to_nm(toks[3]), to_nm(toks[4]))
+            target = obs_regs if mode == "OBS" else (pg_regs if cur_use in ("POWER", "GROUND") else sig_regs)
+            target.setdefault(cur_layer, db.Region()).insert(b)
+        elif mode == "OBS" and cur_layer is not None and ln.startswith("POLYGON "):
+            toks = ln.rstrip(";").split()[1:]
+            pts = [db.Point(to_nm(toks[i]), to_nm(toks[i + 1])) for i in range(0, len(toks), 2)]
+            obs_regs.setdefault(cur_layer, db.Region()).insert(db.Polygon(pts))
+
+    pg_ov_nm2 = sum(((pg_regs.get(lyr, db.Region()) & obs_regs.get(lyr, db.Region())).area()) for lyr in set(pg_regs) | set(obs_regs))
+    sig_ov_nm2 = sum(((sig_regs.get(lyr, db.Region()) & obs_regs.get(lyr, db.Region())).area()) for lyr in set(sig_regs) | set(obs_regs))
+    if pg_ov_nm2 != 0:
+        raise AssertionError(f"Non-zero LEF PG PIN vs OBS overlap: {pg_ov_nm2 * 1e-6:.6f} um^2")
+    if sig_ov_nm2 != 0:
+        raise AssertionError(f"Non-zero LEF SIGNAL PIN vs OBS overlap: {sig_ov_nm2 * 1e-6:.6f} um^2")
+    return {"pg_pin_obs_overlap_um2": 0.0, "signal_pin_obs_overlap_um2": 0.0}
+
+
+def check_socket_lef_and_liberty(build_dir: Path, *, variant: str = "slot_a") -> dict:
     gds = build_dir / f"{generate.MACRO}.gds"
     sock = build_dir / f"{generate.MACRO}.socket.json"
     lef_path = build_dir / f"{generate.MACRO}.lef"
@@ -408,8 +477,19 @@ def check_socket_lef_and_liberty(build_dir: Path) -> dict:
     if not size_m:
         raise AssertionError("Missing SIZE statement in LEF")
     w_um, h_um = float(size_m.group(1)), float(size_m.group(2))
-    if not (0 < w_um <= 1450.0 and 0 < h_um <= 2250.0):
+    if variant == "slot_b":
+        if (w_um, h_um) != (1500.0, 2800.0):
+            raise AssertionError(f"Slot B macro {w_um}x{h_um} um != expected 1500.0x2800.0 um")
+    elif not (0 < w_um <= 1450.0 and 0 < h_um <= 2250.0):
         raise AssertionError(f"Macro {w_um}x{h_um} um exceeds Run 3 West core bay [1450x2250] um envelope")
+
+    obs_overlap = _check_lef_pin_obs_zero_overlap(lef)
+    if variant == "slot_b":
+        ant_diodes = len(re.findall(r"ANTENNADIFFAREA\s+4\.000000\s+LAYER\s+Metal3\s*;", lef))
+        if ant_diodes != 17:
+            raise AssertionError(f"Expected 17 Metal3 diode-clamped digital pins in Slot B LEF, found {ant_diodes}")
+        if "ANTENNAPARTIALMETALSIDEAREA" not in lef:
+            raise AssertionError("Slot B LEF missing ANTENNAPARTIALMETALSIDEAREA LAYER Metal3 attributes")
 
     lef_pins = re.findall(r"^\s*PIN\s+(\S+)", lef, re.M)
     sock_pins = [p["name"] for p in json.loads(sock.read_text())["pins"]]
@@ -484,20 +564,58 @@ def check_socket_lef_and_liberty(build_dir: Path) -> dict:
             lib_abs = lib_path.resolve()
             top_v = td_path / "sta_pdn_top.v"
             scalar_ports = [p for p in lef_pins if p not in {"VDD", "VSS"} and not p.startswith("dut_sel[")]
-            v_header_ports = ["dut_sel", *scalar_ports]
             port_conns = ", ".join([".dut_sel(dut_sel)", *(f".{p}({p})" for p in scalar_ports)])
-            port_decls = "\n".join(["  input [7:0] dut_sel;", *(f"  inout {p};" for p in scalar_ports)])
-            wire_decls = "\n".join(["  wire [7:0] dut_sel;", *(f"  wire {p};" for p in scalar_ports)])
+            if variant == "slot_b":
+                buf_outs = ("ro3v3_out", "ro6v0_out", "rf_osc_out")
+                ext_scalar = [p for p in scalar_ports if p not in buf_outs]
+                v_header_ports = ["dut_sel", *ext_scalar, "y_ro3", "y_ro6", "y_rf"]
+                port_decls = "\n".join(
+                    ["  input [7:0] dut_sel;", *(f"  inout {p};" for p in ext_scalar), "  output y_ro3, y_ro6, y_rf;"]
+                )
+                wire_decls = "\n".join(
+                    ["  wire [7:0] dut_sel;", *(f"  wire {p};" for p in scalar_ports), "  wire y_ro3, y_ro6, y_rf;"]
+                )
+                buf_insts = (
+                    "  gf180mcu_fd_sc_mcu7t5v0__clkbuf_8 u_b1 (.I(ro3v3_out), .Z(y_ro3));\n"
+                    "  gf180mcu_fd_sc_mcu7t5v0__clkbuf_8 u_b2 (.I(ro6v0_out), .Z(y_ro6));\n"
+                    "  gf180mcu_fd_sc_mcu7t5v0__clkbuf_8 u_b3 (.I(rf_osc_out), .Z(y_rf));\n"
+                )
+            else:
+                v_header_ports = ["dut_sel", *scalar_ports]
+                port_decls = "\n".join(["  input [7:0] dut_sel;", *(f"  inout {p};" for p in scalar_ports)])
+                wire_decls = "\n".join(["  wire [7:0] dut_sel;", *(f"  wire {p};" for p in scalar_ports)])
+                buf_insts = ""
             top_v.write_text(
                 f"module sta_pdn_top ({', '.join(v_header_ports)});\n"
                 f"{port_decls}\n"
                 f"{wire_decls}\n"
                 f"  {generate.MACRO} u_rf ({port_conns});\n"
+                f"{buf_insts}"
                 f"endmodule\n"
             )
             read_libs = "\n".join(f"read_liberty {cl}" for cl in corner_libs)
             define_scenes = "\n".join(
                 f"define_scene c{i} -liberty {{{cl} {lib_abs}}}" for i, cl in enumerate(corner_libs)
+            )
+            orig_x, orig_y = (464800, 482160) if variant == "slot_b" else (500000, 520000)
+            place_bufs_tcl = (
+                "make_tracks\n"
+                "foreach {nm x y} {u_b1 1980000 564000 u_b2 1980000 572000 u_b3 1980000 770000} {\n"
+                "  set bi [$block findInst $nm]\n"
+                "  $bi setOrigin $x $y\n"
+                "  $bi setPlacementStatus PLACED\n"
+                "}\n"
+                if variant == "slot_b"
+                else ""
+            )
+            dpl_tcl = "detailed_placement\n" if variant == "slot_b" else ""
+            ant_cmd = (
+                "set_routing_layers -signal Metal2-Metal5\n"
+                "place_pins -hor_layers Metal3 -ver_layers Metal2\n"
+                "global_route\n"
+                "check_antennas\n"
+                if variant == "slot_b"
+                else ""
             )
             tcl = td_path / "check_sta_pdn.tcl"
             tcl.write_text(
@@ -515,11 +633,15 @@ def check_socket_lef_and_liberty(build_dir: Path) -> dict:
                 "-core_area {442 442 3438 4628} -site GF018hv5v_mcu_sc7\n"
                 f"set block [ord::get_db_block]\n"
                 f"set inst [$block findInst u_rf]\n"
-                f"$inst setOrigin 500000 520000\n"
+                f"$inst setOrigin {orig_x} {orig_y}\n"
                 f"$inst setPlacementStatus FIRM\n"
+                f"{place_bufs_tcl}"
                 f"cut_rows -halo_width_x 6.0 -halo_width_y 6.0\n"
+                f"{dpl_tcl}"
                 f"add_global_connection -net VDD -pin_pattern {{^VDD$}} -power\n"
                 f"add_global_connection -net VSS -pin_pattern {{^VSS$}} -ground\n"
+                f"add_global_connection -net VDD -pin_pattern {{^VNW$}} -power\n"
+                f"add_global_connection -net VSS -pin_pattern {{^VPW$}} -ground\n"
                 f"global_connect\n"
                 f"set_voltage_domain -name CORE -power VDD -ground VSS\n"
                 f"define_pdn_grid -name stdcell_grid -starts_with POWER -voltage_domain CORE\n"
@@ -531,6 +653,7 @@ def check_socket_lef_and_liberty(build_dir: Path) -> dict:
                 f"define_pdn_grid -macro -default -name macro -starts_with POWER -halo {{5.0 5.0}}\n"
                 f"add_pdn_connect -grid macro -layers {{Metal4 Metal5}}\n"
                 f"pdngen\n"
+                f"{ant_cmd}"
                 f"report_checks\n"
             )
             or_proc = subprocess.run(
@@ -545,12 +668,20 @@ def check_socket_lef_and_liberty(build_dir: Path) -> dict:
                 raise AssertionError(f"OpenROAD multi-corner STA + PDN check failed:\n{combined[-2500:]}")
             if "unit" in combined.lower() and "mismatch" in combined.lower():
                 raise AssertionError(f"OpenROAD reported Liberty unit mismatch:\n{combined[-2000:]}")
-            openroad_status = f"pass ({len(corner_libs)}-corner STA + Metal4/Metal5 pdngen in 3880x5070 um Run-3 die)"
+            if variant == "slot_b" and (
+                "Found 0 net violations." not in combined or "Found 0 pin violations." not in combined
+            ):
+                raise AssertionError(f"OpenROAD check_antennas reported violations on Slot B:\n{combined[-2000:]}")
+            ant_note = " + 0 net/pin antenna violations" if variant == "slot_b" else ""
+            openroad_status = (
+                f"pass ({len(corner_libs)}-corner STA + Metal4/Metal5 pdngen{ant_note} in 3880x5070 um Run-3 die)"
+            )
 
     return {
         "status": rep["status"],
         "size_um": [w_um, h_um],
         "pin_count": len(lef_pins),
+        **obs_overlap,
         "liberty_pg_pins": lib_pg_pins,
         "liberty_signal_pins": len(lib_sig_pins),
         "yosys_check": yosys_status,
@@ -657,7 +788,155 @@ def check_foundry_rf_r_lvs(build_dir: Path) -> dict:
     }
 
 
-def check_lvs_and_fault_controls(build_dir: Path) -> dict:
+def _to_foundry_lvs_spice(spice_txt: str) -> str:
+    """Translate X-prefixed MOScap/MIMcap/MOSFET/resistor cards into Foundry gf180mcu.lvs C/M/R syntax."""
+    out: list[str] = []
+    for raw in spice_txt.splitlines():
+        ln = raw.strip()
+        m_mim = re.match(r"^X(\S+)\s+(\S+)\s+(\S+)\s+cap_mim_2f0_m4m5_noshield\s+(.*)$", ln)
+        if m_mim:
+            inst, net_top, net_bot, rest = m_mim.groups()
+            out.append(
+                f"C{inst} {net_bot} {net_top} cap_mim_2f0fF "
+                + rest.replace("c_width=", "W=").replace("c_length=", "L=")
+            )
+        elif ln.startswith("X") and re.search(r"\bcap_(?:nmos|pmos)\w*\b", ln):
+            out.append("C" + ln[1:].replace("c_width=", "W=").replace("c_length=", "L="))
+        elif ln.startswith("X") and re.search(r"\b(?:nfet|pfet)_\w+\b", ln):
+            out.append("M" + ln[1:])
+        elif ln.startswith("X") and re.search(r"\b(?:npolyf_u|nplus_u|pplus_u)\b", ln):
+            out.append("R" + ln[1:].replace("r_width=", "W=").replace("r_length=", "L="))
+        else:
+            out.append(raw)
+    return "\n".join(out) + "\n"
+
+
+def check_foundry_moscap_lvs() -> dict:
+    """Verify all 7 Stage-2 MOScap/varactor banks across `def_go_bank`, `rf_lc_v_cal_bank`, and
+    `rf_passives_mux_bay` directly against Foundry `gf180mcu.lvs` (plus `LVPWELL`-omission fault control).
+    """
+    lvs_deck = DEFAULT_PDK_GF180D / "libs.tech" / "klayout" / "tech" / "lvs" / "gf180mcu.lvs"
+    klayout_bin = shutil.which("klayout") or (str(MACOS_KLAYOUT_APP) if MACOS_KLAYOUT_APP.exists() else None)
+    if not lvs_deck.is_file() or klayout_bin is None:
+        return {"status": "skipped", "reason": "GF180MCU-D foundry gf180mcu.lvs deck or klayout binary unavailable"}
+
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        deck_txt = lvs_deck.read_text()
+        if shutil.which("pmap") is None:
+            deck_txt = deck_txt.replace(
+                "`pmap #{Process.pid} | tail -1`[10, 40].strip",
+                '"#{RBA::Timer.memory_size / 1024}K"',
+            )
+        deck_txt = deck_txt.replace("%include rule_decks/", f"%include {lvs_deck.parent}/rule_decks/")
+        staged_deck = tdp / "gf180mcu_moscap_staged.lvs"
+        staged_deck.write_text(deck_txt)
+
+        def run_flat_lvs(gds_in: Path, top_name: str, sp_in: Path) -> bool:
+            rep_db = tdp / f"{top_name}.lvsdb"
+            proc = subprocess.run(
+                [
+                    klayout_bin,
+                    "-b",
+                    "-r",
+                    str(staged_deck),
+                    "-rd",
+                    f"input={gds_in}",
+                    "-rd",
+                    f"topcell={top_name}",
+                    "-rd",
+                    f"schematic={sp_in}",
+                    "-rd",
+                    f"report={rep_db}",
+                    "-rd",
+                    "metal_level=5LM",
+                    "-rd",
+                    "metal_top=11K",
+                    "-rd",
+                    "mim_option=B",
+                    "-rd",
+                    "poly_res=1k",
+                    "-rd",
+                    "run_mode=flat",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            log = proc.stdout + proc.stderr
+            if "Netlists match." in log:
+                return True
+            if "Netlists don't match" in log:
+                return False
+            raise RuntimeError(f"Foundry gf180mcu.lvs on {top_name} gave no verdict:\n{log[-1500:]}")
+
+        ly = db.Layout()
+        ly.dbu = 0.001
+        shared_sp = [
+            prim_mod.build_div2_stage_cell(ly)[2],
+            prim_mod.build_div32_cell(ly)[2],
+            prim_mod.build_mux2_cell(ly)[2],
+            prim_mod.build_inv4_cell(ly)[2],
+            prim_mod.build_bank_clk_cell(ly)[2],
+        ]
+        go_c, go_p, go_s = rf_t_passives.build_def_go_bank(ly)
+        vc_c, vc_p, vc_s = rf_lc.build_rf_v_and_lc_cal_bank(ly)
+        pm_c, pm_p, pm_s = rf_t_passives.build_rf_passives_mux_bay(ly)
+
+        targets = (
+            (go_c, go_p, [go_s]),
+            (vc_c, vc_p, [*shared_sp, vc_s]),
+            (pm_c, pm_p, [*shared_sp, pm_s]),
+        )
+        li_lbl = ly.layer(*L_M3_LBL)
+        verified_cells: list[str] = []
+        go_gds_path: Path | None = None
+        go_sp_path: Path | None = None
+        for cell_obj, pins_d, sp_blks in targets:
+            for k, v in pins_d.items():
+                if k != "size_nm" and isinstance(v, tuple) and len(v) == 2:
+                    cell_obj.shapes(li_lbl).insert(db.Text(k, db.Trans(v[0], v[1])))
+            gds_p = tdp / f"{cell_obj.name}.gds"
+            opt = db.SaveLayoutOptions()
+            opt.add_cell(cell_obj.cell_index())
+            opt.write_context_info = False
+            ly.write(str(gds_p), opt)
+            sp_p = tdp / f"{cell_obj.name}.spice"
+            sp_p.write_text(_to_foundry_lvs_spice("\n".join(generate._dedupe_subckts(sp_blks)) + "\n"))
+            if not run_flat_lvs(gds_p, cell_obj.name, sp_p):
+                raise AssertionError(f"Foundry gf180mcu.lvs mismatch on MOScap/varactor cell {cell_obj.name}")
+            verified_cells.append(cell_obj.name)
+            if cell_obj.name == "def_go_bank":
+                go_gds_path, go_sp_path = gds_p, sp_p
+
+        assert go_gds_path is not None and go_sp_path is not None
+        # Fault control: strip LVPWELL (204/0) from `def_go_bank` -> Foundry gf180mcu.lvs must fail!
+        ly_no_lvp = db.Layout()
+        ly_no_lvp.read(str(go_gds_path))
+        li_lvp = ly_no_lvp.find_layer(204, 0)
+        if li_lvp is not None:
+            for c_it in ly_no_lvp.each_cell():
+                c_it.shapes(li_lvp).clear()
+        no_lvp_gds = tdp / "def_go_bank_no_lvpwell.gds"
+        ly_no_lvp.write(str(no_lvp_gds))
+        if run_flat_lvs(no_lvp_gds, "def_go_bank", go_sp_path):
+            raise AssertionError("Foundry gf180mcu.lvs failed to detect missing LVPWELL (204/0) on cap_nmos!")
+
+    return {
+        "status": "match",
+        "cells_verified": verified_cells,
+        "moscap_classes_verified": [
+            "cap_nmos_03v3",
+            "cap_nmos_06v0",
+            "cap_nmos_03v3_b",
+            "cap_nmos_06v0_b",
+            "cap_pmos_03v3",
+        ],
+        "fault_controls": {"def_go_missing_lvpwell": "mismatch"},
+    }
+
+
+def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") -> dict:
+    is_slot_b = variant == "slot_b"
     gds = build_dir / f"{generate.MACRO}.gds"
     spice = build_dir / f"{generate.MACRO}.spice"
     spice_txt = spice.read_text()
@@ -668,7 +947,7 @@ def check_lvs_and_fault_controls(build_dir: Path) -> dict:
     # 1. Direct 5-resistor `rf_char_block.spice` accounting (`2AMLogic/klayout-tools#9403` pattern):
     full_rep = run_klt(
         ["lvs", "-"],
-        request=lvs_request(gds, spice, pins, include_9403_map=True),
+        request=lvs_request(gds, spice, pins, include_9403_map=True, is_slot_b=is_slot_b),
         codes=(0, 3),
     )
     per_class = {
@@ -693,12 +972,14 @@ def check_lvs_and_fault_controls(build_dir: Path) -> dict:
         proj_txt = re.sub(r"^(Xr_(?:npoly|nplus|pplus)\b.*)$", r"* #9403: \1", spice_txt, flags=re.M)
         proj_spice.write_text(proj_txt)
 
-        clean = run_klt(["lvs", "-"], request=lvs_request(gds, proj_spice, pins), codes=(0,))
+        clean = run_klt(["lvs", "-"], request=lvs_request(gds, proj_spice, pins, is_slot_b=is_slot_b), codes=(0,))
         if clean["status"] != "match" or clean["error_count"] != 0:
             raise AssertionError(f"LVS failed: status={clean['status']}, errors={clean['error_count']}")
+        exp_nets = SLOT_B_EXPECTED_LVS_NETS if is_slot_b else EXPECTED_LVS_NETS
+        exp_devs = SLOT_B_EXPECTED_LVS_DEVICES if is_slot_b else EXPECTED_LVS_DEVICES
         for k, expected in (
-            ("nets", EXPECTED_LVS_NETS),
-            ("devices", EXPECTED_LVS_DEVICES),
+            ("nets", exp_nets),
+            ("devices", exp_devs),
             ("pins", EXPECTED_LVS_PINS),
         ):
             if set(clean["counts"][k].values()) != {expected}:
@@ -711,7 +992,9 @@ def check_lvs_and_fault_controls(build_dir: Path) -> dict:
         mc3.shapes(ly_short.layer(42, 0)).insert(db.Box(12_000, 12_000, 13_000, 14_000))
         short_gds = td_path / "short.gds"
         ly_short.write(str(short_gds))
-        short_rep = run_klt(["lvs", "-"], request=lvs_request(short_gds, proj_spice, pins), codes=(3,))
+        short_rep = run_klt(
+            ["lvs", "-"], request=lvs_request(short_gds, proj_spice, pins, is_slot_b=is_slot_b), codes=(3,)
+        )
         if short_rep["status"] != "mismatch" or short_rep["error_count"] == 0:
             raise AssertionError("Comb-short fault control escaped LVS!")
 
@@ -727,14 +1010,18 @@ def check_lvs_and_fault_controls(build_dir: Path) -> dict:
             sh.insert(rem)
         open_gds = td_path / "open.gds"
         ly_open.write(str(open_gds))
-        open_rep = run_klt(["lvs", "-"], request=lvs_request(open_gds, proj_spice, pins), codes=(3,))
+        open_rep = run_klt(
+            ["lvs", "-"], request=lvs_request(open_gds, proj_spice, pins, is_slot_b=is_slot_b), codes=(3,)
+        )
         if open_rep["status"] != "mismatch" or open_rep["error_count"] == 0:
             raise AssertionError("Serpentine-open fault control escaped LVS!")
 
         # Fault control 3: halve `RF-TL` 1,000 um meander length (`1000u -> 500u`) -> must fail parameter LVS!
         bad_tl_spice = td_path / "bad_tl_len.spice"
         bad_tl_spice.write_text(proj_txt.replace("tm11k l=1000u w=2u", "tm11k l=500u w=2u", 1))
-        tl_len_rep = run_klt(["lvs", "-"], request=lvs_request(gds, bad_tl_spice, pins), codes=(3,))
+        tl_len_rep = run_klt(
+            ["lvs", "-"], request=lvs_request(gds, bad_tl_spice, pins, is_slot_b=is_slot_b), codes=(3,)
+        )
         if tl_len_rep["status"] != "mismatch" or tl_len_rep["error_count"] == 0:
             raise AssertionError("RF-TL 1000u meander length fault control escaped LVS!")
 
@@ -782,8 +1069,23 @@ def check_rtl_compile(build_dir: Path) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, default=HERE / "build")
+    parser.add_argument("--build", type=Path, default=None)
+    parser.add_argument(
+        "--variant",
+        choices=("slot_a", "slot_b", "slot-a", "slot-b"),
+        default="slot_a",
+        help="Macro variant to verify: 'slot_a' (default) or 'slot_b'",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=("slot_a", "slot_b", "slot-a", "slot-b"),
+        default=None,
+        help="Alias for --variant",
+    )
     args = parser.parse_args()
+    variant = generate.normalize_variant(args.variant, args.profile)
+    build_dir = args.build if args.build is not None else (HERE / ("build_slot_b" if variant == "slot_b" else "build"))
+    exp_cells = SLOT_B_EXPECTED_STANDALONE_CELLS if variant == "slot_b" else EXPECTED_STANDALONE_CELLS
 
     toolchain_res = {
         **check_klt_capabilities(KLT),
@@ -792,21 +1094,23 @@ def main() -> None:
         # informative only: changes whenever the klt environment is rebuilt, never asserted on.
         "python_version": sys.version.split()[0],
     }
-    gds_sha = check_determinism(args.build)
+    gds_sha = check_determinism(build_dir, variant=variant)
     fill_order_res = check_fill_order_independence()
-    manifest = json.loads((args.build / "manifest.json").read_text())
-    cob_res = check_cob_and_pdn_corridors(args.build, manifest["standalone_cells"])
-    drc_res = check_drc(args.build, manifest["standalone_cells"])
-    native_drc_res = check_native_open_pdks_klayout_drc(args.build)
-    density_res = check_density_bounds(manifest)
-    sock_res = check_socket_lef_and_liberty(args.build)
-    foundry_r_lvs_res = check_foundry_rf_r_lvs(args.build)
-    lvs_res = check_lvs_and_fault_controls(args.build)
-    rtl_res = check_rtl_compile(args.build)
+    manifest = json.loads((build_dir / "manifest.json").read_text())
+    cob_res = check_cob_and_pdn_corridors(build_dir, manifest["standalone_cells"])
+    drc_res = check_drc(build_dir, manifest["standalone_cells"], variant=variant)
+    native_drc_res = check_native_open_pdks_klayout_drc(build_dir)
+    density_res = check_density_bounds(manifest, variant=variant)
+    sock_res = check_socket_lef_and_liberty(build_dir, variant=variant)
+    foundry_r_lvs_res = check_foundry_rf_r_lvs(build_dir)
+    foundry_moscap_lvs_res = check_foundry_moscap_lvs()
+    lvs_res = check_lvs_and_fault_controls(build_dir, variant=variant)
+    rtl_res = check_rtl_compile(build_dir)
 
     report = {
         "macro": generate.MACRO,
         "version": manifest["version"],
+        **({"variant": "slot_b"} if variant == "slot_b" else {}),
         "toolchain": toolchain_res,
         "deterministic_gds_sha256": gds_sha,
         "density_fill_order_independence": fill_order_res,
@@ -816,23 +1120,25 @@ def main() -> None:
         "density_pct": density_res,
         "socket_lef_and_liberty": sock_res,
         "foundry_rf_r_lvs": foundry_r_lvs_res,
+        "foundry_moscap_lvs": foundry_moscap_lvs_res,
         "lvs": lvs_res,
         "rtl_compile": rtl_res,
     }
-    report_path = args.build / "verification_report.json"
+    report_path = build_dir / "verification_report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n")
-    print("ALL VERIFICATION CHECKS PASSED:")
+    print(f"ALL VERIFICATION CHECKS PASSED ({variant}):")
     print(f"  - Deterministic GDS SHA-256: {gds_sha}")
     print(f"  - Fill Region-order independence: {fill_order_res}")
     print(f"  - COB passivation, LDMOS absence, PR_bndry & PDN corridor check: {cob_res}")
     print(
         f"  - DRC (`klt drc --deck gf180mcu`): top={drc_res['top']['status']} (0 violations), "
-        f"standalone_cells={len(drc_res['cells'])}/{EXPECTED_STANDALONE_CELLS} clean (0 violations)"
+        f"standalone_cells={len(drc_res['cells'])}/{exp_cells} clean (0 violations)"
     )
     print(f"  - Unwaived native open_pdks KLayout DRC+Antenna+Density: {native_drc_res}")
     print(f"  - Foundry density window: {density_res}")
     print(f"  - Socket, LEF, Liberty (.lib), .v & .pnl.v check: {sock_res}")
     print(f"  - Foundry gf180mcu.lvs 5-resistor rf_r_bank check: {foundry_r_lvs_res}")
+    print(f"  - Foundry gf180mcu.lvs 7-bank MOScap/varactor check: {foundry_moscap_lvs_res}")
     print(
         f"  - LVS (`klt lvs --deck gf180mcu`, 11K, compare_mos_flavour=True): "
         f"{lvs_res['status']} ({lvs_res['counts']}, fault_controls={lvs_res['fault_controls']})"

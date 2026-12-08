@@ -430,8 +430,8 @@ def build_rf_v_and_lc_cal_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object
     v3 = draw_moscap_array(ly, c, 146_000, 132_000, "cap_nmos_06v0_b", 5_000, 1_000, 40)
     dcr_mim = draw_option_b_mim(p, 232_000, 132_000, 10_000, 10_000)
 
-    v4a = draw_moscap_array(ly, c, 268_000, 184_000, "cap_pmos_03v3_b", 5_000, 1_000, 20)
-    v4b = draw_moscap_array(ly, c, 274_000, 254_000, "cap_pmos_03v3_b", 5_000, 1_000, 20)
+    v4a = draw_moscap_array(ly, c, 268_000, 184_000, "cap_pmos_03v3", 5_000, 1_000, 20)
+    v4b = draw_moscap_array(ly, c, 274_000, 254_000, "cap_pmos_03v3", 5_000, 1_000, 20)
 
     # 5 horizontal M3 drain tracks at `y = 123_000 .. 128_200` (`1_300 nm` pitch)
     for idx_d, (dtag, mc) in enumerate((("vn10", v1), ("vn40", v2), ("vn6", v3))):
@@ -488,8 +488,8 @@ def build_rf_v_and_lc_cal_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object
         *moscap_spice_cards("cv_n3_10", "nd_vn10", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 10),
         *moscap_spice_cards("cv_n3_40", "nd_vn40", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 40),
         *moscap_spice_cards("cv_n6_40", "nd_vn6", "v_ctrl", "cap_nmos_06v0_b", 5_000, 1_000, 40),
-        *moscap_spice_cards("cv_p3_40a", "nd_vp3", "v_ctrl", "cap_pmos_03v3_b", 5_000, 1_000, 20),
-        *moscap_spice_cards("cv_p3_40b", "nd_vp3", "v_ctrl", "cap_pmos_03v3_b", 5_000, 1_000, 20),
+        *moscap_spice_cards("cv_p3_40a", "nd_vp3", "v_ctrl", "cap_pmos_03v3", 5_000, 1_000, 20),
+        *moscap_spice_cards("cv_p3_40b", "nd_vp3", "v_ctrl", "cap_pmos_03v3", 5_000, 1_000, 20),
         "Xcd_rep nd_dcr vss cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
         *mos_spice_cards("mgm_rep", "gm_rep_d", "gm_rep_g", "vss", "vss", "nfet_03v3", 10_000, 280, 8),
     ]

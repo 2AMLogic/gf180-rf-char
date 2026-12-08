@@ -51,6 +51,7 @@ from primitives import (  # noqa: E402
     L_COMP,
     L_COMP_DUMMY,
     L_CONTACT,
+    L_DIODE_MK,
     L_DNWELL,
     L_DUALGATE,
     L_FUSETOP,
@@ -88,6 +89,7 @@ from primitives import (  # noqa: E402
     build_div32_cell,
     build_inv4_cell,
     build_mux2_cell,
+    draw_ant_diode_m3,
     insert_region_sorted,
     spice_u,
     um_str,
@@ -101,12 +103,28 @@ from rf_t_passives import (  # noqa: E402
     build_rf_t_bay,
 )
 from rf_tl_sub import build_rf_sub_bay, build_rf_tl_bay  # noqa: E402
+from rf_slot_b import (  # noqa: E402
+    SLOT_B_LC_SPECS,
+    build_osc_mux_slot_b_cell,
+    build_slot_b_lc_tile,
+    build_rf_rg_tl_rcx_bay,
+)
 
 DEFAULT_OUT = HERE / "build"
+DEFAULT_OUT_SLOT_B = HERE / "build_slot_b"
 
 MACRO = "rf_char_block"
 MACRO_W = 1_400_000  # 1,400.000 um in nm (dbu = 0.001 um)
 MACRO_H = 2_200_000  # 2,200.000 um in nm (3.0800 mm^2; 2,390.000 um when --include-ldmos)
+SLOT_B_W = 1_500_000  # 1,500.000 um in nm (4.2000 mm^2 Slot B expansion)
+SLOT_B_H = 2_800_000  # 2,800.000 um in nm
+
+
+def normalize_variant(variant: str | None = None, profile: str | None = None) -> str:
+    raw = (profile or variant or "slot_a").strip().lower().replace("-", "_")
+    if raw not in ("slot_a", "slot_b"):
+        raise ValueError(f"Unsupported variant/profile {raw!r}; expected 'slot_a' or 'slot_b'")
+    return raw
 
 
 # ---------------------------------------------------------------------------
@@ -673,6 +691,39 @@ def _build_full_grid(extent: db.Box, size: int, keep: int, margin: int = 2_000) 
     return db.Region(top_c.begin_shapes_rec(li)).merged()
 
 
+def _build_rect_grid(
+    extent: db.Box, w: int, h: int, keep_x: int, keep_y: int, margin: int = 2_000
+) -> db.Region:
+    """Fast disjoint rectangle lattice generator (zero `.merged()` overhead on disjoint tiles)."""
+    inner = extent.enlarged(-margin, -margin)
+    if inner.width() < w or inner.height() < h:
+        return db.Region()
+    step_x, step_y = w + keep_x, h + keep_y
+    nx = max(0, (inner.width() - w) // step_x + 1)
+    ny = max(0, (inner.height() - h) // step_y + 1)
+    if nx == 0 or ny == 0:
+        return db.Region()
+    tmp = db.Layout()
+    tmp.dbu = 0.001
+    top_c = tmp.create_cell("g")
+    u_c = tmp.create_cell("u")
+    li = tmp.layer(1, 0)
+    u_c.shapes(li).insert(db.Box(0, 0, w, h))
+    top_c.insert(
+        db.CellInstArray(
+            u_c.cell_index(),
+            db.Trans(inner.left, inner.bottom),
+            db.Vector(step_x, 0),
+            db.Vector(0, step_y),
+            nx,
+            ny,
+        )
+    )
+    out = db.Region()
+    out.insert(top_c.begin_shapes_rec(li))
+    return out
+
+
 def add_density_fill(
     layout: db.Layout,
     top: db.Cell,
@@ -682,6 +733,7 @@ def add_density_fill(
     spiral_keepouts: list[db.Box] | None = None,
     feol_extra_keepouts: list[db.Box] | None = None,
     m5_pdn_keepouts: list[db.Box] | None = None,
+    balance_beol_38_55: bool = False,
 ) -> dict:
     """Fill `extent` with dummy COMP+Poly2 and dummy Metal1..Metal5 respecting all GF180D rules:
       - DCF.2b/DPF.1/DPF.2b: 5.0 um Poly2 dummy centered over 4.4 um COMP dummy on 6.4 um pitch
@@ -726,6 +778,11 @@ def add_density_fill(
         reg = db.Region(top.begin_shapes_rec(layout.layer(*lyr))).merged()
         if not reg.is_empty():
             feol_blocker += reg.sized(halo)
+    li_dmk = layout.find_layer(*L_DIODE_MK)
+    if li_dmk is not None:
+        dmk_reg = db.Region(top.begin_shapes_rec(li_dmk)).merged()
+        if not dmk_reg.is_empty():
+            feol_blocker += dmk_reg.sized(5_000)
     feol_blocker = feol_blocker.merged()
 
     poly_sq, comp_sq, poly_gap = 6_800, 6_000, 1_200
@@ -751,24 +808,64 @@ def add_density_fill(
         "Poly2": drawn_poly.area() + poly_reg.area(),
     }
 
-    grid_8k = _build_full_grid(extent, 7_500, 1_350)
-    grid_3k = _build_full_grid(extent, 3_000, 1_150)
-    grid_2k: db.Region | None = None
-    for mname, mnum, mdummy in METAL_DUMMIES:
-        drawn = db.Region(top.begin_shapes_rec(layout.layer(mnum, 0))).merged()
-        extra = m5_extra if mnum == 81 else db.Region()
-        blocker = (drawn.sized(2_200) + fusetop_keep + pin_blocker + sp_blocker + extra).merged()
-        cand1 = grid_8k.not_interacting(blocker)
-        blocker2 = (blocker + cand1.sized(1_140)).merged()
-        cand2 = grid_3k.not_interacting(blocker2)
-        placed = cand1 + cand2
-        if drawn.area() + placed.area() < int(0.335 * extent.area()):
-            if grid_2k is None:
-                grid_2k = _build_full_grid(extent, 2_000, 1_100)
-            blocker3 = (blocker2 + cand2.sized(1_090)).merged()
-            placed = placed + grid_2k.not_interacting(blocker3)
-        insert_region_sorted(fill.shapes(layout.layer(*mdummy)), placed)
-        densities[mname] = drawn.area() + placed.area()
+    if not balance_beol_38_55:
+        grid_8k = _build_full_grid(extent, 7_500, 1_350)
+        grid_3k = _build_full_grid(extent, 3_000, 1_150)
+        grid_2k: db.Region | None = None
+        for mname, mnum, mdummy in METAL_DUMMIES:
+            drawn = db.Region(top.begin_shapes_rec(layout.layer(mnum, 0))).merged()
+            extra = m5_extra if mnum == 81 else db.Region()
+            blocker = (drawn.sized(2_200) + fusetop_keep + pin_blocker + sp_blocker + extra).merged()
+            cand1 = grid_8k.not_interacting(blocker)
+            blocker2 = (blocker + cand1.sized(1_140)).merged()
+            cand2 = grid_3k.not_interacting(blocker2)
+            placed = cand1 + cand2
+            if drawn.area() + placed.area() < int(0.335 * extent.area()):
+                if grid_2k is None:
+                    grid_2k = _build_full_grid(extent, 2_000, 1_100)
+                blocker3 = (blocker2 + cand2.sized(1_090)).merged()
+                placed = placed + grid_2k.not_interacting(blocker3)
+            insert_region_sorted(fill.shapes(layout.layer(*mdummy)), placed)
+            densities[mname] = drawn.area() + placed.area()
+    else:
+        def _sq_size(reg: db.Region, d: int) -> db.Region:
+            if reg.is_empty():
+                return db.Region()
+            return reg.sized(d, 0, 2).sized(0, d, 2)
+
+        raw_pins = db.Region()
+        for b in pin_boxes:
+            raw_pins.insert(b)
+        pin_sq = _sq_size(raw_pins.merged(), 3_000)
+        ft_sq = _sq_size(fusetop_reg, 6_050) if not fusetop_reg.is_empty() else db.Region()
+        grid_m5_b = _build_rect_grid(extent, 6_200, 6_200, 2_000, 2_000)
+        grid_3k_b = _build_rect_grid(extent, 3_400, 3_400, 1_060, 1_060)
+        waffles = {
+            34: _build_rect_grid(extent, 16_000, 16_000, 1_600, 1_600),
+            36: _build_rect_grid(extent, 16_000, 16_000, 1_600, 1_600),
+            42: _build_rect_grid(extent, 26_000, 26_000, 1_020, 1_020),
+            46: _build_rect_grid(extent, 14_000, 14_000, 1_800, 1_800),
+        }
+        for mname, mnum, mdummy in METAL_DUMMIES:
+            drawn = db.Region(top.begin_shapes_rec(layout.layer(mnum, 0))).merged()
+            extra = m5_extra if mnum == 81 else db.Region()
+            if mnum == 81:
+                blocker = (drawn.sized(2_080) + fusetop_keep + pin_blocker + sp_blocker + extra).merged()
+                cand1 = grid_m5_b.not_interacting(blocker)
+                placed = cand1
+                if drawn.area() + placed.area() < int(0.410 * extent.area()):
+                    b2 = (blocker + cand1.sized(1_060)).merged()
+                    placed = placed + grid_3k_b.not_interacting(b2)
+            else:
+                blk = (_sq_size(drawn, 2_020) + ft_sq + pin_sq + sp_blocker + extra).merged()
+                blk = _sq_size(_sq_size(blk, 520), -520)
+                avail = (db.Region(extent) - blk) & waffles[mnum]
+                placed = _sq_size(_sq_size(avail, -600), 600)
+                bad = placed.space_check(1_000, False, db.Metrics.Euclidian).polygons()
+                if not bad.is_empty():
+                    placed = placed.not_interacting(bad)
+            insert_region_sorted(fill.shapes(layout.layer(*mdummy)), placed)
+            densities[mname] = drawn.area() + placed.area()
 
     top.insert(db.CellInstArray(fill.cell_index(), db.Trans()))
     area = extent.area()
@@ -783,7 +880,7 @@ def add_density_fill(
 # ---------------------------------------------------------------------------
 
 
-def export_standalone_cells(out_dir: Path) -> list[str]:
+def export_standalone_cells(out_dir: Path, *, variant: str = "slot_a") -> list[str]:
     """Write standalone filled GDS streams for the canonical structure subcell families."""
     cells_dir = out_dir / "cells"
     cells_dir.mkdir(parents=True, exist_ok=True)
@@ -811,13 +908,19 @@ def export_standalone_cells(out_dir: Path) -> list[str]:
         names.append(cell.name)
 
     # Also export standalone GDS + SPICE for the v2 RF family tiles (`rf_lc_l1_base`, `rf_v_lc_vco`, `def_go_bank`, `rf_r_bank`)
-    v2_tiles = [
-        ("rf_lc_l1_base", lambda ly: build_lc_osc_tile(ly, "rf_lc_l1_base", 9, 15_000, 4_000, 80_000, False)),
-        ("rf_v_lc_vco", lambda ly: build_lc_osc_tile(ly, "rf_v_lc_vco", 9, 15_000, 4_000, 80_000, True)),
-        ("def_go_bank", build_def_go_bank),
-        ("rf_r_bank", build_rf_r_bank),
+    v2_tiles: list[tuple[str, object, bool]] = [
+        ("rf_lc_l1_base", lambda ly: build_lc_osc_tile(ly, "rf_lc_l1_base", 9, 15_000, 4_000, 80_000, False), False),
+        ("rf_v_lc_vco", lambda ly: build_lc_osc_tile(ly, "rf_v_lc_vco", 9, 15_000, 4_000, 80_000, True), False),
+        ("def_go_bank", build_def_go_bank, True),
+        ("rf_r_bank", build_rf_r_bank, True),
     ]
-    for cname, fn in v2_tiles:
+    if variant == "slot_b":
+        for spec in SLOT_B_LC_SPECS:
+            v2_tiles.append((spec[0], lambda ly, s=spec: build_slot_b_lc_tile(ly, *s), False))
+        v2_tiles.append(("rf_osc_mux_slot_b", build_osc_mux_slot_b_cell, False))
+        v2_tiles.append(("rf_rg_tl_rcx_bay", build_rf_rg_tl_rcx_bay, False))
+
+    for cname, fn, do_fill in v2_tiles:
         ly = db.Layout()
         ly.dbu = 0.001
         cell, pins_d, sp_lines = fn(ly)
@@ -827,10 +930,12 @@ def export_standalone_cells(out_dir: Path) -> list[str]:
         pboxes = [
             db.Box(v[0] - 600, v[1] - 600, v[0] + 600, v[1] + 600)
             for k, v in pins_d.items()
-            if k not in ("size_nm", "keepout_local_nm")
+            if k not in ("size_nm", "keepout_local_nm", "coil_bbox_local_nm")
+            and isinstance(v, tuple)
+            and len(v) == 2
         ]
         sp_ko = [db.Box(*pins_d["keepout_local_nm"])] if "keepout_local_nm" in pins_d else []
-        if not sp_ko:
+        if do_fill and not sp_ko:
             add_density_fill(ly, cell, ext, pboxes)
         write_deterministic_gds(ly, cells_dir / f"{cname}.gds")
         if cname == "rf_r_bank":
@@ -851,7 +956,15 @@ def _lef_entries(region: db.Region):
             yield f"POLYGON {pts} ;"
 
 
-def render_lef(layout: db.Layout, top: db.Cell, pins: list[dict], macro_w: int, macro_h: int) -> str:
+def render_lef(
+    layout: db.Layout,
+    top: db.Cell,
+    pins: list[dict],
+    macro_w: int,
+    macro_h: int,
+    *,
+    emit_antenna_attrs: bool = False,
+) -> str:
     lines = [
         "VERSION 5.8 ;",
         'BUSBITCHARS "[]" ;',
@@ -867,15 +980,33 @@ def render_lef(layout: db.Layout, top: db.Cell, pins: list[dict], macro_w: int, 
         f"  SIZE {um_str(macro_w)} BY {um_str(macro_h)} ;",
         "  SYMMETRY X Y R90 ;",
     ]
+    m3_merged = (
+        db.Region(top.begin_shapes_rec(layout.layer(42, 0))).merged()
+        if emit_antenna_attrs
+        else db.Region()
+    )
     claimed_by_layer: dict[int, db.Region] = {}
     for pin in pins:
         all_boxes: list[db.Box] = [pin["box"], *pin.get("extra_boxes", [])]
         for b in all_boxes:
             claimed_by_layer.setdefault(pin["gds_layer"], db.Region()).insert(b)
+        ant_lines: list[str] = []
+        if emit_antenna_attrs and pin["use"] == "SIGNAL" and pin["lef_layer"] == "Metal3":
+            m3_comp = m3_merged.interacting(db.Region(pin["box"]))
+            m3_area_um2 = m3_comp.area() * 1e-6
+            m3_side_um2 = (m3_comp.perimeter() * 1e-3) * 0.54
+            ant_lines.append(f"    ANTENNAPARTIALMETALAREA {m3_area_um2:.6f} LAYER Metal3 ;")
+            ant_lines.append(f"    ANTENNAPARTIALMETALSIDEAREA {m3_side_um2:.6f} LAYER Metal3 ;")
+            if pin.get("has_ant_diode"):
+                ant_lines.append("    ANTENNADIFFAREA 4.000000 LAYER Metal3 ;")
+                if pin["direction"] == "INPUT":
+                    ant_lines.append("    ANTENNADIFFAREA 4.000000 LAYER Metal4 ;")
+                    ant_lines.append("    ANTENNAGATEAREA 2.240000 LAYER Metal4 ;")
         lines += [
             f"  PIN {pin['name']}",
             f"    DIRECTION {pin['direction']} ;",
             f"    USE {pin['use']} ;",
+            *ant_lines,
             "    PORT",
             f"      LAYER {pin['lef_layer']} ;",
             *(
@@ -1066,13 +1197,24 @@ def _dedupe_subckts(blocks: list[list[str]]) -> list[str]:
     return out
 
 
-def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    standalone_cells = export_standalone_cells(out_dir)
+def build_macro(
+    out_dir: Path,
+    *,
+    include_ldmos: bool = False,
+    variant: str = "slot_a",
+    profile: str | None = None,
+) -> dict:
+    variant = normalize_variant(variant, profile)
+    is_slot_b = variant == "slot_b"
+    if is_slot_b and include_ldmos:
+        raise ValueError("--include-ldmos is not supported with --variant slot_b")
 
-    macro_w = MACRO_W
+    out_dir.mkdir(parents=True, exist_ok=True)
+    standalone_cells = export_standalone_cells(out_dir, variant=variant)
+
+    macro_w = SLOT_B_W if is_slot_b else MACRO_W
     dy_up = 190_000 if include_ldmos else 0
-    macro_h = MACRO_H + dy_up
+    macro_h = SLOT_B_H if is_slot_b else (MACRO_H + dy_up)
 
     ly = db.Layout()
     ly.dbu = 0.001
@@ -1152,6 +1294,31 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
     vcal_cell, vcal_pins, vcal_sp = build_rf_v_and_lc_cal_bank(ly)
     spice_blocks.append(vcal_sp)
 
+    ext_lc_tiles: dict[str, tuple[db.Cell, dict[str, object]]] = {}
+    omux_b_cell: db.Cell | None = None
+    omux_b_pins: dict[str, object] = {}
+    ext_bay_cell: db.Cell | None = None
+    ext_bay_pins: dict[str, object] = {}
+    if is_slot_b:
+        for sv_spec in SLOT_B_LC_SPECS:
+            sv_c, sv_p, sv_s = build_slot_b_lc_tile(ly, *sv_spec)
+            ext_lc_tiles[sv_spec[0]] = (sv_c, sv_p)
+            sub_infos[sv_spec[0]] = {"cell": sv_spec[0], "kind": sv_spec[1], "d_in_nm": sv_spec[5]}
+            spice_blocks.append(sv_s)
+        omux_b_cell, omux_b_pins, omux_b_sp = build_osc_mux_slot_b_cell(ly)
+        sub_infos[omux_b_cell.name] = {"cell": omux_b_cell.name, "ext_channels": 17}
+        spice_blocks.append(omux_b_sp)
+        ext_bay_cell, ext_bay_pins, ext_bay_sp = build_rf_rg_tl_rcx_bay(ly)
+        sub_infos[ext_bay_cell.name] = {
+            "cell": ext_bay_cell.name,
+            "rg_cbcm_duts": 16,
+            "rg_k1_rings": 10,
+            "stacked_tls": 2,
+            "rcx_duts": 15,
+            "pad_esd_coupons": 3,
+        }
+        spice_blocks.append(ext_bay_sp)
+
     # Strip subcell pin Text labels so only top-level `rf_char_block` pin labels exist
     for c_iter in ly.each_cell():
         if c_iter.cell_index() == top.cell_index():
@@ -1160,13 +1327,24 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
             c_iter.shapes(ly.layer(*lbl_lyr)).clear()
 
     # -----------------------------------------------------------------------
-    # West & East Full-Height `Metal4` PDN Trunks (Zero `Metal5` in `x < 42u` or `x > 1358u`!)
+    # West & East Full-Height `Metal4` PDN Trunks (Zero `Metal5` in `x < 42u` or `x > macro_w - 42u`!)
     # -----------------------------------------------------------------------
-    vss_w_x, vdd_w_x = 15_000, 21_000
-    vdd_e_x, vss_e_x = 1_376_000, 1_382_000
-    strap_y0, strap_y1 = 16_000, macro_h - 16_000
-    for sx in (vss_w_x, vss_e_x, vdd_w_x, vdd_e_x):
-        p.box(L_M4, sx - 2_000, strap_y0, sx + 2_000, strap_y1)
+    if is_slot_b:
+        vss_w_x, vdd_w_x = 14_000, 19_500
+        vdd_e_x, vss_e_x = 1_480_000, 1_485_500
+        strap_y0, strap_y1 = 16_000, macro_h - 16_000
+        strap_w_y1 = 2_398_000  # Stops >90 um South of L9 coil so [0..75u, 2417u..2800u] is 100% metal-free!
+        for sx in (vss_w_x, vdd_w_x):
+            p.box(L_M4, sx - 2_000, strap_y0, sx + 2_000, strap_w_y1)
+        for sx in (vss_e_x, vdd_e_x):
+            p.box(L_M4, sx - 2_000, strap_y0, sx + 2_000, strap_y1)
+    else:
+        vss_w_x, vdd_w_x = 15_000, 21_000
+        vdd_e_x, vss_e_x = 1_376_000, 1_382_000
+        strap_y0, strap_y1 = 16_000, macro_h - 16_000
+        strap_w_y1 = strap_y1
+        for sx in (vss_w_x, vss_e_x, vdd_w_x, vdd_e_x):
+            p.box(L_M4, sx - 2_000, strap_y0, sx + 2_000, strap_y1)
 
     def tie_west_power(pt_vss: tuple[int, int], pt_vdd: tuple[int, int]) -> None:
         p.route(L_M3, [(vss_w_x, pt_vss[1]), pt_vss], 1_200)
@@ -1187,6 +1365,7 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         w: int = 1_000,
         h: int = 900,
         extra_boxes: list[db.Box] | None = None,
+        has_ant_diode: bool = False,
     ) -> None:
         lbl = {36: L_M2_LBL, 42: L_M3_LBL, 46: L_M4_LBL, 81: L_M5_LBL}[gds_layer]
         b = p.box((gds_layer, 0), cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2)
@@ -1203,37 +1382,84 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
                 "gds_layer": gds_layer,
                 "lef_layer": lef_layer,
                 "lbl_layer": list(lbl),
+                "has_ant_diode": has_ant_diode,
             }
         )
 
-    strap_mid_y = (strap_y0 + strap_y1) // 2
-    strap_h = strap_y1 - strap_y0
+    strap_w_mid_y = (strap_y0 + strap_w_y1) // 2
+    strap_w_h = strap_w_y1 - strap_y0
     add_pin(
         "VSS",
         vss_w_x,
-        strap_mid_y,
+        strap_w_mid_y,
         "INOUT",
         "GROUND",
         46,
         "Metal4",
         w=4_000,
-        h=strap_h,
+        h=strap_w_h,
         extra_boxes=[db.Box(vss_e_x - 2_000, strap_y0, vss_e_x + 2_000, strap_y1)],
     )
     add_pin(
         "VDD",
         vdd_w_x,
-        strap_mid_y,
+        strap_w_mid_y,
         "INOUT",
         "POWER",
         46,
         "Metal4",
         w=4_000,
-        h=strap_h,
+        h=strap_w_h,
         extra_boxes=[db.Box(vdd_e_x - 2_000, strap_y0, vdd_e_x + 2_000, strap_y1)],
     )
 
     top_inst_spice: list[str] = []
+
+    def add_clamped_digital_pin(
+        name: str,
+        direc: str,
+        side: str,
+        py: int,
+        inner_x: int,
+        diode_ox: int,
+        diode_oy: int,
+        m2_x: int,
+        *,
+        route_inner: bool = True,
+    ) -> int:
+        """Create a digital `Metal3` boundary pin with both a local `Metal4` bridge (`<= 21 um` stub)
+        AND a direct `Contact -> M1 -> Via1 -> M2 -> Via2 -> M3` `2x2 um` (`4.0 um^2`) `diode_nd2ps_06v0`
+        tied to `VSS` on the `Metal3` pin stub itself (`ANT.16_ii_ANT.4` whole-die cure).
+        Returns the inner `Metal3` continuation X coordinate.
+        """
+        tag_clean = name.replace("[", "_").replace("]", "")
+        sig_pt, vss_pt, d_sp = draw_ant_diode_m3(p, diode_ox, diode_oy, f"pin_{tag_clean}", name, "VSS")
+        top_inst_spice.append(d_sp)
+        if side == "west":
+            add_pin(name, 3_000, py, direc, "SIGNAL", has_ant_diode=True)
+            p.box(L_M3, 2_500, py - 450, 10_100, py + 450)
+            p.via_stack(9_800, py, 42, 46, pad=580)
+            p.via_stack(11_200, py, 42, 46, pad=580)
+            p.route(L_M4, [(9_800, py), (11_200, py)], 580)
+            p.route(L_M2, [sig_pt, (m2_x, sig_pt[1]), (m2_x, py)], 400)
+            p.via_stack(m2_x, py, 36, 42, pad=580)
+            p.route(L_M3, [vss_pt, (vss_w_x, vss_pt[1])], 440)
+            p.via_stack(vss_w_x, vss_pt[1], 42, 46, pad=620)
+            if route_inner:
+                p.route(L_M3, [(11_200, py), (inner_x, py)], 460)
+            return 11_200
+        add_pin(name, macro_w - 3_000, py, direc, "SIGNAL", has_ant_diode=True)
+        p.box(L_M3, 1_476_200, py - 450, macro_w - 2_500, py + 450)
+        p.via_stack(1_475_100, py, 42, 46, pad=580)
+        p.via_stack(1_476_500, py, 42, 46, pad=580)
+        p.route(L_M4, [(1_475_100, py), (1_476_500, py)], 580)
+        p.route(L_M2, [sig_pt, (m2_x, sig_pt[1]), (m2_x, py)], 400)
+        p.via_stack(m2_x, py, 36, 42, pad=580)
+        p.route(L_M3, [(vss_e_x, vss_pt[1]), vss_pt], 440)
+        p.via_stack(vss_e_x, vss_pt[1], 42, 46, pad=620)
+        if route_inner:
+            p.route(L_M3, [(inner_x, py), (1_475_100, py)], 500)
+        return 1_475_100
 
     # -----------------------------------------------------------------------
     # Band 0 (`y = 10_000 .. 88_000`): DEF-MS, DEF-MC, RF-M + DEF-MIM, DEF-GO, ro21_3v3/6v0, Bank Decoder
@@ -1314,6 +1540,8 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
     top_inst_spice.append(f"Xdef_go def_go3_top def_go6_top VSS {go_cell.name}")
 
     # Direct Run-3 reference ring oscillators `ro21_3v3` & `ro21_6v0` in Band 0 upper strip (`y = 56_000`)
+    ro_d_idx = 0
+    ro_m2_xs = (1_490_000, 1_490_900, 1_493_900, 1_492_500)
     for tag, rcell, rinfo, rx, ry, out_ty, en_ty in (
         ("ro3v3", ro3_cell, ro3_info, 54_000, 56_000, 81_200, 82_600),
         ("ro6v0", ro6_cell, ro6_info, 184_000, 56_000, 84_000, 85_400),
@@ -1332,8 +1560,21 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
             p.via_stack(px, py, 42, 46, pad=660)
             p.route(L_M4, [(px, py), (px, ty)], 480)
             p.via_stack(px, ty, 42, 46, pad=660)
-            p.route(L_M3, [(px, ty), (macro_w - 3_000, ty)], 480)
-            add_pin(sig, macro_w - 3_000, ty, direc, "SIGNAL")
+            if is_slot_b:
+                add_clamped_digital_pin(
+                    sig,
+                    direc,
+                    "east",
+                    ty,
+                    px,
+                    1_491_500,
+                    52_000 + ro_d_idx * 7_000,
+                    ro_m2_xs[ro_d_idx],
+                )
+                ro_d_idx += 1
+            else:
+                p.route(L_M3, [(px, ty), (macro_w - 3_000, ty)], 480)
+                add_pin(sig, macro_w - 3_000, ty, direc, "SIGNAL")
     top_inst_spice.append(f"Xro3v3 ro3v3_en ro3v3_out VDD VSS {ro3_cell.name}")
     top_inst_spice.append(f"Xro6v0 ro6v0_en ro6v0_out VDD VSS {ro6_cell.name}")
 
@@ -1393,6 +1634,8 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         p.via_stack(tx, pt_m3[1], 42, 46, pad=600)
         e_spans.setdefault(slot, []).append(pt_m3[1])
 
+    SLOT_EN_SUB_B = -2  # slot_b only: `x = 22_400`
+    SLOT_EN_EXT_B = -1  # slot_b only: `x = 23_300`
     SLOT_S0 = 15  # slots 15..22 = `dut_sel[0..7]`
     SLOT_S6 = 21
     SLOT_S7 = 22
@@ -1406,6 +1649,33 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
     SLOT_VDUT = 30
     ESLOT_VREF = 17
     ESLOT_VCTRL = 18
+
+    # Slot B East sub-channels around `rf_osc_mux_slot_b` (`x = 1_385_000 .. 1_457_000, y = 735_000 .. 1_564_800`):
+    #   - `e_ctrl_tr(0..13)`: `x = 1_373_400 + slot * 850` (`1_373_400 .. 1_384_450`):
+    #       0=meas_en, 1=en_ext_b, 2=en_sub_b (slots 0..2 < 1_376_000 clear `cbcm_*` at `x = 1_377_000`!),
+    #       3..10=dut_sel[0..7], 11=osc_p0_out, 12=vss, 13=vdd
+    #   - `e_ext_tr(0..17)`:  `x = 1_458_500 + slot * 900` (`1_458_500 .. 1_473_800 < 1_475_100`):
+    #       0..16=ext_0..16, 17=rf_osc_out
+    def e_ctrl_tr(slot: int) -> int:
+        return 1_373_400 + slot * 850
+
+    def e_ext_tr(slot: int) -> int:
+        return 1_458_500 + slot * 900
+
+    e_ctrl_spans: dict[int, list[int]] = {}
+    e_ext_spans: dict[int, list[int]] = {}
+
+    def tap_e_ctrl(slot: int, pt_m3: tuple[int, int]) -> None:
+        tx = e_ctrl_tr(slot)
+        p.route(L_M3, [(min(tx, pt_m3[0]), pt_m3[1]), (max(tx, pt_m3[0]), pt_m3[1])], 400)
+        p.via_stack(tx, pt_m3[1], 42, 46, pad=560)
+        e_ctrl_spans.setdefault(slot, []).append(pt_m3[1])
+
+    def tap_e_ext(slot: int, pt_m3: tuple[int, int]) -> None:
+        tx = e_ext_tr(slot)
+        p.route(L_M3, [(min(tx, pt_m3[0]), pt_m3[1]), (max(tx, pt_m3[0]), pt_m3[1])], 420)
+        p.via_stack(tx, pt_m3[1], 42, 46, pad=580)
+        e_ext_spans.setdefault(slot, []).append(pt_m3[1])
 
     c0_meas_y = 90_300
     c0_s6_y = 91_200
@@ -1449,17 +1719,33 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
     p.route(L_M3, [(dx0 + 39_500, c0_s6n_y), (dx3 + 2_500, c0_s6n_y)], 400)
     p.route(L_M3, [(dx0 + 40_600, c0_s7n_y), (dx2 + 1_400, c0_s7n_y)], 400)
 
-    p.route(L_M3, [(3_000, 88_800), (10_000, 88_800), (10_000, c0_meas_y), (dx3 + 5_800, c0_meas_y)], 440)
-    add_pin("meas_en", 3_000, 88_800, "INPUT", "SIGNAL")
-    tap_west_m4(SLOT_MEAS_EN, (w_tr(SLOT_MEAS_EN), c0_meas_y))
+    if is_slot_b:
+        x_in_m = add_clamped_digital_pin(
+            "meas_en", "INPUT", "west", 88_800, 11_200, 5_400, 66_000, 4_700, route_inner=False
+        )
+        p.route(L_M3, [(x_in_m, 88_800), (x_in_m, c0_meas_y), (dx3 + 5_800, c0_meas_y)], 440)
+        tap_west_m4(SLOT_MEAS_EN, (w_tr(SLOT_MEAS_EN), c0_meas_y))
 
-    p.route(L_M3, [(3_000, c0_s6_y), (dx2 + 2_500, c0_s6_y)], 440)
-    add_pin("dut_sel[6]", 3_000, c0_s6_y, "INPUT", "SIGNAL")
-    tap_west_m4(SLOT_S6, (w_tr(SLOT_S6), c0_s6_y))
+        add_clamped_digital_pin("dut_sel[6]", "INPUT", "west", c0_s6_y, dx2 + 2_500, 5_400, 73_000, 8_100)
+        tap_west_m4(SLOT_S6, (w_tr(SLOT_S6), c0_s6_y))
 
-    p.route(L_M3, [(3_000, 93_600), (10_000, 93_600), (10_000, c0_s7_y), (dx3 + 1_400, c0_s7_y)], 440)
-    add_pin("dut_sel[7]", 3_000, 93_600, "INPUT", "SIGNAL")
-    tap_west_m4(SLOT_S7, (w_tr(SLOT_S7), c0_s7_y))
+        x_in_s7 = add_clamped_digital_pin(
+            "dut_sel[7]", "INPUT", "west", 93_600, 11_200, 5_400, 80_000, 6_400, route_inner=False
+        )
+        p.route(L_M3, [(x_in_s7, 93_600), (x_in_s7, c0_s7_y), (dx3 + 1_400, c0_s7_y)], 440)
+        tap_west_m4(SLOT_S7, (w_tr(SLOT_S7), c0_s7_y))
+    else:
+        p.route(L_M3, [(3_000, 88_800), (10_000, 88_800), (10_000, c0_meas_y), (dx3 + 5_800, c0_meas_y)], 440)
+        add_pin("meas_en", 3_000, 88_800, "INPUT", "SIGNAL")
+        tap_west_m4(SLOT_MEAS_EN, (w_tr(SLOT_MEAS_EN), c0_meas_y))
+
+        p.route(L_M3, [(3_000, c0_s6_y), (dx2 + 2_500, c0_s6_y)], 440)
+        add_pin("dut_sel[6]", 3_000, c0_s6_y, "INPUT", "SIGNAL")
+        tap_west_m4(SLOT_S6, (w_tr(SLOT_S6), c0_s6_y))
+
+        p.route(L_M3, [(3_000, 93_600), (10_000, 93_600), (10_000, c0_s7_y), (dx3 + 1_400, c0_s7_y)], 440)
+        add_pin("dut_sel[7]", 3_000, 93_600, "INPUT", "SIGNAL")
+        tap_west_m4(SLOT_S7, (w_tr(SLOT_S7), c0_s7_y))
 
     p.route(L_M3, [(w_tr(SLOT_EN_LC), c0_elc_y), (dx1 + 40_600, c0_elc_y)], 440)
     tap_west_m4(SLOT_EN_LC, (w_tr(SLOT_EN_LC), c0_elc_y))
@@ -1490,10 +1776,16 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         p.route(L_M3, [(3_000, py), (px, py)], 500)
         add_pin(wpin, 3_000, py, "INOUT", "SIGNAL")
 
+    sel05_m2_xs = (3_950, 4_850, 9_050, 8_150, 7_250, 6_400)
     for s in range(6):
         px, py = bx_bay + pmux_pins[f"sel_{s}"][0], by_1a + pmux_pins[f"sel_{s}"][1]
-        p.route(L_M3, [(3_000, py), (px, py)], 440)
-        add_pin(f"dut_sel[{s}]", 3_000, py, "INPUT", "SIGNAL")
+        if is_slot_b:
+            add_clamped_digital_pin(
+                f"dut_sel[{s}]", "INPUT", "west", py, px, 5_400, 342_000 + s * 7_000, sel05_m2_xs[s]
+            )
+        else:
+            p.route(L_M3, [(3_000, py), (px, py)], 440)
+            add_pin(f"dut_sel[{s}]", 3_000, py, "INPUT", "SIGNAL")
         tap_west_m4(SLOT_S0 + s, (w_tr(SLOT_S0 + s), py))
     for s in (6, 7):
         px, py = bx_bay + pmux_pins[f"sel_{s}"][0], by_1a + pmux_pins[f"sel_{s}"][1]
@@ -1512,8 +1804,15 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         ("rf_osc_out", "OUTPUT"),
     ):
         px, py = bx_bay + pmux_pins[epin][0], by_1a + pmux_pins[epin][1]
-        p.route(L_M3, [(px, py), (macro_w - 3_000, py)], 520)
-        add_pin(epin, macro_w - 3_000, py, direc, "SIGNAL")
+        if is_slot_b and epin == "rf_osc_out":
+            # Page-0 mux output routes into `e_ctrl_tr(11)` (`osc_p0_out`), while `rf_osc_mux_slot_b`
+            # drives `e_ext_tr(17)` down to the diode-clamped East `rf_osc_out` pin at `(1_497_000, py)`!
+            tap_e_ctrl(11, (px, py))
+            add_clamped_digital_pin("rf_osc_out", "OUTPUT", "east", py, e_ext_tr(17), 1_491_500, 286_000, 1_492_500)
+            tap_e_ext(17, (e_ext_tr(17), py))
+        else:
+            p.route(L_M3, [(px, py), (macro_w - 3_000, py)], 520)
+            add_pin(epin, macro_w - 3_000, py, direc, "SIGNAL")
 
     pmux_net_map = {
         "phi1": "cbcm_phi1",
@@ -1525,7 +1824,7 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         "r_ppoly_b": "r_ppoly_b",
         "r_1k_a": "r_1k_a",
         "r_1k_b": "r_1k_b",
-        "rf_osc_out": "rf_osc_out",
+        "rf_osc_out": "osc_p0_out" if is_slot_b else "rf_osc_out",
         **{f"in_{i}": f"osc_ch_{i}" for i in range(32)},
         **{f"sel_{s}": f"dut_sel[{s}]" for s in range(8)},
         "vdd": "VDD",
@@ -1586,7 +1885,10 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         (bx_bay + sub_pins["vss"][0], by_2 + sub_pins["vss"][1]),
         (bx_bay + sub_pins["vdd"][0], by_2 + sub_pins["vdd"][1]),
     )
-    tap_west_m4(SLOT_MEAS_EN, (bx_bay + sub_pins["meas_en"][0], by_2 + sub_pins["meas_en"][1]))
+    tap_west_m4(
+        SLOT_EN_SUB_B if is_slot_b else SLOT_MEAS_EN,
+        (bx_bay + sub_pins["meas_en"][0], by_2 + sub_pins["meas_en"][1]),
+    )
     tap_west_m4(SLOT_CAL_EN, (bx_bay + sub_pins["cal_en"][0], by_2 + sub_pins["cal_en"][1]))
     for s in (0, 1, 2, 6, 7):
         tap_west_m4(SLOT_S0 + s, (bx_bay + sub_pins[f"s{s}"][0], by_2 + sub_pins[f"s{s}"][1]))
@@ -1594,15 +1896,18 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
 
     for wpin, direc in (("cal_en", "INPUT"), ("v_sub_bias", "INOUT")):
         px, py = bx_bay + sub_pins[wpin][0], by_2 + sub_pins[wpin][1]
-        p.route(L_M3, [(3_000, py), (px, py)], 500)
-        add_pin(wpin, 3_000, py, direc, "SIGNAL")
+        if is_slot_b and wpin == "cal_en":
+            add_clamped_digital_pin("cal_en", "INPUT", "west", py, px, 5_400, 702_000, 6_400)
+        else:
+            p.route(L_M3, [(3_000, py), (px, py)], 500)
+            add_pin(wpin, 3_000, py, direc, "SIGNAL")
 
     det_px, det_py = bx_bay + sub_pins["sub_det_out"][0], by_2 + sub_pins["sub_det_out"][1]
     p.route(L_M3, [(det_px, det_py), (macro_w - 3_000, det_py)], 520)
     add_pin("sub_det_out", macro_w - 3_000, det_py, "INOUT", "SIGNAL")
 
     sub_net_map = {
-        "meas_en": "meas_en",
+        "meas_en": "en_sub_b" if is_slot_b else "meas_en",
         "cal_en": "cal_en",
         "s0": "dut_sel[0]",
         "s1": "dut_sel[1]",
@@ -1762,6 +2067,8 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         drop_tile_m4((vcal_tx + vcal_pins[f"s{s}"][0], by_5 + vcal_pins[f"s{s}"][1]), s_xs, s_ty)
         p.route(L_M3, [(w_tr(SLOT_S0 + s), s_ty), (s_xs, s_ty)], 380)
         tap_west_m4(SLOT_S0 + s, (w_tr(SLOT_S0 + s), s_ty))
+        if is_slot_b:
+            tap_e_ctrl(3 + s, (s_xs, s_ty))
 
     n_phi1_y = by_5 + 411_000
     n_phi2_y = by_5 + 412_500
@@ -1800,81 +2107,297 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
     vcal_ports = [vcal_net_map[k] for k in vcal_pins if k != "size_nm"]
     top_inst_spice.append(f"Xvcal_bank {' '.join(vcal_ports)} {vcal_cell.name}")
 
-    # -----------------------------------------------------------------------
-    # Band 6 (`y = by_5 + 416_200`, North-East above non-spiral `rf_lc_v_cal_bank`!):
-    # `cbcm_blank_pair`, `cbcm_mim_pair`, East `cbcm_phi1/phi2`, and North Guarded Kelvin Bus `F1..S4, GUARD, GUARD_SENSE`
-    # -----------------------------------------------------------------------
-    cb_y = by_5 + 416_200  # 2_166_200 default (top of MIM = 2_195_800, Kelvin pins at 2_197_000!)
-    cb1_x, cb2_x = 1_056_000, 1_196_000
-    top.insert(db.CellInstArray(cb_blank_cell.cell_index(), db.Trans(cb1_x, cb_y)))
-    top.insert(db.CellInstArray(cb_mim_cell.cell_index(), db.Trans(cb2_x, cb_y)))
+    if not is_slot_b:
+        # -------------------------------------------------------------------
+        # Slot A Band 6 (`y = by_5 + 416_200`, North-East above non-spiral `rf_lc_v_cal_bank`!)
+        # -------------------------------------------------------------------
+        cb_y = by_5 + 416_200  # 2_166_200 default (top of MIM = 2_195_800, Kelvin pins at 2_197_000!)
+        cb1_x, cb2_x = 1_056_000, 1_196_000
+        top.insert(db.CellInstArray(cb_blank_cell.cell_index(), db.Trans(cb1_x, cb_y)))
+        top.insert(db.CellInstArray(cb_mim_cell.cell_index(), db.Trans(cb2_x, cb_y)))
 
-    # Connect VDD & VSS of `cb_blank_pair` and `cb_mim_pair` cleanly via East `vdd_e_x` / `vss_e_x` trunks!
-    vss_cb_y = cb_y + cb_blank_info["pins_nm"]["vss"][1]
-    vdd_cb_y = cb_y + cb_blank_info["pins_nm"]["vdd"][1]
-    # Note: connect cb1 & cb2 VDD/VSS down on M4 at their own pin X (`cb1_x+4k, cb1_x+1k, cb2_x+4k, cb2_x+1k`)
-    # to `n_vss_cb_y = by_5 + 408_400` and `n_vdd_cb_y = by_5 + 409_800` (`top` of `rf_lc_v_cal_bank` is empty above `y_local = 398_000`!)
-    n_vss_cb_y = by_5 + 408_400
-    n_vdd_cb_y = by_5 + 409_800
-    p.route(L_M3, [(cb1_x - 2_000, n_vss_cb_y), (vss_e_x, n_vss_cb_y)], 1_000)
-    p.via_stack(vss_e_x, n_vss_cb_y, 42, 46, pad=1_100)
-    p.route(L_M3, [(cb1_x - 2_000, n_vdd_cb_y), (vdd_e_x, n_vdd_cb_y)], 1_000)
-    p.via_stack(vdd_e_x, n_vdd_cb_y, 42, 46, pad=1_100)
+        vss_cb_y = cb_y + cb_blank_info["pins_nm"]["vss"][1]
+        vdd_cb_y = cb_y + cb_blank_info["pins_nm"]["vdd"][1]
+        n_vss_cb_y = by_5 + 408_400
+        n_vdd_cb_y = by_5 + 409_800
+        p.route(L_M3, [(cb1_x - 2_000, n_vss_cb_y), (vss_e_x, n_vss_cb_y)], 1_000)
+        p.via_stack(vss_e_x, n_vss_cb_y, 42, 46, pad=1_100)
+        p.route(L_M3, [(cb1_x - 2_000, n_vdd_cb_y), (vdd_e_x, n_vdd_cb_y)], 1_000)
+        p.via_stack(vdd_e_x, n_vdd_cb_y, 42, 46, pad=1_100)
 
-    for cbx, cbinfo in ((cb1_x, cb_blank_info), (cb2_x, cb_mim_info)):
-        drop_tile_m4((cbx + cbinfo["pins_nm"]["vss"][0], vss_cb_y), cbx + cbinfo["pins_nm"]["vss"][0], n_vss_cb_y)
-        drop_tile_m4((cbx + cbinfo["pins_nm"]["vdd"][0], vdd_cb_y), cbx + cbinfo["pins_nm"]["vdd"][0], n_vdd_cb_y)
-        drop_tile_m4((cbx + cbinfo["pins_nm"]["phi1"][0], cb_y + cbinfo["pins_nm"]["phi1"][1]), cbx + cbinfo["pins_nm"]["phi1"][0], n_phi1_y)
-        drop_tile_m4((cbx + cbinfo["pins_nm"]["phi2"][0], cb_y + cbinfo["pins_nm"]["phi2"][1]), cbx + cbinfo["pins_nm"]["phi2"][0], n_phi2_y)
+        for cbx, cbinfo in ((cb1_x, cb_blank_info), (cb2_x, cb_mim_info)):
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["vss"][0], vss_cb_y), cbx + cbinfo["pins_nm"]["vss"][0], n_vss_cb_y)
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["vdd"][0], vdd_cb_y), cbx + cbinfo["pins_nm"]["vdd"][0], n_vdd_cb_y)
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["phi1"][0], cb_y + cbinfo["pins_nm"]["phi1"][1]), cbx + cbinfo["pins_nm"]["phi1"][0], n_phi1_y)
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["phi2"][0], cb_y + cbinfo["pins_nm"]["phi2"][1]), cbx + cbinfo["pins_nm"]["phi2"][0], n_phi2_y)
 
-    # Route `n_phi1_y` and `n_phi2_y` across from West `SLOT_PHI1/2` to East edge pins `cbcm_phi1`, `cbcm_phi2`!
-    p.route(L_M3, [(w_tr(SLOT_PHI1), n_phi1_y), (macro_w - 3_000, n_phi1_y)], 520)
-    tap_west_m4(SLOT_PHI1, (w_tr(SLOT_PHI1), n_phi1_y))
-    add_pin("cbcm_phi1", macro_w - 3_000, n_phi1_y, "INPUT", "SIGNAL")
+        p.route(L_M3, [(w_tr(SLOT_PHI1), n_phi1_y), (macro_w - 3_000, n_phi1_y)], 520)
+        tap_west_m4(SLOT_PHI1, (w_tr(SLOT_PHI1), n_phi1_y))
+        add_pin("cbcm_phi1", macro_w - 3_000, n_phi1_y, "INPUT", "SIGNAL")
 
-    p.route(L_M3, [(w_tr(SLOT_PHI2), n_phi2_y), (macro_w - 3_000, n_phi2_y)], 520)
-    tap_west_m4(SLOT_PHI2, (w_tr(SLOT_PHI2), n_phi2_y))
-    add_pin("cbcm_phi2", macro_w - 3_000, n_phi2_y, "INPUT", "SIGNAL")
+        p.route(L_M3, [(w_tr(SLOT_PHI2), n_phi2_y), (macro_w - 3_000, n_phi2_y)], 520)
+        tap_west_m4(SLOT_PHI2, (w_tr(SLOT_PHI2), n_phi2_y))
+        add_pin("cbcm_phi2", macro_w - 3_000, n_phi2_y, "INPUT", "SIGNAL")
 
-    # North Guarded Kelvin Bus taps (`F1, S1, S2, F2, F3, S3, S4, F4, GUARD, GUARD_SENSE`) at `y = macro_h - 3_000`
-    north_pin_y = macro_h - 3_000
-    north_map = (
-        ("F1", cb1_x, cb_blank_info, "fa"),
-        ("S1", cb1_x, cb_blank_info, "sa"),
-        ("S2", cb1_x, cb_blank_info, "sb"),
-        ("F2", cb1_x, cb_blank_info, "fb"),
-        ("F3", cb2_x, cb_mim_info, "fa"),
-        ("S3", cb2_x, cb_mim_info, "sa"),
-        ("S4", cb2_x, cb_mim_info, "sb"),
-        ("F4", cb2_x, cb_mim_info, "fb"),
-    )
-    kelvin_xs = []
-    for top_name, cbx, cbinfo, sub_pin in north_map:
-        kx = cbx + cbinfo["pins_nm"][sub_pin][0]
-        ky = cb_y + cbinfo["pins_nm"][sub_pin][1]
-        kelvin_xs.append(kx)
-        p.route(L_M2, [(kx, ky), (kx, north_pin_y)], 480)
-        p.via_stack(kx, north_pin_y, 36, 42, pad=780)
-        add_pin(top_name, kx, north_pin_y, "INOUT", "SIGNAL")
+        north_pin_y = macro_h - 3_000
+        north_map = (
+            ("F1", cb1_x, cb_blank_info, "fa"),
+            ("S1", cb1_x, cb_blank_info, "sa"),
+            ("S2", cb1_x, cb_blank_info, "sb"),
+            ("F2", cb1_x, cb_blank_info, "fb"),
+            ("F3", cb2_x, cb_mim_info, "fa"),
+            ("S3", cb2_x, cb_mim_info, "sa"),
+            ("S4", cb2_x, cb_mim_info, "sb"),
+            ("F4", cb2_x, cb_mim_info, "fb"),
+        )
+        kelvin_xs = []
+        for top_name, cbx, cbinfo, sub_pin in north_map:
+            kx = cbx + cbinfo["pins_nm"][sub_pin][0]
+            ky = cb_y + cbinfo["pins_nm"][sub_pin][1]
+            kelvin_xs.append(kx)
+            p.route(L_M2, [(kx, ky), (kx, north_pin_y)], 480)
+            p.via_stack(kx, north_pin_y, 36, 42, pad=780)
+            add_pin(top_name, kx, north_pin_y, "INOUT", "SIGNAL")
 
-    guard_x_lo = min(kelvin_xs) - 3_400
-    guard_x_hi = max(kelvin_xs) + 3_400
-    guard_bar_y = north_pin_y - 2_200
-    gs_x = guard_x_hi + 4_400
-    gs_tap_y = north_pin_y - 4_200
-    p.route(L_M2, [(guard_x_lo, north_pin_y), (guard_x_lo, guard_bar_y)], 480)
-    p.route(L_M2, [(guard_x_hi, gs_tap_y), (guard_x_hi, north_pin_y)], 480)
-    p.via_stack(guard_x_lo, guard_bar_y, 36, 42, pad=660)
-    p.via_stack(guard_x_hi, guard_bar_y, 36, 42, pad=660)
-    p.route(L_M3, [(guard_x_lo, guard_bar_y), (guard_x_hi, guard_bar_y)], 480)
-    p.via_stack(guard_x_hi, north_pin_y, 36, 42, pad=740)
-    add_pin("GUARD", guard_x_hi, north_pin_y, "INOUT", "SIGNAL")
+        guard_x_lo = min(kelvin_xs) - 3_400
+        guard_x_hi = max(kelvin_xs) + 3_400
+        guard_bar_y = north_pin_y - 2_200
+        gs_x = guard_x_hi + 4_400
+        gs_tap_y = north_pin_y - 4_200
+        p.route(L_M2, [(guard_x_lo, north_pin_y), (guard_x_lo, guard_bar_y)], 480)
+        p.route(L_M2, [(guard_x_hi, gs_tap_y), (guard_x_hi, north_pin_y)], 480)
+        p.via_stack(guard_x_lo, guard_bar_y, 36, 42, pad=660)
+        p.via_stack(guard_x_hi, guard_bar_y, 36, 42, pad=660)
+        p.route(L_M3, [(guard_x_lo, guard_bar_y), (guard_x_hi, guard_bar_y)], 480)
+        p.via_stack(guard_x_hi, north_pin_y, 36, 42, pad=740)
+        add_pin("GUARD", guard_x_hi, north_pin_y, "INOUT", "SIGNAL")
 
-    p.route(L_M2, [(guard_x_hi, gs_tap_y), (gs_x, gs_tap_y)], 400)
-    p.box(L_M2, gs_x - 200, gs_tap_y - 200, gs_x + 200, north_pin_y + 400)
-    p.box(L_M2_RES, gs_x - 200, north_pin_y - 3_300, gs_x + 200, north_pin_y - 1_300)
-    p.via_stack(gs_x, north_pin_y, 36, 42, pad=740)
-    add_pin("GUARD_SENSE", gs_x, north_pin_y, "INOUT", "SIGNAL")
+        p.route(L_M2, [(guard_x_hi, gs_tap_y), (gs_x, gs_tap_y)], 400)
+        p.box(L_M2, gs_x - 200, gs_tap_y - 200, gs_x + 200, north_pin_y + 400)
+        p.box(L_M2_RES, gs_x - 200, north_pin_y - 3_300, gs_x + 200, north_pin_y - 1_300)
+        p.via_stack(gs_x, north_pin_y, 36, 42, pad=740)
+        add_pin("GUARD_SENSE", gs_x, north_pin_y, "INOUT", "SIGNAL")
+    else:
+        assert omux_b_cell is not None and ext_bay_cell is not None
+        # -------------------------------------------------------------------
+        # Slot B (`1,500 x 2,800 um = 4.2000 mm^2`):
+        #   - East `rf_osc_mux_slot_b` (`1_385_000, 735_000`)
+        #   - East `cbcm_blank_pair` (`1_377_000, 1_850_000`) & `cbcm_mim_pair` (`1_377_000, 1_920_000`)
+        #   - Clamped `cbcm_phi1`, `cbcm_phi2` East pins + 10 North Kelvin pins (`>= 75.2 um` clear of L8!)
+        #   - Band 5B (`rf_rg_tl_rcx_bay` at `52_000, 2_168_800`)
+        #   - Band 5C (`4` Extended `RF-L` tiles at `y = 2_367_000`, `>= 75.0 um` keepouts!)
+        # -------------------------------------------------------------------
+        omx, omy = 1_385_000, 735_000
+        top.insert(db.CellInstArray(omux_b_cell.cell_index(), db.Trans(omx, omy)))
+        tap_e_ctrl(12, (omx + omux_b_pins["vss"][0], omy + omux_b_pins["vss"][1]))
+        tap_e_ctrl(13, (omx + omux_b_pins["vdd"][0], omy + omux_b_pins["vdd"][1]))
+        tap_e_ctrl(11, (omx + omux_b_pins["p0_in"][0], omy + omux_b_pins["p0_in"][1]))
+        tap_e_ctrl(0, (omx + omux_b_pins["meas_en"][0], omy + omux_b_pins["meas_en"][1]))
+        tap_e_ctrl(1, (omx + omux_b_pins["en_ext_b"][0], omy + omux_b_pins["en_ext_b"][1]))
+        tap_e_ctrl(2, (omx + omux_b_pins["en_sub_b"][0], omy + omux_b_pins["en_sub_b"][1]))
+        for s in range(8):
+            tap_e_ctrl(3 + s, (omx + omux_b_pins[f"sel_{s}"][0], omy + omux_b_pins[f"sel_{s}"][1]))
+        for i in range(17):
+            tap_e_ext(i, (omx + omux_b_pins[f"ext_{i}"][0], omy + omux_b_pins[f"ext_{i}"][1]))
+        tap_e_ext(17, (omx + omux_b_pins["osc_out"][0], omy + omux_b_pins["osc_out"][1]))
+
+        # Tie `rf_osc_mux_slot_b` `vss`/`vdd` (`e_ctrl_tr(12/13)`) cleanly to `vss_e_x`/`vdd_e_x` above `1_565_000`
+        p.route(L_M3, [(e_ctrl_tr(12), 1_570_000), (vss_e_x, 1_570_000)], 600)
+        tap_e_ctrl(12, (e_ctrl_tr(12), 1_570_000))
+        p.via_stack(vss_e_x, 1_570_000, 42, 46, pad=800)
+
+        p.route(L_M3, [(e_ctrl_tr(13), 1_572_000), (vdd_e_x, 1_572_000)], 600)
+        tap_e_ctrl(13, (e_ctrl_tr(13), 1_572_000))
+        p.via_stack(vdd_e_x, 1_572_000, 42, 46, pad=800)
+
+        omux_net_map = {
+            "vss": "VSS",
+            "vdd": "VDD",
+            "p0_in": "osc_p0_out",
+            "meas_en": "meas_en",
+            **{f"sel_{s}": f"dut_sel[{s}]" for s in range(8)},
+            "en_ext_b": "en_ext_b",
+            "en_sub_b": "en_sub_b",
+            **{f"ext_{i}": f"osc_ext_{i}" for i in range(17)},
+            "osc_out": "rf_osc_out",
+        }
+        omux_ports = [omux_net_map[k] for k in omux_b_pins if k != "size_nm"]
+        top_inst_spice.append(f"Xosc_mux_b {' '.join(omux_ports)} {omux_b_cell.name}")
+
+        # Corridor 5A (`y = 2_166_060, 2_166_940, 2_167_820`): bridge `meas_en`, `en_ext_b`, `en_sub_b`
+        for w_sl, ec_sl, c5a_y in (
+            (SLOT_MEAS_EN, 0, 2_166_060),
+            (SLOT_EN_EXT_B, 1, 2_166_940),
+            (SLOT_EN_SUB_B, 2, 2_167_820),
+        ):
+            p.route(L_M3, [(w_tr(w_sl), c5a_y), (e_ctrl_tr(ec_sl), c5a_y)], 380)
+            tap_west_m4(w_sl, (w_tr(w_sl), c5a_y))
+            tap_e_ctrl(ec_sl, (e_ctrl_tr(ec_sl), c5a_y))
+
+        # East `cbcm_blank_pair` (`1_378_000, 1_850_000`) & `cbcm_mim_pair` (`1_378_000, 1_920_000`)
+        cb1_x, cb1_y = 1_378_000, 1_850_000
+        cb2_x, cb2_y = 1_378_000, 1_920_000
+        top.insert(db.CellInstArray(cb_blank_cell.cell_index(), db.Trans(cb1_x, cb1_y)))
+        top.insert(db.CellInstArray(cb_mim_cell.cell_index(), db.Trans(cb2_x, cb2_y)))
+
+        cb_phi1_rx, cb_phi2_rx = 1_376_200, 1_377_150
+        for cbx, cby, cbinfo, vss_ry, vdd_ry, p1_ty, p2_ty in (
+            (cb1_x, cb1_y, cb_blank_info, 1_847_000, 1_848_400, 1_877_400, 1_878_600),
+            (cb2_x, cb2_y, cb_mim_info, 1_916_800, 1_918_200, 1_947_400, 1_948_600),
+        ):
+            p.route(L_M3, [(cbx, vss_ry), (vss_e_x, vss_ry)], 800)
+            p.via_stack(vss_e_x, vss_ry, 42, 46, pad=900)
+            p.route(L_M3, [(cbx, vdd_ry), (vdd_e_x, vdd_ry)], 800)
+            p.via_stack(vdd_e_x, vdd_ry, 42, 46, pad=900)
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["vss"][0], cby + cbinfo["pins_nm"]["vss"][1]), cbx + cbinfo["pins_nm"]["vss"][0], vss_ry)
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["vdd"][0], cby + cbinfo["pins_nm"]["vdd"][1]), cbx + cbinfo["pins_nm"]["vdd"][0], vdd_ry)
+
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["phi1"][0], cby + cbinfo["pins_nm"]["phi1"][1]), cbx + cbinfo["pins_nm"]["phi1"][0], p1_ty)
+            p.route(L_M3, [(cb_phi1_rx, p1_ty), (cbx + cbinfo["pins_nm"]["phi1"][0], p1_ty)], 420)
+            p.via_stack(cb_phi1_rx, p1_ty, 42, 46, pad=580)
+
+            drop_tile_m4((cbx + cbinfo["pins_nm"]["phi2"][0], cby + cbinfo["pins_nm"]["phi2"][1]), cbx + cbinfo["pins_nm"]["phi2"][0], p2_ty)
+            p.route(L_M3, [(cb_phi2_rx, p2_ty), (cbx + cbinfo["pins_nm"]["phi2"][0], p2_ty)], 420)
+            p.via_stack(cb_phi2_rx, p2_ty, 42, 46, pad=580)
+
+        p.route(L_M4, [(cb_phi1_rx, 1_877_400), (cb_phi1_rx, n_phi1_y)], 440)
+        p.via_stack(cb_phi1_rx, n_phi1_y, 42, 46, pad=580)
+        p.route(L_M4, [(cb_phi2_rx, 1_878_600), (cb_phi2_rx, n_phi2_y)], 440)
+        p.via_stack(cb_phi2_rx, n_phi2_y, 42, 46, pad=580)
+
+        # Clamped East `cbcm_phi1` (`n_phi1_y = 2_161_000`) & `cbcm_phi2` (`n_phi2_y = 2_162_500`)
+        add_clamped_digital_pin("cbcm_phi1", "INPUT", "east", n_phi1_y, w_tr(SLOT_PHI1), 1_491_500, 2_143_000, 1_490_400)
+        tap_west_m4(SLOT_PHI1, (w_tr(SLOT_PHI1), n_phi1_y))
+
+        add_clamped_digital_pin("cbcm_phi2", "INPUT", "east", n_phi2_y, w_tr(SLOT_PHI2), 1_491_500, 2_150_500, 1_492_500)
+        tap_west_m4(SLOT_PHI2, (w_tr(SLOT_PHI2), n_phi2_y))
+
+        # 10 North Guarded Kelvin Bus pins at `y = 2_797_000`, `x = 1_477_200 + idx * 2_200` (`>= 75.2 um` East of L8!)
+        north_pin_y = macro_h - 3_000
+        north_map_b = (
+            ("F1", cb1_x, cb1_y, cb_blank_info, "fa", 1_880_200),
+            ("S1", cb1_x, cb1_y, cb_blank_info, "sa", 1_881_200),
+            ("S2", cb1_x, cb1_y, cb_blank_info, "sb", 1_882_200),
+            ("F2", cb1_x, cb1_y, cb_blank_info, "fb", 1_883_200),
+            ("F3", cb2_x, cb2_y, cb_mim_info, "fa", 1_950_200),
+            ("S3", cb2_x, cb2_y, cb_mim_info, "sa", 1_951_200),
+            ("S4", cb2_x, cb2_y, cb_mim_info, "sb", 1_952_200),
+            ("F4", cb2_x, cb2_y, cb_mim_info, "fb", 1_953_200),
+        )
+        for k_idx, (top_name, cbx, cby, cbinfo, sub_pin, k_ty) in enumerate(north_map_b):
+            kx = cbx + cbinfo["pins_nm"][sub_pin][0]
+            ky = cby + cbinfo["pins_nm"][sub_pin][1]
+            tr_kx = 1_489_000 + k_idx * 880
+            top_ty = 2_785_200 + k_idx * 920
+            pin_kx = 1_477_200 + k_idx * 2_200
+            drop_tile_m4((kx, ky), kx, k_ty)
+            p.route(L_M3, [(kx, k_ty), (tr_kx, k_ty)], 440)
+            p.via_stack(tr_kx, k_ty, 42, 46, pad=580)
+            p.route(L_M4, [(tr_kx, k_ty), (tr_kx, top_ty)], 440)
+            p.via_stack(tr_kx, top_ty, 42, 46, pad=580)
+            if pin_kx != tr_kx:
+                p.route(L_M3, [(min(pin_kx, tr_kx), top_ty), (max(pin_kx, tr_kx), top_ty)], 420)
+            p.via_stack(pin_kx, top_ty, 36, 42, pad=580)
+            p.route(L_M2, [(pin_kx, top_ty), (pin_kx, north_pin_y)], 440)
+            p.via_stack(pin_kx, north_pin_y, 36, 42, pad=740)
+            add_pin(top_name, pin_kx, north_pin_y, "INOUT", "SIGNAL")
+
+        gx_pin = 1_477_200 + 8 * 2_200  # 1_494_800
+        gs_pin = 1_477_200 + 9 * 2_200  # 1_497_000
+        gs_tap_y = north_pin_y - 4_200
+        p.route(L_M3, [(1_476_600, 2_784_300), (gx_pin, 2_784_300)], 440)
+        p.via_stack(gx_pin, 2_784_300, 36, 42, pad=600)
+        p.route(L_M2, [(gx_pin, 2_784_300), (gx_pin, north_pin_y)], 440)
+        p.via_stack(gx_pin, north_pin_y, 36, 42, pad=740)
+        add_pin("GUARD", gx_pin, north_pin_y, "INOUT", "SIGNAL")
+
+        p.route(L_M2, [(gx_pin, gs_tap_y), (gs_pin, gs_tap_y)], 400)
+        p.box(L_M2, gs_pin - 200, gs_tap_y - 200, gs_pin + 200, north_pin_y + 400)
+        p.box(L_M2_RES, gs_pin - 200, north_pin_y - 3_300, gs_pin + 200, north_pin_y - 1_300)
+        p.via_stack(gs_pin, north_pin_y, 36, 42, pad=740)
+        add_pin("GUARD_SENSE", gs_pin, north_pin_y, "INOUT", "SIGNAL")
+
+        # Band 5B (`y = 2_168_200 .. 2_358_200`): `rf_rg_tl_rcx_bay` (`1,390 x 190 um`)
+        by_5b = 2_168_200
+        top.insert(db.CellInstArray(ext_bay_cell.cell_index(), db.Trans(bx_bay, by_5b)))
+        sv_vss_pt = (bx_bay + ext_bay_pins["vss"][0], by_5b + ext_bay_pins["vss"][1])
+        sv_vdd_pt = (bx_bay + ext_bay_pins["vdd"][0], by_5b + ext_bay_pins["vdd"][1])
+        p.route(L_M3, [(vss_w_x, sv_vss_pt[1]), sv_vss_pt], 720)
+        p.via_stack(vss_w_x, sv_vss_pt[1], 42, 46, pad=760)
+        p.route(L_M3, [(vdd_w_x, sv_vdd_pt[1]), sv_vdd_pt], 720)
+        p.via_stack(vdd_w_x, sv_vdd_pt[1], 42, 46, pad=760)
+        tap_west_m4(SLOT_EN_EXT_B, (bx_bay + ext_bay_pins["osc_en"][0], by_5b + ext_bay_pins["osc_en"][1]))
+        tap_west_m4(SLOT_PHI1, (bx_bay + ext_bay_pins["phi1"][0], by_5b + ext_bay_pins["phi1"][1]))
+        tap_west_m4(SLOT_PHI2, (bx_bay + ext_bay_pins["phi2"][0], by_5b + ext_bay_pins["phi2"][1]))
+        tap_west_m4(SLOT_VDUT, (bx_bay + ext_bay_pins["v_cbcm_dut"][0], by_5b + ext_bay_pins["v_cbcm_dut"][1]))
+        for s in range(8):
+            tap_west_m4(SLOT_S0 + s, (bx_bay + ext_bay_pins[f"s{s}"][0], by_5b + ext_bay_pins[f"s{s}"][1]))
+
+        # Connect `rf_rg_tl_rcx_bay` `v_cbcm_ref` East port down at `x = 1_444_500` to `n_vref_y`
+        sv_vref_pt = (bx_bay + ext_bay_pins["v_cbcm_ref"][0], by_5b + ext_bay_pins["v_cbcm_ref"][1])
+        drop_tile_m4(sv_vref_pt, 1_444_500, n_vref_y)
+        p.route(L_M3, [(e_tr(ESLOT_VREF), n_vref_y), (1_444_500, n_vref_y)], 480)
+
+        for i in range(13):
+            tap_e_ext(4 + i, (bx_bay + ext_bay_pins[f"ext_ro_{i}"][0], by_5b + ext_bay_pins[f"ext_ro_{i}"][1]))
+
+        ext_bay_net_map = {
+            "osc_en": "en_ext_b",
+            "phi1": "cbcm_phi1",
+            "phi2": "cbcm_phi2",
+            "v_cbcm_dut": "v_cbcm_dut",
+            "v_cbcm_ref": "v_cbcm_ref",
+            **{f"s{s}": f"dut_sel[{s}]" for s in range(8)},
+            **{f"ext_ro_{i}": f"osc_ext_{4 + i}" for i in range(13)},
+            "vdd": "VDD",
+            "vss": "VSS",
+        }
+        ext_bay_ports = [ext_bay_net_map[k] for k in ext_bay_pins if k != "size_nm"]
+        top_inst_spice.append(f"Xext_bay {' '.join(ext_bay_ports)} {ext_bay_cell.name}")
+
+        # Band 5C (`y = 2_367_000 .. 2_800_000`): `4` Extended `RF-L` spiral tiles (`>= 75.0 um` keepouts!)
+        by_5c = 2_367_000
+        c5c_vss_y, c5c_vdd_y = 2_358_100, 2_359_150
+        c5c_en_y, c5c_cal_y = 2_360_150, 2_361_100
+        c5c_div_ys = [2_362_050 + k * 950 for k in range(4)]
+
+        p.route(L_M3, [(vss_w_x, c5c_vss_y), (vss_e_x, c5c_vss_y)], 560)
+        p.via_stack(vss_w_x, c5c_vss_y, 42, 46, pad=640)
+        p.via_stack(vss_e_x, c5c_vss_y, 42, 46, pad=640)
+
+        p.route(L_M3, [(vdd_w_x, c5c_vdd_y), (vdd_e_x, c5c_vdd_y)], 560)
+        p.via_stack(vdd_w_x, c5c_vdd_y, 42, 46, pad=640)
+        p.via_stack(vdd_e_x, c5c_vdd_y, 42, 46, pad=640)
+
+        p.route(L_M3, [(w_tr(SLOT_EN_EXT_B), c5c_en_y), (1_130_000, c5c_en_y)], 400)
+        tap_west_m4(SLOT_EN_EXT_B, (w_tr(SLOT_EN_EXT_B), c5c_en_y))
+
+        p.route(L_M3, [(w_tr(SLOT_CAL_EN), c5c_cal_y), (1_130_000, c5c_cal_y)], 400)
+        tap_west_m4(SLOT_CAL_EN, (w_tr(SLOT_CAL_EN), c5c_cal_y))
+
+        ext_tile_xs = (56_000, 437_000, 801_000, 1_121_000)
+        for col, sv_spec in enumerate(SLOT_B_LC_SPECS):
+            cname = sv_spec[0]
+            tw = sv_spec[6]
+            sv_c, sv_p = ext_lc_tiles[cname]
+            tx = ext_tile_xs[col]
+            top.insert(db.CellInstArray(sv_c.cell_index(), db.Trans(tx, by_5c)))
+            kx0, ky0, kx1, ky1 = sv_p["keepout_local_nm"]
+            ko_x0 = 0 if col == 0 else max(0, tx + kx0)
+            ko_y1 = macro_h if col in (0, 1) else min(macro_h, by_5c + ky1)
+            spiral_keepouts.append(db.Box(ko_x0, by_5c + ky0, min(macro_w, tx + kx1), ko_y1))
+
+            drop_tile_m4((tx + sv_p["vss"][0], by_5c + sv_p["vss"][1]), tx - 1_100, c5c_vss_y)
+            drop_tile_m4((tx + sv_p["vdd"][0], by_5c + sv_p["vdd"][1]), tx - 2_200, c5c_vdd_y)
+            drop_tile_m4((tx + sv_p["osc_en"][0], by_5c + sv_p["osc_en"][1]), tx - 3_300, c5c_en_y)
+            drop_tile_m4((tx + sv_p["cal_en"][0], by_5c + sv_p["cal_en"][1]), tx - 4_400 if col > 0 else tx + 1_200, c5c_cal_y)
+
+            d_ty = c5c_div_ys[col]
+            div_drop_x = tx + tw - 1_500
+            drop_tile_m4((tx + sv_p["div_out"][0], by_5c + sv_p["div_out"][1]), div_drop_x, d_ty)
+            p.route(L_M3, [(div_drop_x, d_ty), (e_ext_tr(col), d_ty)], 440)
+            tap_e_ext(col, (e_ext_tr(col), d_ty))
+            top_inst_spice.append(f"X{cname} en_ext_b cal_en osc_ext_{col} VDD VSS {cname}")
 
     top_inst_spice.extend(
         [
@@ -1891,6 +2414,12 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
     for slot, ys in e_spans.items():
         if len(ys) >= 2:
             p.route(L_M4, [(e_tr(slot), min(ys)), (e_tr(slot), max(ys))], 460)
+    for slot, ys in e_ctrl_spans.items():
+        if len(ys) >= 2:
+            p.route(L_M4, [(e_ctrl_tr(slot), min(ys)), (e_ctrl_tr(slot), max(ys))], 420)
+    for slot, ys in e_ext_spans.items():
+        if len(ys) >= 2:
+            p.route(L_M4, [(e_ext_tr(slot), min(ys)), (e_ext_tr(slot), max(ys))], 420)
 
     # -----------------------------------------------------------------------
     # Deterministic FEOL + BEOL Density Fill (respecting 50 um spiral & PDN keepouts!)
@@ -1911,6 +2440,7 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         spiral_keepouts=spiral_keepouts,
         feol_extra_keepouts=sub_los_keepouts,
         m5_pdn_keepouts=m5_pdn_keepouts,
+        balance_beol_38_55=is_slot_b,
     )
 
     gds_path = out_dir / f"{MACRO}.gds"
@@ -1918,9 +2448,15 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
 
     deduped_sub_spice = _dedupe_subckts(spice_blocks)
     pin_order = [pin["name"] for pin in pins]
+    ver_label = "v3-slot-b" if is_slot_b else "v2"
+    spice_title = (
+        f"* {MACRO}: GF180MCU-D v3 Slot B Extended RF & OpenRCX Characterization Macro LVS reference netlist"
+        if is_slot_b
+        else f"* {MACRO}: GF180MCU-D v2 Full Ratified RF Characterization Macro LVS reference netlist"
+    )
     spice_text = "\n".join(
         [
-            f"* {MACRO}: GF180MCU-D v2 Full Ratified RF Characterization Macro LVS reference netlist",
+            spice_title,
             "* Generated deterministically by layout/rf_char_mvp/generate.py",
             *deduped_sub_spice,
             "",
@@ -1931,7 +2467,9 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         ]
     )
     (out_dir / f"{MACRO}.spice").write_text(spice_text)
-    (out_dir / f"{MACRO}.lef").write_text(render_lef(ly, top, pins, macro_w, macro_h))
+    (out_dir / f"{MACRO}.lef").write_text(
+        render_lef(ly, top, pins, macro_w, macro_h, emit_antenna_attrs=is_slot_b)
+    )
     (out_dir / f"{MACRO}.lib").write_text(render_liberty(pins, macro_w, macro_h))
     (out_dir / f"{MACRO}.v").write_text(render_verilog_blackbox(pins, powered=False))
     (out_dir / f"{MACRO}.pnl.v").write_text(render_verilog_blackbox(pins, powered=True))
@@ -1952,11 +2490,48 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
     }
     (out_dir / f"{MACRO}.socket.json").write_text(json.dumps(socket, indent=2) + "\n")
 
-    rf_t_duts = 84 if include_ldmos else 60
-    total_rf_duts = 6 + 5 + 8 + 8 + rf_t_duts + 2 + 4 + 5  # 98 default, 122 with --include-ldmos
+    rf_t_duts = (60 + 24) if is_slot_b else (84 if include_ldmos else 60)
+    slot_b_extra_duts = (4 + 2 + 15 + 3) if is_slot_b else 0  # +4 RF-L, +2 Stacked-TL, +15 OpenRCX, +3 Pad/ESD (+24 R_g in rf_t_duts = +48 total)
+    total_rf_duts = 6 + 5 + 8 + 8 + rf_t_duts + 2 + 4 + 5 + slot_b_extra_duts
+    families_dict: dict[str, object] = {
+        "RF-L": {
+            "spirals": 10 if is_slot_b else 6,
+            "cells": [
+                *(s[0] for s in LC_SPIRAL_SPECS if not s[5]),
+                *((s[0] for s in SLOT_B_LC_SPECS) if is_slot_b else ()),
+            ],
+            "keepout_um": 75.0 if is_slot_b else 50.0,
+        },
+        "RF-V": {"duts": 5, "vco": "rf_v_lc_vco", "decap_pf": 80.0},
+        "RF-TL": {
+            "lines": 10 if is_slot_b else 8,
+            "k1_rings": 10 if is_slot_b else 8,
+            "ref_rings": 2 if is_slot_b else 1,
+        },
+        "RF-SUB": {"pairs": 8, "spacings_um": [50, 100, 200, 500]},
+        "RF-T": {
+            "duts": rf_t_duts,
+            "k1_rings": 20 if is_slot_b else 12,
+            "ref_rings": 5 if is_slot_b else 3,
+            "ldmos_gated": not include_ldmos,
+        },
+        "RF-M": {"duts": 2, "sizes_um": ["10x10", "25x25"]},
+        "RF-S": {"duts": 4, "decap_pf": 250.0},
+        "RF-R": {"duts": 5, "types": ["ppolyf_u", "ppolyf_u_1k", "npolyf_u", "nplus_u", "pplus_u"]},
+        "RF-INFRA": {"cbcm_blank_pair": 1, "osc_mux_channels": 48 if is_slot_b else 32},
+        "DEF": {"def_ms": 4, "def_mc": 4, "def_mim_um2": 3750, "def_go_03v3_um2": 3750, "def_go_06v0_um2": 3750},
+    }
+    if is_slot_b:
+        families_dict["RF-RCX"] = {"combs_m2_m5": 12, "parallel_plates": 3}
+        families_dict["RF-PAD-ESD"] = {
+            "pad_bare_60x60": 1,
+            "pad_esd_60x60": 1,
+            "esd_only_witness": 1,
+        }
     manifest = {
         "macro": MACRO,
-        "version": "v2",
+        "version": ver_label,
+        **({"variant": "slot_b"} if is_slot_b else {}),
         "pdk_variant": "gf180mcuD",
         "metal_stack": "5LM_11K_MIM_OptionB_2fF",
         "include_ldmos": include_ldmos,
@@ -1965,18 +2540,7 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
         "gds_sha256": gds_sha,
         "pin_count": len(pins),
         "rf_dut_count": total_rf_duts,
-        "families": {
-            "RF-L": {"spirals": 6, "cells": [s[0] for s in LC_SPIRAL_SPECS if not s[5]], "keepout_um": 50.0},
-            "RF-V": {"duts": 5, "vco": "rf_v_lc_vco", "decap_pf": 80.0},
-            "RF-TL": {"lines": 8, "k1_rings": 8, "ref_rings": 1},
-            "RF-SUB": {"pairs": 8, "spacings_um": [50, 100, 200, 500]},
-            "RF-T": {"duts": rf_t_duts, "k1_rings": 12, "ref_rings": 3, "ldmos_gated": not include_ldmos},
-            "RF-M": {"duts": 2, "sizes_um": ["10x10", "25x25"]},
-            "RF-S": {"duts": 4, "decap_pf": 250.0},
-            "RF-R": {"duts": 5, "types": ["ppolyf_u", "ppolyf_u_1k", "npolyf_u", "nplus_u", "pplus_u"]},
-            "RF-INFRA": {"cbcm_blank_pair": 1, "osc_mux_channels": 32},
-            "DEF": {"def_ms": 4, "def_mc": 4, "def_mim_um2": 3750, "def_go_03v3_um2": 3750, "def_go_06v0_um2": 3750},
-        },
+        "families": families_dict,
         "standalone_cells": standalone_cells,
         "subcells": sub_infos,
         "density_fill": fill_receipt,
@@ -1987,7 +2551,19 @@ def build_macro(out_dir: Path, *, include_ldmos: bool = False) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output build directory")
+    parser.add_argument("--out", type=Path, default=None, help="Output build directory")
+    parser.add_argument(
+        "--variant",
+        choices=("slot_a", "slot_b", "slot-a", "slot-b"),
+        default="slot_a",
+        help="Macro footprint/content variant: 'slot_a' (1400x2200 um, default) or 'slot_b' (1500x2800 um extended RF/RCX profile)",
+    )
+    parser.add_argument(
+        "--profile",
+        choices=("slot_a", "slot_b", "slot-a", "slot-b"),
+        default=None,
+        help="Alias for --variant ('slot-a' or 'slot-b')",
+    )
     parser.add_argument(
         "--include-ldmos",
         action="store_true",
@@ -1995,7 +2571,9 @@ def main() -> None:
         help="Include 10v0_asym LDMOS (24 DUTs; off by default for stock open_pdks 90e033b shuttle precheck/Magic compatibility; see DR-0001)",
     )
     args = parser.parse_args()
-    manifest = build_macro(args.out, include_ldmos=args.include_ldmos)
+    variant = normalize_variant(args.variant, args.profile)
+    out_dir = args.out if args.out is not None else (DEFAULT_OUT_SLOT_B if variant == "slot_b" else DEFAULT_OUT)
+    manifest = build_macro(out_dir, include_ldmos=args.include_ldmos, variant=variant)
     print(
         f"Generated {manifest['macro']} {manifest['version']} "
         f"({manifest['size_um'][0]:.1f} x {manifest['size_um'][1]:.1f} um = {manifest['area_mm2']} mm^2, "

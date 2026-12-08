@@ -57,6 +57,7 @@ L_M2_RES = (110, 12)
 L_M3_RES = (110, 13)
 L_M4_RES = (110, 14)
 L_M5_RES = (110, 15)
+L_DIODE_MK = (115, 5)
 
 L_CAP_MK = (117, 5)
 L_MIM_L_MK = (117, 10)
@@ -506,6 +507,7 @@ def draw_mos_array(
     nf: int,
     *,
     sd_w: int = 560,
+    double_sided_gate: bool = False,
 ) -> dict[str, object]:
     """Draw an `nf`-finger MOSFET of `model` at `(ox, oy)` (bottom-left of active COMP)
     and return Metal3 terminal coordinates `{'D', 'G', 'S', 'B', 'PSUB', 'bbox'}`."""
@@ -596,6 +598,33 @@ def draw_mos_array(
         s_bus_y = nat_y0 - 700
         d_bus_y = gate_y1 + 1_300
         tap_y0, tap_y1 = nat_y0 - 2_400, nat_y0 - 1_800
+    elif double_sided_gate:
+        if wf_nm < 4_000:
+            raise ValueError(f"double_sided_gate requires wf_nm >= 4000, got {wf_nm}")
+        gate_y0, gate_y1 = cy1 + 360, cy1 + 960
+        gate_bot_y0, gate_bot_y1 = cy0 - 960, cy0 - 360
+        g_cy = snap5((gate_y0 + gate_y1) // 2)
+        g_bot_cy = snap5((gate_bot_y0 + gate_bot_y1) // 2)
+        p.box(imp, cx0 - 260, gate_bot_y0 - 260, cx1 + 260, gate_y1 + 260)
+        for f in range(nf):
+            gx0 = cx0 + sd_w + f * pitch
+            p.box(L_POLY2, gx0, gate_bot_y0, gx0 + l_nm, gate_y1)
+        tx0, tx1 = cx0 + sd_w, cx0 + sd_w + (nf - 1) * pitch + l_nm
+        p.box(L_POLY2, tx0, gate_y0, tx1, gate_y1)
+        p.box(L_POLY2, tx0, gate_bot_y0, tx1, gate_bot_y1)
+        p.contacts_row(tx0 + 140, tx1 - 140, g_cy)
+        p.contacts_row(tx0 + 140, tx1 - 140, g_bot_cy)
+        g_pin_x = snap5(cx0 - 650)
+        g_ring_r = snap5(cx1 + 650)
+        p.box(L_M1, g_pin_x - 250, gate_y0, g_ring_r + 250, gate_y1)
+        p.box(L_M1, g_pin_x - 250, gate_bot_y0, g_ring_r + 250, gate_bot_y1)
+        p.box(L_M1, g_pin_x - 250, gate_bot_y0, g_pin_x + 250, gate_y1)
+        p.box(L_M1, g_ring_r - 250, gate_bot_y0, g_ring_r + 250, gate_y1)
+        p.via_stack(g_pin_x, g_cy, 34, 42)
+
+        s_bus_y = gate_bot_y0 - 1_200
+        d_bus_y = gate_y1 + 1_300
+        tap_y0, tap_y1 = s_bus_y - 1_700, s_bus_y - 1_100
     else:
         poly_ext = 360 if is_thick else 280
         gate_y0, gate_y1 = cy1 + 360, cy1 + 960
@@ -624,43 +653,63 @@ def draw_mos_array(
 
     s_xs, d_xs = [], []
     mid_y = snap5((cy0 + cy1) // 2)
-    for k in range(nf + 1):
-        scx = snap5(cx0 + k * pitch + sd_w // 2)
-        p.contacts_col(scx, cy0 + 160, cy1 - 160)
-        if k % 2 == 0:
-            s_xs.append(scx)
-            p.box(L_M1, scx - 190, s_bus_y - 250, scx + 190, cy1 - 100)
-        else:
-            d_xs.append(scx)
+    if double_sided_gate and not is_nvt:
+        s_via_y = snap5(cy0 + 1_100)
+        d_via_y = snap5(cy1 - 1_100)
+        for k in range(nf + 1):
+            scx = snap5(cx0 + k * pitch + sd_w // 2)
+            p.contacts_col(scx, cy0 + 160, cy1 - 160)
             p.box(L_M1, scx - 190, cy0 + 100, scx + 190, cy1 - 100)
-            p.via_stack(scx, mid_y, 34, 36, pad=500)
-            p.box(L_M2, scx - 210, mid_y - 250, scx + 210, d_bus_y + 250)
+            if k % 2 == 0:
+                s_xs.append(scx)
+                p.via_stack(scx, s_via_y, 34, 36, pad=500)
+                p.box(L_M2, scx - 210, s_bus_y - 250, scx + 210, s_via_y + 250)
+            else:
+                d_xs.append(scx)
+                p.via_stack(scx, d_via_y, 34, 36, pad=500)
+                p.box(L_M2, scx - 210, d_via_y - 250, scx + 210, d_bus_y + 250)
+        s_cx = snap5(cx0 - 1_900)
+        p.box(L_M2, min(s_cx, min(s_xs)) - 250, s_bus_y - 250, max(s_xs) + 250, s_bus_y + 250)
+        p.via_stack(s_cx, s_bus_y, 36, 42)
+    else:
+        for k in range(nf + 1):
+            scx = snap5(cx0 + k * pitch + sd_w // 2)
+            p.contacts_col(scx, cy0 + 160, cy1 - 160)
+            if k % 2 == 0:
+                s_xs.append(scx)
+                p.box(L_M1, scx - 190, s_bus_y - 250, scx + 190, cy1 - 100)
+            else:
+                d_xs.append(scx)
+                p.box(L_M1, scx - 190, cy0 + 100, scx + 190, cy1 - 100)
+                p.via_stack(scx, mid_y, 34, 36, pad=500)
+                p.box(L_M2, scx - 210, mid_y - 250, scx + 210, d_bus_y + 250)
 
-    p.box(L_M1, min(s_xs) - 250, s_bus_y - 250, max(s_xs) + 250, s_bus_y + 250)
-    s_cx = snap5(cx0 - 1_200)
-    p.route(L_M1, [(s_cx, s_bus_y), (s_xs[0], s_bus_y)], 500)
-    p.via_stack(s_cx, s_bus_y, 34, 42)
+        p.box(L_M1, min(s_xs) - 250, s_bus_y - 250, max(s_xs) + 250, s_bus_y + 250)
+        s_cx = snap5(cx0 - 1_200)
+        p.route(L_M1, [(s_cx, s_bus_y), (s_xs[0], s_bus_y)], 500)
+        p.via_stack(s_cx, s_bus_y, 34, 42)
 
     d_cx = snap5(max(d_xs[-1], g_pin_x + 1_500))
     p.box(L_M2, min(d_xs) - 250, d_bus_y - 250, max(max(d_xs), d_cx) + 250, d_bus_y + 250)
     p.via_stack(d_cx, d_bus_y, 36, 42)
 
     # Full-width well / substrate tap strip extending to b_cx >= d_cx + 1_500
-    b_cx = snap5(max(cx1, d_cx + 1_500))
+    b_cx = snap5(max(cx1 + (900 if double_sided_gate else 0), d_cx + 1_500))
+    x_enc_lo = min(cx0, s_cx - 300) if double_sided_gate else cx0
     p.box(L_COMP, cx0, tap_y0, b_cx + 300, tap_y1)
     p.box(tap_imp, cx0 - 220, tap_y0 - 220, b_cx + 520, tap_y1 + 220)
     if is_pmos and not is_nvt:
         nw_margin = 1_100 if is_thick else 800
-        p.box(L_NWELL, cx0 - nw_margin, tap_y0 - nw_margin, b_cx + 300 + nw_margin, d_bus_y + nw_margin)
+        p.box(L_NWELL, x_enc_lo - nw_margin, tap_y0 - nw_margin, b_cx + 300 + nw_margin, d_bus_y + nw_margin)
     if is_thick and not is_nvt:
         dg_margin = 1_600
-        p.box(L_DUALGATE, cx0 - dg_margin, tap_y0 - dg_margin, b_cx + 300 + dg_margin, d_bus_y + dg_margin)
+        p.box(L_DUALGATE, x_enc_lo - dg_margin, tap_y0 - dg_margin, b_cx + 300 + dg_margin, d_bus_y + dg_margin)
     b_cy = snap5((tap_y0 + tap_y1) // 2)
     p.contacts_row(cx0 + 200, b_cx + 100, b_cy)
     p.box(L_M1, cx0, tap_y0, b_cx + 300, tap_y1)
     p.via_stack(b_cx, b_cy, 34, 42)
 
-    bx0 = cx0 - (3_200 if is_nvt else (1_600 if is_thick else 1_000))
+    bx0 = x_enc_lo - (3_200 if is_nvt else (1_600 if is_thick else 1_000))
     by0 = tap_y0 - (1_600 if is_thick else 1_000)
     bx1 = b_cx + 300 + (3_200 if is_nvt else (1_600 if is_thick else 1_000))
     by1 = d_bus_y + (1_600 if is_thick else 1_000)
@@ -738,6 +787,42 @@ def draw_option_b_mim(
         p.box(L_M5, top_x - 600, y0 + l_nm - 400, top_x + 600, top_m3[1] + 600)
         p.via_stack(top_m3[0], top_m3[1], 42, 81, pad=900)
     return {"top_m5": (top_x, top_y), "top_m3": top_m3, "bot_m3": (bot_x, bot_y)}
+
+
+def draw_ant_diode_m3(
+    p: Pen,
+    ox: int,
+    oy: int,
+    tag: str,
+    sig_net: str,
+    vss_net: str = "vss",
+) -> tuple[tuple[int, int], tuple[int, int], str]:
+    """Draw a compact `2 x 2 um` (`A = 4p, P = 8u`) `diode_nd2ps_06v0` reverse-biased `n+/p-sub`
+    antenna protection clamp promoted directly `Contact -> Metal1 -> Via1 -> Metal2 -> Via2 -> Metal3`
+    (zero `Metal4` hop so `Metal3` trunks have `4.0 um^2` active diode area at the `Metal3` etch step).
+    Returns `(sig_m3_pt, vss_m3_pt, spice_card)`.
+    """
+    p.box(L_COMP, ox, oy, ox + 2_000, oy + 2_000)
+    p.box(L_NPLUS, ox - 260, oy - 260, ox + 2_260, oy + 2_260)
+    p.box(L_DIODE_MK, ox, oy, ox + 2_000, oy + 2_000)
+    for dx in (650, 1_350):
+        for dy in (650, 1_350):
+            p.square(L_CONTACT, ox + dx, oy + dy, 220)
+    p.box(L_M1, ox + 200, oy + 200, ox + 1_800, oy + 1_800)
+    sig_pt = (ox + 1_000, oy + 1_000)
+    p.via_stack(sig_pt[0], sig_pt[1], 34, 42, pad=620)
+
+    p.box(L_COMP, ox, oy - 2_000, ox + 2_000, oy - 1_200)
+    p.box(L_PPLUS, ox - 260, oy - 2_260, ox + 2_260, oy - 940)
+    for dx in (650, 1_350):
+        p.square(L_CONTACT, ox + dx, oy - 1_600, 220)
+    p.box(L_M1, ox + 100, oy - 2_000, ox + 1_900, oy - 1_200)
+    vss_pt = (ox + 1_000, oy - 1_600)
+    p.via_stack(vss_pt[0], vss_pt[1], 34, 42, pad=620)
+
+    p.box(L_DUALGATE, ox - 800, oy - 2_800, ox + 2_800, oy + 2_800)
+    return sig_pt, vss_pt, f"Dant_{tag} {vss_net} {sig_net} diode_nd2ps_06v0 A=4p P=8u"
+
 
 
 def build_mim_decap_bank_cell(
@@ -834,18 +919,21 @@ def draw_moscap_array(
     finger_l: int,
     nf: int,
 ) -> dict[str, object]:
-    """Draw multi-finger MOSCAP / accumulation varactor (`finger_l >= 1000` for `DF.1c`)."""
+    """Draw multi-finger MOSCAP / varactor (`finger_l >= 1000` for `DF.1c`), Foundry `gf180mcu.lvs` + `klt lvs` clean."""
     p = Pen(ly, cell)
     is_thick = "06v0" in kind
     is_pmos_b = kind == "cap_pmos_03v3_b"
+    is_pmos_nw = kind in ("cap_pmos_03v3", "cap_pmos_06v0")
+    is_nmos_pw = kind in ("cap_nmos_03v3", "cap_nmos_06v0")
     in_nwell = kind in ("cap_nmos_03v3_b", "cap_nmos_06v0_b")
-    implant = L_PPLUS if is_pmos_b else L_NPLUS
+    implant = L_PPLUS if (is_pmos_b or is_pmos_nw) else L_NPLUS
 
     sd_w = 560
     pitch = sd_w + finger_l
     comp_w = nf * pitch + sd_w
     cx0, cy0 = snap5(ox), snap5(oy)
     cx1, cy1 = cx0 + comp_w, cy0 + finger_w
+    gt_y0, gt_y1 = cy1 + 500, cy1 + 1_100
 
     vdd_pin = None
     vss_pin = None
@@ -880,16 +968,30 @@ def draw_moscap_array(
         vss_pin = (gr_x, snap5((dnw_y0 + dnw_y1) // 2))
         p.via_stack(vss_pin[0], vss_pin[1], 34, 42)
 
+    if is_nmos_pw:
+        # Foundry `gf180mcu.lvs` (`moscap_extraction.lvs`) requires `LVPWELL (204/0)` as `'P2' => lvpwell_con`.
+        p.box(L_LVPWELL, cx0 - 1_000, cy0 - 4_000, cx1 + 1_000, gt_y1 + 800)
     if in_nwell:
         p.box(L_NWELL, cx0 - 1_400, cy0 - 1_800, cx1 + 1_400, cy1 + 2_200)
+    if is_pmos_nw:
+        nt_y0, nt_y1 = cy0 - 2_800, cy0 - 2_200
+        p.box(L_NWELL, cx0 - 1_200, nt_y0 - 1_200, cx1 + 1_200, gt_y1 + 1_200)
+        p.box(L_COMP, cx0, nt_y0, cx1, nt_y1)
+        p.box(L_NPLUS, cx0 - 260, nt_y0 - 260, cx1 + 260, nt_y1 + 260)
+        p.contacts_row(cx0 + 200, cx1 - 200, snap5((nt_y0 + nt_y1) // 2))
+        p.box(L_M1, cx0, nt_y0, cx1, nt_y1)
+        vdd_pin = (snap5(cx0 + 200), snap5((nt_y0 + nt_y1) // 2))
+        p.via_stack(vdd_pin[0], vdd_pin[1], 34, 42)
     if is_thick:
-        p.box(L_DUALGATE, cx0 - 2_000, cy0 - 4_200, cx1 + 2_000, cy1 + 2_400)
+        dg_y0 = cy0 - 6_800 if is_pmos_nw else cy0 - 4_200
+        p.box(L_DUALGATE, cx0 - 2_000, dg_y0, cx1 + 2_000, gt_y1 + 1_600)
 
     p.box(L_COMP, cx0, cy0, cx1, cy1)
-    p.box(implant, cx0 - 300, cy0 - 800, cx1 + 300, cy1 + 800)
+    imp_y0 = cy0 - 650 if is_pmos_nw else cy0 - 800
+    imp_y1 = gt_y1 + 260 if is_pmos_nw else cy1 + 800
+    p.box(implant, cx0 - 300, imp_y0, cx1 + 300, imp_y1)
     p.box(L_MOS_CAP_MK, cx0 - 400, cy0 - 900, cx1 + 400, cy1 + 900)
 
-    gt_y0, gt_y1 = cy1 + 500, cy1 + 1_100
     for f in range(nf):
         gx0 = cx0 + sd_w + f * pitch
         p.box(L_POLY2, gx0, cy0 - 400, gx0 + finger_l, gt_y1)
@@ -913,7 +1015,7 @@ def draw_moscap_array(
     p.via_stack(b_cx, b_y, 34, 42)
 
     if not is_pmos_b:
-        pt_y0, pt_y1 = cy0 - 3_400, cy0 - 2_800
+        pt_y0, pt_y1 = (cy0 - 6_200, cy0 - 5_600) if is_pmos_nw else (cy0 - 3_400, cy0 - 2_800)
         p.box(L_COMP, cx0, pt_y0, cx1, pt_y1)
         p.box(L_PPLUS, cx0 - 200, pt_y0 - 200, cx1 + 200, pt_y1 + 200)
         p.contacts_row(cx0 + 200, cx1 - 200, snap5((pt_y0 + pt_y1) // 2))

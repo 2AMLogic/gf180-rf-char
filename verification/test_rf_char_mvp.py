@@ -18,6 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 MVP_DIR = ROOT / "layout" / "rf_char_mvp"
 BUILD_DIR = MVP_DIR / "build"
+BUILD_SLOT_B_DIR = MVP_DIR / "build_slot_b"
 
 
 def _klt_python() -> str:
@@ -158,6 +159,8 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
             assert rep["native_open_pdks_klayout_drc"]["waivers"] == 0
         if rep["foundry_rf_r_lvs"]["status"] != "skipped":
             assert rep["foundry_rf_r_lvs"]["status"] == "match"
+        if rep["foundry_moscap_lvs"]["status"] != "skipped":
+            assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
         assert rep["lvs"]["counts"]["devices"]["matched"] == 6779
         assert rep["lvs"]["counts"]["nets"]["matched"] == 2445
@@ -166,4 +169,55 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
         assert rep["socket_lef_and_liberty"]["size_um"] == [1400.0, 2200.0]
         assert rep["socket_lef_and_liberty"]["pin_count"] == 83
+        assert rep["socket_lef_and_liberty"]["pg_pin_obs_overlap_um2"] == 0.0
+        assert rep["socket_lef_and_liberty"]["signal_pin_obs_overlap_um2"] == 0.0
+        assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 81
+
+
+def test_rf_char_block_slot_b_expansion() -> None:
+    if shutil.which("klt") is None:
+        pytest.skip("klt binary not on PATH")
+
+    py = _klt_python()
+    with tempfile.TemporaryDirectory() as td:
+        out_dir = Path(td) / "build_slot_b"
+        proc = subprocess.run(
+            [py, str(MVP_DIR / "verify.py"), "--variant", "slot_b", "--build", str(out_dir)],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode == 0, f"verify.py --variant slot_b failed:\n{proc.stdout}\n{proc.stderr}"
+
+        rep = json.loads((out_dir / "verification_report.json").read_text())
+        committed = json.loads((BUILD_SLOT_B_DIR / "verification_report.json").read_text())
+        manifest = json.loads((BUILD_SLOT_B_DIR / "manifest.json").read_text())
+        assert (BUILD_SLOT_B_DIR / "rf_char_block.lib").exists()
+        assert (BUILD_SLOT_B_DIR / "rf_char_block.pnl.v").exists()
+        assert rep["version"] == "v3-slot-b"
+        assert rep["variant"] == "slot_b"
+        assert manifest["rf_dut_count"] == 146
+        if rep["toolchain"].get("klayout_python_version") == committed["toolchain"].get("klayout_python_version"):
+            assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
+        assert rep["cob_passivation_check"]["layer_37_0_shapes"] == 0
+        assert rep["cob_passivation_check"]["ldmos_210_226_shapes"] == 0
+        assert rep["cob_passivation_check"]["m5_pdn_corridor_shapes"] == 0
+        assert rep["drc"]["top"]["status"] == "clean"
+        assert rep["drc"]["top"]["violations"] == 0
+        assert len(rep["drc"]["cells"]) == 23
+        if rep["native_open_pdks_klayout_drc"]["status"] != "skipped":
+            assert rep["native_open_pdks_klayout_drc"]["violations"] == 0
+            assert rep["native_open_pdks_klayout_drc"]["waivers"] == 0
+        for mlayer in ("Metal1", "Metal2", "Metal3", "Metal4", "Metal5"):
+            assert 38.0 <= rep["density_pct"][mlayer] <= 55.0
+        if rep["foundry_moscap_lvs"]["status"] != "skipped":
+            assert rep["foundry_moscap_lvs"]["status"] == "match"
+        assert rep["lvs"]["status"] == "match"
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 9748
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 3655
+        assert rep["lvs"]["counts"]["pins"]["matched"] == 83
+        assert rep["socket_lef_and_liberty"]["status"] == "pass"
+        assert rep["socket_lef_and_liberty"]["size_um"] == [1500.0, 2800.0]
+        assert rep["socket_lef_and_liberty"]["pin_count"] == 83
+        assert rep["socket_lef_and_liberty"]["pg_pin_obs_overlap_um2"] == 0.0
+        assert rep["socket_lef_and_liberty"]["signal_pin_obs_overlap_um2"] == 0.0
         assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 81
