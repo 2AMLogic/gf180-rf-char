@@ -8,3 +8,4 @@ GF180MCU-D corner bundles, the `RfCharExtensions` evidence schema, and the
 `benches/<family>/` holds one directory per structure family, each with the
 experiments that settle its readout; their `records/` are append-only evidence.
 Started so far: [`benches/rf_infra/`](benches/rf_infra/README.md) (issue #8).
+Also started: `benches/rf_t/` — the `RF-T` measurability benches run through `klt sim` (fleet for corner and Monte Carlo sweeps), with append-only evidence records (see [benches/rf_t/README.md](benches/rf_t/README.md)).

@@ -18,6 +18,10 @@ sim/*/_selftest/
 flow/build/
 # standalone subcell GDS scratch (regenerated & DRC-checked by layout/rf_char_mvp/verify.py)
 layout/rf_char_mvp/build/cells/
+layout/rf_t/build/cells/
+layout/rf_t/build/pcells/
+layout/rf_t/build/*.gds
+sim/benches/rf_t/runs/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>
@@ -119,3 +123,4 @@ layout/rf_infra/build/cells/
 !sim/*/*/*/corners/**/*.log
 sim/*/*/*/_build/
 sim/*/*/*/_selftest/
+sim/benches/rf_t/nominal/

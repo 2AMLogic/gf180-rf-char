@@ -6,3 +6,4 @@ is the `klt` pin every runner checks first (`toolchain_pin.py`).
 
 - [`rf_char_mvp/`](rf_char_mvp/README.md) — the `rf_char_block` MVP slice v1 macro
 - [`rf_infra/`](rf_infra/README.md) — the `RF-INFRA` analog cells (issue #8)
+- [`rf_t/`](rf_t/README.md) — the `RF-T` MOSFET structure generators (84 DUTs as DC Kelvin, CBCM and `K = 1` ring cells, 252/252 DRC-clean and LVS-matched)
