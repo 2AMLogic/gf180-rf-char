@@ -15,8 +15,28 @@
 //   | Addr | Name    | R/W | Reset | Description                                     |
 //   |------|---------|-----|-------|-------------------------------------------------|
 //   | 0x00 | RF_CTRL | R/W | 0x00  | [0]=MEAS_EN, [1]=RO3V3_EN, [2]=RO6V0_EN, [3]=CAL|
-//   | 0x01 | DUT_SEL | R/W | 0x00  | [7:0]=local structure / defect-section index    |
-//   | 0x02 | RF_ID   | R   | 0x52  | 'R' (0x52) silicon signature for rf-char MVP v1 |
+//   | 0x01 | DUT_SEL | R/W | 0x00  | Unified 8-bit RF DUT / osc / substrate selector |
+//   | 0x02 | RF_ID   | R   | 0x52  | 'R' (0x52) silicon signature for gf180-rf-char  |
+//
+// `DUT_SEL[7:0]` decode inside `rf_char_block` v2:
+//   - Per-DUT 1:1 CBCM mode (`DUT_SEL[7] == 1'b0`, `0x00..0x7F`; parked OFF for `0x80..0xFF`):
+//       `0x00..0x03`: `RF-S` MOSCAPs (`s3_10, s3_25, s6_10, s6_25`)
+//       `0x04..0x07`: `RF-V` accumulation varactors (`vn10, vn40, vn6, vp3`)
+//       `0x08..0x0C`: `RF-R` unsalicided resistors (`ppolyf_u, ppolyf_u_1k, npolyf_u, nplus_u, pplus_u`)
+//       `0x0E`:       `RF-L` `dC_ref` MIM replica
+//       `0x10..0x17`: `RF-T` `nfet_03v3` (8 CBCM geometries)
+//       `0x20..0x29`: `RF-T` `pfet_03v3` (10 CBCM geometries)
+//       `0x30..0x37`: `RF-T` `nfet_06v0` (8 CBCM geometries)
+//       `0x40..0x49`: `RF-T` `pfet_06v0` (10 CBCM geometries)
+//       `0x50..0x59`: `RF-T` `nfet_06v0_nvt` (10 CBCM geometries)
+//       `0x60..0x6B`, `0x70..0x7B`: opt-in `--include-ldmos` `10v0_asym` LDMOS
+//   - Oscillator mux & `RF-SUB` per-pair mode (`DUT_SEL[5]=DIV4_EN`, `DUT_SEL[4:0]=CH_SEL`):
+//       `DUT_SEL[7:6] == 2'b00`: `RF-L` (`ch 0..5`) & `RF-V` VCO (`ch 6`) enabled when `MEAS_EN=1`
+//       `DUT_SEL[7:6] == 2'b01`: `RF-TL` 8 loaded + 1 ref rings (`ch 8..16`) enabled when `MEAS_EN=1`
+//       `DUT_SEL[7:6] == 2'b10`: `RF-T` 15 `K=1` rings (`ch 17..31`) enabled when `MEAS_EN=1`
+//       `DUT_SEL[7:6] == 2'b11`: `RF-SUB` individual pair `k = DUT_SEL[2:0]` (`0..7`: `b50..b500, i50..i500`)
+//                                victim detector selected onto `sub_det_out` (`MEAS_EN=0` dark baseline;
+//                                `MEAS_EN=1` drives pair `k` aggressor & `/32` `ch 7` at `0xC7`/`0xE7`)
 
 `default_nettype none
 
