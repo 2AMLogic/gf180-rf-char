@@ -116,6 +116,22 @@ def spice_u(nm: int) -> str:
     return f"{s}u"
 
 
+def insert_region_sorted(shapes: db.Shapes, reg: db.Region) -> None:
+    """Insert `reg` polygons into `shapes` in canonical lexicographical coordinate order
+    so GDSII byte streams are identical across C++ standard libraries (`libc++` vs `libstdc++`).
+    """
+    items: list[tuple[tuple[int, int, int, int, int], db.Box | db.Polygon]] = []
+    for poly in reg.each():
+        bb = poly.bbox()
+        if poly.is_box():
+            items.append(((bb.bottom, bb.left, bb.top, bb.right, 4), bb))
+        else:
+            items.append(((bb.bottom, bb.left, bb.top, bb.right, poly.num_points()), poly))
+    items.sort(key=lambda item: item[0])
+    for _, geom in items:
+        shapes.insert(geom)
+
+
 def write_deterministic_gds(layout: db.Layout, path: Path) -> str:
     opts = db.SaveLayoutOptions()
     opts.gds2_write_timestamps = False
@@ -142,7 +158,7 @@ class Pen:
     def region(self, layer: tuple[int, int] | int, reg: db.Region) -> None:
         info = layer if isinstance(layer, tuple) else (layer, 0)
         dx, dy = self.offset
-        self.cell.shapes(self.layout.layer(*info)).insert(reg.moved(dx, dy))
+        insert_region_sorted(self.cell.shapes(self.layout.layer(*info)), reg.moved(dx, dy))
 
     def square(self, layer: tuple[int, int] | int, cx: int, cy: int, size: int) -> db.Box:
         h = size // 2
@@ -404,6 +420,7 @@ def get_or_build_ldpmos_pair_cell(
     c = ly.create_cell(cname)
     p = Pen(ly, c)
     p.box(L_DNWELL, -dnw_x, -dnw_y, dnw_x, dnw_y)
+    p.box(L_NWELL, -dnw_x, -dnw_y, dnw_x, dnw_y)
     p.box(L_DUALGATE, -dg_x, -dg_y, dg_x, dg_y)
     p.box(L_LDMOS_XTOR, -dg_x, -dg_y, dg_x, dg_y)
 
@@ -1503,3 +1520,699 @@ def build_mux2_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]],
     p.route(L_M3, [(po_d, 10_000), (w_cell - 1_400, 10_000)], 500)
 
     return c, pins, spice
+
+
+def _init_logic_cell_rails(p: Pen, w_cell: int, vss_y: int = 2_000, vdd_y: int = 18_000) -> None:
+    """Draw standard 20 um-tall 3.3 V CMOS Nwell + VDD/VSS M1/M3 rails."""
+    p.box(L_NWELL, 400, 10_600, w_cell - 400, 19_400)
+
+    p.box(L_COMP, 1_000, 17_700, w_cell - 1_000, 18_300)
+    p.box(L_NPLUS, 800, 17_500, w_cell - 800, 18_500)
+    p.contacts_row(1_200, w_cell - 1_200, vdd_y, pitch=1_200)
+    p.box(L_M1, 800, 17_550, w_cell - 800, 18_450)
+    p.box(L_M3, 800, 17_550, w_cell - 800, 18_450)
+    p.via_stack(1_200, vdd_y, 34, 42)
+    p.via_stack(w_cell - 1_200, vdd_y, 34, 42)
+
+    p.box(L_COMP, 1_000, 1_700, w_cell - 1_000, 2_300)
+    p.box(L_PPLUS, 800, 1_500, w_cell - 800, 2_500)
+    p.contacts_row(1_200, w_cell - 1_200, vss_y, pitch=1_200)
+    p.box(L_M1, 800, 1_550, w_cell - 800, 2_450)
+    p.box(L_M3, 800, 1_550, w_cell - 800, 2_450)
+    p.via_stack(1_200, vss_y, 34, 42)
+    p.via_stack(w_cell - 1_200, vss_y, 34, 42)
+
+
+def _draw_logic_pair(p: Pen, xl: int, is_p: bool, gl: int = 280) -> tuple[int, int, int, int, int]:
+    pm_y0, pm_y1 = 12_400, 16_400
+    nm_y0, nm_y1 = 4_000, 6_000
+    pg_y, ng_y = pm_y0 - 800, nm_y1 + 800
+    sd = 1_400
+    y0, y1 = (pm_y0, pm_y1) if is_p else (nm_y0, nm_y1)
+    imp = L_PPLUS if is_p else L_NPLUS
+    w2 = 3 * sd + 2 * gl
+    p.box(L_COMP, xl, y0, xl + w2, y1)
+    p.box(imp, xl - 200, y0 - 240, xl + w2 + 200, y1 + 240)
+    g1x, g2x = xl + sd, xl + 2 * sd + gl
+    gy0, gy1 = (y0 - 1_100, y1 + 300) if is_p else (y0 - 300, y1 + 1_100)
+    p.box(L_POLY2, g1x, gy0, g1x + gl, gy1)
+    p.box(L_POLY2, g2x, gy0, g2x + gl, gy1)
+    c0, c1, c2 = xl + sd // 2, xl + sd + gl + sd // 2, xl + 2 * sd + 2 * gl + sd // 2
+    for cx in (c0, c1, c2):
+        p.contacts_col(cx, y0 + 200, y1 - 200)
+        p.box(L_M1, cx - 180, y0, cx + 180, y1)
+    gc1, gc2 = g1x + gl // 2, g2x + gl // 2
+    gy = pg_y if is_p else ng_y
+    for gcx in (gc1, gc2):
+        p.box(L_POLY2, gcx - 260, gy - 300, gcx + 260, gy + 300)
+        p.square(L_CONTACT, gcx, gy, 220)
+        p.box(L_M1, gcx - 240, gy - 240, gcx + 240, gy + 240)
+    return c0, gc1, c1, gc2, c2
+
+
+def _draw_logic_single(p: Pen, xl: int, is_p: bool, gl: int = 280) -> tuple[int, int, int]:
+    pm_y0, pm_y1 = 12_400, 16_400
+    nm_y0, nm_y1 = 4_000, 6_000
+    pg_y, ng_y = pm_y0 - 800, nm_y1 + 800
+    sd = 1_400
+    y0, y1 = (pm_y0, pm_y1) if is_p else (nm_y0, nm_y1)
+    imp = L_PPLUS if is_p else L_NPLUS
+    w1 = 2 * sd + gl
+    p.box(L_COMP, xl, y0, xl + w1, y1)
+    p.box(imp, xl - 200, y0 - 240, xl + w1 + 200, y1 + 240)
+    gx = xl + sd
+    gy0, gy1 = (y0 - 1_100, y1 + 300) if is_p else (y0 - 300, y1 + 1_100)
+    p.box(L_POLY2, gx, gy0, gx + gl, gy1)
+    c0, c1 = xl + sd // 2, xl + sd + gl + sd // 2
+    for cx in (c0, c1):
+        p.contacts_col(cx, y0 + 200, y1 - 200)
+        p.box(L_M1, cx - 180, y0, cx + 180, y1)
+    gc = gx + gl // 2
+    gy = pg_y if is_p else ng_y
+    p.box(L_POLY2, gc - 260, gy - 300, gc + 260, gy + 300)
+    p.square(L_CONTACT, gc, gy, 220)
+    p.box(L_M1, gc - 240, gy - 240, gc + 240, gy + 240)
+    return c0, gc, c1
+
+
+def _m2_to_m3(p: Pen, x: int, y_m1: int, y_m3: int) -> None:
+    if y_m1 == y_m3:
+        p.via_stack(x, y_m3, 34, 42, pad=540)
+    else:
+        p.via_stack(x, y_m1, 34, 36, pad=500)
+        p.route(L_M2, [(x, y_m1), (x, y_m3)], 540 if abs(y_m1 - y_m3) < 900 else 340)
+        p.via_stack(x, y_m3, 36, 42, pad=540)
+
+
+def build_inv_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
+    """Build compact 3.3 V CMOS inverter cell (`rf_inv_cell`, `9.0 x 20.0 um`, 2 transistors)."""
+    cname = "rf_inv_cell"
+    existing = ly.cell(cname)
+    w_cell = 9_000
+    vss_y, vdd_y = 2_000, 18_000
+    pins = {
+        "a": (1_200, 9_200),
+        "y": (w_cell - 1_200, 10_400),
+        "vdd": (1_200, vdd_y),
+        "vss": (1_200, vss_y),
+        "size_nm": (w_cell, 20_000),
+    }
+    spice = [
+        f".subckt {cname} a y vdd vss",
+        "Xmp y a vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn y a vss vss nfet_03v3 w=2u l=0.28u",
+        ".ends",
+    ]
+    if existing is not None:
+        return existing, pins, spice
+
+    c = ly.create_cell(cname)
+    p = Pen(ly, c)
+    _init_logic_cell_rails(p, w_cell)
+    ps, pg, pd = _draw_logic_single(p, 2_800, True)
+    ns, ng, nd = _draw_logic_single(p, 2_800, False)
+    p.box(L_M1, ps - 180, 16_400, ps + 180, vdd_y)
+    p.box(L_M1, ns - 180, vss_y, ns + 180, 4_000)
+    p.box(L_M1, pg - 180, 6_800, pg + 180, 11_600)
+    p.box(L_M1, pd - 180, 6_000, pd + 180, 12_400)
+    p.via_stack(pg, 9_200, 34, 42, pad=540)
+    p.route(L_M3, [(1_200, 9_200), (pg, 9_200)], 440)
+    p.via_stack(pd, 10_400, 34, 42, pad=540)
+    p.route(L_M3, [(pd, 10_400), (w_cell - 1_200, 10_400)], 440)
+    return c, pins, spice
+
+
+def build_bank_clk_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
+    """Build 4-input static CMOS bank/pair decoder + dual clock gate (`rf_bank_clk_cell`, `44 x 20 um`):
+      `en = b0 & b1 & b2 & b3` (`NAND2` + `NAND2` -> `NOR2`),
+      `phi1_g = phi1 & en` (`NAND2` + `INV`), `phi2_g = phi2 & en` (`NAND2` + `INV`).
+    """
+    cname = "rf_bank_clk_cell"
+    existing = ly.cell(cname)
+    w_cell = 44_000
+    vss_y, vdd_y = 2_000, 18_000
+    pins = {
+        "b0": (1_200, 3_100),
+        "b1": (1_200, 4_250),
+        "b2": (1_200, 5_400),
+        "b3": (1_200, 6_550),
+        "phi1": (1_200, 13_450),
+        "phi2": (1_200, 14_600),
+        "en": (w_cell - 1_200, 10_000),
+        "phi1_g": (w_cell - 1_200, 11_150),
+        "phi2_g": (w_cell - 1_200, 12_300),
+        "vdd": (1_200, vdd_y),
+        "vss": (1_200, vss_y),
+        "size_nm": (w_cell, 20_000),
+    }
+    spice = [
+        f".subckt {cname} b0 b1 b2 b3 phi1 phi2 en phi1_g phi2_g vdd vss",
+        # NAND2(b0, b1) -> n01
+        "Xmp_01a n01 b0 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_01b n01 b1 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_01a m01 b0 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_01b n01 b1 m01 vss nfet_03v3 w=2u l=0.28u",
+        # NAND2(b2, b3) -> n23
+        "Xmp_23a n23 b2 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_23b n23 b3 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_23a m23 b2 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_23b n23 b3 m23 vss nfet_03v3 w=2u l=0.28u",
+        # NOR2(n01, n23) -> en
+        "Xmp_nora pnor n01 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_norb en n23 pnor vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_nora en n01 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_norb en n23 vss vss nfet_03v3 w=2u l=0.28u",
+        # NAND2(phi1, en) -> p1_n -> INV -> phi1_g
+        "Xmp_c1a p1_n phi1 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_c1b p1_n en vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_c1a mc1 phi1 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_c1b p1_n en mc1 vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_i1 phi1_g p1_n vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_i1 phi1_g p1_n vss vss nfet_03v3 w=2u l=0.28u",
+        # NAND2(phi2, en) -> p2_n -> INV -> phi2_g
+        "Xmp_c2a p2_n phi2 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_c2b p2_n en vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_c2a mc2 phi2 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_c2b p2_n en mc2 vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_i2 phi2_g p2_n vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_i2 phi2_g p2_n vss vss nfet_03v3 w=2u l=0.28u",
+        ".ends",
+    ]
+    if existing is not None:
+        return existing, pins, spice
+
+    c = ly.create_cell(cname)
+    p = Pen(ly, c)
+    _init_logic_cell_rails(p, w_cell)
+
+    def nand2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
+        pc0, pg1, pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
+        nc0, _ng1, _nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
+        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
+        p.box(L_M1, pc2 - 180, 16_400, pc2 + 180, vdd_y)
+        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
+        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
+        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
+        _m2_to_m3(p, pc1, 14_400, y_out)
+        _m2_to_m3(p, nc2, 5_000, y_out)
+        p.route(L_M3, [(pc1, y_out), (nc2, y_out)], 380)
+        return pg1, pg2, nc2
+
+    def nor2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
+        pc0, pg1, _pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
+        nc0, _ng1, nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
+        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
+        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
+        p.box(L_M1, nc2 - 180, vss_y, nc2 + 180, 4_000)
+        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
+        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
+        _m2_to_m3(p, nc1, 5_000, y_out)
+        _m2_to_m3(p, pc2, 14_400, y_out)
+        p.route(L_M3, [(nc1, y_out), (pc2, y_out)], 380)
+        return pg1, pg2, pc2
+
+    def inv_blk(xl: int) -> tuple[int, int]:
+        ps, pg, pd = _draw_logic_single(p, xl, True)
+        ns, _ng, _nd = _draw_logic_single(p, xl, False)
+        p.box(L_M1, ps - 180, 16_400, ps + 180, vdd_y)
+        p.box(L_M1, ns - 180, vss_y, ns + 180, 4_000)
+        p.box(L_M1, pg - 180, 6_800, pg + 180, 11_600)
+        p.box(L_M1, pd - 180, 6_000, pd + 180, 12_400)
+        return pg, pd
+
+    # 7 stages across x = 2_000 .. 41_800 (`pair=4760` + `1240` gap = `6000`; `single=3080` + `1220` gap = `4300`):
+    g_b0, g_b1, out_01 = nand2_blk(2_000, 7_700)       # 2_000..6_760
+    g_b2, g_b3, out_23 = nand2_blk(8_000, 8_850)       # 8_000..12_760
+    g_n1, g_n2, out_en = nor2_blk(14_000, 10_000)      # 14_000..18_760
+    g_p1, g_e1, out_c1 = nand2_blk(20_000, 15_750)     # 20_000..24_760
+    g_i1, out_i1 = inv_blk(26_000)                     # 26_000..29_080
+    g_p2, g_e2, out_c2 = nand2_blk(30_400, 16_800)     # 30_400..35_160 (480 nm below 17_550 VDD M3)
+    g_i2, out_i2 = inv_blk(36_400)                     # 36_400..39_480 (< 44_000!)
+
+    # Inputs b0..b3, phi1, phi2
+    for pin_y, gx in ((3_100, g_b0), (4_250, g_b1), (5_400, g_b2), (6_550, g_b3), (13_450, g_p1), (14_600, g_p2)):
+        _m2_to_m3(p, gx, 9_200, pin_y)
+        p.route(L_M3, [(1_200, pin_y), (gx, pin_y)], 380)
+
+    # Internal n01 (7_700) -> g_n1; n23 (8_850) -> g_n2
+    _m2_to_m3(p, g_n1, 9_200, 7_700)
+    p.route(L_M3, [(out_01, 7_700), (g_n1, 7_700)], 380)
+    _m2_to_m3(p, g_n2, 9_200, 8_850)
+    p.route(L_M3, [(out_23, 8_850), (g_n2, 8_850)], 380)
+
+    # `en` (10_000) -> g_e1, g_e2, and east pin (w_cell - 1_200, 10_000)
+    _m2_to_m3(p, g_e1, 9_200, 10_000)
+    _m2_to_m3(p, g_e2, 9_200, 10_000)
+    p.route(L_M3, [(out_en, 10_000), (w_cell - 1_200, 10_000)], 380)
+
+    # `p1_n` (15_750) -> g_i1; `phi1_g` (11_150) -> east pin
+    _m2_to_m3(p, g_i1, 9_200, 15_750)
+    p.route(L_M3, [(out_c1, 15_750), (g_i1, 15_750)], 380)
+    _m2_to_m3(p, out_i1, 10_000, 11_150)
+    p.route(L_M3, [(out_i1, 11_150), (w_cell - 1_200, 11_150)], 380)
+
+    # `p2_n` (16_800) -> g_i2; `phi2_g` (12_300) -> east pin
+    _m2_to_m3(p, g_i2, 9_200, 16_800)
+    p.route(L_M3, [(out_c2, 16_800), (g_i2, 16_800)], 380)
+    _m2_to_m3(p, out_i2, 10_000, 12_300)
+    p.route(L_M3, [(out_i2, 12_300), (w_cell - 1_200, 12_300)], 380)
+
+    return c, pins, spice
+
+
+def build_cbcm_sel_branch_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
+    """Build per-DUT selectable 3.3 V CBCM branch (`cbcm_sel_branch`, `44 x 20 um`, 24 transistors):
+      `sel = a0 & a1 & a2 & a3` (`NAND2` + `NAND2` -> `NOR2`),
+      `pg = ~(phi1 & sel)` (`NAND2` -> PMOS gate; `1` = OFF when `sel=0`),
+      `ng = phi2 & sel` (`NAND2` + `INV` -> NMOS gate; `0` = OFF when `sel=0`),
+      `Xmp(drain, pg, vsup, vdd)` (`L=0.54u, W=4u`) + `Xmn(drain, ng, vss, vss)` (`L=0.54u, W=2u`).
+    """
+    cname = "cbcm_sel_branch"
+    existing = ly.cell(cname)
+    w_cell = 44_000
+    vss_y, vdd_y = 2_000, 18_000
+    pins = {
+        "a0": (1_200, 3_100),
+        "a1": (1_200, 4_250),
+        "a2": (1_200, 5_400),
+        "a3": (1_200, 6_550),
+        "phi1": (1_200, 13_450),
+        "phi2": (1_200, 14_600),
+        "vsup": (w_cell - 1_200, 15_750),
+        "drain": (w_cell - 1_200, 11_150),
+        "vdd": (1_200, vdd_y),
+        "vss": (1_200, vss_y),
+        "size_nm": (w_cell, 20_000),
+    }
+    spice = [
+        f".subckt {cname} a0 a1 a2 a3 phi1 phi2 vsup drain vdd vss",
+        "Xmp_01a n01 a0 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_01b n01 a1 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_01a m01 a0 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_01b n01 a1 m01 vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_23a n23 a2 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_23b n23 a3 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_23a m23 a2 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_23b n23 a3 m23 vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_nora pnor n01 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_norb sel n23 pnor vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_nora sel n01 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_norb sel n23 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_pga pg phi1 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_pgb pg sel vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_pga mpg phi1 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_pgb pg sel mpg vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_nga ng_n phi2 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp_ngb ng_n sel vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_nga mng phi2 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn_ngb ng_n sel mng vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_ngi ng ng_n vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn_ngi ng ng_n vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmp_cb drain pg vsup vdd pfet_03v3 w=4u l=0.54u",
+        "Xmn_cb drain ng vss vss nfet_03v3 w=2u l=0.54u",
+        ".ends",
+    ]
+    if existing is not None:
+        return existing, pins, spice
+
+    c = ly.create_cell(cname)
+    p = Pen(ly, c)
+    _init_logic_cell_rails(p, w_cell)
+
+    def nand2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
+        pc0, pg1, pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
+        nc0, _ng1, _nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
+        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
+        p.box(L_M1, pc2 - 180, 16_400, pc2 + 180, vdd_y)
+        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
+        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
+        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
+        _m2_to_m3(p, pc1, 14_400, y_out)
+        _m2_to_m3(p, nc2, 5_000, y_out)
+        p.route(L_M3, [(pc1, y_out), (nc2, y_out)], 380)
+        return pg1, pg2, nc2
+
+    def nor2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
+        pc0, pg1, _pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
+        nc0, _ng1, nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
+        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
+        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
+        p.box(L_M1, nc2 - 180, vss_y, nc2 + 180, 4_000)
+        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
+        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
+        _m2_to_m3(p, nc1, 5_000, y_out)
+        _m2_to_m3(p, pc2, 14_400, y_out)
+        p.route(L_M3, [(nc1, y_out), (pc2, y_out)], 380)
+        return pg1, pg2, pc2
+
+    g_a0, g_a1, out_01 = nand2_blk(2_000, 7_700)       # 2_000..6_760
+    g_a2, g_a3, out_23 = nand2_blk(8_000, 8_850)       # 8_000..12_760
+    g_n1, g_n2, out_sel = nor2_blk(14_000, 10_000)     # 14_000..18_760
+    g_p1, g_s1, out_pg = nand2_blk(20_000, 12_300)     # 20_000..24_760
+    g_p2, g_s2, out_ngn = nand2_blk(26_000, 16_800)    # 26_000..30_760
+
+    # Stage 6 (`x = 32_000..35_080`): INV(`ng_n -> ng`)
+    ps_i, pg_i, pd_i = _draw_logic_single(p, 32_000, True)
+    ns_i, _ng_i, _nd_i = _draw_logic_single(p, 32_000, False)
+    p.box(L_M1, ps_i - 180, 16_400, ps_i + 180, vdd_y)
+    p.box(L_M1, ns_i - 180, vss_y, ns_i + 180, 4_000)
+    p.box(L_M1, pg_i - 180, 6_800, pg_i + 180, 11_600)
+    p.box(L_M1, pd_i - 180, 6_000, pd_i + 180, 12_400)
+
+    # Stage 7 (`x = 36_400..39_740`): Split-gate `L = 540 nm` CBCM pseudo-inverter (`vsup` PMOS source, `drain` common)
+    ps_c, pg_c, pd_c = _draw_logic_single(p, 36_400, True, gl=540)
+    ns_c, ng_c, _nd_c = _draw_logic_single(p, 36_400, False, gl=540)
+    p.box(L_M1, ns_c - 180, vss_y, ns_c + 180, 4_000)
+    p.box(L_M1, pd_c - 180, 6_000, pd_c + 180, 12_400)  # common drain! (gates pg_c at 11_600 & ng_c at 6_800 stay separate!)
+
+    # Wire external inputs
+    for pin_y, gx in ((3_100, g_a0), (4_250, g_a1), (5_400, g_a2), (6_550, g_a3), (13_450, g_p1), (14_600, g_p2)):
+        _m2_to_m3(p, gx, 9_200, pin_y)
+        p.route(L_M3, [(1_200, pin_y), (gx, pin_y)], 380)
+
+    # Internal n01 (7_700), n23 (8_850), sel (10_000)
+    _m2_to_m3(p, g_n1, 9_200, 7_700)
+    p.route(L_M3, [(out_01, 7_700), (g_n1, 7_700)], 380)
+    _m2_to_m3(p, g_n2, 9_200, 8_850)
+    p.route(L_M3, [(out_23, 8_850), (g_n2, 8_850)], 380)
+
+    _m2_to_m3(p, g_s1, 9_200, 10_000)
+    _m2_to_m3(p, g_s2, 9_200, 10_000)
+    p.route(L_M3, [(out_sel, 10_000), (g_s2, 10_000)], 380)
+
+    # `pg` (12_300) -> `pg_c` (11_600)
+    _m2_to_m3(p, pg_c, 11_600, 12_300)
+    p.route(L_M3, [(out_pg, 12_300), (pg_c, 12_300)], 380)
+
+    # `ng_n` (16_800) -> `pg_i` (9_200)
+    _m2_to_m3(p, pg_i, 9_200, 16_800)
+    p.route(L_M3, [(out_ngn, 16_800), (pg_i, 16_800)], 380)
+
+    # `ng` (`pd_i` at 9_200 -> M3 at 7_700, clear right of g_n1=15_540!) -> `ng_c` (6_800)
+    _m2_to_m3(p, pd_i, 9_200, 7_700)
+    _m2_to_m3(p, ng_c, 6_800, 7_700)
+    p.route(L_M3, [(pd_i, 7_700), (ng_c, 7_700)], 380)
+
+    # `vsup` (`ps_c` at 14_400 -> M3 at 15_750 -> east pin w_cell - 1_200, 15_750)
+    _m2_to_m3(p, ps_c, 14_400, 15_750)
+    p.route(L_M3, [(ps_c, 15_750), (w_cell - 1_200, 15_750)], 440)
+
+    # `drain` (`pd_c` at 11_150 -> east pin w_cell - 1_200, 11_150)
+    p.via_stack(pd_c, 11_150, 34, 42, pad=540)
+    p.route(L_M3, [(pd_c, 11_150), (w_cell - 1_200, 11_150)], 440)
+
+    return c, pins, spice
+
+
+def build_inv4_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
+    """Build quad 3.3 V CMOS inverter cell (`rf_inv4_cell`, `44 x 20 um`, 8 transistors)
+    matching the `44 x 20 um` frame and pin Y-grid of `rf_bank_clk_cell` and `cbcm_sel_branch`.
+    """
+    cname = "rf_inv4_cell"
+    existing = ly.cell(cname)
+    w_cell = 44_000
+    vss_y, vdd_y = 2_000, 18_000
+    pins = {
+        "a0": (1_200, 3_100),
+        "a1": (1_200, 4_250),
+        "a2": (1_200, 5_400),
+        "a3": (1_200, 6_550),
+        "y0": (w_cell - 1_200, 10_000),
+        "y1": (w_cell - 1_200, 11_150),
+        "y2": (w_cell - 1_200, 12_300),
+        "y3": (w_cell - 1_200, 15_750),
+        "vdd": (1_200, vdd_y),
+        "vss": (1_200, vss_y),
+        "size_nm": (w_cell, 20_000),
+    }
+    spice = [
+        f".subckt {cname} a0 a1 a2 a3 y0 y1 y2 y3 vdd vss",
+        "Xmp0 y0 a0 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn0 y0 a0 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmp1 y1 a1 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn1 y1 a1 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmp2 y2 a2 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn2 y2 a2 vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmp3 y3 a3 vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmn3 y3 a3 vss vss nfet_03v3 w=2u l=0.28u",
+        ".ends",
+    ]
+    if existing is not None:
+        return existing, pins, spice
+
+    c = ly.create_cell(cname)
+    p = Pen(ly, c)
+    _init_logic_cell_rails(p, w_cell)
+
+    in_ys = (3_100, 4_250, 5_400, 6_550)
+    out_ys = (10_000, 11_150, 12_300, 15_750)
+    for idx, xl in enumerate((3_000, 12_500, 22_000, 31_500)):
+        ps, pg, pd = _draw_logic_single(p, xl, True)
+        ns, _ng, _nd = _draw_logic_single(p, xl, False)
+        p.box(L_M1, ps - 180, 16_400, ps + 180, vdd_y)
+        p.box(L_M1, ns - 180, vss_y, ns + 180, 4_000)
+        p.box(L_M1, pg - 180, 6_800, pg + 180, 11_600)
+        p.box(L_M1, pd - 180, 6_000, pd + 180, 12_400)
+        _m2_to_m3(p, pg, 9_200, in_ys[idx])
+        p.route(L_M3, [(1_200, in_ys[idx]), (pg, in_ys[idx])], 380)
+        _m2_to_m3(p, pd, 10_000, out_ys[idx])
+        p.route(L_M3, [(pd, out_ys[idx]), (w_cell - 1_200, out_ys[idx])], 380)
+
+    return c, pins, spice
+
+
+def cbcm_code_literals(item: int) -> tuple[str, str, str, str]:
+    """Return 4-literal tuple `(bit3, bit2, bit1, bit0)` decoding `item` in `0..15`."""
+    return (
+        "s3" if (item & 8) else "s3_n",
+        "s2" if (item & 4) else "s2_n",
+        "s1" if (item & 2) else "s1_n",
+        "s0" if (item & 1) else "s0_n",
+    )
+
+
+def place_cbcm_logic_grid(
+    ly: db.Layout,
+    cell: db.Cell,
+    ox: int,
+    oy: int,
+    *,
+    n_cols: int,
+    include_predec: bool,
+    bank_ids: list[int],
+    branches: list[tuple[str, int, tuple[str, str, str, str], bool]],
+    emit_branch_drains_north: bool = True,
+    export_predec_west: bool = False,
+) -> dict[str, object]:
+    """Place a conflict-free `n_cols`-wide grid of `44 x 20 um` digital/CBCM cells at `(ox, oy)`
+    with a dedicated horizontal `Metal3` crossbar channel below the cell rows and non-overlapping
+    per-(col, row) vertical `Metal4` drops.
+
+    When `include_predec=True`, instantiates `2 x rf_inv4_cell` (`s0..s7 -> s0_n..s7_n`) and
+    `len(bank_ids) x rf_bank_clk_cell` (`dut_sel[7]==0 & dut_sel[6:4]==bank_id` gating `phi1`/`phi2`).
+    When `include_predec=False`, expects external `s0..s3, s0_n..s3_n` and `phi1_b{id}, phi2_b{id}`
+    to be tied onto the returned `tracks_y` Metal3 endpoints at `x = ox`.
+    """
+    inv4_c, inv4_p, inv4_sp = build_inv4_cell(ly)
+    bclk_c, bclk_p, bclk_sp = build_bank_clk_cell(ly)
+    cbr_c, cbr_p, cbr_sp = build_cbcm_sel_branch_cell(ly)
+    p = Pen(ly, cell)
+
+    ops: list[tuple[str, object]] = []
+    if include_predec:
+        ops.append(("inv_lo", None))
+        ops.append(("inv_hi", None))
+        for bid in bank_ids:
+            ops.append(("bclk", bid))
+    for br in branches:
+        ops.append(("cbr", br))
+
+    n_total = len(ops)
+    n_rows = (n_total + n_cols - 1) // n_cols
+    if n_rows == 1:
+        left_apron = 0
+        right_apron = 0
+        pitch_x = 44_800
+    elif n_rows == 2:
+        left_apron = 12 * 1_000 + 1_200
+        right_apron = 4 * 1_000 + 1_200
+        pitch_x = snap5(44_000 + left_apron + right_apron)
+    else:
+        left_apron = n_rows * 6 * 1_050 + 1_600
+        right_apron = n_rows * 4 * 1_050 + 1_600
+        pitch_x = snap5(44_000 + left_apron + right_apron)
+
+    # Allocate horizontal M3 crossbar tracks starting at `oy` (`1_050 nm` pitch):
+    track_names: list[str] = ["vss", "vdd", "vdut", "vref"]
+    if include_predec:
+        track_names += ["phi1", "phi2"]
+        track_names += [f"s{i}" for i in range(8)]
+        track_names += [f"s{i}_n" for i in range(8)]
+    else:
+        track_names += [f"s{i}" for i in range(4)]
+        track_names += [f"s{i}_n" for i in range(4)]
+    for bid in bank_ids:
+        track_names += [f"phi1_b{bid}", f"phi2_b{bid}"]
+    if not emit_branch_drains_north:
+        for tag, _bid, _lits, _is_ref in branches:
+            track_names.append(f"nd_{tag}")
+
+    tracks_y: dict[str, int] = {tname: oy + idx * 1_020 for idx, tname in enumerate(track_names)}
+    y_rows_base = oy + len(track_names) * 1_020 + 2_000
+    y_rows = [y_rows_base + r * 21_500 for r in range(n_rows)]
+    top_y = y_rows[-1] + 20_000
+
+    # West M4 power spines inside `[ox .. ox + 4_600]` stitching all cell rows to `tracks_y["vss"/"vdd"]`
+    vss_sx, vdd_sx = ox + 1_600, ox + 3_800
+    grid_x0 = ox + 6_500 + left_apron
+    grid_right = grid_x0 + (min(n_total, n_cols) - 1) * pitch_x + 44_000 + right_apron
+
+    track_spans: dict[str, list[int]] = {
+        "vss": [ox, vss_sx],
+        "vdd": [ox, vdd_sx],
+        "vdut": [ox],
+        "vref": [ox],
+    }
+    if include_predec:
+        for k in ("phi1", "phi2", *(f"s{i}" for i in range(8))):
+            track_spans[k] = [ox]
+        if export_predec_west:
+            for k in (*(f"s{i}_n" for i in range(4)),):
+                track_spans[k] = [ox]
+            for bid in bank_ids:
+                track_spans[f"phi1_b{bid}"] = [ox]
+                track_spans[f"phi2_b{bid}"] = [ox]
+    else:
+        for k in (*(f"s{i}" for i in range(4)), *(f"s{i}_n" for i in range(4))):
+            track_spans[k] = [ox]
+        for bid in bank_ids:
+            track_spans[f"phi1_b{bid}"] = [ox]
+            track_spans[f"phi2_b{bid}"] = [ox]
+
+    p.via_stack(vss_sx, tracks_y["vss"], 42, 46, pad=760)
+    p.route(L_M4, [(vss_sx, tracks_y["vss"]), (vss_sx, y_rows[-1] + 2_000)], 700)
+    p.via_stack(vdd_sx, tracks_y["vdd"], 42, 46, pad=760)
+    p.route(L_M4, [(vdd_sx, tracks_y["vdd"]), (vdd_sx, y_rows[-1] + 18_000)], 700)
+
+    row_max_col = [0] * n_rows
+    for idx in range(n_total):
+        r = idx % n_rows
+        col = idx // n_rows
+        row_max_col[r] = max(row_max_col[r], col)
+
+    for r, yr in enumerate(y_rows):
+        x_end_r = grid_x0 + row_max_col[r] * pitch_x + 43_200
+        p.route(L_M3, [(vss_sx, yr + 2_000), (x_end_r, yr + 2_000)], 900)
+        p.via_stack(vss_sx, yr + 2_000, 42, 46, pad=760)
+        p.route(L_M3, [(vdd_sx, yr + 18_000), (x_end_r, yr + 18_000)], 900)
+        p.via_stack(vdd_sx, yr + 18_000, 42, 46, pad=760)
+
+    def drop_to_track(pt: tuple[int, int], slot_x: int, tname: str) -> None:
+        ty = tracks_y[tname]
+        if slot_x != pt[0]:
+            p.route(L_M3, [pt, (slot_x, pt[1])], 380)
+        p.via_stack(slot_x, pt[1], 42, 46, pad=580)
+        p.route(L_M4, [(slot_x, pt[1]), (slot_x, ty)], 400)
+        p.via_stack(slot_x, ty, 42, 46, pad=580)
+        track_spans.setdefault(tname, []).append(slot_x)
+
+    drains: dict[str, tuple[int, int]] = {}
+    sp_inst: list[str] = []
+
+    for idx, (kind, payload) in enumerate(ops):
+        r = idx % n_rows
+        col = idx // n_rows
+        cx0 = grid_x0 + col * pitch_x
+        cy0 = y_rows[r]
+        if n_rows == 1:
+            l_slots = [cx0 + 1_400 + k * 1_100 for k in range(6)]
+            r_slots = [cx0 + 38_400 + k * 1_100 for k in range(4)]
+        elif n_rows == 2:
+            l_slots = [cx0 - left_apron + 800 + (r * 6 + k) * 1_000 for k in range(6)]
+            r_slots = [
+                cx0 + 44_400 + (r * 2 + 0) * 1_000,
+                cx0 + 44_400 + (r * 2 + 1) * 1_000,
+                cx0 + 39_200 + r * 1_050,
+                cx0 + 41_300 + r * 1_050,
+            ]
+        else:
+            l_slots = [cx0 - left_apron + 800 + (r * 6 + k) * 1_050 for k in range(6)]
+            r_slots = [cx0 + 44_400 + (r * 4 + k) * 1_050 for k in range(4)]
+
+        if kind in ("inv_lo", "inv_hi"):
+            base_bit = 0 if kind == "inv_lo" else 4
+            cell.insert(db.CellInstArray(inv4_c.cell_index(), db.Trans(cx0, cy0)))
+            for b in range(4):
+                drop_to_track((cx0 + inv4_p[f"a{b}"][0], cy0 + inv4_p[f"a{b}"][1]), l_slots[b], f"s{base_bit + b}")
+                drop_to_track((cx0 + inv4_p[f"y{b}"][0], cy0 + inv4_p[f"y{b}"][1]), r_slots[b], f"s{base_bit + b}_n")
+            ins = " ".join(f"s{base_bit + b}" for b in range(4))
+            outs = " ".join(f"s{base_bit + b}_n" for b in range(4))
+            sp_inst.append(f"X{kind}_{ox}_{oy} {ins} {outs} vdd vss rf_inv4_cell")
+
+        elif kind == "bclk":
+            bid = int(payload)
+            cell.insert(db.CellInstArray(bclk_c.cell_index(), db.Trans(cx0, cy0)))
+            b_lits = (
+                "s7_n",
+                "s6" if (bid & 4) else "s6_n",
+                "s5" if (bid & 2) else "s5_n",
+                "s4" if (bid & 1) else "s4_n",
+            )
+            for k_i, blit in enumerate(b_lits):
+                drop_to_track((cx0 + bclk_p[f"b{k_i}"][0], cy0 + bclk_p[f"b{k_i}"][1]), l_slots[k_i], blit)
+            drop_to_track((cx0 + bclk_p["phi1"][0], cy0 + bclk_p["phi1"][1]), l_slots[4], "phi1")
+            drop_to_track((cx0 + bclk_p["phi2"][0], cy0 + bclk_p["phi2"][1]), l_slots[5], "phi2")
+            if kind == "bclk":
+                r1_slot = r_slots[0] if n_rows == 2 else r_slots[1]
+                r2_slot = r_slots[1] if n_rows == 2 else r_slots[2]
+            drop_to_track((cx0 + bclk_p["phi1_g"][0], cy0 + bclk_p["phi1_g"][1]), r1_slot, f"phi1_b{bid}")
+            drop_to_track((cx0 + bclk_p["phi2_g"][0], cy0 + bclk_p["phi2_g"][1]), r2_slot, f"phi2_b{bid}")
+            sp_inst.append(
+                f"Xbclk_{bid}_{ox}_{oy} {' '.join(b_lits)} phi1 phi2 en_b{bid}_{ox}_{oy} "
+                f"phi1_b{bid} phi2_b{bid} vdd vss rf_bank_clk_cell"
+            )
+
+        else:
+            tag, bid, lits, is_ref = payload
+            cell.insert(db.CellInstArray(cbr_c.cell_index(), db.Trans(cx0, cy0)))
+            for k_i, alit in enumerate(lits):
+                drop_to_track((cx0 + cbr_p[f"a{k_i}"][0], cy0 + cbr_p[f"a{k_i}"][1]), l_slots[k_i], alit)
+            drop_to_track((cx0 + cbr_p["phi1"][0], cy0 + cbr_p["phi1"][1]), l_slots[4], f"phi1_b{bid}")
+            drop_to_track((cx0 + cbr_p["phi2"][0], cy0 + cbr_p["phi2"][1]), l_slots[5], f"phi2_b{bid}")
+            sup_tr = "vref" if is_ref else "vdut"
+            sup_net = "v_cbcm_ref" if is_ref else "v_cbcm_dut"
+            drop_to_track((cx0 + cbr_p["vsup"][0], cy0 + cbr_p["vsup"][1]), r_slots[0], sup_tr)
+
+            d_pt = (cx0 + cbr_p["drain"][0], cy0 + cbr_p["drain"][1])
+            d_slot = r_slots[1]
+            if emit_branch_drains_north:
+                d_north = (d_slot, top_y + 1_600)
+                p.route(L_M3, [d_pt, (d_slot, d_pt[1])], 400)
+                p.via_stack(d_slot, d_pt[1], 42, 46, pad=600)
+                p.route(L_M4, [(d_slot, d_pt[1]), d_north], 440)
+                p.via_stack(d_north[0], d_north[1], 42, 46, pad=600)
+                drains[tag] = d_north
+            else:
+                drop_to_track(d_pt, d_slot, f"nd_{tag}")
+                drains[tag] = (d_slot, tracks_y[f"nd_{tag}"])
+
+            lit_nets = ["vdd" if x == "vdd" else x for x in lits]
+            sp_inst.append(
+                f"Xcbr_{tag} {' '.join(lit_nets)} phi1_b{bid} phi2_b{bid} "
+                f"{sup_net} nd_{tag} vdd vss cbcm_sel_branch"
+            )
+
+    for tname, xs in track_spans.items():
+        if len(xs) >= 2:
+            ty = tracks_y[tname]
+            rw = 580 if tname in ("vss", "vdd", "vdut", "vref") else 380
+            p.route(L_M3, [(min(xs), ty), (max(xs), ty)], rw)
+
+    return {
+        "tracks_y": tracks_y,
+        "west_pins": {k: (ox, ty) for k, ty in tracks_y.items()},
+        "drains": drains,
+        "bbox": (ox, oy, grid_right, top_y + (2_000 if emit_branch_drains_north else 0)),
+        "subckt_defs": [*inv4_sp, "", *bclk_sp, "", *cbr_sp],
+        "inst_spice": sp_inst,
+    }

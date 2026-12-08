@@ -3,15 +3,15 @@
   "version": "v2",
   "pdk_variant": "gf180mcuD",
   "metal_stack": "5LM_11K_MIM_OptionB_2fF",
-  "include_ldpmos": false,
+  "include_ldmos": false,
   "size_um": [
     1400.0,
     2200.0
   ],
   "area_mm2": 3.08,
-  "gds_sha256": "5cf4dd6be12761318a2f02f41a71fcc77ccd6a6b9c9265e8fcd88018e353323f",
+  "gds_sha256": "5421529437885cd1c0e4dbcb8679f28f1888fca11309d3dab97dd3014ede8ffa",
   "pin_count": 83,
-  "rf_dut_count": 110,
+  "rf_dut_count": 98,
   "families": {
     "RF-L": {
       "spirals": 6,
@@ -45,10 +45,10 @@
       ]
     },
     "RF-T": {
-      "duts": 72,
+      "duts": 60,
       "k1_rings": 12,
       "ref_rings": 3,
-      "ldpmos_gated": true
+      "ldmos_gated": true
     },
     "RF-M": {
       "duts": 2,
@@ -99,7 +99,8 @@
     "cbcm_mim_pair",
     "rf_lc_l1_base",
     "rf_v_lc_vco",
-    "def_go_bank"
+    "def_go_bank",
+    "rf_r_bank"
   ],
   "subcells": {
     "def_ms_m2": {
@@ -455,13 +456,13 @@
       2200000
     ],
     "density_pct": {
-      "COMP": 28.581,
-      "Poly2": 34.616,
-      "Metal1": 37.156,
-      "Metal2": 38.566,
-      "Metal3": 31.141,
-      "Metal4": 44.444,
-      "Metal5": 56.851
+      "COMP": 28.028,
+      "Poly2": 33.374,
+      "Metal1": 36.822,
+      "Metal2": 37.384,
+      "Metal3": 30.073,
+      "Metal4": 43.149,
+      "Metal5": 56.407
     }
   }
 }

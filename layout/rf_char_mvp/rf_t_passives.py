@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""`RF-T` (72 default / 84 `--include-ldpmos` MOSFET geometries across 3.3V, 6.0V, 6.0V NVT,
-and 10V asymmetric LDMOS + 15 K=1 gate-loaded & matched DUT-omitted 21-stage delay rings +
-CBCM & Kelvin DC gm taps), `RF-S` (4 multi-finger 3.3V/6.0V MOSCAPs + 250 pF segmented Option-B
-MIM V_b decap), `RF-R` (all 5 unsalicided resistor flavors), `DEF-GO` (3,750 um^2 thin & thick
-gate-oxide defect sections), and the 32:1 post-divider CMOS digital oscillator mux + /4 prescaler.
+"""`RF-T` (60 default / 84 `--include-ldmos` MOSFET geometries across 3.3 V, 6.0 V, 6.0 V NVT,
+and opt-in 10 V asymmetric LDMOS + 15 K=1 gate-loaded & matched DUT-omitted 21-stage delay rings +
+per-DUT selectable 1:1 CBCM & Kelvin DC gm taps), `RF-S` (4 multi-finger 3.3 V/6.0 V MOSCAPs +
+250 pF segmented Option-B MIM V_b decap), `RF-R` (all 5 unsalicided resistor flavors), `DEF-GO`
+(3,750 um^2 thin & thick gate-oxide defect sections), and the 32:1 post-divider CMOS digital
+oscillator mux + /4 prescaler.
 """
 
 from __future__ import annotations
@@ -13,30 +14,27 @@ import klayout.db as db
 
 from primitives import (
     L_COMP,
-    L_CONTACT,
     L_M1,
-    L_M2,
     L_M3,
+    L_M3_LBL,
     L_M4,
-    L_NPLUS,
-    L_NWELL,
-    L_POLY2,
     L_PPLUS,
-    L_VIA1,
     Pen,
     build_div2_stage_cell,
     build_mim_decap_bank_cell,
     build_mux2_cell,
+    cbcm_code_literals,
     draw_mos_array,
     draw_moscap_array,
     draw_unsalicided_resistor,
     mos_spice_cards,
     moscap_spice_cards,
+    place_cbcm_logic_grid,
     snap5,
 )
 from rf_tl_sub import build_k1_ro21_cell
 
-# Full ratified `RF-T` geometry matrix (`spec/structure-map.md` rows `RF-T-3V`, `RF-T-6V`, `RF-T-NVT`, `RF-T-10V`):
+# Ratified `RF-T` geometry matrix (`spec/structure-map.md` rows `RF-T-3V`, `RF-T-6V`, `RF-T-NVT`, `RF-T-10V`):
 RF_T_3V_GEOMS = tuple(
     (model, wf, l_nm, nf)
     for model in ("nfet_03v3", "pfet_03v3")
@@ -65,19 +63,18 @@ RF_T_10V_NFET_GEOMS = tuple(
     for wf in (5_000, 10_000, 25_000)
     for l_nm in (600, 2_000)
     for nf in (4, 16)
-)  # 12 DUTs
+)  # 12 DUTs (gated behind `--include-ldmos`; see `DR-0001`)
 
 RF_T_10V_PFET_GEOMS = tuple(
     ("pfet_10v0_asym", wf, l_nm, nf)
     for wf in (5_000, 10_000, 25_000)
     for l_nm in (600, 2_000)
     for nf in (4, 16)
-)  # 12 DUTs (gated behind `include_ldpmos`)
+)  # 12 DUTs (gated behind `--include-ldmos`; see `DR-0001`)
 
 # 12 designated `(model, wf, l_nm, nf)` DUTs hard-wired as `K = 1` gate loads (`V_ds = 0`)
 # on dedicated 21-stage delay rings (`spec/structure-map.md:49`):
 RF_T_RING_LOAD_SPECS: tuple[tuple[str, str, int, int, int, str], ...] = (
-    # (tag, model, wf, l_nm, nf, ring_stage_volt)
     ("n3_w10_l0p28_f32", "nfet_03v3", 10_000, 280, 32, "3v3"),
     ("n3_w20_l0p28_f32", "nfet_03v3", 20_000, 280, 32, "3v3"),
     ("n3_w20_l1p00_f32", "nfet_03v3", 20_000, 1_000, 32, "3v3"),
@@ -85,11 +82,11 @@ RF_T_RING_LOAD_SPECS: tuple[tuple[str, str, int, int, int, str], ...] = (
     ("p3_w20_l0p28_f32", "pfet_03v3", 20_000, 280, 32, "3v3"),
     ("n6_w10_l0p70_f32", "nfet_06v0", 10_000, 700, 32, "6v0"),
     ("n6_w20_l0p70_f32", "nfet_06v0", 20_000, 700, 32, "6v0"),
+    ("n6_w20_l2p00_f32", "nfet_06v0", 20_000, 2_000, 32, "6v0"),
+    ("p6_w10_l0p55_f32", "pfet_06v0", 10_000, 550, 32, "6v0"),
     ("p6_w20_l0p55_f32", "pfet_06v0", 20_000, 550, 32, "6v0"),
     ("nvt_w20_l1p80_f16", "nfet_06v0_nvt", 20_000, 1_800, 16, "3v3"),
     ("nvt_w20_l4p00_f16", "nfet_06v0_nvt", 20_000, 4_000, 16, "3v3"),
-    ("n10_w10_l0p60_f16", "nfet_10v0_asym", 10_000, 600, 16, "3v3"),
-    ("n10_w25_l2p00_f16", "nfet_10v0_asym", 25_000, 2_000, 16, "3v3"),
 )
 
 # 2 designated `(model, wf, l_nm, nf)` DUTs wired directly to Kelvin DC `gm,sat` pins:
@@ -99,13 +96,58 @@ RF_T_GM_KELVIN_MAP = {
 }
 
 
+def _pack_m3_intervals(
+    p: Pen,
+    pairs: list[tuple[tuple[int, int], tuple[int, int]]],
+    y_start: int,
+    *,
+    pitch: int = 1_020,
+) -> int:
+    """Connect `(pt_south, pt_north)` point pairs via greedy left-edge horizontal `Metal3`
+    interval packing and vertical `Metal4` risers. Caller ensures `pt_south[0]` and `pt_north[0]`
+    columns across distinct nets are separated by `>= 1,100 nm`. Returns highest track Y used.
+    """
+    if not pairs:
+        return y_start
+    indexed = sorted(
+        enumerate(pairs),
+        key=lambda item: (min(item[1][0][0], item[1][1][0]), max(item[1][0][0], item[1][1][0])),
+    )
+    track_ends: list[int] = []
+    assigned: dict[int, int] = {}
+    for idx, (pa, pb) in indexed:
+        x_lo = min(pa[0], pb[0])
+        x_hi = max(pa[0], pb[0])
+        placed_tr = None
+        for t_idx, end_x in enumerate(track_ends):
+            if x_lo >= end_x + 1_300:
+                track_ends[t_idx] = x_hi
+                placed_tr = t_idx
+                break
+        if placed_tr is None:
+            placed_tr = len(track_ends)
+            track_ends.append(x_hi)
+        assigned[idx] = placed_tr
+
+    for idx, (pa, pb) in enumerate(pairs):
+        ty = y_start + assigned[idx] * pitch
+        for pt in (pa, pb):
+            p.via_stack(pt[0], pt[1], 42, 46, pad=580)
+            p.route(L_M4, [pt, (pt[0], ty)], 420)
+            p.via_stack(pt[0], ty, 42, 46, pad=580)
+        if pa[0] != pb[0]:
+            p.route(L_M3, [(min(pa[0], pb[0]), ty), (max(pa[0], pb[0]), ty)], 380)
+
+    return y_start + (len(track_ends) - 1) * pitch
+
+
 # ---------------------------------------------------------------------------
 # 1. `DEF-GO` Bank (`3,750 um^2` Thin `03v3` + `3,750 um^2` Thick `06v0` Gate Oxide)
 # ---------------------------------------------------------------------------
 
 
 def build_def_go_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str]]:
-    """Build `DEF-GO` (`def_go_bank`, `~300 x 88 um`):
+    """Build `DEF-GO` (`def_go_bank`, `584 x 56 um`):
       - `3,750 um^2` `cap_nmos_03v3` (`6 x 25f` of `1 x 25 um`) -> `def_go3_top` vs `vss`
       - `3,750 um^2` `cap_nmos_06v0` (`6 x 25f` of `1 x 25 um`) -> `def_go6_top` vs `vss`
     """
@@ -116,7 +158,7 @@ def build_def_go_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[s
     vss_y = 4_000
     go3_y = 8_000
     go6_y = 12_000
-    bank_w, bank_h = 316_000, 86_000
+    bank_w, bank_h = 584_000, 56_000
 
     p.route(L_M3, [(4_000, vss_y), (bank_w - 4_000, vss_y)], 1_400)
     p.route(L_M3, [(4_000, go3_y), (bank_w - 4_000, go3_y)], 1_000)
@@ -132,16 +174,6 @@ def build_def_go_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[s
         p.via_stack(tx, ty, 42, 46, pad=700)
 
     sp_cards: list[str] = []
-    # 6 units of 25 fingers (`25 * 1.56 + 0.56 = 39.56 um` COMP width -> 46 um X pitch):
-    # Place 3 cols x 2 rows for 03v3 (`x = 10k, 58k, 106k`, `y = 22k, 56k`? Wait: W=25u is 25 um tall -> 34 um Y pitch!)
-    # Even simpler: 6 cols x 1 row for 03v3? `6 * 48 = 288 um`! Let's place 3 cols (`03v3`) + 3 cols (`06v0`) x 2 rows?
-    #Wait: 2 rows of W=25u (`25 um` COMP + `6 um` overhead = `32 um` tall -> `2 * 34 + 20 = 88 um`!) would cross M4 drops unless offset!
-    # 1 SINGLE ROW of 12 units (`6` `03v3` + `6` `06v0`) at `47 um` pitch is ONLY `12 * 47 + 16 = 580 um` wide x `54 um` tall — ZERO row-to-row M4 crossings!
-    bank_w, bank_h = 584_000, 56_000
-    p.route(L_M3, [(4_000, vss_y), (bank_w - 4_000, vss_y)], 1_400)
-    p.route(L_M3, [(4_000, go3_y), (bank_w - 4_000, go3_y)], 1_000)
-    p.route(L_M3, [(4_000, go6_y), (bank_w - 4_000, go6_y)], 1_000)
-
     for idx in range(6):
         m3 = draw_moscap_array(ly, c, 8_000 + idx * 46_000, 22_000, "cap_nmos_03v3", 25_000, 1_000, 25)
         tie_m4(m3["A"], go3_y)
@@ -171,6 +203,73 @@ def build_def_go_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[s
 
 
 # ---------------------------------------------------------------------------
+# 1b. Standalone 5-Resistor `RF-R` Verification Bank (`rf_r_bank` for Foundry `gf180mcu.lvs`)
+# ---------------------------------------------------------------------------
+
+
+def build_rf_r_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str]]:
+    """Build standalone `rf_r_bank` containing the exact 5 ratified `RF-R` unsalicided resistor
+    geometries (`ppolyf_u` 20x56, `ppolyf_u_1k` 35x35, `npolyf_u` 20x60, `nplus_u` 6x95,
+    `pplus_u` 6x32 in `VDD`-tied `Nwell`) for direct verification against foundry `gf180mcu.lvs`.
+    """
+    cname = "rf_r_bank"
+    c = ly.create_cell(cname)
+    p = Pen(ly, c)
+    bank_w, bank_h = 372_000, 66_000
+
+    vss_y, vdd_y = 4_000, 7_500
+    p.route(L_M3, [(3_000, vss_y), (bank_w - 3_000, vss_y)], 1_200)
+    p.route(L_M3, [(3_000, vdd_y), (bank_w - 3_000, vdd_y)], 1_200)
+    p.label("vss", 4_000, vss_y, L_M3_LBL)
+    p.label("vdd", 4_000, vdd_y, L_M3_LBL)
+
+    # Global p+ substrate tie on `vss`
+    p.box(L_COMP, 8_000, 3_700, 12_000, 4_300)
+    p.box(L_PPLUS, 7_800, 3_500, 12_200, 4_500)
+    p.contacts_row(8_400, 11_600, vss_y)
+    p.box(L_M1, 8_000, 3_600, 12_000, 4_400)
+    p.via_stack(10_000, vss_y, 34, 42)
+
+    specs = (
+        ("r_pp", "ppolyf_u", 20_000, 56_000, 16_000, "vss"),
+        ("r_1k", "ppolyf_u_1k", 35_000, 35_000, 86_000, "vss"),
+        ("r_np", "npolyf_u", 20_000, 60_000, 136_000, "vss"),
+        ("r_nd", "nplus_u", 6_000, 95_000, 212_000, "vss"),
+        ("r_pd", "pplus_u", 6_000, 32_000, 322_000, "vdd"),
+    )
+    pins: dict[str, object] = {}
+    sp_lines: list[str] = []
+    for tag, kind, w_nm, l_nm, x0, bulk in specs:
+        r = draw_unsalicided_resistor(ly, c, x0, 20_000, kind, w_nm, l_nm)
+        p.label(f"{tag}_a", r["A"][0], r["A"][1], L_M3_LBL)
+        p.label(f"{tag}_b", r["B"][0], r["B"][1], L_M3_LBL)
+        pins[f"{tag}_a"] = r["A"]
+        pins[f"{tag}_b"] = r["B"]
+        if r["VSS"] is not None:
+            p.via_stack(r["VSS"][0], r["VSS"][1], 42, 46, pad=660)
+            p.route(L_M4, [r["VSS"], (r["VSS"][0], vss_y)], 480)
+            p.via_stack(r["VSS"][0], vss_y, 42, 46, pad=660)
+        if r["WELL"] is not None:
+            wx = r["WELL"][0] + 2_200
+            p.route(L_M3, [r["WELL"], (wx, r["WELL"][1])], 500)
+            p.via_stack(wx, r["WELL"][1], 42, 46, pad=660)
+            p.route(L_M4, [(wx, r["WELL"][1]), (wx, vdd_y)], 480)
+            p.via_stack(wx, vdd_y, 42, 46, pad=660)
+        sp_lines.append(f"R{tag} {tag}_a {tag}_b {bulk} {kind} l={l_nm // 1_000}u w={w_nm // 1_000}u")
+
+    pins["vdd"] = (4_000, vdd_y)
+    pins["vss"] = (4_000, vss_y)
+    pins["size_nm"] = (bank_w, bank_h)
+    port_order = [k for k in pins if k != "size_nm"]
+    spice = [
+        f".subckt {cname} {' '.join(port_order)}",
+        *sp_lines,
+        ".ends",
+    ]
+    return c, pins, spice
+
+
+# ---------------------------------------------------------------------------
 # 2. 32:1 Digital Post-Divider Oscillator Mux + `/4` Prescaler (`rf_osc_mux32`)
 # ---------------------------------------------------------------------------
 
@@ -178,7 +277,7 @@ def build_def_go_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[s
 def build_osc_mux32_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str]]:
     """Build 32:1 static CMOS digital oscillator mux tree (`31 x rf_mux2_cell` controlled by
     `sel_0..sel_4`) + `/4` TSPC prescaler (`2 x rf_div2_stage`) + raw-vs-`/4` output mux
-    (`1 x rf_mux2_cell` controlled by `sel_5`) -> `osc_out` (`34` cells total, `480 x 176 um`).
+    (`1 x rf_mux2_cell` controlled by `sel_5`) -> `osc_out` (`34` cells total, `503 x 178 um`).
     """
     cname = "rf_osc_mux32"
     mux_cell, mux_pins, mux_sp = build_mux2_cell(ly)
@@ -187,49 +286,11 @@ def build_osc_mux32_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, object], lis
     c = ly.create_cell(cname)
     p = Pen(ly, c)
 
-    # Arrange 34 cells (`46 x 20 um` each) in 5 clean levels by column so signals flow West -> East!
-    #   Col 0 (x = 16_000):  16 Level-0 muxes (Wait: 16 rows * 22 um = 352 um tall; or 2 cols x 8 rows = 184 um tall!)
-    #   Let's use 5 rows x 7 cols (`7 * 68 = 476 um` wide, `5 * 44 = 220 um` tall) with non-overlapping X offsets per row!
-    #   Wait: inside `rf_passives_mux_bay` (`254 um` tall, right bay `x = 760..1290 um` = `530 um` wide),
-    #   `520 x 244 um` fits 100%! Wait: we ALSO fit `RF-S` (4 MOSCAPs) + `RF-R` (5 resistors) in `rf_passives_mux_bay`,
-    #   so making `rf_osc_mux32` `510 x 118 um` (or `8 cols x 5 rows`? `5 * 23 = 115 um`!) leaves `125 um` height for `RF-S` + `RF-R`!
-    #   Check: `rf_mux2_cell` is `46 x 20 um`. With 4 rows (`y = 38k, 62k, 86k, 110k` -> top = `130 um`!) x 9 cols (`9 * 55 = 495 um`!):
-    #   `9 * 4 = 36 >= 34` cells in **`516 x 136 um`**!!
-    cell_w, cell_h = 524_000, 142_000
-
-    # Dedicated horizontal Metal3 routing channel at bottom `y = 4_000 .. 84_000`?
-    # Even cleaner: give EVERY inter-cell net and EVERY input/select/power rail its own unique horizontal Metal3 Y track,
-    # and make EVERY cell's 6 pins (`vss, d0, d1, sel, vdd, y`) drop on `Metal4` at 6 unique X coordinates across all 4 rows!
-    # Look at `rf_mux2_cell` pin X offsets:
-    #   `vss=(1200, 2000), d0=(1200, 8400), d1=(1200, 10000), sel=(1200, 13400), vdd=(1200, 18000), y=(44600, 10000)`
-    # Notice the 5 left pins of `rf_mux2_cell` are at `x_rel = 1_200` at 5 different Ys (`2000, 8400, 10000, 13400, 18000`)!
-    # If each cell in a column `col` (`0..8`) and row `row` (`0..3`) is placed at:
-    #   `ox = 22_000 + col * 55_000 + row * 1_600` (Wait: if we jog the 6 pins of cell `(col, row)` to `base_x + slot * 1_300`?),
-    #   Wait: `34` cells * `6` pins = `204` vertical `Metal4` wires; `204 * 1_300 nm = 265_200 nm` (`265 um` < `524 um`!).
-    #   Wait: we don't even need 204 global X slots if `vdd` and `vss` connect horizontally along each row's own `y_row + 2_000` and `y_row + 18_000` `Metal3` power rails!!
-    #   YES!! Look at `primitives.py:1374,1382`: `rf_mux2_cell` and `rf_div2_stage` ALREADY have full-width `Metal3` `VDD` (`y_rel = 18_000`) and `VSS` (`y_rel = 2_000`) rails!
-    #   Connecting all cells in `row` horizontally on `Metal3` at `y_row + 2_000` (`VSS`) and `y_row + 18_000` (`VDD`) to a single West `Metal4` `VSS` spine (`x = 6_000`) and `VDD` spine (`x = 9_000`) eliminates `68` `Metal4` wires immediately!
-
-    # Now only `4` signal pins per mux (`d0, d1, sel, y`) and `2` per div2 (`clk, q_out`) remain = `32 * 4 + 2 * 2 = 132` vertical `Metal4` wires!
-    # Let's place the 34 cells in `9 cols x 4 rows` (`pitch_x = 55_000`, `y_rows = [92_000, 116_000, 140_000, 164_000]`),
-    # and put a clean horizontal `Metal3` crossbar channel at `y = 4_000 .. 88_000` (`72` tracks on `1_150 nm` pitch -> `>= 650 nm` M3 space >> `280 nm`!):
-    #   - Tracks `0..31` (`y = 6_000 + i * 1_200`): `in_0 .. in_31` (`32` oscillator inputs entering from West/East!)
-    #   - Tracks `32..37` (`y = 44_400 + s * 1_200`): `sel_0 .. sel_5` (`6` select bits entering from West!)
-    #   - Tracks `38..70` (`y = 51_600 + m * 1_200`): `m_0 .. m_30` (31 internal mux outputs) + `d_div1`, `d_div2` (`33` internal nets, max `y = 90_000`)!
-    # Let's check max Y: `51_600 + 32 * 1_200 = 90_000`, so start `y_rows` at **`[96_000, 120_000, 144_000, 168_000]`** (`cell_h = 192_000`, `192 um` tall)!
-    # Wait: let's check if EVERY ONE of the `132` vertical `Metal4` wires has a strictly unique X coordinate across ALL 4 rows!
-    # In column `col` (`0..8`), there are at most `4` cells (`row = 0..3`), so at most `4 * 4 = 16` signal pins in that `55_000 nm`-wide column!
-    # Look! In a `55_000 nm`-wide column:
-    #   Place all 4 cells (`row = 0..3`) at the SAME `ox = 26_000 + col * 55_000` (`ox .. ox + 46_000`).
-    #   In the `9_000 nm` gap to the left of `ox` (`ox - 8_400 .. ox + 3_600`, `12` X slots at `1_050 nm` pitch: `ox - 8_400 + k * 1_050` for `k = 0..11`, covers all `4 rows * 3 left pins = 12` left signal pins!)
-    #   AND at the right end of `ox` (`ox + 44_600 + row * 1_050` for `row = 0..3`, covers all `4` right output `y` pins)!
-    #   Check X spacing between adjacent `Metal4` slots: `1_050 nm` center-to-center with `640 nm` `Via3/M4` pads -> `410 nm >= 280 nm` (`M4.2a` & `V3.2a` 100% clean!), and `ox + 44_600 + 3 * 1_050 = ox + 47_750`, while next column's `ox_next - 8_400 = ox + 55_000 - 8_400 = ox + 46_600` -> widen `pitch_x` to **`58_000 nm`** (`9 * 58 + 26 = 548 um` wide!) so `ox_next - 8_400 = ox + 49_600` (`1,850 nm` clear gap between columns)!!
-
-    # 7 cols x 5 rows = 35 >= 34 cells! All 15 left M4 slots sit strictly LEFT of `ox + 1_200` (`ox - 16_200 .. ox - 1_500`)
-    # so zero M3 pads ever enter `rf_mux2_cell` (`0` M3.2a violations!).
+    # 7 cols x 5 rows = 35 >= 34 cells; all 15 left M4 slots sit strictly left of `ox + 1_200`.
     pitch_x = 67_000
-    y_rows = (84_000, 107_000, 130_000, 153_000, 176_000)
-    cell_w, cell_h = 30_000 + 7 * pitch_x + 4_000, 198_000
+    tr_pitch = 890
+    y_rows = (72_600, 93_400, 114_200, 135_000, 155_800)
+    cell_w, cell_h = 30_000 + 7 * pitch_x + 4_000, 176_000
 
     vss_spine_x, vdd_spine_x = 6_000, 9_000
     p.route(L_M3, [(3_000, 2_500), (vss_spine_x, 2_500)], 1_200)
@@ -247,16 +308,15 @@ def build_osc_mux32_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, object], lis
         p.via_stack(vdd_spine_x, yr + 18_000, 42, 46, pad=800)
 
     def tr_in(i: int) -> int:
-        return 6_000 + i * 1_050
+        return 6_000 + i * tr_pitch
 
     def tr_sel(s: int) -> int:
-        return 39_600 + s * 1_050
+        return 6_000 + (32 + s) * tr_pitch
 
     def tr_int(m: int) -> int:
-        return 45_900 + m * 1_050
+        return 6_000 + (38 + m) * tr_pitch
 
     pins: dict[str, object] = {}
-    # Expose `in_0..in_16` on East edge (`cell_w - 3_000`), `in_17..in_31` & `sel_0..sel_5` on West edge (`3_000`)!
     track_spans: dict[int, list[int]] = {}
     for i in range(32):
         ty = tr_in(i)
@@ -270,21 +330,12 @@ def build_osc_mux32_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, object], lis
 
     def drop_pin_to_track(pt: tuple[int, int], slot_x: int, track_y: int) -> None:
         if slot_x != pt[0]:
-            p.route(L_M3, [pt, (slot_x, pt[1])], 400)
-        p.via_stack(slot_x, pt[1], 42, 46, pad=620)
-        p.route(L_M4, [(slot_x, pt[1]), (slot_x, track_y)], 440)
-        p.via_stack(slot_x, track_y, 42, 46, pad=620)
+            p.route(L_M3, [pt, (slot_x, pt[1])], 380)
+        p.via_stack(slot_x, pt[1], 42, 46, pad=560)
+        p.route(L_M4, [(slot_x, pt[1]), (slot_x, track_y)], 420)
+        p.via_stack(slot_x, track_y, 42, 46, pad=560)
         track_spans.setdefault(track_y, []).append(slot_x)
 
-    # Build list of 34 logical cell ops:
-    #   idx 0..15:  L0 muxes (`in_{2k}, in_{2k+1}, sel_0 -> m_{k}`)
-    #   idx 16..23: L1 muxes (`m_{2k}, m_{2k+1}, sel_1 -> m_{16+k}`)
-    #   idx 24..27: L2 muxes (`m_{16+2k}, m_{16+2k+1}, sel_2 -> m_{24+k}`)
-    #   idx 28..29: L3 muxes (`m_{24+2k}, m_{24+2k+1}, sel_3 -> m_{28+k}`)
-    #   idx 30:     L4 root mux (`m_28, m_29, sel_4 -> m_30`)
-    #   idx 31:     div2 stage 0 (`m_30 -> m_31`)
-    #   idx 32:     div2 stage 1 (`m_31 -> m_32`)
-    #   idx 33:     prescale select mux (`m_30` when sel_5=0, `m_32` when sel_5=1 -> `osc_out`)
     sp_inst: list[str] = []
     out_track_y = tr_int(33)
 
@@ -355,7 +406,7 @@ def build_osc_mux32_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, object], lis
     track_spans.setdefault(out_track_y, []).append(cell_w - 3_000)
     for ty, xs in track_spans.items():
         if len(xs) >= 2:
-            p.route(L_M3, [(min(xs), ty), (max(xs), ty)], 440)
+            p.route(L_M3, [(min(xs), ty), (max(xs), ty)], 380)
 
     pins["osc_out"] = (cell_w - 3_000, out_track_y)
     pins["vdd"] = (3_000, 4_200)
@@ -376,181 +427,18 @@ def build_osc_mux32_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, object], lis
 
 
 # ---------------------------------------------------------------------------
-# Reusable Continuous CMOS CBCM Strip Helper (`_draw_cbcm_strip_and_branches`)
-# ---------------------------------------------------------------------------
-
-
-def _draw_cbcm_strip(
-    p: Pen,
-    x_lo: int,
-    x_hi: int,
-    y_base: int,
-    branch_specs: list[tuple[str, int, bool]],
-) -> tuple[dict[str, tuple[int, int]], dict[str, tuple[int, int]], list[str]]:
-    """Draw a continuous 3.3 V CMOS CBCM strip at `y_base` across `[x_lo .. x_hi]` with:
-      - Local VDD-powered phase conditioner (`phi1 -> phi1_n`, `phi2 -> phi2_n -> phi2_b`) at `x_lo + 600`
-      - Arbitrary list of `(tag, target_drain_x, is_ref)` branches placed so branch `tag`'s drain
-        rises to `Metal4` at `(target_drain_x, y_base + 14_600)` (`Metal3` pin)!
-    Requires consecutive `target_drain_x` sorted ascending with `>= 5_200 nm` spacing and
-    `target_drain_x[0] >= x_lo + 19_000`.
-    """
-    # Rails at y_base + 0 (VSS) and y_base + 12_400 (VDD)
-    p.box(L_M1, x_lo, y_base - 450, x_hi, y_base + 450)
-    p.box(L_COMP, x_lo + 400, y_base - 270, x_hi - 400, y_base + 270)
-    p.box(L_PPLUS, x_lo + 100, y_base - 570, x_hi - 100, y_base + 570)
-    cx = x_lo + 1_000
-    while cx <= x_hi - 1_000:
-        p.square(L_CONTACT, cx, y_base, 220)
-        cx += 2_000
-
-    p.box(L_NWELL, x_lo - 600, y_base + 5_800, x_hi + 600, y_base + 13_600)
-    p.box(L_M1, x_lo, y_base + 11_950, x_hi, y_base + 12_850)
-    p.box(L_COMP, x_lo + 400, y_base + 12_130, x_hi - 400, y_base + 12_670)
-    p.box(L_NPLUS, x_lo + 100, y_base + 11_830, x_hi - 100, y_base + 12_970)
-    cx = x_lo + 1_000
-    while cx <= x_hi - 1_000:
-        p.square(L_CONTACT, cx, y_base + 12_400, 220)
-        cx += 2_000
-
-    def sd_col(x: int, y0: int, y1: int) -> None:
-        cy = y0 + 260
-        while cy + 260 <= y1:
-            p.square(L_CONTACT, x, cy, 220)
-            cy += 520
-
-    def inv_cell(x0: int) -> tuple[tuple[int, int], tuple[int, int]]:
-        p.box(L_COMP, x0 + 700, y_base + 1_600, x0 + 3_500, y_base + 3_600)
-        p.box(L_NPLUS, x0 + 440, y_base + 1_340, x0 + 3_760, y_base + 3_860)
-        p.box(L_COMP, x0 + 700, y_base + 6_800, x0 + 3_500, y_base + 10_800)
-        p.box(L_PPLUS, x0 + 440, y_base + 6_540, x0 + 3_760, y_base + 11_060)
-        gx = x0 + 2_100
-        p.box(L_POLY2, gx - 270, y_base + 1_300, gx + 270, y_base + 11_100)
-        p.square(L_CONTACT, gx, y_base + 5_000, 220)
-        p.square(L_M1, gx, y_base + 5_000, 540)
-        p.square(L_VIA1, gx, y_base + 5_000, 260)
-        p.square(L_M2, gx, y_base + 5_000, 600)
-        sx, dx = x0 + 1_060, x0 + 3_140
-        sd_col(sx, y_base + 1_600, y_base + 3_600)
-        p.box(L_M1, sx - 240, y_base, sx + 240, y_base + 3_600)
-        sd_col(sx, y_base + 6_800, y_base + 10_800)
-        p.box(L_M1, sx - 240, y_base + 6_800, sx + 240, y_base + 12_400)
-        sd_col(dx, y_base + 1_600, y_base + 3_600)
-        sd_col(dx, y_base + 6_800, y_base + 10_800)
-        p.box(L_M1, dx - 240, y_base + 1_600, dx + 240, y_base + 10_800)
-        p.square(L_VIA1, dx, y_base + 5_000, 260)
-        p.square(L_M2, dx, y_base + 5_000, 600)
-        return (gx, y_base + 5_000), (dx, y_base + 5_000)
-
-    p1_in, p1_out = inv_cell(x_lo + 600)
-    p2a_in, p2a_out = inv_cell(x_lo + 5_400)
-    p2b_in, p2b_out = inv_cell(x_lo + 10_200)
-    p.route(L_M2, [p2a_out, p2b_in], 400)
-
-    # Horizontal Metal3 buses across the strip:
-    #   y_base + 4_000: phi2_b (NMOS gates)
-    #   y_base + 6_000: phi1_n (PMOS gates)
-    #   y_base + 8_400: v_cbcm_dut (DUT branch PMOS sources)
-    #   y_base + 10_200: v_cbcm_ref (reference branch PMOS sources)
-    ng_y = y_base + 4_000
-    pg_y = y_base + 6_000
-    vdut_y = y_base + 8_400
-    vref_y = y_base + 10_200
-
-    p.via_stack(p1_out[0], p1_out[1], 36, 42, pad=600)
-    p.route(L_M3, [p1_out, (p1_out[0], pg_y), (x_hi - 800, pg_y)], 560)
-
-    p.via_stack(p2b_out[0], p2b_out[1], 36, 42, pad=600)
-    p.route(L_M3, [p2b_out, (p2b_out[0], ng_y), (x_hi - 800, ng_y)], 560)
-
-    p.route(L_M3, [(x_lo - 1_500, vdut_y), (x_hi - 800, vdut_y)], 560)
-    p.route(L_M3, [(x_lo - 1_500, vref_y), (x_hi - 800, vref_y)], 560)
-
-    # Bring phi1, phi2 south on Metal2 -> Metal3 at y_base - 1_800
-    phi1_pt = (p1_in[0], y_base - 1_800)
-    phi2_pt = (p2a_in[0], y_base - 1_800)
-    p.route(L_M2, [p1_in, phi1_pt], 440)
-    p.route(L_M2, [p2a_in, phi2_pt], 440)
-    p.via_stack(phi1_pt[0], phi1_pt[1], 36, 42, pad=620)
-    p.via_stack(phi2_pt[0], phi2_pt[1], 36, 42, pad=620)
-
-    vss_pt = (x_lo - 1_500, y_base)
-    p.box(L_M1, x_lo - 1_800, y_base - 450, x_lo, y_base + 450)
-    p.via_stack(vss_pt[0], vss_pt[1], 34, 42, pad=680)
-
-    vdd_pt = (x_lo - 3_500, y_base + 12_400)
-    p.box(L_M1, x_lo - 3_800, y_base + 11_950, x_lo, y_base + 12_850)
-    p.via_stack(vdd_pt[0], vdd_pt[1], 34, 42, pad=680)
-
-    sp = [
-        f"Xmp_p1_{y_base} phi1_n_{y_base} phi1 vdd vdd pfet_03v3 w=4u l=0.54u",
-        f"Xmn_p1_{y_base} phi1_n_{y_base} phi1 vss vss nfet_03v3 w=2u l=0.54u",
-        f"Xmp_2a_{y_base} phi2_n_{y_base} phi2 vdd vdd pfet_03v3 w=4u l=0.54u",
-        f"Xmn_2a_{y_base} phi2_n_{y_base} phi2 vss vss nfet_03v3 w=2u l=0.54u",
-        f"Xmp_2b_{y_base} phi2_b_{y_base} phi2_n_{y_base} vdd vdd pfet_03v3 w=4u l=0.54u",
-        f"Xmn_2b_{y_base} phi2_b_{y_base} phi2_n_{y_base} vss vss nfet_03v3 w=2u l=0.54u",
-    ]
-
-    drains: dict[str, tuple[int, int]] = {}
-    for tag, dx_target, is_ref in branch_specs:
-        x0 = dx_target - 3_140
-        p.box(L_COMP, x0 + 700, y_base + 1_600, x0 + 3_500, y_base + 3_600)
-        p.box(L_NPLUS, x0 + 440, y_base + 1_340, x0 + 3_760, y_base + 3_860)
-        p.box(L_COMP, x0 + 700, y_base + 6_800, x0 + 3_500, y_base + 10_800)
-        p.box(L_PPLUS, x0 + 440, y_base + 6_540, x0 + 3_760, y_base + 11_060)
-
-        gx = x0 + 2_100
-        p.box(L_POLY2, gx - 270, y_base + 1_300, gx + 270, y_base + 4_450)
-        p.box(L_POLY2, gx - 270, y_base + 5_550, gx + 270, y_base + 11_100)
-        for gy in (ng_y, pg_y):
-            p.square(L_CONTACT, gx, gy, 220)
-            p.square(L_M1, gx, gy, 540)
-            p.via_stack(gx, gy, 34, 42, pad=580)
-
-        sx = x0 + 1_060
-        sd_col(sx, y_base + 1_600, y_base + 3_600)
-        p.box(L_M1, sx - 240, y_base, sx + 240, y_base + 3_600)
-
-        sd_col(sx, y_base + 6_800, y_base + 10_800)
-        p.box(L_M1, sx - 240, y_base + 6_800, sx + 240, y_base + 10_800)
-        sup_y = vref_y if is_ref else vdut_y
-        sup_net = "v_cbcm_ref" if is_ref else "v_cbcm_dut"
-        p.via_stack(sx, sup_y, 34, 42, pad=580)
-
-        # Common drain at `dx_target`: route NORTH on Metal2 (`w=440`) over M3 buses to `y_base + 14_800` -> Metal3!
-        sd_col(dx_target, y_base + 1_600, y_base + 3_600)
-        sd_col(dx_target, y_base + 6_800, y_base + 10_800)
-        p.box(L_M1, dx_target - 240, y_base + 1_600, dx_target + 240, y_base + 10_800)
-        p.via_stack(dx_target, y_base + 7_400, 34, 36, pad=560)
-        d_north = (dx_target, y_base + 14_800)
-        p.route(L_M2, [(dx_target, y_base + 7_400), d_north], 440)
-        p.via_stack(d_north[0], d_north[1], 36, 42, pad=620)
-        drains[tag] = d_north
-
-        sp.append(f"Xmp_{tag} nd_{tag} phi1_n_{y_base} {sup_net} vdd pfet_03v3 w=4u l=0.54u")
-        sp.append(f"Xmn_{tag} nd_{tag} phi2_b_{y_base} vss vss nfet_03v3 w=2u l=0.54u")
-
-    ctrl = {
-        "phi1": phi1_pt,
-        "phi2": phi2_pt,
-        "v_cbcm_dut": (x_lo - 1_500, vdut_y),
-        "v_cbcm_ref": (x_lo - 1_500, vref_y),
-        "vdd": vdd_pt,
-        "vss": vss_pt,
-    }
-    return ctrl, drains, sp
-
-
-# ---------------------------------------------------------------------------
-# 3. `RF-S` + `RF-R` + `250 pF` MIM Decap + `32:1` Oscillator Mux Bay (`1,300 x 254 um`)
+# 3. `RF-S` + `RF-R` + `250 pF` MIM Decap + `32:1` Oscillator Mux Bay (`1,300 x 312 um`)
 # ---------------------------------------------------------------------------
 
 
 def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str]]:
-    """Build `rf_passives_mux_bay` (`1,300 x 254 um`) housing:
+    """Build `rf_passives_mux_bay` (`1,300 x 312 um`) housing:
       - `250.0 pF` (`25 x 8 = 200 x 25x25 um`) segmented Option-B MIM `V_b` (`v_bias_s`) decap (`MIMTM.8b`/`11`).
-      - `RF-S`: 4 multi-finger MOSCAPs (`cap_nmos_03v3` & `cap_nmos_06v0`, `10x10` & `25x25 um`) + 2 no-DUT CBCM refs.
+      - `RF-S`: 4 multi-finger MOSCAPs (`cap_nmos_03v3` & `cap_nmos_06v0`, `10x10` & `25x25 um`,
+        `dut_sel = 0x00..0x03`) + 2 per-oxide 1:1 no-DUT CBCM refs (`s3_ref`, `s6_ref`).
       - `RF-R`: all 5 unsalicided resistors (`ppolyf_u` 20x56, `ppolyf_u_1k` 35x35, `npolyf_u` 20x60,
-        `nplus_u` 6x95, `pplus_u` 6x32 in `VDD`-tied `Nwell`) + CBCM & Kelvin taps + matched no-DUT ref.
+        `nplus_u` 6x95, `pplus_u` 6x32 in `VDD`-tied `Nwell`, `dut_sel = 0x08..0x0C`) + Kelvin taps
+        + 1:1 matched no-DUT CBCM refs (`r_ref_a`, `r_ref_b`), with all 5 resistors extracted in LVS.
       - `rf_osc_mux32`: 32:1 post-divider digital CMOS oscillator mux + `/4` prescaler.
     """
     cname = "rf_passives_mux_bay"
@@ -559,14 +447,13 @@ def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object]
 
     c = ly.create_cell(cname)
     p = Pen(ly, c)
-    bay_w, bay_h = 1_300_000, 296_000
+    bay_w, bay_h = 1_300_000, 304_000
 
-    # Global horizontal M3 rails at very bottom (`y = 3_000 .. 15_000`):
     vss_y = 3_000
-    vdd_y = 6_000
-    vbias_y = 9_000
-    vdut_y = 12_000
-    vref_y = 15_000
+    vdd_y = 5_800
+    vbias_y = 8_600
+    vdut_y = 11_400
+    vref_y = 14_200
     for ry, rw in ((vss_y, 1_400), (vdd_y, 1_400), (vbias_y, 1_200), (vdut_y, 800), (vref_y, 800)):
         p.route(L_M3, [(6_000, ry), (bay_w - 6_000, ry)], rw)
 
@@ -574,93 +461,119 @@ def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object]
         px, py = pt
         tx = px if x_jog is None else x_jog
         if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 500)
-        p.via_stack(tx, py, 42, 46, pad=700)
-        p.route(L_M4, [(tx, py), (tx, ty)], 500)
-        p.via_stack(tx, ty, 42, 46, pad=700)
+            p.route(L_M3, [(px, py), (tx, py)], 440)
+        p.via_stack(tx, py, 42, 46, pad=620)
+        p.route(L_M4, [(tx, py), (tx, ty)], 440)
+        p.via_stack(tx, ty, 42, 46, pad=620)
 
-    # 1. Left half (`x = 12_000, y = 20_000`): `250.0 pF` segmented MIM decap (`733 x 244 um` -> `x = 12k..745k, y = 20k..264k`)
-    dec_ox, dec_oy = 12_000, 20_000
+    # 1. Left half (`x = 12_000, y = 20_500`): `250.0 pF` segmented MIM decap (`733 x 244 um` -> `12k..745k, 20.5k..264.5k`)
+    dec_ox, dec_oy = 12_000, 20_500
     c.insert(db.CellInstArray(decap_cell.cell_index(), db.Trans(dec_ox, dec_oy)))
     dec_bx, dec_by = dec_ox + decap_pins["bias_node"][0], dec_oy + decap_pins["bias_node"][1]
     tie_m4((dec_bx, dec_by), vbias_y)
     tie_m4((dec_ox + decap_pins["vss"][0], dec_oy + decap_pins["vss"][1]), vss_y)
 
-    # 2. Upper-right (`x = 772_000, y = 95_500`): `rf_osc_mux32` (`503 x 198 um` -> `x = 772k..1275k, y = 95.5k..293.5k`)
-    mux_ox, mux_oy = 772_000, 95_500
-    c.insert(db.CellInstArray(mux_cell.cell_index(), db.Trans(mux_ox, mux_oy)))
-    tie_m4((mux_ox + mux_pins["vss"][0], mux_oy + mux_pins["vss"][1]), vss_y, x_jog=745_500)
-    tie_m4((mux_ox + mux_pins["vdd"][0], mux_oy + mux_pins["vdd"][1]), vdd_y, x_jog=747_800)
-
-    # 3. Lower-right (`x = 758_000 .. 1_290_000, y = 24_000 .. 94_000`):
-    #    Place `RF-S` (4 MOSCAPs) + `RF-R` (5 unsalicided resistors) at `y = 50_000` AND their aligned CMOS CBCM strip at `y = 24_000`!
-    s3_10 = draw_moscap_array(ly, c, 778_000, 50_000, "cap_nmos_03v3", 10_000, 1_000, 10)   # w ~ 17u -> 778..795k
-    s3_25 = draw_moscap_array(ly, c, 804_000, 50_000, "cap_nmos_03v3", 25_000, 1_000, 25)   # w ~ 40u -> 804..844k
-    s6_10 = draw_moscap_array(ly, c, 854_000, 50_000, "cap_nmos_06v0", 10_000, 1_000, 10)   # 854..871k
-    s6_25 = draw_moscap_array(ly, c, 882_000, 50_000, "cap_nmos_06v0", 25_000, 1_000, 25)   # 882..922k
-
-    r_pp = draw_unsalicided_resistor(ly, c, 934_000, 50_000, "ppolyf_u", 20_000, 56_000)    # 934..990k
-    r_1k = draw_unsalicided_resistor(ly, c, 1_002_000, 50_000, "ppolyf_u_1k", 35_000, 35_000)  # 1002..1037k
-    r_np = draw_unsalicided_resistor(ly, c, 1_048_000, 50_000, "npolyf_u", 20_000, 60_000)  # 1048..1108k
-    r_nd = draw_unsalicided_resistor(ly, c, 1_118_000, 54_000, "nplus_u", 6_000, 95_000)    # 1118..1213k
-    r_pd = draw_unsalicided_resistor(ly, c, 1_226_000, 54_000, "pplus_u", 6_000, 32_000)    # 1226..1258k
-
-    # Aligned CBCM branches at `y_cbcm = 24_000` (`x_lo = 758_000 .. x_hi = 1_292_000`):
-    branch_specs = [
-        ("s3_10", s3_10["A"][0], False),
-        ("s3_25", s3_25["A"][0], False),
-        ("s3_ref", 832_000, True),
-        ("s6_10", s6_10["A"][0], False),
-        ("s6_25", s6_25["A"][0], False),
-        ("s6_ref", 912_000, True),
-        ("r_pp", r_pp["A"][0], False),
-        ("r_1k", r_1k["A"][0], False),
-        ("r_np", r_np["A"][0], False),
-        ("r_nd", r_nd["A"][0], False),
-        ("r_pd", r_pd["A"][0], False),
-        ("r_ref", 1_278_000, True),
+    # 2. Lower-right (`x = 776_000 .. 1_292_000, y = 16_800 .. 87_000`):
+    #    Self-contained `8 cols x 2 rows` Bank-0 per-DUT selectable CBCM grid (`16` cells -> `506 x 70 um`).
+    #    Keep `cb_ox = 776_000` strictly east of the `23` West M4 riser slots (`748_000 .. 771_100`).
+    cb_branches = [
+        ("s3_10", 0, cbcm_code_literals(0), False),
+        ("s3_25", 0, cbcm_code_literals(1), False),
+        ("s3_ref", 0, ("s3_n", "s2_n", "s1_n", "vdd"), True),
+        ("s6_10", 0, cbcm_code_literals(2), False),
+        ("s6_25", 0, cbcm_code_literals(3), False),
+        ("s6_ref", 0, ("s3_n", "s2_n", "s1", "vdd"), True),
+        ("r_pp", 0, cbcm_code_literals(8), False),
+        ("r_1k", 0, cbcm_code_literals(9), False),
+        ("r_np", 0, cbcm_code_literals(10), False),
+        ("r_nd", 0, cbcm_code_literals(11), False),
+        ("r_ref_a", 0, ("s3", "s2_n", "vdd", "vdd"), True),
+        ("r_pd", 0, cbcm_code_literals(12), False),
+        ("r_ref_b", 0, cbcm_code_literals(12), True),
     ]
-    cb_ctrl, cb_drains, cb_sp = _draw_cbcm_strip(p, 758_000, 1_292_000, 24_000, branch_specs)
-    tie_m4(cb_ctrl["vss"], vss_y)
-    tie_m4(cb_ctrl["vdd"], vdd_y)
-    tie_m4(cb_ctrl["v_cbcm_dut"], vdut_y, x_jog=752_000)
-    tie_m4(cb_ctrl["v_cbcm_ref"], vref_y, x_jog=750_000)
+    cb_ox, cb_oy = 776_000, 16_800
+    cb_grid = place_cbcm_logic_grid(
+        ly,
+        c,
+        cb_ox,
+        cb_oy,
+        n_cols=8,
+        include_predec=True,
+        bank_ids=[0],
+        branches=cb_branches,
+    )
+    cb_wp = cb_grid["west_pins"]
+    cb_drains = cb_grid["drains"]
+    tie_m4(cb_wp["vss"], vss_y, x_jog=772_400)
+    tie_m4(cb_wp["vdd"], vdd_y, x_jog=773_500)
+    tie_m4(cb_wp["vdut"], vdut_y, x_jog=774_600)
+    tie_m4(cb_wp["vref"], vref_y, x_jog=775_700)
 
-    phi1_y, phi2_y = 17_400, 19_200
-    p.route(L_M3, [(6_000, phi1_y), (cb_ctrl["phi1"][0], phi1_y)], 500)
-    tie_m4(cb_ctrl["phi1"], phi1_y)
-    p.route(L_M3, [(6_000, phi2_y), (cb_ctrl["phi2"][0], phi2_y)], 500)
-    tie_m4(cb_ctrl["phi2"], phi2_y)
+    phi1_y, phi2_y = 16_800, 18_400
+    p.route(L_M3, [(6_000, phi1_y), (746_400, phi1_y)], 460)
+    tie_m4(cb_wp["phi1"], phi1_y, x_jog=746_400)
+    p.route(L_M3, [(6_000, phi2_y), (747_500, phi2_y)], 460)
+    tie_m4(cb_wp["phi2"], phi2_y, x_jog=747_500)
 
-    # Wire the 4 `RF-S` MOSCAPs (straight vertical M4 from `cb_drains[tag]` to `mc["A"]`, `B -> vbias_y`, `VSS -> vss_y`)!
+    # 3. Middle-right (`x = 776_000 .. 1_285_000, y = 94_500 .. 127_000`):
+    #    `RF-S` (4 MOSCAPs) + `RF-R` (all 5 unsalicided resistors, unshorted terminal B for true LVS extraction!).
+    drain_xs = {pt[0] for pt in cb_drains.values()}
+
+    def safe_x(x_nom: int, pin_dx: int) -> int:
+        x_val = snap5(x_nom)
+        while any(abs((x_val + pin_dx) - dx) < 1_100 for dx in drain_xs):
+            x_val += 550
+        return x_val
+
+    y_dev = 94_000
+    s3_10 = draw_moscap_array(ly, c, safe_x(778_000, 1_600), y_dev, "cap_nmos_03v3", 10_000, 1_000, 10)
+    s3_25 = draw_moscap_array(ly, c, safe_x(802_000, 1_600), y_dev, "cap_nmos_03v3", 25_000, 1_000, 25)
+    s6_10 = draw_moscap_array(ly, c, safe_x(851_000, 1_600), y_dev, "cap_nmos_06v0", 10_000, 1_000, 10)
+    s6_25 = draw_moscap_array(ly, c, safe_x(877_000, 1_600), y_dev, "cap_nmos_06v0", 25_000, 1_000, 25)
+
+    r_pp = draw_unsalicided_resistor(ly, c, safe_x(928_000, -360), y_dev, "ppolyf_u", 20_000, 56_000)
+    r_1k = draw_unsalicided_resistor(ly, c, safe_x(994_000, -440), y_dev - 3_000, "ppolyf_u_1k", 35_000, 35_000)
+    r_np = draw_unsalicided_resistor(ly, c, safe_x(1_040_000, -360), y_dev, "npolyf_u", 20_000, 60_000)
+    r_nd = draw_unsalicided_resistor(ly, c, safe_x(1_110_000, -320), y_dev + 4_000, "nplus_u", 6_000, 95_000)
+    r_pd = draw_unsalicided_resistor(ly, c, safe_x(1_218_000, -320), y_dev + 4_000, "pplus_u", 6_000, 32_000)
+
+    loc_vss_y, loc_vdd_y, loc_vbias_y = 124_400, 125_800, 127_200
+    p.route(L_M3, [(772_400, loc_vss_y), (bay_w - 6_000, loc_vss_y)], 720)
+    p.via_stack(772_400, loc_vss_y, 42, 46, pad=600)
+    p.route(L_M4, [(772_400, vss_y), (772_400, loc_vss_y)], 480)
+
+    p.route(L_M3, [(773_500, loc_vdd_y), (bay_w - 6_000, loc_vdd_y)], 720)
+    p.via_stack(773_500, loc_vdd_y, 42, 46, pad=600)
+    p.route(L_M4, [(773_500, vdd_y), (773_500, loc_vdd_y)], 480)
+
+    p.route(L_M3, [(745_300, loc_vbias_y), (926_000, loc_vbias_y)], 720)
+    tie_m4((745_300, loc_vbias_y), vbias_y)
+
+    route_pairs: list[tuple[tuple[int, int], tuple[int, int]]] = []
     for tag, mc in (("s3_10", s3_10), ("s3_25", s3_25), ("s6_10", s6_10), ("s6_25", s6_25)):
-        dpt = cb_drains[tag]
-        p.via_stack(dpt[0], dpt[1], 42, 46, pad=620)
-        p.route(L_M4, [dpt, mc["A"]], 500)
-        p.via_stack(mc["A"][0], mc["A"][1], 42, 46, pad=620)
-        tie_m4(mc["B"], vbias_y)
-        tie_m4(mc["VSS"], vss_y)
+        route_pairs.append((cb_drains[tag], mc["A"]))
+        tie_m4(mc["B"], loc_vbias_y)
+        tie_m4(mc["VSS"], loc_vss_y)
 
-    # Wire the 5 `RF-R` unsalicided resistors:
     for tag, res in (("r_pp", r_pp), ("r_1k", r_1k), ("r_np", r_np), ("r_nd", r_nd), ("r_pd", r_pd)):
-        dpt = cb_drains[tag]
-        p.via_stack(dpt[0], dpt[1], 42, 46, pad=620)
-        p.route(L_M4, [dpt, res["A"]], 500)
-        p.via_stack(res["A"][0], res["A"][1], 42, 46, pad=620)
+        route_pairs.append((cb_drains[tag], res["A"]))
 
-    # For `npolyf_u`, `nplus_u`, `pplus_u`: tie terminal B to terminal A (`CBCM test node` per `spec/structure-map.md:77`)
-    for res in (r_np, r_nd, r_pd):
-        by_shunt = res["A"][1] - 2_400
-        p.route(L_M3, [res["A"], (res["A"][0], by_shunt), (res["B"][0], by_shunt), res["B"]], 500)
-    tie_m4(r_nd["VSS"], vss_y)
-    tie_m4(r_pd["VSS"], vss_y)
-    tie_m4(r_pd["WELL"], vdd_y, x_jog=r_pd["WELL"][0] + 2_200)
+    _pack_m3_intervals(p, route_pairs, int(cb_grid["bbox"][3]) + 600, pitch=980)
 
-    # Expose Kelvin terminals `r_ppoly_a/b` and `r_1k_a/b` to East edge (`bay_w - 6_000`) on clean M3 tracks `y = 86k..95k`
-    rpp_ay, rpp_by, r1k_ay, r1k_by = 87_000, 89_500, 92_000, 94_500
+    tie_m4(r_nd["VSS"], loc_vss_y)
+    tie_m4(r_pd["VSS"], loc_vss_y)
+    tie_m4(r_pd["WELL"], loc_vdd_y, x_jog=r_pd["WELL"][0] + 2_200)
+
+    rpp_ay, rpp_by, r1k_ay, r1k_by = 119_200, 120_500, 121_800, 123_100
     for rpt, ty in ((r_pp["A"], rpp_ay), (r_pp["B"], rpp_by), (r_1k["A"], r1k_ay), (r_1k["B"], r1k_by)):
         tie_m4(rpt, ty, x_jog=rpt[0] + 1_600)
-        p.route(L_M3, [(rpt[0] + 1_600, ty), (bay_w - 6_000, ty)], 500)
+        p.route(L_M3, [(rpt[0] + 1_600, ty), (bay_w - 6_000, ty)], 420)
+
+    # 4. Upper-right (`x = 776_000, y = 128_000`): `rf_osc_mux32` (`503 x 175 um` -> `776k..1279k, 128k..303k`)
+    mux_ox, mux_oy = 776_000, 128_000
+    c.insert(db.CellInstArray(mux_cell.cell_index(), db.Trans(mux_ox, mux_oy)))
+    tie_m4((mux_ox + mux_pins["vss"][0], mux_oy + mux_pins["vss"][1]), loc_vss_y, x_jog=772_400)
+    tie_m4((mux_ox + mux_pins["vdd"][0], mux_oy + mux_pins["vdd"][1]), loc_vdd_y, x_jog=773_500)
 
     pins: dict[str, object] = {
         "phi1": (6_000, phi1_y),
@@ -675,6 +588,7 @@ def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object]
     }
     mux_port_args: list[str] = []
     west_idx = 0
+    sel_x_slots: dict[int, int] = {}
     for k, v in mux_pins.items():
         if k in ("size_nm", "vdd", "vss"):
             continue
@@ -684,31 +598,48 @@ def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object]
             pins["rf_osc_out"] = (bay_w - 6_000, gy)
             mux_port_args.append("rf_osc_out")
         elif k.startswith("in_") and int(k.split("_")[1]) < 17:
-            # East-exiting mux inputs `in_0..in_16`: straight East on M3 to `bay_w - 6_000`!
-            p.route(L_M3, [(gx, gy), (bay_w - 6_000, gy)], 440)
+            p.route(L_M3, [(gx, gy), (bay_w - 6_000, gy)], 420)
             pins[k] = (bay_w - 6_000, gy)
             mux_port_args.append(k)
         else:
-            # West-exiting mux inputs `in_17..in_31` and `sel_0..sel_5` (21 wires):
-            # Rise on M4 at `x_slot = 749_800 + west_idx * 1_050` (`749.8k..770.8k`, clear of decap `<=745k`)
-            # up to `y_west = 266_500 + west_idx * 1_300` (above decap `<=264k`) and run West on M3 to `x = 6_000`!
-            x_slot = 749_800 + west_idx * 1_050
-            y_west = 266_500 + west_idx * 1_300
+            x_slot = 748_600 + west_idx * 1_000
+            y_west = 266_500 + west_idx * 1_450
             west_idx += 1
             tie_m4((gx, gy), y_west, x_jog=x_slot)
-            p.route(L_M3, [(6_000, y_west), (x_slot, y_west)], 460)
+            p.route(L_M3, [(6_000, y_west), (x_slot, y_west)], 440)
             pins[k] = (6_000, y_west)
             mux_port_args.append(k)
+            if k.startswith("sel_"):
+                s_idx = int(k.split("_")[1])
+                sel_x_slots[s_idx] = x_slot
+                # Also drop down on `x_slot` to Bank-0 CBCM predecoder `s{s_idx}`!
+                tie_m4(cb_wp[f"s{s_idx}"], gy, x_jog=x_slot)
+
+    # Also route `sel_6` and `sel_7` from West edge `(6_000, y_west)` down to Bank-0 CBCM predecoder `s6, s7`!
+    for s_idx in (6, 7):
+        x_slot = 748_600 + west_idx * 1_000
+        y_west = 266_500 + west_idx * 1_450
+        west_idx += 1
+        tie_m4(cb_wp[f"s{s_idx}"], y_west, x_jog=x_slot)
+        p.route(L_M3, [(6_000, y_west), (x_slot, y_west)], 440)
+        pins[f"sel_{s_idx}"] = (6_000, y_west)
+
     mux_port_args.extend(["vdd", "vss"])
     pins["vdd"] = (6_000, vdd_y)
     pins["vss"] = (6_000, vss_y)
     pins["size_nm"] = (bay_w, bay_h)
 
-    # Replace `nd_r_pp` and `nd_r_1k` in `cb_sp` with `r_ppoly_a` and `r_1k_a`
-    cb_sp_fixed = [
-        ln.replace(" nd_r_pp ", " r_ppoly_a ").replace(" nd_r_1k ", " r_1k_a ")
-        for ln in cb_sp
+    cb_inst_fixed = [
+        ln.replace(" nd_r_pp ", " r_ppoly_a ")
+        .replace(" nd_r_1k ", " r_1k_a ")
+        .replace(" phi1 ", " phi1 ")
+        for ln in cb_grid["inst_spice"]
     ]
+    for s_idx in range(8):
+        cb_inst_fixed = [
+            f" {ln} ".replace(f" s{s_idx} ", f" sel_{s_idx} ").strip()
+            for ln in cb_inst_fixed
+        ]
 
     port_order = [k for k in pins if k != "size_nm"]
     spice = [
@@ -716,33 +647,39 @@ def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object]
         "",
         *mux_sp,
         "",
+        *cb_grid["subckt_defs"],
+        "",
         f".subckt {cname} {' '.join(port_order)}",
         "Xdec250 v_bias_s vss rf_s_decap_250pf",
         f"Xmux32 {' '.join(mux_port_args)} rf_osc_mux32",
-        *cb_sp_fixed,
+        *cb_inst_fixed,
         *moscap_spice_cards("cs3_10", "nd_s3_10", "v_bias_s", "cap_nmos_03v3", 10_000, 1_000, 10),
         *moscap_spice_cards("cs3_25", "nd_s3_25", "v_bias_s", "cap_nmos_03v3", 25_000, 1_000, 25),
         *moscap_spice_cards("cs6_10", "nd_s6_10", "v_bias_s", "cap_nmos_06v0", 10_000, 1_000, 10),
         *moscap_spice_cards("cs6_25", "nd_s6_25", "v_bias_s", "cap_nmos_06v0", 25_000, 1_000, 25),
         "Rr_ppoly r_ppoly_a r_ppoly_b vss ppolyf_u l=56u w=20u",
         "Rr_1k r_1k_a r_1k_b vss ppolyf_u_1k l=35u w=35u",
+        "Xr_npoly nd_r_np nd_r_np_b vss npolyf_u r_length=60u r_width=20u",
+        "Xr_nplus nd_r_nd nd_r_nd_b vss nplus_u r_length=95u r_width=6u",
+        "Xr_pplus nd_r_pd nd_r_pd_b vdd pplus_u r_length=32u r_width=6u",
         ".ends",
     ]
     return c, pins, spice
 
 
 # ---------------------------------------------------------------------------
-# 4. Expanded `RF-T` Bay (`72` default / `84` `--include-ldpmos` DUTs + `15` K=1 Rings)
+# 4. `RF-T` Bay (`60` default / `84` `--include-ldmos` DUTs + `15` K=1 Rings + 1:1 Selectable CBCM)
 # ---------------------------------------------------------------------------
 
 
 def build_rf_t_bay(
-    ly: db.Layout, *, include_ldpmos: bool = False
+    ly: db.Layout, *, include_ldmos: bool = False
 ) -> tuple[db.Cell, dict[str, object], list[str]]:
-    """Build `rf_t_bay` (`1,300 x 312 um`) containing all `72` default (`84` when `include_ldpmos=True`)
-    `RF-T` MOSFET geometries across `3.3 V`, `6.0 V`, `6.0 V NVT`, and `10 V` asymmetric LDMOS,
-    instrumented with aligned CBCM branches + 4 matched no-DUT CBCM reference branches +
-    `15` `K = 1` gate-loaded & matched `DUT-omitted` 21-stage delay rings + Kelvin DC `gm,sat` taps.
+    """Build `rf_t_bay` (`1,300 x 291 um` default; `1,300 x 409 um` when `include_ldmos=True`)
+    containing `60` default (`84` when `include_ldmos=True`) `RF-T` MOSFET geometries across
+    `3.3 V`, `6.0 V`, `6.0 V NVT` (plus opt-in `10 V` asymmetric LDMOS), instrumented with
+    per-DUT `dut_sel[7:0]`-selectable CBCM branches (`1:1` local no-DUT reference cancellation),
+    `15` `K = 1` gate-loaded & matched `DUT-omitted` 21-stage delay rings, and Kelvin DC `gm,sat` taps.
     """
     cname = "rf_t_bay"
     ro3_cell, ro3_pins, ro3_sp = build_k1_ro21_cell(ly, "3v3")
@@ -750,257 +687,464 @@ def build_rf_t_bay(
 
     c = ly.create_cell(cname)
     p = Pen(ly, c)
-    bay_w, bay_h = 1_300_000, (376_000 if include_ldpmos else 316_000)
+    bay_w = 1_300_000
 
-    # Clear West vertical M4 spine (`x = 5k .. 15k`) stitching per-band M3 power/CBCM rails!
-    spine_xs = {
-        "vss": 5_000,
-        "vdd": 7_200,
-        "phi1": 9_400,
-        "phi2": 11_200,
-        "vdut": 13_000,
-        "vref": 14_800,
-    }
-    base_ys = {
-        "vss": 3_000,
-        "vdd": 5_500,
-        "phi1": 8_000,
-        "phi2": 9_800,
-        "vdut": 11_600,
-        "vref": 13_400,
-    }
-    for key, ry in base_ys.items():
-        p.route(L_M3, [(4_000, ry), (bay_w - 6_000, ry)], 900)
-        sx = spine_xs[key]
-        p.via_stack(sx, ry, 42, 46, pad=760)
-        p.route(L_M4, [(sx, ry), (sx, bay_h - 6_000)], 640)
+    bank_ids_all = [1, 2, 3, 4, 5, 6, 7] if include_ldmos else [1, 2, 3, 4, 5]
+    spine_names = [
+        "vss",
+        "vdd",
+        "phi1",
+        "phi2",
+        "vdut",
+        "vref",
+        *(f"s{i}" for i in range(8)),
+        *(f"s{i}_n" for i in range(4)),
+        *(f"{ph}_b{bid}" for bid in bank_ids_all for ph in ("phi1", "phi2")),
+    ]
+    spine_xs: dict[str, int] = {k: 5_000 + idx * 1_050 for idx, k in enumerate(spine_names)}
+    spine_spans: dict[str, list[int]] = {}
+    grid_ox = snap5(max(spine_xs.values()) + 2_400)  # ~39_000 (default) or ~43_200 (`include_ldmos`)
 
-    def tie_spine(key: str, y_rail: int, x_end: int = bay_w - 6_000) -> None:
+    def tap_spine(key: str, pt: tuple[int, int]) -> None:
         sx = spine_xs[key]
-        p.route(L_M3, [(sx, y_rail), (x_end, y_rail)], 900)
-        p.via_stack(sx, y_rail, 42, 46, pad=760)
+        if pt[0] != sx:
+            p.route(L_M3, [(min(sx, pt[0]), pt[1]), (max(sx, pt[0]), pt[1])], 420)
+        p.via_stack(sx, pt[1], 42, 46, pad=580)
+        spine_spans.setdefault(key, []).append(pt[1])
 
     def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
         px, py = pt
         tx = px if x_jog is None else x_jog
         if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 500)
-        p.via_stack(tx, py, 42, 46, pad=660)
-        p.route(L_M4, [(tx, py), (tx, ty)], 480)
-        p.via_stack(tx, ty, 42, 46, pad=660)
+            p.route(L_M3, [(px, py), (tx, py)], 440)
+        p.via_stack(tx, py, 42, 46, pad=600)
+        p.route(L_M4, [(tx, py), (tx, ty)], 440)
+        p.via_stack(tx, ty, 42, 46, pad=600)
+
+    # Full-width base `vss`, `vdd`, `vref` rails (`y = 2_600, 4_200, 5_800`)
+    base_ys: dict[str, int] = {
+        "vss": 2_600,
+        "vdd": 4_200,
+        "vref": 5_800,
+    }
+    for k in ("vss", "vdd", "vref"):
+        p.route(L_M3, [(4_000, base_ys[k]), (bay_w - 6_000, base_ys[k])], 760)
+        tap_spine(k, (spine_xs[k], base_ys[k]))
 
     ring_load_lookup = {(m, wf, l_nm, nf): (tag, rvolt) for tag, m, wf, l_nm, nf, rvolt in RF_T_RING_LOAD_SPECS}
 
-    # Separate the 12 ring-loaded geometries (placed in the upper Ring Band!) from the CBCM/Kelvin Bands!
-    band1_geoms = [g for g in (*RF_T_3V_GEOMS, *RF_T_NVT_GEOMS) if g not in ring_load_lookup]   # 24 - 5 + 12 - 2 = 29 DUTs
-    band2_geoms = [g for g in RF_T_6V_GEOMS if g not in ring_load_lookup]                       # 24 - 3 = 21 DUTs
-    band3_geoms = [g for g in RF_T_10V_NFET_GEOMS if g not in ring_load_lookup]                 # 12 - 2 = 10 DUTs
+    # Partition non-ring DUTs by flavor so every CBCM DUT gets a deterministic `(bank_id, item_code)`!
+    rem_n3 = [g for g in RF_T_3V_GEOMS if g[0] == "nfet_03v3" and g not in ring_load_lookup]     # 9 (1 Kelvin + 8 CBCM)
+    rem_p3 = [g for g in RF_T_3V_GEOMS if g[0] == "pfet_03v3" and g not in ring_load_lookup]     # 10 CBCM
+    rem_n6 = [g for g in RF_T_6V_GEOMS if g[0] == "nfet_06v0" and g not in ring_load_lookup]     # 9 (1 Kelvin + 8 CBCM)
+    rem_p6 = [g for g in RF_T_6V_GEOMS if g[0] == "pfet_06v0" and g not in ring_load_lookup]     # 10 CBCM
+    rem_nvt = [g for g in RF_T_NVT_GEOMS if g not in ring_load_lookup]                           # 10 CBCM (6 nf=4 + 4 nf=16)
+    rem_nvt_f4 = [g for g in rem_nvt if g[3] == 4]                                               # 6 CBCM (in Band 1)
+    rem_nvt_f16 = [g for g in rem_nvt if g[3] == 16]                                             # 4 CBCM (in Band 2)
 
     sp_body: list[str] = []
     gm_pins: dict[str, tuple[int, int]] = {}
+    subckt_defs_collected: list[str] = []
 
-    def build_cbcm_dut_band(
-        band_tag: str,
-        geoms: list[tuple[str, int, int, int]],
-        y_cbcm: int,
+    def wire_grid_to_spine(g: dict[str, object], *, is_predec: bool) -> None:
+        wp = g["west_pins"]
+        for k in ("vss", "vdd", "vdut", "vref"):
+            tap_spine(k, wp[k])
+        if is_predec:
+            for k in ("phi1", "phi2", *(f"s{i}" for i in range(8)), *(f"s{i}_n" for i in range(4))):
+                tap_spine(k, wp[k])
+            for bid in bank_ids_all:
+                tap_spine(f"phi1_b{bid}", wp[f"phi1_b{bid}"])
+                tap_spine(f"phi2_b{bid}", wp[f"phi2_b{bid}"])
+        else:
+            for k in (*(f"s{i}" for i in range(4)), *(f"s{i}_n" for i in range(4))):
+                tap_spine(k, wp[k])
+            for k in wp:
+                if k.startswith("phi1_b") or k.startswith("phi2_b"):
+                    tap_spine(k, wp[k])
+
+    def place_and_wire_duts(
+        dut_items: list[tuple[str | None, tuple[str, int, int, int]]],
+        drains: dict[str, tuple[int, int]],
+        x_start: int,
+        y_pack_start: int,
         y_dut: int,
-        y_sup_lo: int,
-        y_sup_hi: int,
-        n_refs: int,
-    ) -> None:
-        vss_ry = y_sup_hi
-        vdd_ry = y_sup_hi + 2_600
-        tie_spine("vss", vss_ry)
-        tie_spine("vdd", vdd_ry)
+        y_sup_vss: int,
+        y_sup_vdd: int,
+    ) -> int:
+        p.route(L_M3, [(spine_xs["vss"], y_sup_vss), (bay_w - 6_000, y_sup_vss)], 800)
+        tap_spine("vss", (spine_xs["vss"], y_sup_vss))
+        p.route(L_M3, [(spine_xs["vdd"], y_sup_vdd), (bay_w - 6_000, y_sup_vdd)], 800)
+        tap_spine("vdd", (spine_xs["vdd"], y_sup_vdd))
 
-        placed: list[tuple[str, tuple[str, int, int, int], dict[str, object]]] = []
-        x_cur = 42_000
-        for idx, (m, wf, l_nm, nf) in enumerate(geoms):
-            # Compute left margin so `bbox[0] >= x_cur`
+        drain_xs = {pt[0] for pt in drains.values()}
+        x_cur = x_start
+        pairs: list[tuple[tuple[int, int], tuple[int, int]]] = []
+        gm_ty = y_sup_vdd + 1_900
+
+        for idx, (cb_tag, gtuple) in enumerate(dut_items):
+            m, wf, l_nm, nf = gtuple
             margin_l = 4_200 if m == "nfet_06v0_nvt" else (2_800 if "06v0" in m else 2_000)
             ox = snap5(x_cur + margin_l)
+            if cb_tag is not None:
+                while any(abs((ox + 100) - dx) < 1_100 for dx in drain_xs):
+                    ox += 550
             t = draw_mos_array(ly, c, ox, y_dut, m, wf, l_nm, nf)
-            bx0, _by0, bx1, _by1 = t["bbox"]
-            tag = f"{band_tag}_{idx}"
-            placed.append((tag, (m, wf, l_nm, nf), t))
-            x_cur = snap5(bx1 + 3_400)
+            x_cur = snap5(t["bbox"][2] + 3_000)
 
-        # Build aligned CBCM branches for every non-Kelvin DUT in this band + `n_refs` matched no-DUT reference branches!
-        branch_specs: list[tuple[str, int, bool]] = []
-        for tag, gtuple, t in placed:
-            if gtuple in RF_T_GM_KELVIN_MAP:
-                continue
-            branch_specs.append((tag, t["G"][0], False))
-        for r_i in range(n_refs):
-            branch_specs.append((f"{band_tag}_ref{r_i}", x_cur + 8_000 + r_i * 6_400, True))
-
-        x_hi = max(x_cur + 8_000 + n_refs * 6_400 + 6_000, 120_000)
-        cb_ctrl, cb_drains, cb_sp = _draw_cbcm_strip(p, 22_000, x_hi, y_cbcm, branch_specs)
-        sp_body.extend(cb_sp)
-
-        # Connect CBCM strip rails to West spine
-        p.route(L_M3, [(spine_xs["vss"], cb_ctrl["vss"][1]), cb_ctrl["vss"]], 700)
-        p.via_stack(spine_xs["vss"], cb_ctrl["vss"][1], 42, 46, pad=720)
-        p.route(L_M3, [(spine_xs["vdd"], cb_ctrl["vdd"][1]), cb_ctrl["vdd"]], 700)
-        p.via_stack(spine_xs["vdd"], cb_ctrl["vdd"][1], 42, 46, pad=720)
-        p.route(L_M3, [(spine_xs["vdut"], cb_ctrl["v_cbcm_dut"][1]), cb_ctrl["v_cbcm_dut"]], 600)
-        p.via_stack(spine_xs["vdut"], cb_ctrl["v_cbcm_dut"][1], 42, 46, pad=720)
-        p.route(L_M3, [(spine_xs["vref"], cb_ctrl["v_cbcm_ref"][1]), cb_ctrl["v_cbcm_ref"]], 600)
-        p.via_stack(spine_xs["vref"], cb_ctrl["v_cbcm_ref"][1], 42, 46, pad=720)
-
-        tie_spine("phi1", y_sup_lo, cb_ctrl["phi1"][0] + 1_000)
-        tie_spine("phi2", y_sup_lo + 1_800, cb_ctrl["phi2"][0] + 1_000)
-        tie_m4(cb_ctrl["phi1"], y_sup_lo)
-        tie_m4(cb_ctrl["phi2"], y_sup_lo + 1_800)
-
-        gm_track_cursor = y_sup_hi + 5_200
-        for tag, gtuple, t in placed:
-            m, wf, l_nm, nf = gtuple
             is_p = m.startswith("pfet")
-            sup_ry = vdd_ry if is_p else vss_ry
+            sup_ry = y_sup_vdd if is_p else y_sup_vss
             sup_net = "vdd" if is_p else "vss"
 
-            if gtuple in RF_T_GM_KELVIN_MAP:
+            if cb_tag is None:
                 d_name, g_name = RF_T_GM_KELVIN_MAP[gtuple]
-                tie_m4(t["S"], vss_ry)
-                tie_m4(t["B"], vss_ry)
-                d_ty, g_ty = gm_track_cursor, gm_track_cursor + 2_000
-                gm_track_cursor += 4_000
+                tie_m4(t["S"], y_sup_vss)
+                tie_m4(t["B"], y_sup_vss)
+                d_ty, g_ty = gm_ty, gm_ty + 1_600
+                gm_ty += 3_200
                 tie_m4(t["D"], d_ty)
-                p.route(L_M3, [(t["D"][0], d_ty), (bay_w - 6_000, d_ty)], 500)
+                p.route(L_M3, [(t["D"][0], d_ty), (bay_w - 6_000, d_ty)], 460)
                 tie_m4(t["G"], g_ty)
-                p.route(L_M3, [(t["G"][0], g_ty), (bay_w - 6_000, g_ty)], 500)
+                p.route(L_M3, [(t["G"][0], g_ty), (bay_w - 6_000, g_ty)], 460)
                 gm_pins[d_name] = (bay_w - 6_000, d_ty)
                 gm_pins[g_name] = (bay_w - 6_000, g_ty)
-                sp_body.extend(mos_spice_cards(f"m_{tag}", d_name, g_name, "vss", "vss", m, wf, l_nm, nf))
+                sp_body.extend(mos_spice_cards(f"m_gm_{d_name}", d_name, g_name, "vss", "vss", m, wf, l_nm, nf))
                 continue
 
-            # Straight vertical M4 from CBCM drain `cb_drains[tag]` directly into `t["G"]` (`dx == gx`!)
-            dpt = cb_drains[tag]
-            p.via_stack(dpt[0], dpt[1], 42, 46, pad=620)
-            p.route(L_M4, [dpt, t["G"]], 480)
-            p.via_stack(t["G"][0], t["G"][1], 42, 46, pad=620)
-
-            # Tie S, D, B to `sup_ry` (`V_ds = 0` per `spec/structure-map.md:44-45`);
-            # Note for `10v0_asym`, `D[0] == G[0]`, so jog `D` by `+1_500 nm` before M4 drop!
+            pairs.append((drains[cb_tag], t["G"]))
             d_jog = t["D"][0] + 1_500 if "10v0_asym" in m else None
             tie_m4(t["S"], sup_ry)
             tie_m4(t["D"], sup_ry, x_jog=d_jog)
             tie_m4(t["B"], sup_ry)
             if t["PSUB"] is not None:
-                tie_m4(t["PSUB"], vss_ry, x_jog=t["PSUB"][0] - 1_500)
-            sp_body.extend(mos_spice_cards(f"m_{tag}", sup_net, f"nd_{tag}", sup_net, sup_net, m, wf, l_nm, nf))
+                tie_m4(t["PSUB"], y_sup_vss, x_jog=t["PSUB"][0] - 1_500)
+            sp_body.extend(mos_spice_cards(f"m_{cb_tag}_{idx}", sup_net, f"nd_{cb_tag}", sup_net, sup_net, m, wf, l_nm, nf))
 
-    # Band 1 (`RF-T-3V` + `RF-T-NVT`, 29 DUTs + 2 matched no-DUT refs: `y = 15k .. 74k`)
-    build_cbcm_dut_band("b1", band1_geoms, y_cbcm=21_500, y_dut=41_500, y_sup_lo=15_400, y_sup_hi=69_000, n_refs=2)
-    # Band 2 (`RF-T-6V`, 21 DUTs + 1 matched no-DUT ref: `y = 77k .. 138k`)
-    build_cbcm_dut_band("b2", band2_geoms, y_cbcm=83_500, y_dut=103_500, y_sup_lo=77_400, y_sup_hi=131_000, n_refs=1)
-    # Band 3 (`RF-T-10V` nfet_10v0_asym, 10 DUTs + 1 matched no-DUT ref: `y = 140k .. 200k`)
-    build_cbcm_dut_band("b3", band3_geoms, y_cbcm=146_000, y_dut=166_000, y_sup_lo=139_900, y_sup_hi=197_000, n_refs=1)
+        _pack_m3_intervals(p, pairs, y_pack_start, pitch=980)
+        return max(y_sup_vdd, gm_ty - 1_600)
 
-    ring_y_base = 202_000
-    if include_ldpmos:
-        build_cbcm_dut_band(
-            "b3p",
-            list(RF_T_10V_PFET_GEOMS),
-            y_cbcm=206_500,
-            y_dut=227_500,
-            y_sup_lo=200_400,
-            y_sup_hi=265_000,
-            n_refs=1,
-        )
-        ring_y_base = 270_000
+    # ---- Band 1 (`y = 7_400 .. 108_500`): `27` 1-row CBCM branches (`8` n3 + `1` ref + `10` p3 + `2` ref + `6` nvt_f4)
+    #      + Predecoder (`7` or `9` cells on Left `x = grid_ox .. 455k`) + `25` DUTs on Right (`x = 468k .. 1255k`) ----
+    b1_branches: list[tuple[str, int, tuple[str, str, str, str], bool]] = []
+    b1_duts: list[tuple[str | None, tuple[str, int, int, int]]] = []
 
-    # Band 4 (`y = ring_y_base .. bay_h_final`): `15` `k1_ro21` rings (`Left`: `x = 24k..760k`, `3 rows x 5 cols`)
-    # + `12` `K = 1` ring-loaded DUTs (`Right`: `x = 770k..1285k`, `2 sub-rows of 6 DUTs`)!
+    n3_idx = 0
+    for gtuple in rem_n3:
+        if gtuple in RF_T_GM_KELVIN_MAP:
+            b1_duts.append((None, gtuple))
+        else:
+            tag = f"b1_n3_{n3_idx}"
+            b1_branches.append((tag, 1, cbcm_code_literals(n3_idx), False))
+            b1_duts.append((tag, gtuple))
+            n3_idx += 1
+    b1_branches.append(("b1_n3_ref", 1, ("s3_n", "vdd", "vdd", "vdd"), True))
+
+    for p3_idx, gtuple in enumerate(rem_p3):
+        tag = f"b2_p3_{p3_idx}"
+        b1_branches.append((tag, 2, cbcm_code_literals(p3_idx), False))
+        b1_duts.append((tag, gtuple))
+    b1_branches.append(("b2_p3_refa", 2, ("s3_n", "vdd", "vdd", "vdd"), True))
+    b1_branches.append(("b2_p3_refb", 2, ("s3", "s2_n", "s1_n", "vdd"), True))
+
+    for nvt_i, gtuple in enumerate(rem_nvt_f4):
+        tag = f"b5_nvt_{nvt_i}"
+        b1_branches.append((tag, 5, cbcm_code_literals(nvt_i), False))
+        b1_duts.append((tag, gtuple))
+
+    g_b1 = place_cbcm_logic_grid(
+        ly,
+        c,
+        grid_ox,
+        7_400,
+        n_cols=27,
+        include_predec=False,
+        bank_ids=[1, 2, 5],
+        branches=b1_branches,
+    )
+    subckt_defs_collected = list(g_b1["subckt_defs"])
+    sp_body.extend(g_b1["inst_spice"])
+    wire_grid_to_spine(g_b1, is_predec=False)
+
+    # Place Band-1 DUTs on Right (`x >= 462_000`) and pack Band-1 gate intervals FIRST so `g_pre` sits strictly above `b1_pack_top`!
+    b1_drain_xs = {pt[0] for pt in g_b1["drains"].values()}
+    b1_x_cur = 462_000
+    b1_placed: list[tuple[str | None, tuple[str, int, int, int], dict[str, object]]] = []
+    b1_pairs: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    y_b1_dut = 80_500
+    for cb_tag, gtuple in b1_duts:
+        m, wf, l_nm, nf = gtuple
+        margin_l = 4_200 if m == "nfet_06v0_nvt" else (2_800 if "06v0" in m else 2_000)
+        ox = snap5(b1_x_cur + margin_l)
+        if cb_tag is not None:
+            while any(abs((ox + 100) - dx) < 1_100 for dx in b1_drain_xs):
+                ox += 550
+        t = draw_mos_array(ly, c, ox, y_b1_dut, m, wf, l_nm, nf)
+        b1_x_cur = snap5(t["bbox"][2] + 3_000)
+        b1_placed.append((cb_tag, gtuple, t))
+        if cb_tag is not None:
+            b1_pairs.append((g_b1["drains"][cb_tag], t["G"]))
+
+    b1_pack_top = _pack_m3_intervals(p, b1_pairs, int(g_b1["bbox"][3]) + 600, pitch=980)
+
+    # Predecoder grid on Left (`y = b1_pack_top + 1_400`, `7` cells default / `9` cells `include_ldmos` -> `x <= 454_000`)
+    g_pre = place_cbcm_logic_grid(
+        ly,
+        c,
+        grid_ox,
+        snap5(b1_pack_top + 1_400),
+        n_cols=9,
+        include_predec=True,
+        export_predec_west=True,
+        bank_ids=bank_ids_all,
+        branches=[],
+        emit_branch_drains_north=False,
+    )
+    sp_body.extend(g_pre["inst_spice"])
+    wire_grid_to_spine(g_pre, is_predec=True)
+    for ext_k in ("phi1", "phi2", "vdut", *(f"s{i}" for i in range(8))):
+        ey = g_pre["west_pins"][ext_k][1]
+        base_ys[ext_k] = ey
+        p.route(L_M3, [(4_000, ey), (grid_ox, ey)], 380)
+
+    b1_sup_vss = max(int(g_pre["bbox"][3]) + 1_400, y_b1_dut + 26_500)
+    b1_sup_vdd = b1_sup_vss + 1_600
+    p.route(L_M3, [(spine_xs["vss"], b1_sup_vss), (bay_w - 6_000, b1_sup_vss)], 800)
+    tap_spine("vss", (spine_xs["vss"], b1_sup_vss))
+    p.route(L_M3, [(spine_xs["vdd"], b1_sup_vdd), (bay_w - 6_000, b1_sup_vdd)], 800)
+    tap_spine("vdd", (spine_xs["vdd"], b1_sup_vdd))
+
+    b1_gm_ty = b1_sup_vdd + 1_700
+    for idx, (cb_tag, gtuple, t) in enumerate(b1_placed):
+        m, wf, l_nm, nf = gtuple
+        is_p = m.startswith("pfet")
+        sup_ry = b1_sup_vdd if is_p else b1_sup_vss
+        sup_net = "vdd" if is_p else "vss"
+        if cb_tag is None:
+            d_name, g_name = RF_T_GM_KELVIN_MAP[gtuple]
+            tie_m4(t["S"], b1_sup_vss)
+            tie_m4(t["B"], b1_sup_vss)
+            d_ty, g_ty = b1_gm_ty, b1_gm_ty + 1_500
+            b1_gm_ty += 3_000
+            tie_m4(t["D"], d_ty)
+            p.route(L_M3, [(t["D"][0], d_ty), (bay_w - 6_000, d_ty)], 460)
+            tie_m4(t["G"], g_ty)
+            p.route(L_M3, [(t["G"][0], g_ty), (bay_w - 6_000, g_ty)], 460)
+            gm_pins[d_name] = (bay_w - 6_000, d_ty)
+            gm_pins[g_name] = (bay_w - 6_000, g_ty)
+            sp_body.extend(mos_spice_cards(f"m_gm_{d_name}", d_name, g_name, "vss", "vss", m, wf, l_nm, nf))
+        else:
+            tie_m4(t["S"], sup_ry)
+            tie_m4(t["D"], sup_ry)
+            tie_m4(t["B"], sup_ry)
+            sp_body.extend(mos_spice_cards(f"m_{cb_tag}_{idx}", sup_net, f"nd_{cb_tag}", sup_net, sup_net, m, wf, l_nm, nf))
+
+    b1_top = max(int(g_pre["bbox"][3]), b1_gm_ty - 1_500)
+
+    # ---- Band 2 (`y = b1_top + 2_600`): `27` 1-row CBCM branches (`8` n6 + `1` ref + `10` p6 + `2` ref + `4` nvt_f16 + `2` nvt ref)
+    #      + `23` DUTs (`19` 6V + `4` NVT nf=16) ----
+    b2_branches: list[tuple[str, int, tuple[str, str, str, str], bool]] = []
+    b2_duts: list[tuple[str | None, tuple[str, int, int, int]]] = []
+
+    n6_idx = 0
+    for gtuple in rem_n6:
+        if gtuple in RF_T_GM_KELVIN_MAP:
+            b2_duts.append((None, gtuple))
+        else:
+            tag = f"b3_n6_{n6_idx}"
+            b2_branches.append((tag, 3, cbcm_code_literals(n6_idx), False))
+            b2_duts.append((tag, gtuple))
+            n6_idx += 1
+    b2_branches.append(("b3_n6_ref", 3, ("s3_n", "vdd", "vdd", "vdd"), True))
+
+    for p6_idx, gtuple in enumerate(rem_p6):
+        tag = f"b4_p6_{p6_idx}"
+        b2_branches.append((tag, 4, cbcm_code_literals(p6_idx), False))
+        b2_duts.append((tag, gtuple))
+    b2_branches.append(("b4_p6_refa", 4, ("s3_n", "vdd", "vdd", "vdd"), True))
+    b2_branches.append(("b4_p6_refb", 4, ("s3", "s2_n", "s1_n", "vdd"), True))
+
+    for idx_hi, gtuple in enumerate(rem_nvt_f16):
+        code = 6 + idx_hi
+        tag = f"b5_nvt_{code}"
+        b2_branches.append((tag, 5, cbcm_code_literals(code), False))
+        b2_duts.append((tag, gtuple))
+    b2_branches.append(("b5_nvt_refa", 5, ("s3_n", "vdd", "vdd", "vdd"), True))
+    b2_branches.append(("b5_nvt_refb", 5, ("s3", "s2_n", "s1_n", "vdd"), True))
+
+    y_b2 = snap5(b1_top + 2_000)
+    g_b2 = place_cbcm_logic_grid(
+        ly,
+        c,
+        grid_ox,
+        y_b2,
+        n_cols=27,
+        include_predec=False,
+        bank_ids=[3, 4, 5],
+        branches=b2_branches,
+    )
+    sp_body.extend(g_b2["inst_spice"])
+    wire_grid_to_spine(g_b2, is_predec=False)
+
+    y_b2_pack = int(g_b2["bbox"][3]) + 600
+    y_b2_dut = y_b2_pack + 10_000
+    b2_top = place_and_wire_duts(
+        b2_duts,
+        g_b2["drains"],
+        x_start=48_000,
+        y_pack_start=y_b2_pack,
+        y_dut=y_b2_dut,
+        y_sup_vss=y_b2_dut + 26_500,
+        y_sup_vdd=y_b2_dut + 28_300,
+    )
+
+    ring_y_base = snap5(b2_top + 2_000)
+
+    # ---- Optional Band 3 (`--include-ldmos` only: `12` nfet_10v0_asym + `12` pfet_10v0_asym + `4` refs) ----
+    if include_ldmos:
+        for bid, ld_geoms, prefix in (
+            (6, RF_T_10V_NFET_GEOMS, "b6_n10"),
+            (7, RF_T_10V_PFET_GEOMS, "b7_p10"),
+        ):
+            ld_branches: list[tuple[str, int, tuple[str, str, str, str], bool]] = []
+            ld_duts: list[tuple[str | None, tuple[str, int, int, int]]] = []
+            for ld_i, gtuple in enumerate(ld_geoms):
+                tag = f"{prefix}_{ld_i}"
+                ld_branches.append((tag, bid, cbcm_code_literals(ld_i), False))
+                ld_duts.append((tag, gtuple))
+            ld_branches.append((f"{prefix}_refa", bid, ("s3_n", "vdd", "vdd", "vdd"), True))
+            ld_branches.append((f"{prefix}_refb", bid, ("s3", "s2_n", "vdd", "vdd"), True))
+
+            g_ld = place_cbcm_logic_grid(
+                ly,
+                c,
+                grid_ox,
+                ring_y_base,
+                n_cols=14,
+                include_predec=False,
+                bank_ids=[bid],
+                branches=ld_branches,
+            )
+            sp_body.extend(g_ld["inst_spice"])
+            wire_grid_to_spine(g_ld, is_predec=False)
+            y_ld_pack = int(g_ld["bbox"][3]) + 600
+            y_ld_dut = y_ld_pack + 10_000
+            ld_top = place_and_wire_duts(
+                ld_duts,
+                g_ld["drains"],
+                x_start=48_000,
+                y_pack_start=y_ld_pack,
+                y_dut=y_ld_dut,
+                y_sup_vss=y_ld_dut + 38_000,
+                y_sup_vdd=y_ld_dut + 40_000,
+            )
+            ring_y_base = snap5(ld_top + 2_800)
+
+    # ---- Ring Band (`y = ring_y_base .. ring_y_base + 95_000`): `15` `k1_ro21` rings + `12` `K = 1` loaded DUTs ----
     en_ry = ring_y_base
-    vss_r4 = ring_y_base + 2_200
-    vdd_r4 = ring_y_base + 4_400
-    p.route(L_M3, [(4_000, en_ry), (760_000, en_ry)], 800)
-    tie_spine("vss", vss_r4)
-    tie_spine("vdd", vdd_r4)
+    vss_r4 = ring_y_base + 1_800
+    vdd_r4 = ring_y_base + 3_600
+    p.route(L_M3, [(4_000, en_ry), (764_000, en_ry)], 700)
+    p.route(L_M3, [(spine_xs["vss"], vss_r4), (bay_w - 6_000, vss_r4)], 800)
+    tap_spine("vss", (spine_xs["vss"], vss_r4))
+    p.route(L_M3, [(spine_xs["vdd"], vdd_r4), (bay_w - 6_000, vdd_r4)], 800)
+    tap_spine("vdd", (spine_xs["vdd"], vdd_r4))
 
     ring_entries: list[tuple[str, str, tuple[str, str, int, int, int, str] | None]] = [
         ("t_ro_0", "3v3", None),
         *((f"t_ro_{1 + i}", "3v3", RF_T_RING_LOAD_SPECS[i]) for i in range(5)),
         ("t_ro_6", "6v0", None),
-        *((f"t_ro_{7 + i}", "6v0", RF_T_RING_LOAD_SPECS[5 + i]) for i in range(3)),
-        ("t_ro_10", "3v3", None),
-        *((f"t_ro_{11 + i}", "3v3", RF_T_RING_LOAD_SPECS[8 + i]) for i in range(4)),
+        *((f"t_ro_{7 + i}", "6v0", RF_T_RING_LOAD_SPECS[5 + i]) for i in range(5)),
+        ("t_ro_12", "3v3", None),
+        *((f"t_ro_{13 + i}", "3v3", RF_T_RING_LOAD_SPECS[10 + i]) for i in range(2)),
     ]
 
-    vss_r4_top = ring_y_base + 86_000
-    vdd_r4_top = ring_y_base + 88_400
-    tie_spine("vss", vss_r4_top)
-    tie_spine("vdd", vdd_r4_top)
+    vss_r4_top = ring_y_base + 80_500
+    vdd_r4_top = ring_y_base + 82_300
+    p.route(L_M3, [(spine_xs["vss"], vss_r4_top), (bay_w - 6_000, vss_r4_top)], 800)
+    tap_spine("vss", (spine_xs["vss"], vss_r4_top))
+    p.route(L_M3, [(spine_xs["vdd"], vdd_r4_top), (bay_w - 6_000, vdd_r4_top)], 800)
+    tap_spine("vdd", (spine_xs["vdd"], vdd_r4_top))
 
     dut_gate_pts: dict[str, tuple[int, int]] = {}
-    used_gate_xs: set[int] = set()
+    row0_gate_xs: set[int] = set()
     for s_row, subset in ((0, RF_T_RING_LOAD_SPECS[:6]), (1, RF_T_RING_LOAD_SPECS[6:])):
         x_d = 776_000 + s_row * 2_300
-        y_d = ring_y_base + (10_000 if s_row == 0 else 48_000)
+        y_d = ring_y_base + (9_000 if s_row == 0 else 45_000)
         sup_vss = vss_r4 if s_row == 0 else vss_r4_top
         sup_vdd = vdd_r4 if s_row == 0 else vdd_r4_top
         for ltag, m, wf, l_nm, nf, _rv in subset:
             margin_l = 4_200 if m == "nfet_06v0_nvt" else (2_800 if "06v0" in m else 2_000)
             ox = snap5(x_d + margin_l)
-            while any(abs((ox + 100) - ux) < 1_500 for ux in used_gate_xs):
-                ox += 1_500
+            if s_row == 1:
+                pitch_m = 560 + l_nm
+                comp_wm = nf * pitch_m + 560
+                while True:
+                    cand_xs = (
+                        ox - 1_200,
+                        ox + 100,
+                        ox + (nf - 1) * pitch_m + 280,
+                        max(ox + comp_wm, ox + (nf - 1) * pitch_m + 280 + 1_500),
+                    )
+                    if any(abs(cx - ux) < 1_200 for cx in cand_xs for ux in row0_gate_xs):
+                        ox += 550
+                    else:
+                        break
             t = draw_mos_array(ly, c, ox, y_d, m, wf, l_nm, nf)
-            used_gate_xs.add(t["G"][0])
+            if s_row == 0:
+                row0_gate_xs.add(t["G"][0])
             dut_gate_pts[ltag] = t["G"]
             is_p = m.startswith("pfet")
             sup_ry = sup_vdd if is_p else sup_vss
             sup_net = "vdd" if is_p else "vss"
-            d_jog = t["D"][0] + 1_500 if "10v0_asym" in m else None
             tie_m4(t["S"], sup_ry)
-            tie_m4(t["D"], sup_ry, x_jog=d_jog)
+            tie_m4(t["D"], sup_ry)
             tie_m4(t["B"], sup_ry)
-            x_d = snap5(t["bbox"][2] + 3_200)
+            x_d = snap5(t["bbox"][2] + 3_000)
             sp_body.extend(mos_spice_cards(f"m_rl_{ltag}", sup_net, f"rtap_{ltag}", sup_net, sup_net, m, wf, l_nm, nf))
 
-    # Place 15 `k1_ro21` rings (`x = 24k..760k`, `y = +6.5k, +27.5k, +48.5k` -> top of Row 2 = `+66.5k`).
-    # Route `t_ro_0..14` outputs WEST (`x = 4_000 .. ox_pt[0] <= 750_000`) at `y = +68.5k .. +85.3k` (strictly left of x=760k, clear of right DUTs!),
-    # and route the 12 `load_tap -> dut_gate` tracks at `y = +91.0k .. +104.2k` (strictly above `vdd_r4_top = +88.4k`!)!
     ro_out_pins: dict[str, tuple[int, int]] = {}
-    bay_h_final = ring_y_base + 108_000
-    for sx in spine_xs.values():
-        p.route(L_M4, [(sx, bay_h - 6_000), (sx, bay_h_final - 4_000)], 640)
-
     load_idx = 0
     for idx, (out_name, rvolt, lspec) in enumerate(ring_entries):
         col = idx % 5
         row = idx // 5
         rcell, rpins = (ro6_cell, ro6_pins) if rvolt == "6v0" else (ro3_cell, ro3_pins)
         cname_ro = f"k1_ro21_{rvolt}"
-        rx = 24_000 + col * 144_000 + row * 6_500
-        ry = ring_y_base + 6_500 + row * 21_000
+        rx = grid_ox + 2_000 + col * 144_000 + row * 6_500
+        ry = ring_y_base + 5_500 + row * 20_000
         c.insert(db.CellInstArray(rcell.cell_index(), db.Trans(rx, ry)))
 
         tie_m4((rx + rpins["vss"][0], ry + rpins["vss"][1]), vss_r4)
         tie_m4((rx + rpins["vdd"][0], ry + rpins["vdd"][1]), vdd_r4)
         tie_m4((rx + rpins["en"][0], ry + rpins["en"][1]), en_ry, x_jog=rx + rpins["en"][0] - 1_600)
 
-        out_ty = ring_y_base + 68_500 + idx * 1_150
+        out_ty = ring_y_base + 64_500 + idx * 1_020
         ox_pt = (rx + rpins["out"][0], ry + rpins["out"][1])
         tie_m4(ox_pt, out_ty)
-        p.route(L_M3, [(4_000, out_ty), (ox_pt[0], out_ty)], 460)
+        p.route(L_M3, [(4_000, out_ty), (ox_pt[0], out_ty)], 420)
         ro_out_pins[out_name] = (4_000, out_ty)
 
         lt_pt = (rx + rpins["load_tap"][0], ry + rpins["load_tap"][1])
         if lspec is None:
-            p.via_stack(lt_pt[0], lt_pt[1], 42, 46, pad=660)
-            p.route(L_M4, [lt_pt, (lt_pt[0], lt_pt[1] + 2_000)], 480)
+            p.via_stack(lt_pt[0], lt_pt[1], 42, 46, pad=600)
+            p.route(L_M4, [lt_pt, (lt_pt[0], lt_pt[1] + 2_000)], 440)
             sp_body.append(f"X{out_name} osc_en ref_stub_{idx} {out_name} vdd vss {cname_ro}")
         else:
             ltag = lspec[0]
             gpt = dut_gate_pts[ltag]
-            l_ty = ring_y_base + 91_000 + load_idx * 1_200
+            l_ty = ring_y_base + 84_200 + load_idx * 1_050
             load_idx += 1
             tie_m4(lt_pt, l_ty)
-            p.route(L_M3, [(lt_pt[0], l_ty), (gpt[0], l_ty)], 500)
+            p.route(L_M3, [(lt_pt[0], l_ty), (gpt[0], l_ty)], 440)
             tie_m4(gpt, l_ty)
             sp_body.append(f"X{out_name} osc_en rtap_{ltag} {out_name} vdd vss {cname_ro}")
+
+    for key, ys in spine_spans.items():
+        if len(ys) >= 2:
+            sx = spine_xs[key]
+            rw = 560 if key in ("vss", "vdd", "vdut", "vref") else 400
+            p.route(L_M4, [(sx, min(ys)), (sx, max(ys))], rw)
+
+    bay_h_final = ring_y_base + 96_800
 
     pins: dict[str, object] = {
         "osc_en": (4_000, en_ry),
@@ -1008,6 +1152,7 @@ def build_rf_t_bay(
         "phi2": (4_000, base_ys["phi2"]),
         "v_cbcm_dut": (4_000, base_ys["vdut"]),
         "v_cbcm_ref": (4_000, base_ys["vref"]),
+        **{f"s{i}": (4_000, base_ys[f"s{i}"]) for i in range(8)},
         **gm_pins,
         **ro_out_pins,
         "vdd": (4_000, base_ys["vdd"]),
@@ -1019,6 +1164,8 @@ def build_rf_t_bay(
         *ro3_sp,
         "",
         *ro6_sp,
+        "",
+        *subckt_defs_collected,
         "",
         f".subckt {cname} {' '.join(port_order)}",
         *sp_body,

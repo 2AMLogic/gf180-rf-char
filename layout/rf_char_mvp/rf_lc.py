@@ -3,13 +3,14 @@
 """`RF-L` (6 Metal5 spiral LC oscillators L1..L6) and `RF-V` (varactor LC VCO + 4 accumulation
 varactor CBCM C-V cells + 80 pF segmented Option-B MIM `V_ctrl` decap + `RF-L` `dC_ref` & `gm` replicas).
 
-Ratified geometry (`spec/structure-map.md` rows `RF-L`, `RF-V`):
-  - `L1` (`rf_lc_l1_base`): 4.5 turns, w=15 um, s=4 um, d_in=80 um (OD=262 um)
-  - `L2` (`rf_lc_l2_t3p5`): 3.5 turns, w=15 um, s=4 um, d_in=100 um (OD=244 um)
-  - `L3` (`rf_lc_l3_t6p5`): 6.5 turns, w=10 um, s=2 um, d_in=84 um (OD=248 um)
-  - `L4` (`rf_lc_l4_w10`):  4.5 turns, w=10 um, s=4 um, d_in=100 um (OD=222 um)
-  - `L5` (`rf_lc_l5_w20`):  3.5 turns, w=20 um, s=4 um, d_in=88 um (OD=252 um)
-  - `L6` (`rf_lc_l6_s2`):   4.5 turns, w=15 um, s=2 um, d_in=92 um (OD=258 um)
+Controlled spiral geometry at constant `d_in = 80 um` (`DR-0001`, fitting `320 x 410 um` West-bay tiles
+with `>= 50 um` keepout around every `Metal5` coil):
+  - `L1` (`rf_lc_l1_base`): 4.5 turns, w=15 um, s=4 um, d_in=80 um (baseline)
+  - `L2` (`rf_lc_l2_t3p5`): 3.5 turns, w=15 um, s=4 um, d_in=80 um (1-var turns delta vs `L1`)
+  - `L3` (`rf_lc_l3_t6p5`): 6.5 turns, w=10 um, s=2 um, d_in=80 um (high-turn corner within 266 um OD cap)
+  - `L4` (`rf_lc_l4_w10`):  4.5 turns, w=10 um, s=4 um, d_in=80 um (1-var width delta vs `L1`)
+  - `L5` (`rf_lc_l5_w20`):  3.5 turns, w=20 um, s=4 um, d_in=80 um (1-var width delta vs `L2`)
+  - `L6` (`rf_lc_l6_s2`):   4.5 turns, w=15 um, s=2 um, d_in=80 um (1-var spacing delta vs `L1`)
   - `VCO` (`rf_v_lc_vco`):  base `L1` spiral + differential 40-finger (`2x20` `1x5 um`)
                             `cap_nmos_03v3_b` accumulation varactors tuned by `v_ctrl`.
 
@@ -36,11 +37,13 @@ from primitives import (
     Pen,
     build_div32_cell,
     build_mim_decap_bank_cell,
+    cbcm_code_literals,
     draw_mos_array,
     draw_moscap_array,
     draw_option_b_mim,
     mos_spice_cards,
     moscap_spice_cards,
+    place_cbcm_logic_grid,
     snap5,
     spice_u,
 )
@@ -48,11 +51,11 @@ from primitives import (
 LC_SPIRAL_SPECS: tuple[tuple[str, int, int, int, int, bool], ...] = (
     # (cell_name, turns_half, w_nm, s_nm, d_in_nm, has_varactor)
     ("rf_lc_l1_base", 9, 15_000, 4_000, 80_000, False),
-    ("rf_lc_l2_t3p5", 7, 15_000, 4_000, 100_000, False),
-    ("rf_lc_l3_t6p5", 13, 10_000, 2_000, 84_000, False),
-    ("rf_lc_l4_w10", 9, 10_000, 4_000, 100_000, False),
-    ("rf_lc_l5_w20", 7, 20_000, 4_000, 88_000, False),
-    ("rf_lc_l6_s2", 9, 15_000, 2_000, 92_000, False),
+    ("rf_lc_l2_t3p5", 7, 15_000, 4_000, 80_000, False),
+    ("rf_lc_l3_t6p5", 13, 10_000, 2_000, 80_000, False),
+    ("rf_lc_l4_w10", 9, 10_000, 4_000, 80_000, False),
+    ("rf_lc_l5_w20", 7, 20_000, 4_000, 80_000, False),
+    ("rf_lc_l6_s2", 9, 15_000, 2_000, 80_000, False),
     ("rf_v_lc_vco", 9, 15_000, 4_000, 80_000, True),
 )
 
@@ -351,9 +354,11 @@ def build_lc_osc_tile(
 def build_rf_v_and_lc_cal_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str]]:
     """Build the 8th `320 x 410 um` upper-bay tile (`rf_lc_v_cal_bank`) housing:
       1. `80.0 pF` (`8x8 = 64 x 25x25 um`) segmented Option-B MIM `V_ctrl` decoupling bank (`MIMTM.8b`/`11`).
-      2. `RF-V` 4 accumulation-mode varactor CBCM C-V cells (`cap_nmos_03v3_b` 10f & 40f,
-         `cap_pmos_03v3_b` 40f in isolated `DNWELL+LVPWELL`, `cap_nmos_06v0_b` 40f) + matched no-DUT ref.
-      3. `RF-L` matched `dC_ref` (`10x10 um` MIM + switch replica) CBCM cell + DC `gm` replica (`80u/0.28u`).
+      2. `RF-V` 4 individually selectable accumulation-mode varactor CBCM C-V cells (`dut_sel = 0x04..0x07`:
+         `cap_nmos_03v3_b` 10f & 40f, `cap_nmos_06v0_b` 40f, `cap_pmos_03v3_b` 40f in isolated `DNWELL+LVPWELL`)
+         paired 1:1 against a co-located `no-DUT` reference branch (`v_ref`).
+      3. `RF-L` individually selectable `dC_ref` (`dut_sel = 0x0E`: `10x10 um` Option-B MIM) paired 1:1
+         against a co-located `no-DUT` reference branch (`dcr_ref`), plus DC `gm` replica (`80u/0.28u`).
     """
     cname = "rf_lc_v_cal_bank"
     decap_cell, decap_pins, decap_sp = build_mim_decap_bank_cell(ly, "rf_v_decap_80pf", 8, 8, 25_000)
@@ -362,186 +367,155 @@ def build_rf_v_and_lc_cal_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object
     p = Pen(ly, c)
     tile_w, tile_h = 320_000, 410_000
 
-    vss_y = 4_000
-    vdut_y = 8_000
-    vdd_y = 12_000
-    vref_y = 16_000
-    phi1_y, phi2_y = 20_000, 24_000
-    pg_y, ng_y = 28_000, 31_000
-    vctrl_y = 148_000
-    p.route(L_M3, [(6_000, vss_y), (tile_w - 6_000, vss_y)], 1_400)
-    p.route(L_M3, [(6_000, vdd_y), (tile_w - 6_000, vdd_y)], 1_400)
-    p.route(L_M3, [(6_000, vctrl_y), (tile_w - 6_000, vctrl_y)], 1_200)
+    # Place per-DUT selectable CBCM logic grid (`n_cols=3`, `4` rows -> `x = 6k..280.1k, y = 4k..120.9k`)
+    branches = [
+        ("vn10", 0, cbcm_code_literals(4), False),
+        ("vn40", 0, cbcm_code_literals(5), False),
+        ("vn6", 0, cbcm_code_literals(6), False),
+        ("vp3", 0, cbcm_code_literals(7), False),
+        ("vref", 0, ("s3_n", "s2", "vdd", "vdd"), True),
+        ("dcr", 0, cbcm_code_literals(14), False),
+        ("dcr_ref", 0, cbcm_code_literals(14), True),
+    ]
+    grid = place_cbcm_logic_grid(
+        ly,
+        c,
+        6_000,
+        4_000,
+        n_cols=3,
+        include_predec=True,
+        bank_ids=[0],
+        branches=branches,
+        emit_branch_drains_north=True,
+    )
+    wp = grid["west_pins"]
+    dr = grid["drains"]
+    vss_y = wp["vss"][1]
+    vdd_y = wp["vdd"][1]
+
+    # Extend VSS and VDD M3 rails across to East M4 spines (`evss_x = 311_000, evdd_x = 314_000`)
+    evss_x, evdd_x = 311_000, 314_000
+    p.route(L_M3, [(6_000, vss_y), (evss_x, vss_y)], 640)
+    p.route(L_M3, [(6_000, vdd_y), (evdd_x, vdd_y)], 640)
+    p.via_stack(evss_x, vss_y, 42, 46, pad=800)
+    p.route(L_M4, [(evss_x, vss_y), (evss_x, 360_000)], 800)
+    p.via_stack(evdd_x, vdd_y, 42, 46, pad=800)
+    p.route(L_M4, [(evdd_x, vdd_y), (evdd_x, 290_000)], 800)
+
+    vctrl_y = 156_500
+    vss_mid_y = 154_000
+    p.route(L_M3, [(6_000, vctrl_y), (tile_w - 6_000, vctrl_y)], 1_100)
+    p.route(L_M3, [(14_000, vss_mid_y), (evss_x, vss_mid_y)], 1_000)
+    p.via_stack(evss_x, vss_mid_y, 42, 46, pad=800)
 
     def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
         px, py = pt
         tx = px if x_jog is None else x_jog
         if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 500)
-        p.via_stack(tx, py, 42, 46, pad=700)
-        p.route(L_M4, [(tx, py), (tx, ty)], 500)
-        p.via_stack(tx, ty, 42, 46, pad=700)
+            p.route(L_M3, [(px, py), (tx, py)], 480)
+        p.via_stack(tx, py, 42, 46, pad=660)
+        p.route(L_M4, [(tx, py), (tx, ty)], 480)
+        p.via_stack(tx, ty, 42, 46, pad=660)
 
-    # 1. Place `80.0 pF` segmented MIM decap (`~240 x 244 um`) in upper portion (14_000, 154_000)
-    #    Connect its `bias_node` (x=15_200) directly on Metal3 down to `vctrl_y` (zero Metal4 near decap!)
-    dec_ox, dec_oy = 14_000, 154_000
+    # 1. `80.0 pF` segmented MIM decap in upper portion `(14_000, 162_000)` (`162 + 244 = 406 < 410`)
+    dec_ox, dec_oy = 14_000, 162_000
     c.insert(db.CellInstArray(decap_cell.cell_index(), db.Trans(dec_ox, dec_oy)))
     dec_bx, dec_by = dec_ox + decap_pins["bias_node"][0], dec_oy + decap_pins["bias_node"][1]
     p.route(L_M3, [(dec_bx, dec_by), (dec_bx, vctrl_y)], 1_000)
-    tie_m4((dec_ox + decap_pins["vss"][0], dec_oy + decap_pins["vss"][1]), vss_y)
+    tie_m4((dec_ox + decap_pins["vss"][0], dec_oy + decap_pins["vss"][1]), vss_mid_y)
 
-    # 2. Local CBCM active-high phase conditioner (`phi1 -> p_gate = ~phi1`, `phi2 -> n_gate = ~~phi2`)
-    p.route(L_M3, [(6_000, phi1_y), (110_000, phi1_y)], 500)
-    p.route(L_M3, [(6_000, phi2_y), (110_000, phi2_y)], 500)
-    p.route(L_M3, [(10_000, pg_y), (305_000, pg_y)], 500)
-    p.route(L_M3, [(10_000, ng_y), (305_000, ng_y)], 500)
-    p.route(L_M3, [(6_000, vdut_y), (285_000, vdut_y)], 800)
-    p.route(L_M3, [(6_000, vref_y), (308_000, vref_y)], 800)
+    # 2. 4 `RF-V` varactors + 1 `RF-L` `dC_ref` MIM replica at `y = 132_000`
+    v1 = draw_moscap_array(ly, c, 24_000, 132_000, "cap_nmos_03v3_b", 5_000, 1_000, 10)
+    v2 = draw_moscap_array(ly, c, 64_000, 132_000, "cap_nmos_03v3_b", 5_000, 1_000, 40)
+    v3 = draw_moscap_array(ly, c, 146_000, 132_000, "cap_nmos_06v0_b", 5_000, 1_000, 40)
+    dcr_mim = draw_option_b_mim(p, 232_000, 132_000, 10_000, 10_000)
 
-    # Phase conditioner inverters with non-overlapping NMOS/PMOS X columns:
-    # inv0 (`phi1 -> pg`), inv1 (`phi2 -> phi2_n`), inv2 (`phi2_n -> ng`)
-    invs = []
-    for x_n, x_p in ((10_000, 18_000), (28_000, 36_000), (46_000, 54_000)):
-        mn = draw_mos_array(ly, c, x_n, 36_000, "nfet_03v3", 2_000, 280, 2)
-        mp = draw_mos_array(ly, c, x_p, 50_000, "pfet_03v3", 4_000, 280, 2)
-        tie_m4(mn["S"], vss_y)
-        tie_m4(mn["B"], vss_y)
-        tie_m4(mp["S"], vdd_y)
-        tie_m4(mp["B"], vdd_y)
-        invs.append((mn, mp))
-
-    tie_m4(invs[0][0]["G"], phi1_y)
-    tie_m4(invs[0][1]["G"], phi1_y)
-    tie_m4(invs[0][0]["D"], pg_y)
-    tie_m4(invs[0][1]["D"], pg_y)
-
-    p2n_y = 66_000
-    p.route(L_M3, [(invs[1][0]["D"][0], p2n_y), (invs[2][1]["G"][0], p2n_y)], 500)
-    tie_m4(invs[1][0]["G"], phi2_y)
-    tie_m4(invs[1][1]["G"], phi2_y)
-    tie_m4(invs[1][0]["D"], p2n_y)
-    tie_m4(invs[1][1]["D"], p2n_y)
-    tie_m4(invs[2][0]["G"], p2n_y)
-    tie_m4(invs[2][1]["G"], p2n_y)
-    tie_m4(invs[2][0]["D"], ng_y)
-    tie_m4(invs[2][1]["D"], ng_y)
-
-    cbcm_spice: list[str] = [
-        *mos_spice_cards("cnd0_n", "pg", "phi1", "vss", "vss", "nfet_03v3", 2_000, 280, 2),
-        *mos_spice_cards("cnd0_p", "pg", "phi1", "vdd", "vdd", "pfet_03v3", 4_000, 280, 2),
-        *mos_spice_cards("cnd1_n", "phi2_n", "phi2", "vss", "vss", "nfet_03v3", 2_000, 280, 2),
-        *mos_spice_cards("cnd1_p", "phi2_n", "phi2", "vdd", "vdd", "pfet_03v3", 4_000, 280, 2),
-        *mos_spice_cards("cnd2_n", "ng", "phi2_n", "vss", "vss", "nfet_03v3", 2_000, 280, 2),
-        *mos_spice_cards("cnd2_p", "ng", "phi2_n", "vdd", "vdd", "pfet_03v3", 4_000, 280, 2),
-    ]
-
-    def place_cbcm_branch(tag: str, x_b: int, ny: int, supply_y: int, sup_net: str) -> tuple[int, int]:
-        mn = draw_mos_array(ly, c, x_b, 36_000, "nfet_03v3", 4_000, 280, 2)
-        mp = draw_mos_array(ly, c, x_b + 8_000, 50_000, "pfet_03v3", 8_000, 280, 2)
-        tie_m4(mn["S"], vss_y)
-        tie_m4(mn["B"], vss_y)
-        tie_m4(mp["S"], supply_y)
-        tie_m4(mp["B"], supply_y)
-        tie_m4(mn["G"], ng_y)
-        tie_m4(mp["G"], pg_y)
-        p.route(L_M3, [(mn["D"][0], ny), (mp["D"][0], ny)], 500)
-        tie_m4(mn["D"], ny)
-        tie_m4(mp["D"], ny)
-        cbcm_spice.extend(mos_spice_cards(f"cb_{tag}_n", f"nd_{tag}", "ng", "vss", "vss", "nfet_03v3", 4_000, 280, 2))
-        cbcm_spice.extend(mos_spice_cards(f"cb_{tag}_p", f"nd_{tag}", "pg", sup_net, sup_net, "pfet_03v3", 8_000, 280, 2))
-        return (mn["D"][0], ny)
-
-    # Place 6 CBCM branches across x = 66_000 .. 286_000 with distinct output track Ys (`70k..80k`)!
-    b_vn10 = place_cbcm_branch("vn10", 66_000, 70_000, vdut_y, "v_cbcm_dut")
-    b_vn40 = place_cbcm_branch("vn40", 104_000, 72_000, vdut_y, "v_cbcm_dut")
-    b_vn6 = place_cbcm_branch("vn6", 142_000, 74_000, vdut_y, "v_cbcm_dut")
-    b_vp3 = place_cbcm_branch("vp3", 180_000, 76_000, vdut_y, "v_cbcm_dut")
-    b_dcr = place_cbcm_branch("dcr", 224_000, 78_000, vdut_y, "v_cbcm_dut")
-    _b_ref = place_cbcm_branch("ref", 268_000, 80_000, vref_y, "v_cbcm_ref")
-
-    # Attach the 4 RF-V varactor DUTs (`1x5u` fingers, single 40-finger arrays!) + 1 RF-L `dC_ref` MIM replica:
-    v1 = draw_moscap_array(ly, c, 58_000, 96_000, "cap_nmos_03v3_b", 5_000, 1_000, 10)
-    v2 = draw_moscap_array(ly, c, 90_000, 96_000, "cap_nmos_03v3_b", 5_000, 1_000, 40)
-    v3 = draw_moscap_array(ly, c, 162_000, 96_000, "cap_nmos_06v0_b", 5_000, 1_000, 40)
-    # Place `cap_pmos_03v3_b` 40f (`2 x 20f` at non-overlapping X offsets, or vertical rotated/offset X) in right-upper bay x=268_000!
     v4a = draw_moscap_array(ly, c, 268_000, 184_000, "cap_pmos_03v3_b", 5_000, 1_000, 20)
     v4b = draw_moscap_array(ly, c, 274_000, 254_000, "cap_pmos_03v3_b", 5_000, 1_000, 20)
 
-    for mc, b_pt in ((v1, b_vn10), (v2, b_vn40), (v3, b_vn6)):
-        p.route(L_M3, [(min(b_pt[0], mc["A"][0]), b_pt[1]), (max(b_pt[0], mc["A"][0]), b_pt[1])], 500)
-        tie_m4(mc["A"], b_pt[1])
+    # 5 horizontal M3 drain tracks at `y = 123_000 .. 128_200` (`1_300 nm` pitch)
+    for idx_d, (dtag, mc) in enumerate((("vn10", v1), ("vn40", v2), ("vn6", v3))):
+        ty = 123_000 + idx_d * 1_300
+        d_pt = dr[dtag]
+        tie_m4(d_pt, ty)
+        p.route(L_M3, [(min(d_pt[0], mc["A"][0]), ty), (max(d_pt[0], mc["A"][0]), ty)], 460)
+        tie_m4(mc["A"], ty)
         tie_m4(mc["B"], vctrl_y)
-        tie_m4(mc["VSS"], vss_y)
+        tie_m4(mc["VSS"], vss_mid_y)
 
-    # Wire v4a & v4b (`cap_pmos_03v3_b`) via dedicated East M4 VDD (x=314_000) & VSS (x=311_000) & VCTRL (x=257_000) spines!
+    # `dcr` track at `y = 126_900` -> `dcr_mim` (`x_jog = 228_000` clear of MIM M4 bottom plate)
+    dcr_ty = 126_900
+    tie_m4(dr["dcr"], dcr_ty)
+    p.route(L_M3, [(min(dr["dcr"][0], 228_000), dcr_ty), (max(dr["dcr"][0], 228_000), dcr_ty)], 460)
+    tie_m4(dcr_mim["top_m3"], dcr_ty, x_jog=228_000)
+    tie_m4(dcr_mim["bot_m3"], vss_mid_y)
+
+    # `vp3` track at `y = 128_200` -> East riser `vp3_col_x = 259_500` feeding `v4a` & `v4b`
+    vp3_ty = 128_200
     vp3_col_x = 259_500
     vctrl_col_x = 256_500
-    evss_x, evdd_x = 311_000, 314_000
-    p.via_stack(evss_x, vss_y, 42, 46, pad=900)
-    p.route(L_M4, [(evss_x, vss_y), (evss_x, 265_000)], 800)
-    p.via_stack(evdd_x, vdd_y, 42, 46, pad=900)
-    p.route(L_M4, [(evdd_x, vdd_y), (evdd_x, 265_000)], 800)
-    p.via_stack(vctrl_col_x, vctrl_y, 42, 46, pad=800)
+    tie_m4(dr["vp3"], vp3_ty)
+    p.route(L_M3, [(min(dr["vp3"][0], vp3_col_x), vp3_ty), (max(dr["vp3"][0], vp3_col_x), vp3_ty)], 460)
+    p.via_stack(vp3_col_x, vp3_ty, 42, 46, pad=660)
+    p.route(L_M4, [(vp3_col_x, vp3_ty), (vp3_col_x, v4b["A"][1])], 500)
+
+    p.via_stack(vctrl_col_x, vctrl_y, 42, 46, pad=760)
     p.route(L_M4, [(vctrl_col_x, vctrl_y), (vctrl_col_x, v4b["B"][1])], 600)
 
-    p.route(L_M3, [(min(b_vp3[0], vp3_col_x), b_vp3[1]), (max(b_vp3[0], vp3_col_x), b_vp3[1])], 500)
-    p.via_stack(vp3_col_x, b_vp3[1], 42, 46, pad=700)
-    p.route(L_M4, [(vp3_col_x, b_vp3[1]), (vp3_col_x, v4b["A"][1])], 500)
     for mc in (v4a, v4b):
         p.route(L_M3, [(vp3_col_x, mc["A"][1]), mc["A"]], 500)
-        p.via_stack(vp3_col_x, mc["A"][1], 42, 46, pad=700)
+        p.via_stack(vp3_col_x, mc["A"][1], 42, 46, pad=660)
         p.route(L_M3, [(vctrl_col_x, mc["B"][1]), mc["B"]], 500)
-        p.via_stack(vctrl_col_x, mc["B"][1], 42, 46, pad=700)
+        p.via_stack(vctrl_col_x, mc["B"][1], 42, 46, pad=660)
         p.route(L_M3, [mc["VDD"], (evdd_x, mc["VDD"][1])], 500)
-        p.via_stack(evdd_x, mc["VDD"][1], 42, 46, pad=700)
+        p.via_stack(evdd_x, mc["VDD"][1], 42, 46, pad=660)
         p.route(L_M3, [mc["VSS"], (evss_x, mc["VSS"][1])], 500)
-        p.via_stack(evss_x, mc["VSS"][1], 42, 46, pad=700)
+        p.via_stack(evss_x, mc["VSS"][1], 42, 46, pad=660)
 
-    cbcm_spice.extend(moscap_spice_cards("cv_n3_10", "nd_vn10", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 10))
-    cbcm_spice.extend(moscap_spice_cards("cv_n3_40", "nd_vn40", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 40))
-    cbcm_spice.extend(moscap_spice_cards("cv_n6_40", "nd_vn6", "v_ctrl", "cap_nmos_06v0_b", 5_000, 1_000, 40))
-    cbcm_spice.extend(moscap_spice_cards("cv_p3_40a", "nd_vp3", "v_ctrl", "cap_pmos_03v3_b", 5_000, 1_000, 20))
-    cbcm_spice.extend(moscap_spice_cards("cv_p3_40b", "nd_vp3", "v_ctrl", "cap_pmos_03v3_b", 5_000, 1_000, 20))
-
-    # 5) `RF-L` `dC_ref` 10x10 um Option-B MIM CBCM replica at (235_000, 96_000):
-    #    Jog `top_m3` west on M3 to x=231_000 (clear of MIM M4 bottom plate [234_200..245_800]) before M4 drop!
-    dcr_mim = draw_option_b_mim(p, 235_000, 96_000, 10_000, 10_000)
-    p.route(L_M3, [(min(b_dcr[0], 231_000), b_dcr[1]), (max(b_dcr[0], 231_000), b_dcr[1])], 500)
-    tie_m4(dcr_mim["top_m3"], b_dcr[1], x_jog=231_000)
-    tie_m4(dcr_mim["bot_m3"], vss_y)
-    cbcm_spice.append("Xcd_rep nd_dcr vss cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u")
-
-    # 6) `RF-L` DC `gm` cross-coupled transistor replica (`W=10u, L=0.28u, nf=8`) at (272_000, 344_000)
+    # 3. `RF-L` DC `gm` cross-coupled transistor replica (`W=10u, L=0.28u, nf=8`) at `(272_000, 344_000)`
     mgm = draw_mos_array(ly, c, 272_000, 344_000, "nfet_03v3", 10_000, 280, 8)
-    p.route(L_M4, [(evss_x, 265_000), (evss_x, mgm["S"][1])], 800)
     p.route(L_M3, [mgm["S"], (evss_x, mgm["S"][1])], 500)
-    p.via_stack(evss_x, mgm["S"][1], 42, 46, pad=700)
+    p.via_stack(evss_x, mgm["S"][1], 42, 46, pad=660)
     p.route(L_M3, [mgm["B"], (evss_x, mgm["B"][1])], 500)
-    p.via_stack(evss_x, mgm["B"][1], 42, 46, pad=700)
+    p.via_stack(evss_x, mgm["B"][1], 42, 46, pad=660)
     gm_d_pin = (tile_w - 6_000, mgm["D"][1])
     gm_g_pin = (tile_w - 6_000, mgm["G"][1])
     p.route(L_M3, [mgm["D"], gm_d_pin], 600)
     p.route(L_M3, [mgm["G"], gm_g_pin], 600)
-    cbcm_spice.extend(mos_spice_cards("mgm_rep", "gm_rep_d", "gm_rep_g", "vss", "vss", "nfet_03v3", 10_000, 280, 8))
 
+    cbcm_spice: list[str] = [
+        *grid["inst_spice"],
+        *moscap_spice_cards("cv_n3_10", "nd_vn10", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 10),
+        *moscap_spice_cards("cv_n3_40", "nd_vn40", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 40),
+        *moscap_spice_cards("cv_n6_40", "nd_vn6", "v_ctrl", "cap_nmos_06v0_b", 5_000, 1_000, 40),
+        *moscap_spice_cards("cv_p3_40a", "nd_vp3", "v_ctrl", "cap_pmos_03v3_b", 5_000, 1_000, 20),
+        *moscap_spice_cards("cv_p3_40b", "nd_vp3", "v_ctrl", "cap_pmos_03v3_b", 5_000, 1_000, 20),
+        "Xcd_rep nd_dcr vss cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
+        *mos_spice_cards("mgm_rep", "gm_rep_d", "gm_rep_g", "vss", "vss", "nfet_03v3", 10_000, 280, 8),
+    ]
+
+    pins: dict[str, object] = {
+        "phi1": wp["phi1"],
+        "phi2": wp["phi2"],
+        "v_ctrl": (6_000, vctrl_y),
+        "v_cbcm_dut": wp["vdut"],
+        "v_cbcm_ref": wp["vref"],
+        **{f"s{i}": wp[f"s{i}"] for i in range(8)},
+        "gm_rep_d": gm_d_pin,
+        "gm_rep_g": gm_g_pin,
+        "vdd": wp["vdd"],
+        "vss": wp["vss"],
+        "size_nm": (tile_w, tile_h),
+    }
+    port_order = " ".join(k for k in pins if k != "size_nm")
     spice = [
         *decap_sp,
         "",
-        f".subckt {cname} phi1 phi2 v_ctrl v_cbcm_dut v_cbcm_ref gm_rep_d gm_rep_g vdd vss",
+        *grid["subckt_defs"],
+        "",
+        f".subckt {cname} {port_order}",
         "Xdec80 v_ctrl vss rf_v_decap_80pf",
         *cbcm_spice,
         ".ends",
     ]
-    pins: dict[str, object] = {
-        "phi1": (6_000, phi1_y),
-        "phi2": (6_000, phi2_y),
-        "v_ctrl": (6_000, vctrl_y),
-        "v_cbcm_dut": (6_000, vdut_y),
-        "v_cbcm_ref": (6_000, vref_y),
-        "gm_rep_d": gm_d_pin,
-        "gm_rep_g": gm_g_pin,
-        "vdd": (6_000, vdd_y),
-        "vss": (6_000, vss_y),
-        "size_nm": (tile_w, tile_h),
-    }
     return c, pins, spice
