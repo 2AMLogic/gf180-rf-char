@@ -47,13 +47,15 @@ def claim_for(floors_run: bool, errored: bool) -> str:
     """Per-record claim: only what the data in that record establishes."""
     head = (
         "At the recorded corner(s) the CBCM branch current difference Delta I = Cbar_gg * V_DD * f "
-        "is nonzero for every DUT (nominal offset of the blank pair reported), the K = 1 loaded-ring "
+        "is nonzero for every DUT, measured against the matched no-device branch B of the same CBCM "
+        "cell, the K = 1 loaded-ring "
         "delay difference Delta t_d against the DUT-omitted reference ring is resolvable, and the DC "
         "Kelvin gm / fT,qs points inside the proposed current and power budget are identified; "
         "out-of-budget points are reported as unresolved."
     )
     floors = (
-        " Mismatch floors were run; qualification against them is tabulated per DUT."
+        " Mismatch floors, including the nominal offset and 3 sigma of the blank pair, were run; "
+        "qualification against them is tabulated per DUT."
         if floors_run
         else " Mismatch floors (CBCM blank-pair and K = 1 ring Delta t_floor) and therefore "
         "floor qualification are UNRESOLVED in this record: not yet run."
@@ -317,8 +319,6 @@ def cmd_reduce(args: argparse.Namespace) -> int:
     for r in mc:
         by_family_mc[r["family"]].append(r)
     by_family_mc["3v"] += [m for m in mc if m["request"] == "cbcm_blank_mc"]
-    fleet_names = {n for n, pl in bench.plans().items() if pl[2] or pl[3]}
-    local_only = not (fleet_names & set(reports))
     for family, frows in sorted(by_family.items()):
         family_models = {m for m, f in bench.FAMILY_OF.items() if f == family}
         family_reports = {
@@ -326,6 +326,10 @@ def cmd_reduce(args: argparse.Namespace) -> int:
             for name, path in reports.items()
             if name.split("_", 1)[1] in family_models or name == "cbcm_blank_mc"
         }
+        # Provenance follows where each report was produced: the local single-corner run
+        # writes under `run_dir / "nominal"`, the batch fleet directly under `run_dir`.
+        # Request names collide between the two plans, so a name test cannot tell them apart.
+        local_only = all(p.parent.parent.name == "nominal" for p in family_reports.values())
         write_record(family, frows, by_family_mc[family], family_reports, summary_dir, local_only)
     print(f"{len(rows)} corner rows, {len(mc)} monte-carlo statistics -> {summary_dir}")
     return 0
