@@ -58,7 +58,7 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
   of ring delay per cell (`sim/benches/rf_t/README.md`, "Post-layout
   extraction"): the map's `|ΔC_route,sys| ≤ 1 fF` target is missed on every
   CBCM cell, and a reference attach matched to the DUT branch's is an open
-  design question (`spec/decision-records/DR-0002`, Q3).
+  design question (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`, Q3).
 - **K = 1 ring pair**: two identical enable-gated 21-stage rings (NAND2 + 20
   inverters + 2-stage output buffer, `W_n = 2 um`, `W_p = 4 um`). Stage 11's
   input of each ring carries the same Metal2 stub to a landing pad; the loaded
@@ -106,7 +106,7 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
 The map replaces its proposed areas with post-layout outlines; `rf-t-10v` is
 0.10 mm² over its proposal because each LDMOS PCell brings its own guard rings.
 Replacing the ratified areas by these outlines needs an EE ruling
-(`spec/decision-records/DR-0002`, Q2); the outlines are catalog sums of
+(`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`, Q2); the outlines are catalog sums of
 standalone cells, not the integrated macro.
 
 ## Integration notes (not decided here)

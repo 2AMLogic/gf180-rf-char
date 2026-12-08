@@ -121,7 +121,7 @@ every envelope and extracted netlist in the record's bundle.
   as `nf` single-finger instances while the bench instantiates `nf / 2`
   two-finger units, and the layout's devices carry 1.9 – 3.1× the bench's gate
   charge. Which instantiation represents the drawn PCell group is an open model
-  question (`spec/decision-records/DR-0002`, Q4); the `rf-t-10v` `C̄_gg` and
+  question (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`, Q4); the `rf-t-10v` `C̄_gg` and
   `fT,qs` rows are representation-dependent.
 - For `rf-t-nvt` the extraction binds the drawn native device to the default
   flavour (`nfet_03v3`, klayout-tools#9443). `klt pex` reports it as a
@@ -186,7 +186,7 @@ Findings the records state:
   fit (down to `none`). `records/<id>.json` omits the out-of-budget values too.
   `summary.json` and the gzipped `reports/` stay the raw, unmasked simulator
   output; they are not published measurements. The budget is a proposal awaiting
-  an EE decision record (`spec/decision-records/DR-0002`).
+  an EE decision record (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`).
 - `fT,qs = gm,sat / (2π C̄_gg)` at `V_gs = V_ds = 3.3 V` is published for the
   in-budget DUTs only. It is a quasi-static proxy, never `fT`; the companion
   conversion factor `C_gg,sat / C̄_gg` is tabulated per DUT.
