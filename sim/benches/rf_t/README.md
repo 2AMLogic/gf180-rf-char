@@ -145,8 +145,8 @@ reduced row.
 
 ### What is recorded — five corners × three temperatures, Monte Carlo floors, post-layout floors
 
-The current set is `20261208-0558{28..31}-0e4ad0f` (minted at `0e4ad0f` with the
-working tree of the change that produced it; the id's sha is `HEAD` at mint
+The current set is `20261208-0638{38,39,41,42}-4042007` (minted at `4042007`, a clean
+tree; the id's sha is `HEAD` at mint
 time, not the merge commit). 2,604 corner rows, no errored row; the ids are minted at record time
 and the earlier sets stay as evidence.
 
@@ -200,7 +200,7 @@ Findings the records state:
 
 ### Record lineage
 
-`20261208-0558{28..31}-0e4ad0f` supersede `20261208-0259{20..23}-3b5cfbd`, which
+`20261208-0638{38,39,41,42}-4042007` supersede `20261208-0259{20..23}-3b5cfbd`, which
 supersede `20261208-0236{39..42}-dd261ce`, which supersede
 `20261208-0213{44..47}-82170bb`, which supersede `20261208-0142{36..39}-1d5de67`.
 The first set is the nominal-corner local run (same data, re-reduced each time;
