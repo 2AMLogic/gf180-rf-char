@@ -1,0 +1,272 @@
+{
+ "netlist": "../lc_osc.spice",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD",
+  "lib": "libs.tech/ngspice/sm141064.ngspice",
+  "param_file": "libs.tech/ngspice/design.ngspice"
+ },
+ "backend": "batch",
+ "batch": {
+  "capacity_wait_s": 600
+ },
+ "corners": {
+  "process": [
+   {
+    "name": "tt",
+    "sections": [
+     "typical",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   },
+   {
+    "name": "ff",
+    "sections": [
+     "ff",
+     "mimcap_ff",
+     "moscap_ff"
+    ]
+   },
+   {
+    "name": "ss",
+    "sections": [
+     "ss",
+     "mimcap_ss",
+     "moscap_ss"
+    ]
+   },
+   {
+    "name": "fs",
+    "sections": [
+     "fs",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   },
+   {
+    "name": "sf",
+    "sections": [
+     "sf",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   }
+  ],
+  "temperature_c": [
+   -40,
+   27,
+   125
+  ],
+  "supply_v": {
+   "vdd": [
+    2.97,
+    3.3,
+    3.63
+   ]
+  },
+  "params": {
+   "ibias": [
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008
+   ],
+   "l_sp": [
+    3.949842455086443e-09,
+    2.3105479347092188e-09,
+    2.3666571183283682e-09,
+    4.872303359495065e-09,
+    8.114942899795081e-09,
+    9.305489294475191e-09
+   ],
+   "r_sp": [
+    11.217654048833218,
+    8.964520804876646,
+    7.5842288103233155,
+    12.066049183763816,
+    19.191499198225095,
+    16.325499313024977
+   ],
+   "ct_w": [
+    1.9999999999999998e-05,
+    1.75e-05,
+    1.75e-05,
+    4.9999999999999996e-06,
+    2.4999999999999998e-06,
+    2.4999999999999998e-06
+   ]
+  },
+  "variants": [
+   {
+    "name": "cref_off",
+    "sources": {
+     "vsw": 0.0
+    }
+   }
+  ]
+ },
+ "analysis": {
+  "kind": "tran",
+  "args": "2p 60n 0 10p"
+ },
+ "measurements": [
+  {
+   "name": "amp_early",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(vop)-v(von)",
+    "from": "20n",
+    "to": "30n"
+   }
+  },
+  {
+   "name": "amp_late",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(vop)-v(von)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "vop_max",
+   "unit": "V",
+   "windowed": {
+    "reduce": "max",
+    "of": "v(vop)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "vop_min",
+   "unit": "V",
+   "windowed": {
+    "reduce": "min",
+    "of": "v(vop)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "vop_avg",
+   "unit": "V",
+   "windowed": {
+    "reduce": "avg",
+    "of": "v(vop)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "i_vdd_avg",
+   "unit": "A",
+   "windowed": {
+    "reduce": "avg",
+    "of": "-i(vdd)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "f_osc",
+   "unit": "Hz",
+   "crossings": {
+    "signal": "v(vop)-v(von)",
+    "level": 0,
+    "edge": "rise",
+    "from": "40n",
+    "to": "60n",
+    "value_from": "frequency"
+   }
+  },
+  {
+   "name": "ck_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.cmos_ck)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "f_ck",
+   "unit": "Hz",
+   "crossings": {
+    "signal": "v(xro.cmos_ck)",
+    "level": 1.65,
+    "edge": "rise",
+    "from": "40n",
+    "to": "60n",
+    "value_from": "frequency"
+   }
+  },
+  {
+   "name": "t0_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t0q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "f_t0",
+   "unit": "Hz",
+   "crossings": {
+    "signal": "v(xro.xrip.t0q)",
+    "level": 1.65,
+    "edge": "rise",
+    "from": "40n",
+    "to": "60n",
+    "value_from": "frequency"
+   }
+  },
+  {
+   "name": "t1_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t1q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "t2_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t2q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "t4_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t4q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  }
+ ],
+ "options": {
+  "timeout_s": 900,
+  "keep_artifacts": true,
+  "ngspice_options": {
+   "reltol": 0.0001,
+   "abstol": 1e-12,
+   "vntol": 1e-07
+  }
+ }
+}

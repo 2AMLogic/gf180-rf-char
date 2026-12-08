@@ -1,0 +1,16 @@
+* sim/benches/rf_lc/prescaler.spice -- readout-chain maximum input frequency.
+* Circuit body (no title line, no .control/.end). An ideal differential sine
+* (amplitude `amp` about `vdd - vcm_off`) drives the CML /4 + CMOS + ripple
+* /256 chain at `f_drv`; `div_out` must toggle at f_drv / 1024 for the chain
+* to count that tank frequency on die.
+.param f_drv=1.8e9 amp=0.25 vcm_off=0.5
+.param w_cml=20u ln_cml=0.30u r_cml=1k i_cml=0.5m
+.param w_conv=40u w_conv_m=5u l_conv=0.5u i_conv=0.5m
+.param w_inv=2u l_inv=0.30u w_tg=2u
+.include dividers.spice
+
+vdd vdd 0 3.3
+Vcmi vdd vcmi {vcm_off}
+Vsine_p inp vcmi SIN(0 {amp} {f_drv})
+Vsine_n inm vcmi SIN(0 {amp} {f_drv} 0 0 180)
+Xro inp inm div_out vdd 0 readout_chain

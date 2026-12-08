@@ -124,3 +124,6 @@ layout/rf_infra/build/cells/
 sim/*/*/*/_build/
 sim/*/*/*/_selftest/
 sim/benches/rf_t/nominal/
+# sim/benches/rf_lc: per-unit klt sim logs/decks are scratch (the append-only
+# records under sim/benches/rf_lc/records/ carry the raw report, gzipped)
+sim/benches/rf_lc/runs/
