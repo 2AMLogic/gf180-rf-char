@@ -467,17 +467,17 @@ Xmn_b ref_node phi2_b vss vss nfet_03v3 w=2u l=0.54u
 .ends
 
 .subckt rf_div2_stage clk q_out vdd vss
-Xmp1 p12 q_out vdd vdd pfet_03v3 w=4u l=0.28u
+Xmp1 p12 qn vdd vdd pfet_03v3 w=4u l=0.28u
 Xmp2 s1 clk p12 vdd pfet_03v3 w=4u l=0.28u
-Xmn1 s1 q_out vss vss nfet_03v3 w=2u l=0.28u
-Xmp3 s2 clk vdd vdd pfet_03v3 w=4u l=0.28u
-Xmn2 s2 s1 n23 vss nfet_03v3 w=2u l=0.28u
-Xmn3 n23 clk vss vss nfet_03v3 w=2u l=0.28u
-Xmp4 qn s2 vdd vdd pfet_03v3 w=4u l=0.28u
-Xmn4 qn clk n45 vss nfet_03v3 w=2u l=0.28u
-Xmn5 n45 s1 vss vss nfet_03v3 w=2u l=0.28u
-Xmp5 q_out qn vdd vdd pfet_03v3 w=4u l=0.28u
-Xmn6 q_out qn vss vss nfet_03v3 w=2u l=0.28u
+Xmn1 s1 qn vss vss nfet_03v3 w=2.4u l=0.28u
+Xmp3 s2 clk vdd vdd pfet_03v3 w=2.4u l=0.28u
+Xmn2 s2 s1 n23 vss nfet_03v3 w=3.6u l=0.28u
+Xmn3 n23 clk vss vss nfet_03v3 w=3.6u l=0.28u
+Xmp4 qn s2 vdd vdd pfet_03v3 w=3.6u l=0.28u
+Xmn4 qn clk n45 vss nfet_03v3 w=3.6u l=0.28u
+Xmn5 n45 s2 vss vss nfet_03v3 w=3.6u l=0.28u
+Xmp5 q_out qn vdd vdd pfet_03v3 w=2.4u l=0.28u
+Xmn6 q_out qn vss vss nfet_03v3 w=1.4u l=0.28u
 .ends
 
 .subckt rf_div32_cell clk_in div_out vdd vss
@@ -2303,10 +2303,13 @@ Xmswn_f0 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f1 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f2 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f3 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
-Xmbuf_n_f0 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_n_f1 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_p_f0 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
-Xmbuf_p_f1 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
+Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u
+Xmbuf_n_f0 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_n_f1 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_p_f0 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
+Xmbuf_p_f1 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
 Xdiv32 osc_buf div_out vdd vss rf_div32_cell
 .ends
 
@@ -2349,10 +2352,13 @@ Xmswn_f0 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f1 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f2 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f3 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
-Xmbuf_n_f0 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_n_f1 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_p_f0 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
-Xmbuf_p_f1 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
+Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u
+Xmbuf_n_f0 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_n_f1 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_p_f0 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
+Xmbuf_p_f1 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
 Xdiv32 osc_buf div_out vdd vss rf_div32_cell
 .ends
 
@@ -2395,10 +2401,13 @@ Xmswn_f0 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f1 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f2 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f3 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
-Xmbuf_n_f0 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_n_f1 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_p_f0 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
-Xmbuf_p_f1 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
+Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u
+Xmbuf_n_f0 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_n_f1 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_p_f0 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
+Xmbuf_p_f1 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
 Xdiv32 osc_buf div_out vdd vss rf_div32_cell
 .ends
 
@@ -2441,10 +2450,13 @@ Xmswn_f0 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f1 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f2 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f3 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
-Xmbuf_n_f0 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_n_f1 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_p_f0 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
-Xmbuf_p_f1 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
+Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u
+Xmbuf_n_f0 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_n_f1 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_p_f0 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
+Xmbuf_p_f1 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
 Xdiv32 osc_buf div_out vdd vss rf_div32_cell
 .ends
 
@@ -2487,10 +2499,13 @@ Xmswn_f0 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f1 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f2 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f3 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
-Xmbuf_n_f0 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_n_f1 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_p_f0 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
-Xmbuf_p_f1 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
+Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u
+Xmbuf_n_f0 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_n_f1 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_p_f0 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
+Xmbuf_p_f1 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
 Xdiv32 osc_buf div_out vdd vss rf_div32_cell
 .ends
 
@@ -2533,10 +2548,13 @@ Xmswn_f0 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f1 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f2 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
 Xmswn_f3 sw_n cal_en vss vss nfet_03v3 w=10u l=0.28u
-Xmbuf_n_f0 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_n_f1 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_p_f0 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
-Xmbuf_p_f1 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
+Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u
+Xmbuf_n_f0 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_n_f1 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_p_f0 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
+Xmbuf_p_f1 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
 Xdiv32 osc_buf div_out vdd vss rf_div32_cell
 .ends
 
@@ -2619,10 +2637,13 @@ Xvar_n_f16 tank_n v_ctrl cap_nmos_03v3_b c_width=5u c_length=1u
 Xvar_n_f17 tank_n v_ctrl cap_nmos_03v3_b c_width=5u c_length=1u
 Xvar_n_f18 tank_n v_ctrl cap_nmos_03v3_b c_width=5u c_length=1u
 Xvar_n_f19 tank_n v_ctrl cap_nmos_03v3_b c_width=5u c_length=1u
-Xmbuf_n_f0 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_n_f1 osc_buf tank_p vss vss nfet_03v3 w=4u l=0.28u
-Xmbuf_p_f0 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
-Xmbuf_p_f1 osc_buf tank_p vdd vdd pfet_03v3 w=8u l=0.28u
+Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u
+Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u
+Xmbuf_n_f0 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_n_f1 osc_buf buf_in vss vss nfet_03v3 w=4u l=0.28u
+Xmbuf_p_f0 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
+Xmbuf_p_f1 osc_buf buf_in vdd vdd pfet_03v3 w=8u l=0.28u
 Xdiv32 osc_buf div_out vdd vss rf_div32_cell
 .ends
 

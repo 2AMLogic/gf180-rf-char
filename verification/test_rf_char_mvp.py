@@ -7,6 +7,7 @@ GDS/DRC/LVS/LEF/LIB deliverables.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,102 @@ ROOT = Path(__file__).resolve().parents[1]
 MVP_DIR = ROOT / "layout" / "rf_char_mvp"
 BUILD_DIR = MVP_DIR / "build"
 BUILD_SLOT_B_DIR = MVP_DIR / "build_slot_b"
+
+SLOT_A_LC_CELLS = (
+    "rf_lc_l1_base",
+    "rf_lc_l2_t3p5",
+    "rf_lc_l3_t6p5",
+    "rf_lc_l4_w10",
+    "rf_lc_l5_w20",
+    "rf_lc_l6_s2",
+    "rf_v_lc_vco",
+)
+SLOT_B_EXTRA_LC_CELLS = (
+    "rf_lc_l7_din140",
+    "rf_lc_l8_sym_din180",
+    "rf_lc_l9_pgs_ref",
+    "rf_lc_l10_pgs",
+)
+
+
+def _parse_subckts(spice_path: Path) -> dict[str, list[str]]:
+    subckts: dict[str, list[str]] = {}
+    cur: str | None = None
+    lines: list[str] = []
+    for raw in spice_path.read_text(encoding="utf-8").splitlines():
+        s = raw.strip()
+        if not s or s.startswith("*"):
+            continue
+        if s.lower().startswith(".subckt "):
+            cur = s.split()[1]
+            lines = []
+        elif s.lower().startswith(".ends"):
+            if cur is not None:
+                subckts[cur] = lines
+                cur = None
+        elif cur is not None:
+            lines.append(s)
+    return subckts
+
+
+def test_div2_stage_and_lc_prescaler_circuit_invariants() -> None:
+    """Guard against regressions of:
+      1. `rf_div2_stage` TSPC divide-by-2 feedback (`Xmp1`/`Xmn1` gated by `qn`, never `q_out`)
+         and Branch-3 dynamic latch pulldown (`Xmn5` gated by `s2`, never `s1`).
+      2. `rf_lc_*` / `rf_v_lc_vco` AC-coupled (`Xcac_p` + symmetric `Xcac_n` dummy MIM) and
+         self-biased (`Rfb` `ppolyf_u_1k` `osc_buf <-> buf_in`) CMOS prescaler across all 7
+         Slot A LC oscillators and all 11 Slot B LC oscillators.
+    """
+    checks = (
+        (BUILD_DIR / "rf_char_block.spice", SLOT_A_LC_CELLS),
+        (BUILD_SLOT_B_DIR / "rf_char_block.spice", SLOT_A_LC_CELLS + SLOT_B_EXTRA_LC_CELLS),
+    )
+    for spice_path, expected_lc_cells in checks:
+        subckts = _parse_subckts(spice_path)
+        assert "rf_div2_stage" in subckts, f"Missing rf_div2_stage in {spice_path}"
+        div_cards = {ln.split()[0]: ln.split() for ln in subckts["rf_div2_stage"]}
+
+        # Branch 1 must invert `qn` (`D = ~Q`), never `q_out`
+        assert div_cards["Xmp1"][1:5] == ["p12", "qn", "vdd", "vdd"]
+        assert div_cards["Xmp2"][1:5] == ["s1", "clk", "p12", "vdd"]
+        assert div_cards["Xmn1"][1:5] == ["s1", "qn", "vss", "vss"]
+        # Branch 3 bottom NMOS must be gated by `s2` (never `s1`, which crowbars `qn` on rising `clk`)
+        assert div_cards["Xmn4"][1:5] == ["qn", "clk", "n45", "vss"]
+        assert div_cards["Xmn5"][1:5] == ["n45", "s2", "vss", "vss"]
+        # Output inverter buffers `qn -> q_out`
+        assert div_cards["Xmp5"][1:5] == ["q_out", "qn", "vdd", "vdd"]
+        assert div_cards["Xmn6"][1:5] == ["q_out", "qn", "vss", "vss"]
+
+        for lc_name in expected_lc_cells:
+            assert lc_name in subckts, f"Missing {lc_name} in {spice_path}"
+            body = subckts[lc_name]
+            by_inst = {ln.split()[0]: ln for ln in body}
+            assert "Xcac_p" in by_inst and "Xcac_n" in by_inst and "Rfb" in by_inst, (
+                f"{lc_name} in {spice_path} missing AC-coupling / self-bias elements"
+            )
+            m_p = re.match(
+                r"^Xcac_p\s+tank_p\s+buf_in\s+cap_mim_2f0_m4m5_noshield\s+c_width=(\d+)u\s+c_length=(\d+)u$",
+                by_inst["Xcac_p"],
+            )
+            m_n = re.match(
+                r"^Xcac_n\s+tank_n\s+vdd\s+cap_mim_2f0_m4m5_noshield\s+c_width=(\d+)u\s+c_length=(\d+)u$",
+                by_inst["Xcac_n"],
+            )
+            assert m_p is not None, f"Unexpected Xcac_p card in {lc_name}: {by_inst['Xcac_p']}"
+            assert m_n is not None, f"Unexpected Xcac_n card in {lc_name}: {by_inst['Xcac_n']}"
+            assert m_p.groups() == m_n.groups(), f"Asymmetric Xcac_p vs Xcac_n in {lc_name}"
+            cap_ff = 2.0 * float(m_p.group(1)) * float(m_p.group(2))
+            assert 150.0 <= cap_ff <= 300.0, f"{lc_name} C_ac={cap_ff} fF outside [150, 300] fF window"
+            assert by_inst["Rfb"] == "Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u"
+
+            mbuf_lines = [ln for ln in body if ln.startswith(("Xmbuf_n_", "Xmbuf_p_"))]
+            assert len(mbuf_lines) >= 4, f"Missing Xmbuf fingers in {lc_name}"
+            for mln in mbuf_lines:
+                toks = mln.split()
+                assert toks[1] == "osc_buf" and toks[2] == "buf_in", (
+                    f"{lc_name} prescaler buffer must be gated by buf_in (never DC-coupled to tank_p): {mln}"
+                )
+            assert by_inst["Xdiv32"] == "Xdiv32 osc_buf div_out vdd vss rf_div32_cell"
 
 
 def _klt_python() -> str:
@@ -151,6 +248,12 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         assert rep["cob_passivation_check"]["ldmos_210_226_shapes"] == 0
         assert rep["cob_passivation_check"]["pr_bndry_0_0_shapes"] >= 1
         assert rep["cob_passivation_check"]["m5_pdn_corridor_shapes"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["status"] == "clean"
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dcf1a_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dcf12_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dpf14_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["dpf1_violations"] == 0
+        assert rep["precheck_dummy_merge_and_dcf1a"]["ind_mk_polygons"] >= 1
         assert rep["drc"]["top"]["status"] == "clean"
         assert rep["drc"]["top"]["violations"] == 0
         assert len(rep["drc"]["cells"]) == 17
@@ -162,8 +265,8 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         if rep["foundry_moscap_lvs"]["status"] != "skipped":
             assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 6779
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 2445
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 6800
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 2452
         assert rep["lvs"]["counts"]["pins"]["matched"] == 83
         assert rep["lvs"]["full_5res_accounting"]["undeclared_classes"] == ["NPLUS_U", "NPOLYF_U", "PPLUS_U"]
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
@@ -218,8 +321,8 @@ def test_rf_char_block_slot_b_expansion() -> None:
         if rep["foundry_moscap_lvs"]["status"] != "skipped":
             assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 9748
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 3655
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 9781
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 3666
         assert rep["lvs"]["counts"]["pins"]["matched"] == 83
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
         assert rep["socket_lef_and_liberty"]["size_um"] == [1500.0, 2800.0]
