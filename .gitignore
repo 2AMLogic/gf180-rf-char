@@ -111,3 +111,7 @@ layout/rf_char_mvp/build/cells/
 
 # Repo Skills Codex-side machine-local install metadata (never committed)
 .agents/skills/repo/.install-local.json
+
+# sim/benches/rf_lc: per-unit klt sim logs/decks are scratch (the append-only
+# records under sim/benches/rf_lc/records/ carry the raw report, gzipped)
+sim/benches/rf_lc/runs/

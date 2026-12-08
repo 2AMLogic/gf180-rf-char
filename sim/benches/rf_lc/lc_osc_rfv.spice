@@ -1,0 +1,21 @@
+* sim/benches/rf_lc/lc_osc_rfv.spice -- RF-V varactor-tuned LC oscillator.
+* Circuit body (no title line, no .control/.end). The base `L1` spiral with
+* a 1.0 pF fixed MIM (ct_w) plus the core's two switched 0.25 pF branches
+* held on, i.e. ~1.5 pF fixed, and a differential 40-finger
+* cap_nmos_03v3_b pair sharing the V_ctrl node (two varactors in series,
+* presenting C_var/2 differentially). V_ctrl sits on the 80 pF option-B MIM
+* local decap, which is the on-die AC ground for the shared bottom plate.
+.include lc_osc.spice
+
+.param vctrl=1.65
+Vctrl vctrl 0 {vctrl}
+Xcdec vctrl 0 cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u m=16
+* The PDK `cap_nmos_03v3_b` subcircuit is a behavioural `c='f(v(1,2))'`
+* capacitor; inside the free-running oscillator its transient fails to
+* converge at bias points where the charge form does not. Q is the exact
+* integral of that model's C(V) (cvar1..cvar4 from sm141064.ngspice, typical
+* corner), per 40 x (1 um x 5 um) = 200 um^2, in coulombs; the CBCM bench
+* (rfv_cbcm.spice) keeps the PDK subcircuit itself.
+.param cv_a=0.002458 cv_b=0.001533 cv_c=1.515152 cv_d=0.560606 cv_area=200
+Ccv1 vop vctrl Q='{cv_area*1e-12*(cv_a*v(vop,vctrl) + (cv_b/cv_c)*ln(cosh(cv_c*v(vop,vctrl)+cv_d)))}'
+Ccv2 von vctrl Q='{cv_area*1e-12*(cv_a*v(von,vctrl) + (cv_b/cv_c)*ln(cosh(cv_c*v(von,vctrl)+cv_d)))}'

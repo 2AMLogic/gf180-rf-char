@@ -1,0 +1,31 @@
+* sim/benches/rf_lc/rfv_cbcm.spice -- RF-V CBCM C-V and V_ctrl decap ripple.
+* Circuit body (no title line, no .control/.end).
+*
+* DUT branch: the CBCM pseudo-inverter pair (pfet_03v3 pull-up on ~phi1,
+* nfet_03v3 pull-down on phi2, non-overlapping, V_DD = 3.3 V) switching the
+* 40-finger cap_nmos_03v3_b gate 0 -> V_DD at f_CBCM = 6.25 MHz; its bottom
+* plate (n-well) is the swept V_ctrl node held by the 80 pF option-B MIM
+* local decap through a 10 kOhm bus tie. REF branch: the identical driver with
+* the DUT omitted. The charge-averaged capacitance is
+* C_bar(V_ctrl) = (I_DUT - I_REF) / (V_DD * f_CBCM) and the multiplicative
+* swing error is delta_Vb = pp(V_ctrl) / V_DD (spec bound: <= 1 %).
+.param vctrl=1.65
+.param w_drv=20u l_drv=0.5u
+.param t_per=160n
+.param r_bus=10k
+
+* --- DUT branch (its own supply so I_DUT is i(vdd_dut)) ---
+vdd_dut vdd_d 0 3.3
+Vphi1b_d phi1b 0 pulse(0 3.3 70n 1n 1n 89n {t_per})
+Vphi2_d  phi2  0 pulse(0 3.3 90n 1n 1n 59n {t_per})
+Xp_d gdut phi1b vdd_d vdd_d pfet_03v3 w=w_drv l=l_drv
+Xn_d gdut phi2  0     0     nfet_03v3 w=w_drv l=l_drv
+Xcv  gdut vctrl cap_nmos_03v3_b c_length=1u c_width=5u m=40
+Vctrl_s vctrl_s 0 {vctrl}
+Rbus vctrl_s vctrl {r_bus}
+Xcdec vctrl 0 cap_mim_2f0_m4m5_noshield c_length=50u c_width=50u m=16
+
+* --- REF branch: same driver, same clocks, no DUT (its own supply) ---
+vdd_ref vdd_r 0 3.3
+Xp_r gref phi1b vdd_r vdd_r pfet_03v3 w=w_drv l=l_drv
+Xn_r gref phi2  0     0     nfet_03v3 w=w_drv l=l_drv

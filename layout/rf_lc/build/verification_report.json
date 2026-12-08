@@ -1,0 +1,230 @@
+{
+ "deterministic_gds_sha256": "c01c8fcd9a69c410ec4117bd575ad096538c86707bcefca053181c7abc170a60",
+ "drc": {
+  "spiral_l1": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 19,
+   "status": "clean",
+   "violations": 0
+  },
+  "spiral_l2": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 19,
+   "status": "clean",
+   "violations": 0
+  },
+  "spiral_l3": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 19,
+   "status": "clean",
+   "violations": 0
+  },
+  "spiral_l4": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 19,
+   "status": "clean",
+   "violations": 0
+  },
+  "spiral_l5": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 19,
+   "status": "clean",
+   "violations": 0
+  },
+  "spiral_l6": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 19,
+   "status": "clean",
+   "violations": 0
+  },
+  "varcap_nmos033_10f": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 42,
+   "status": "clean",
+   "violations": 0
+  },
+  "varcap_nmos033_40f": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 42,
+   "status": "clean",
+   "violations": 0
+  },
+  "varcap_nmos060_40f": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 47,
+   "status": "clean",
+   "violations": 0
+  },
+  "varcap_pmos033_40f": {
+   "deck_hash": "sha256:c29502f9a802ea2b2b50953fc892cb618ef5a66250b49058e3da9cc4f91a8074",
+   "rules_checked": 30,
+   "status": "clean",
+   "violations": 0
+  }
+ },
+ "pdk": "gf180mcuD (5LM, 11K Metal5, Option-B 2.0 fF/um^2 MIM)",
+ "spirals": {
+  "spiral_l1": {
+   "component_count": 1,
+   "d_out_um": 286.0,
+   "l_wheeler_nh": 3.9498424550864426,
+   "labels": [
+    "inn",
+    "out"
+   ],
+   "metal5_area_um2": 45357.957,
+   "r_dc_ohm": 11.217654048833218,
+   "via4_count": 26
+  },
+  "spiral_l2": {
+   "component_count": 1,
+   "d_out_um": 194.0,
+   "l_wheeler_nh": 2.3105479347092186,
+   "labels": [
+    "inn",
+    "out"
+   ],
+   "metal5_area_um2": 17967.372,
+   "r_dc_ohm": 8.964520804876646,
+   "via4_count": 26
+  },
+  "spiral_l3": {
+   "component_count": 1,
+   "d_out_um": 274.0,
+   "l_wheeler_nh": 2.366657118328368,
+   "labels": [
+    "inn",
+    "out"
+   ],
+   "metal5_area_um2": 46364.387,
+   "r_dc_ohm": 7.5842288103233155,
+   "via4_count": 26
+  },
+  "spiral_l4": {
+   "component_count": 1,
+   "d_out_um": 285.0,
+   "l_wheeler_nh": 4.872303359495065,
+   "labels": [
+    "inn",
+    "out"
+   ],
+   "metal5_area_um2": 50212.713,
+   "r_dc_ohm": 12.066049183763816,
+   "via4_count": 26
+  },
+  "spiral_l5": {
+   "component_count": 1,
+   "d_out_um": 266.0,
+   "l_wheeler_nh": 8.11494289979508,
+   "labels": [
+    "inn",
+    "out"
+   ],
+   "metal5_area_um2": 40835.03,
+   "r_dc_ohm": 19.191499198225095,
+   "via4_count": 26
+  },
+  "spiral_l6": {
+   "component_count": 1,
+   "d_out_um": 406.0,
+   "l_wheeler_nh": 9.30548929447519,
+   "labels": [
+    "inn",
+    "out"
+   ],
+   "metal5_area_um2": 113976.87,
+   "r_dc_ohm": 16.325499313024977,
+   "via4_count": 26
+  }
+ },
+ "varcaps": {
+  "varcap_nmos033_10f": {
+   "counts": {
+    "devices": {
+     "layout": 1,
+     "matched": 1,
+     "reference": 1
+    },
+    "nets": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    },
+    "pins": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    }
+   },
+   "fault_control_g_b_short": "mismatch",
+   "model": "cap_nmos_03v3_b",
+   "status": "match"
+  },
+  "varcap_nmos033_40f": {
+   "counts": {
+    "devices": {
+     "layout": 1,
+     "matched": 1,
+     "reference": 1
+    },
+    "nets": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    },
+    "pins": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    }
+   },
+   "fault_control_g_b_short": "mismatch",
+   "model": "cap_nmos_03v3_b",
+   "status": "match"
+  },
+  "varcap_nmos060_40f": {
+   "counts": {
+    "devices": {
+     "layout": 1,
+     "matched": 1,
+     "reference": 1
+    },
+    "nets": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    },
+    "pins": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    }
+   },
+   "fault_control_g_b_short": "mismatch",
+   "model": "cap_nmos_06v0_b",
+   "status": "match"
+  },
+  "varcap_pmos033_40f": {
+   "counts": {
+    "devices": {
+     "layout": 1,
+     "matched": 1,
+     "reference": 1
+    },
+    "nets": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    },
+    "pins": {
+     "layout": 3,
+     "matched": 3,
+     "reference": 3
+    }
+   },
+   "fault_control_g_b_short": "mismatch",
+   "model": "cap_pmos_03v3_b",
+   "status": "match"
+  }
+ }
+}

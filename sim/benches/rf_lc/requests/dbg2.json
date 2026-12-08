@@ -1,0 +1,285 @@
+{
+ "netlist": "/home/ubuntu/GitHub/gf180-rf-char/.loom/worktrees/issue-10/sim/benches/rf_lc/lc_osc_rfv.spice",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD",
+  "lib": "libs.tech/ngspice/sm141064.ngspice",
+  "param_file": "libs.tech/ngspice/design.ngspice",
+  "pdk_root": "/home/ubuntu/.ciel"
+ },
+ "backend": "local",
+ "batch": {
+  "capacity_wait_s": 600
+ },
+ "corners": {
+  "process": [
+   {
+    "name": "tt",
+    "sections": [
+     "typical",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   }
+  ],
+  "temperature_c": [
+   27
+  ],
+  "supply_v": {
+   "vdd": [
+    3.3
+   ]
+  },
+  "params": {
+   "ibias": [
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008,
+    0.008
+   ],
+   "l_sp": [
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09,
+    3.949842455086443e-09
+   ],
+   "r_sp": [
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218,
+    11.217654048833218
+   ],
+   "ct_w": [
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06,
+    9.999999999999999e-06
+   ],
+   "vctrl": [
+    0.0,
+    0.3,
+    0.6,
+    0.9,
+    1.2,
+    1.5,
+    1.8,
+    2.1,
+    2.4,
+    2.7,
+    3.0,
+    3.3
+   ]
+  },
+  "variants": [
+   {
+    "name": "cref_on",
+    "sources": {
+     "vsw": 3.3
+    }
+   }
+  ]
+ },
+ "analysis": {
+  "kind": "tran",
+  "args": "2p 60n 0 10p"
+ },
+ "measurements": [
+  {
+   "name": "amp_early",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(vop)-v(von)",
+    "from": "20n",
+    "to": "30n"
+   }
+  },
+  {
+   "name": "amp_late",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(vop)-v(von)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "vop_max",
+   "unit": "V",
+   "windowed": {
+    "reduce": "max",
+    "of": "v(vop)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "vop_min",
+   "unit": "V",
+   "windowed": {
+    "reduce": "min",
+    "of": "v(vop)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "vop_avg",
+   "unit": "V",
+   "windowed": {
+    "reduce": "avg",
+    "of": "v(vop)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "i_vdd_avg",
+   "unit": "A",
+   "windowed": {
+    "reduce": "avg",
+    "of": "-i(vdd)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "f_osc",
+   "unit": "Hz",
+   "crossings": {
+    "signal": "v(vop)-v(von)",
+    "level": 0,
+    "edge": "rise",
+    "from": "40n",
+    "to": "60n",
+    "value_from": "frequency"
+   }
+  },
+  {
+   "name": "ck_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.cmos_ck)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "f_ck",
+   "unit": "Hz",
+   "crossings": {
+    "signal": "v(xro.cmos_ck)",
+    "level": 1.65,
+    "edge": "rise",
+    "from": "40n",
+    "to": "60n",
+    "value_from": "frequency"
+   }
+  },
+  {
+   "name": "t0_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t0q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "f_t0",
+   "unit": "Hz",
+   "crossings": {
+    "signal": "v(xro.xrip.t0q)",
+    "level": 1.65,
+    "edge": "rise",
+    "from": "40n",
+    "to": "60n",
+    "value_from": "frequency"
+   }
+  },
+  {
+   "name": "t1_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t1q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "t2_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t2q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "t4_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(xro.xrip.t4q)",
+    "from": "40n",
+    "to": "60n"
+   }
+  },
+  {
+   "name": "vctrl_pp",
+   "unit": "V",
+   "windowed": {
+    "reduce": "pp",
+    "of": "v(vctrl)",
+    "from": "40n",
+    "to": "60n"
+   }
+  }
+ ],
+ "options": {
+  "timeout_s": 900,
+  "keep_artifacts": true,
+  "ngspice_options": {
+   "reltol": 0.0001,
+   "abstol": 1e-12,
+   "vntol": 1e-07
+  }
+ }
+}
