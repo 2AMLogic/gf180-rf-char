@@ -33,7 +33,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import gzip
-import hashlib
 import json
 import math
 import os
@@ -47,6 +46,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO / "layout" / "rf_lc"))
 import spirals as S  # noqa: E402
+
+sys.path.insert(0, str(REPO / "sim"))
+from harness import report as harness_report  # noqa: E402
 
 REQUESTS = HERE / "requests"
 RECORDS = HERE / "records"
@@ -1133,10 +1135,7 @@ def cmd_record(name: str, report_path: str, rid: str | None = None, note: str | 
     an = ANALYSERS[name](rep)
     verdict, lines = _verdict(name, an)
     rid = rid or mint_id(name)
-    RECORDS.mkdir(parents=True, exist_ok=True)
-    rep_bytes = Path(report_path).read_bytes()
-    digest = hashlib.sha256(rep_bytes).hexdigest()
-    (RECORDS / f"{rid}.report.json.gz").write_bytes(gzip.compress(rep_bytes, mtime=0))
+    digest = harness_report.bundle_report(RECORDS, rid, Path(report_path).read_bytes(), REPO)
     units = rep.get("corners", [])
     status_counts: dict[str, int] = {}
     for c in units:

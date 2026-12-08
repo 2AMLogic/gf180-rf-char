@@ -16,7 +16,6 @@ here launches a local `ngspice -b` grid. Results are append-only evidence under
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import math
@@ -366,11 +365,10 @@ def write_record(
     git = harness_report.git_provenance(ROOT)
     record_id, bundle = harness_report.reserve_record_id(ROOT, experiment_dir, git=git)
     started = bench.started_utc()
-    bundle_reports = bundle / "reports"
-    bundle_reports.mkdir()
-    for name, path in sorted(reports.items()):
-        with gzip.GzipFile(bundle_reports / f"{name}.report.json.gz", "wb", mtime=0) as fh:
-            fh.write(path.read_bytes())
+    digests = {
+        name: harness_report.bundle_report(bundle / "reports", name, path.read_bytes(), ROOT)
+        for name, path in sorted(reports.items())
+    }
 
     nominal = [r for r in rows if r["process"] == "typical" and r["temperature_c"] == 27]
     errored = [r for r in rows if r["status"] not in ("pass", "fail")]
@@ -469,7 +467,7 @@ def write_record(
         },
         "testbench": {
             "netlist_sha256": hashlib.sha256(
-                b"".join(p.read_bytes() for p in sorted(reports.values()))
+                "".join(f"{name} {digest}\n" for name, digest in digests.items()).encode()
             ).hexdigest(),
             "netlist_provenance": "schematic",
         },
