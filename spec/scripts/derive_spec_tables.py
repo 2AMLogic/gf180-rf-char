@@ -562,7 +562,7 @@ def check_rf_cap_res_record() -> None:
         r"^\| `(mim_\d+x\d+)` \| `cap_mim_2f0_m4m5_noshield` \| [^|]+ \| "
         r"([0-9.]+) fF \| [^|]+ \| ([0-9.]+) µA \|", text)
     assert len(rows) == len(derived["RF-M"]), f"{RECORD_0004}: RF-M row count"
-    for row, (dut, cbar, di) in zip(derived["RF-M"], rows):
+    for row, (dut, cbar, di) in zip(derived["RF-M"], rows, strict=True):
         assert row["dut"] == dut, f"{RECORD_0004}: RF-M row order {dut} != {row['dut']}"
         _close(cbar, row["cbar_ff"], f"{dut} Cbar")
         _close(di, row["di_a"], f"{dut} dI", scale=1e6)
@@ -571,7 +571,7 @@ def check_rf_cap_res_record() -> None:
         r"^\| `(nmos\d+_\d+x\d+)` \| `cap_nmos_\w+` \| [^|]+ \| "
         r"([0-9.]+) fF/µm² \| `([0-9.]+)` \| `([0-9.]+)` \| ([0-9.]+) fF \| ([0-9.]+) µA \|", text)
     assert len(rows) == len(derived["RF-S"]), f"{RECORD_0004}: RF-S row count"
-    for row, (dut, density, plateau, ratio, cbar, di) in zip(derived["RF-S"], rows):
+    for row, (dut, density, plateau, ratio, cbar, di) in zip(derived["RF-S"], rows, strict=True):
         assert row["dut"] == dut, f"{RECORD_0004}: RF-S row order {dut} != {row['dut']}"
         _close(density, row["density_ff_um2"], f"{dut} charge-averaged density")
         _close(plateau.strip("`"), row["plateau_ff_um2"], f"{dut} plateau density")
@@ -583,7 +583,7 @@ def check_rf_cap_res_record() -> None:
         r"^\| `(\w+)` \| `\w+` \| [^|]+ \| ([0-9,.]+) Ω \| ([0-9.]+)% \| ([0-9.]+) fF \| "
         r"([0-9.]+) µA \| ([0-9.]+ fF|—) \|", text)
     assert len(rows) == len(derived["RF-R"]), f"{RECORD_0004}: RF-R row count"
-    for row, (model, r, heads, cbar, di, cj0) in zip(derived["RF-R"], rows):
+    for row, (model, r, heads, cbar, di, cj0) in zip(derived["RF-R"], rows, strict=True):
         assert row["model"] == model, f"{RECORD_0004}: RF-R row order {model} != {row['model']}"
         _close(r, row["r_total_ohm"], f"{model} R")
         _close(heads, row["head_frac"] * 100.0, f"{model} head fraction")

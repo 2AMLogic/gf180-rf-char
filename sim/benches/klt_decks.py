@@ -150,11 +150,15 @@ def portable_deck(
     expands wherever the deck runs. The netlist fragment is inlined in place
     of its `.include`, so replaying the deck needs no file outside itself.
     """
-    deck = runner.compose_deck(tb, pdk, point, num_threads=1, extra_subckts=extra_subckts)
+    deck = runner.compose_deck(
+        tb, pdk, point, num_threads=1, extra_subckts=extra_subckts
+    )
     prefix = f"$PDK_ROOT/{pdk.variant}"
     host = f'"{pdk.path}/'
     if host not in deck:
-        raise FleetError("composed deck does not reference the PDK under its resolved path")
+        raise FleetError(
+            "composed deck does not reference the PDK under its resolved path"
+        )
     deck = deck.replace(host, f'"{prefix}/')
     include = f'.include "{runner.absolute_path(tb.include_path)}"'
     if include not in deck:
@@ -264,7 +268,9 @@ def read_run(directory: Path, units: list[Unit]) -> Run:
     return read_report(run)
 
 
-def _klt(args: list[str], *, timeout: float | None = None, env: dict | None = None) -> dict:
+def _klt(
+    args: list[str], *, timeout: float | None = None, env: dict | None = None
+) -> dict:
     proc = subprocess.run(
         [KLT, "sim", *args, "--format", "json"],
         capture_output=True,
@@ -311,7 +317,9 @@ def submit(run: Run) -> dict:
             "--submit-only",
         ]
     )
-    (run.directory / "submit-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    (run.directory / "submit-receipt.json").write_text(
+        json.dumps(receipt, indent=2) + "\n"
+    )
     return receipt
 
 
@@ -376,7 +384,9 @@ def read_report(run: Run) -> Run:
     return run
 
 
-def wait_for_job(run: Run, job_id: str, *, poll_s: float = 30.0, max_wait_s: float = 1800.0) -> str:
+def wait_for_job(
+    run: Run, job_id: str, *, poll_s: float = 30.0, max_wait_s: float = 1800.0
+) -> str:
     """Block-poll a submitted job until it leaves its pending/running states.
 
     Bounded by `max_wait_s`: on expiry the last observed state is returned and
@@ -384,7 +394,10 @@ def wait_for_job(run: Run, job_id: str, *, poll_s: float = 30.0, max_wait_s: flo
     """
     waited = 0.0
     state = job_status(run, job_id)
-    while state in ("pending", "running", "provisioning", "unknown") and waited < max_wait_s:
+    while (
+        state in ("pending", "running", "provisioning", "unknown")
+        and waited < max_wait_s
+    ):
         time.sleep(poll_s)
         waited += poll_s
         state = job_status(run, job_id)
@@ -404,7 +417,9 @@ def unit_text(run: Run, unit_id: str) -> str:
     return "".join(parts)
 
 
-def to_results(run: Run, tb: Testbench, *, log_dir: Path | None = None) -> list[runner.PointResult]:
+def to_results(
+    run: Run, tb: Testbench, *, log_dir: Path | None = None
+) -> list[runner.PointResult]:
     """Turn every unit of a collected run into a harness `PointResult`.
 
     With `log_dir` (an evidence bundle) each unit's engine output is kept as
@@ -422,7 +437,8 @@ def to_results(run: Run, tb: Testbench, *, log_dir: Path | None = None) -> list[
             (log_dir / f"{unit.id}.spice").write_text(unit.deck)
             (log_dir / f"{unit.id}.log").write_text(text)
             refs.update(
-                deck_path=log_dir / f"{unit.id}.spice", log_path=log_dir / f"{unit.id}.log"
+                deck_path=log_dir / f"{unit.id}.spice",
+                log_path=log_dir / f"{unit.id}.log",
             )
         measurements = runner.parse_measurements(text)
         missing = [name for name in tb.measure if name not in measurements]
@@ -452,7 +468,9 @@ def to_results(run: Run, tb: Testbench, *, log_dir: Path | None = None) -> list[
             else:
                 message = "nonfinite measurement(s): " + ", ".join(nonfinite)
             results.append(
-                runner.PointResult(status="failed", missing=missing, message=message, **common)
+                runner.PointResult(
+                    status="failed", missing=missing, message=message, **common
+                )
             )
         else:
             results.append(runner.PointResult(status="ok", **common))
@@ -516,10 +534,13 @@ def record(
         launched = json.loads(receipt.read_text()).get("launched_at")
     started = (
         _dt.datetime.fromisoformat(launched.replace("Z", "+00:00"))
-        if launched else _dt.datetime.now(_dt.timezone.utc)
+        if launched
+        else _dt.datetime.now(_dt.timezone.utc)
     )
     git = report_mod.git_provenance(repo_root)
-    record_id, bundle = report_mod.reserve_record_id(repo_root, tb.experiment_dir, started, git)
+    record_id, bundle = report_mod.reserve_record_id(
+        repo_root, tb.experiment_dir, started, git
+    )
     try:
         testbench_mod.freeze(tb, bundle / "frozen")
         results = to_results(run, tb, log_dir=bundle)
@@ -545,10 +566,15 @@ def record(
             evidence_dir=bundle,
         )
         report_mod.write_netlist_snapshot(recorded, tb.experiment_dir, record_id)
-        write_record_text(record_dict, render_record_markdown(record_dict, repo_root, tb.experiment_dir),
-                          tb.experiment_dir)
+        write_record_text(
+            record_dict,
+            render_record_markdown(record_dict, repo_root, tb.experiment_dir),
+            tb.experiment_dir,
+        )
     except BaseException as exc:
-        report_mod.mark_incomplete(bundle, f"record aborted: {type(exc).__name__}: {exc}")
+        report_mod.mark_incomplete(
+            bundle, f"record aborted: {type(exc).__name__}: {exc}"
+        )
         raise
     report_mod.finalize_bundle(bundle)
     return record_dict
