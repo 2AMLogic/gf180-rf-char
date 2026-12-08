@@ -1,5 +1,6 @@
 {
   "macro": "rf_char_block",
+  "version": "v2",
   "toolchain": {
     "klt_binary": "klt",
     "required_commands": [
@@ -8,18 +9,22 @@
       "lvs",
       "socket-check"
     ],
-    "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774"
+    "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+    "klayout_python_version": "0.30.14"
   },
-  "deterministic_gds_sha256": "032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285",
+  "deterministic_gds_sha256": "5421529437885cd1c0e4dbcb8679f28f1888fca11309d3dab97dd3014ede8ffa",
   "cob_passivation_check": {
     "layer_37_0_shapes": 0,
-    "files_checked": 14
+    "ldmos_210_226_shapes": 0,
+    "pr_bndry_0_0_shapes": 1,
+    "m5_pdn_corridor_shapes": 0,
+    "files_checked": 18
   },
   "drc": {
     "top": {
       "status": "clean",
       "violations": 0,
-      "rules_checked": 80,
+      "rules_checked": 89,
       "deck_hash": "sha256:13628653b42748402964e8139c25b46ffb576da5a8b3d81ecd02d475331fc2c5"
     },
     "cells": {
@@ -87,64 +92,110 @@
         "status": "clean",
         "violations": 0,
         "rules_checked": 73
+      },
+      "rf_lc_l1_base": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 73
+      },
+      "rf_v_lc_vco": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 74
+      },
+      "def_go_bank": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 61
+      },
+      "rf_r_bank": {
+        "status": "clean",
+        "violations": 0,
+        "rules_checked": 66
       }
     }
   },
   "native_open_pdks_klayout_drc": {
     "status": "clean",
     "violations": 0,
-    "decks": "all,-density,-cup",
+    "waivers": 0,
+    "decks": "all,-cup",
     "variant": "gf180mcuD",
     "run_mode": "deep",
     "pdk_sources": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
   },
   "density_pct": {
-    "COMP": 36.646,
-    "Poly2": 46.889,
-    "Metal1": 53.729,
-    "Metal2": 50.436,
-    "Metal3": 45.544,
-    "Metal4": 58.374,
-    "Metal5": 56.176
+    "COMP": 28.028,
+    "Poly2": 33.374,
+    "Metal1": 36.822,
+    "Metal2": 37.384,
+    "Metal3": 30.073,
+    "Metal4": 43.149,
+    "Metal5": 56.407
   },
   "socket_lef_and_liberty": {
     "status": "pass",
     "size_um": [
-      540.0,
-      560.0
+      1400.0,
+      2200.0
     ],
-    "pin_count": 54,
+    "pin_count": 83,
     "liberty_pg_pins": [
       "VSS",
       "VDD"
     ],
-    "liberty_signal_pins": 52,
-    "yosys_check": "pass (read_liberty + read_verilog)",
-    "openroad_sta_pdn_check": "pass (10-corner STA + Metal4/Metal5 pdngen)"
+    "liberty_signal_pins": 81,
+    "yosys_check": "pass (read_liberty + read_verilog on .v and .pnl.v)",
+    "openroad_sta_pdn_check": "pass (10-corner STA + Metal4/Metal5 pdngen in 3880x5070 um Run-3 die)"
+  },
+  "foundry_rf_r_lvs": {
+    "status": "match",
+    "cell": "rf_r_bank",
+    "resistor_types_verified": [
+      "ppolyf_u",
+      "ppolyf_u_1k",
+      "npolyf_u",
+      "nplus_u",
+      "pplus_u"
+    ],
+    "fault_controls": {
+      "npolyf_terminal_short": "mismatch",
+      "pplus_length_halved": "mismatch"
+    }
   },
   "lvs": {
     "status": "match",
     "counts": {
       "nets": {
-        "layout": 110,
-        "reference": 110,
-        "matched": 110
+        "layout": 2445,
+        "reference": 2445,
+        "matched": 2445
       },
       "devices": {
-        "layout": 150,
-        "reference": 150,
-        "matched": 150
+        "layout": 6779,
+        "reference": 6779,
+        "matched": 6779
       },
       "pins": {
-        "layout": 54,
-        "reference": 54,
-        "matched": 54
+        "layout": 83,
+        "reference": 83,
+        "matched": 83
       }
+    },
+    "full_5res_accounting": {
+      "blocked_by": "2AMLogic/klayout-tools#9403",
+      "undeclared_classes": [
+        "NPLUS_U",
+        "NPOLYF_U",
+        "PPLUS_U"
+      ],
+      "declared_classes_matched": 17
     },
     "fault_controls": {
       "comb_m3_short": "mismatch",
-      "serpentine_m5_open": "mismatch"
+      "serpentine_m5_open": "mismatch",
+      "tl_meander_length_halved": "mismatch"
     }
   },
-  "rtl_compile": "pass (iverilog -g2012 -Wall -DUSE_POWER_PINS)"
+  "rtl_compile": "pass (iverilog -g2012 -Wall -DUSE_POWER_PINS on .v and .pnl.v)"
 }
