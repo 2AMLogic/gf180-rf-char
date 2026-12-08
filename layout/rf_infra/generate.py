@@ -275,8 +275,30 @@ def build_bus_isolate_bank_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[
     return cell, info, spice
 
 
+# The reused `rf_char_mvp` cell builder no longer emits its three section
+# comments. `sim/benches/rf_infra/render.py` copies this netlist verbatim into
+# the committed `cbcm_floor` bench fragment, which a recorded campaign pins by
+# hash, so the comments are restored here (comments only; devices unchanged).
+_CBCM_PAIR_COMMENTS = {
+    "Xmp_p1 ": "* Local VDD-powered phase conditioner for active-high cbcm_drive phi1/phi2",
+    "Rkelvin_a ": "* Branch A (DUT or REF1) with Kelvin force/sense supply tap",
+    "Rkelvin_b ": "* Branch B (matched no-DUT reference) with Kelvin force/sense supply tap",
+}
+
+
+def build_cbcm_blank_pair_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str]]:
+    cell, info, spice = mvp.build_cbcm_pair_cell(layout, False)
+    out: list[str] = []
+    for line in spice:
+        for prefix, comment in _CBCM_PAIR_COMMENTS.items():
+            if line.startswith(prefix):
+                out.append(comment)
+        out.append(line)
+    return cell, info, out
+
+
 BUILDERS = (
-    lambda ly: mvp.build_cbcm_pair_cell(ly, False),
+    build_cbcm_blank_pair_cell,
     build_bus_isolate_cell,
     build_bus_isolate_bank_cell,
 )

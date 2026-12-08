@@ -491,6 +491,23 @@ def test_a_local_multi_point_grid_is_refused_on_a_batch_host(
     assert "may not be launched here" in capsys.readouterr().err
 
 
+def test_bundle_without_a_record_keeps_its_incomplete_marker(tmp_path: Path) -> None:
+    """A fleet run that exits without writing a record (refused submit, job
+    ceiling, a FleetError while recording) must leave the bundle marked."""
+    tb = types.SimpleNamespace(experiment_dir=tmp_path)
+    bundle = tmp_path / "corners" / "rid"
+    bundle.mkdir(parents=True)
+    (bundle / "INCOMPLETE").write_text("reserved\n")
+    cli_mod._finalize_if_recorded(tb, bundle, "rid")
+    assert (bundle / "INCOMPLETE").is_file()
+    assert "without writing a record" in (bundle / "INCOMPLETE").read_text()
+    records = tmp_path / report_mod.RECORDS_DIR
+    records.mkdir()
+    (records / "rid.md").write_text("record\n")
+    cli_mod._finalize_if_recorded(tb, bundle, "rid")
+    assert not (bundle / "INCOMPLETE").exists()
+
+
 def test_pending_fleet_marker_is_found_only_when_present(tmp_path: Path) -> None:
     tb = _load("bus_leakage")
     fake = dataclasses.replace(tb, directory=tmp_path / "testbench")

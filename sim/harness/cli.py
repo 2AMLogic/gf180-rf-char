@@ -572,6 +572,20 @@ def _fleet_and_record(
     return 0 if record["status"] in PASSING_STATUSES else 1
 
 
+def _finalize_if_recorded(tb, bundle: Path, record_id: str) -> None:
+    """Drop the bundle's INCOMPLETE marker only if its record was written.
+
+    A run can leave without a record while still returning a non-``None``
+    code (a refused fleet submit, the job-ceiling refusal, a ``FleetError``
+    while recording). Those bundles are diagnostics, not evidence, so the
+    marker stays (``report.reserve_record_id`` documents the contract).
+    """
+    if (tb.experiment_dir / RECORDS_DIR / f"{record_id}.md").is_file():
+        finalize_bundle(bundle)
+    else:
+        mark_incomplete(bundle, "run ended without writing a record (see stderr of that run)")
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     try:
         tb = load(args.experiment)
@@ -667,7 +681,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             return 1
         if rc == 2 and (bundle / FLEET_PENDING).is_file():
             return 2  # still pending: the bundle stays reserved and marked
-        finalize_bundle(bundle)
+        _finalize_if_recorded(tb, bundle, record_id)
         return rc
 
     # This invocation's own scratch workspace (see the module docstring),
@@ -724,7 +738,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         # A fleet job still pending: the bundle stays reserved and marked, so
         # --attach can finish it. Not a failed run and not evidence yet.
         return 2
-    finalize_bundle(bundle)
+    _finalize_if_recorded(tb, bundle, record_id)
     return rc
 
 
