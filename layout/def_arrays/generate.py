@@ -353,7 +353,7 @@ class SerpentineBank(Bank):
         self.width = (n - 1) * pitch + self.w
         self.run_len = ceil5(-(-SECTION_AREA_NM2 // self.width))
         self.window_area = self.width * self.run_len
-        self.body_len = n * self.run_len + (n - 1) * pitch
+        self.body_len = n * self.run_len + (n - 1) * self.s  # extracted L = area / w
         self.metal_area = self.body_len * self.w
         self.r_nominal = RSH_TYPICAL[self.model] * self.body_len / self.w
 
@@ -373,10 +373,12 @@ class SerpentineBank(Bank):
             p.route(L_M2, [(x, 5_100), (x, DUT_END)], STRAP_W)
             return
         y_r_hi, y_r_lo = Y_DUT + 3_000, Y_DUT + 1_000
-        p.route(L_M2, [(x, 5_100), (x, y_r_hi)], STRAP_W)
-        p.box(L_M2, x - LEAD_W // 2, y_r_lo, x + LEAD_W // 2, y_r_hi)
+        # The marked body is `LEAD_L` long; the `Metal2` runs 400 nm past each
+        # end of it so both terminals sit outside the marker (`rm2_lead` form).
+        p.route(L_M2, [(x, 5_100), (x, y_r_hi + 500)], STRAP_W)
+        p.box(L_M2, x - LEAD_W // 2, y_r_lo - 400, x + LEAD_W // 2, y_r_hi + 400)
         p.box(L_M2_RES, x - LEAD_W // 2, y_r_lo, x + LEAD_W // 2, y_r_hi)
-        p.route(L_M2, [(x, y_r_lo), (x, DUT_END)], STRAP_W)
+        p.route(L_M2, [(x, y_r_lo - 500), (x, DUT_END)], STRAP_W)
 
     def extend(self) -> None:
         p, layer, marker = self.p, self.layer, self.marker
@@ -436,6 +438,9 @@ class GateOxideBank(Bank):
     def member_pitch(self) -> int:
         return 44_000
 
+    def dut_net(self, k: int, line: str) -> str:
+        return f"g_{k}"
+
     def extend(self) -> None:
         p = self.p
         # One 25-finger row is drawn once as a child cell and instantiated
@@ -488,6 +493,9 @@ class MimBank(Bank):
     def member_pitch(self) -> int:
         return 34_000
 
+    def dut_net(self, k: int, line: str) -> str:
+        return f"b_{k}"
+
     def extend(self) -> None:
         p = self.p
         unit_str = spice_u(MIM_UNIT)
@@ -509,7 +517,7 @@ class MimBank(Bank):
                 self.cell.insert(db.CellInstArray(unit.cell_index(), db.Trans(x0, y0)))
                 # Per-section bottom strap (isolated from every other section).
                 p.route(L_M3, [(x0 - 2_000, y0 - 1_900), (x0 + MIM_UNIT + 2_000, y0 - 1_900)], 1_600)
-                self.spice.append(f"Xmim_{k}_{r} vbias b_{k} {MIM_MODEL} c_width={unit_str} c_length={unit_str}")
+                self.spice.append(f"Xmim_{k}_{r} b_{k} vbias {MIM_MODEL} c_width={unit_str} c_length={unit_str}")
             p.via_stack(dx, DUT_END, 36, 42, pad=700)
         # Common top plate: a Metal5 strap per unit row across every section,
         # joined by a Metal5 spine at the west -> `vbias`.
@@ -520,7 +528,7 @@ class MimBank(Bank):
             ty = ty0 - r * MIM_UNIT_PITCH_Y
             p.route(L_M5, [(x_w, ty), (x_e, ty)], 1_600)
         p.route(L_M5, [(x_w, ty0), (x_w, ty0 - (MIM_UNITS - 1) * MIM_UNIT_PITCH_Y)], 1_600)
-        p.via_stack(x_w, ty0, 46, 81, pad=1_400)
+        p.via_stack(x_w, ty0, 42, 81, pad=1_400)
         p.route(L_M3, [(x_w, ty0), (x_w - 3_000, ty0)], 1_000)
         self.pin("vbias", x_w - 3_000, ty0)
         self.footprint_nm = [MIM_UNIT + 4_000, Y_DUT - (self.row0 - (MIM_UNITS - 1) * MIM_UNIT_PITCH_Y - 2_400)]
