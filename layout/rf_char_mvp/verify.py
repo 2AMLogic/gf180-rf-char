@@ -49,6 +49,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402, I001
 from layout.toolchain_pin import check_klt_capabilities  # noqa: E402, I001
+from primitives import L_COMP_DUMMY, insert_region_sorted  # noqa: E402, I001
 
 KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 MACOS_KLAYOUT_APP = Path("/Applications/KLayout/klayout.app/Contents/MacOS/klayout")
@@ -78,6 +79,11 @@ def run_klt(args: list[str], *, request: dict | None = None, codes: tuple[int, .
             f"STDOUT: {proc.stdout[-1200:]}\nSTDERR: {proc.stderr[-800:]}"
         )
     return json.loads(proc.stdout)
+
+
+def klt_version() -> str:
+    proc = subprocess.run([KLT, "--version"], capture_output=True, text=True)
+    return re.sub(r"^klt\s+", "", (proc.stdout or proc.stderr).strip())
 
 
 def lvs_request(gds: Path, spice: Path, pins: list[str], *, include_9403_map: bool = False) -> dict:
@@ -151,6 +157,40 @@ def check_determinism(build_dir: Path) -> str:
         if manifest_a["gds_sha256"] != manifest_b["gds_sha256"]:
             raise AssertionError("Manifest GDS SHA-256 mismatch across builds")
     return manifest_a["gds_sha256"]
+
+
+def check_fill_order_independence() -> dict:
+    """Prove `primitives.insert_region_sorted` makes the GDS stream independent of `db.Region` order (#17).
+
+    `Shapes.insert(Region)` keeps the Region's internal iteration order, a KLayout-build detail; the
+    probe feeds the same shapes (boxes and non-box polygons) in forward and reverse order.
+    """
+    probe: list[db.Box | db.Polygon] = [
+        db.Box(x * 7_000, y * 7_000, x * 7_000 + 4_400, y * 7_000 + 4_400) for x in range(60) for y in range(80)
+    ]
+    # Non-box branch: L-shaped polygons on a disjoint lattice, so they survive as separate polygons.
+    for i in range(40):
+        ox = 500_000 + i * 9_000
+        probe.append(
+            db.Polygon(
+                [db.Point(ox, 0), db.Point(ox + 4_000, 0), db.Point(ox + 4_000, 2_000),
+                 db.Point(ox + 2_000, 2_000), db.Point(ox + 2_000, 4_000), db.Point(ox, 4_000)]
+            )
+        )
+    hashes = []
+    for order in (probe, list(reversed(probe))):
+        ly = db.Layout()
+        ly.dbu = 0.001
+        cell = ly.create_cell("fill_order_probe")
+        region = db.Region()
+        for shp in order:
+            region.insert(shp)
+        insert_region_sorted(cell.shapes(ly.layer(*L_COMP_DUMMY)), region)
+        with tempfile.TemporaryDirectory() as td:
+            hashes.append(generate.write_deterministic_gds(ly, Path(td) / "fill_order_probe.gds"))
+    if hashes[0] != hashes[1]:
+        raise AssertionError("GDS stream depends on db.Region iteration order through insert_region_sorted")
+    return {"status": "pass", "probe_shapes": len(probe), "probe_gds_sha256": hashes[0]}
 
 
 def check_cob_and_pdn_corridors(build_dir: Path, cell_names: list[str]) -> dict:
@@ -764,8 +804,12 @@ def main() -> None:
     toolchain_res = {
         **check_klt_capabilities(KLT),
         "klayout_python_version": importlib.metadata.version("klayout"),
+        "klt_version": klt_version(),
+        # informative only: changes whenever the klt environment is rebuilt, never asserted on.
+        "python_version": sys.version.split()[0],
     }
     gds_sha = check_determinism(args.build)
+    fill_order_res = check_fill_order_independence()
     manifest = json.loads((args.build / "manifest.json").read_text())
     cob_res = check_cob_and_pdn_corridors(args.build, manifest["standalone_cells"])
     drc_res = check_drc(args.build, manifest["standalone_cells"])
@@ -781,6 +825,7 @@ def main() -> None:
         "version": manifest["version"],
         "toolchain": toolchain_res,
         "deterministic_gds_sha256": gds_sha,
+        "density_fill_order_independence": fill_order_res,
         "cob_passivation_check": cob_res,
         "drc": drc_res,
         "native_open_pdks_klayout_drc": native_drc_res,
@@ -794,6 +839,7 @@ def main() -> None:
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print("ALL VERIFICATION CHECKS PASSED:")
     print(f"  - Deterministic GDS SHA-256: {gds_sha}")
+    print(f"  - Fill Region-order independence: {fill_order_res}")
     print(f"  - COB passivation, LDMOS absence, PR_bndry & PDN corridor check: {cob_res}")
     print(
         f"  - DRC (`klt drc --deck gf180mcu`): top={drc_res['top']['status']} (0 violations), "
