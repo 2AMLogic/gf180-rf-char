@@ -43,7 +43,7 @@ CAPACITY_WAIT_S = 600
 CLAIM_TAIL = " This is a measurability check of simulated circuits, never a model-accuracy claim."
 
 
-def claim_for(floors_run: bool, errored: bool) -> str:
+def claim_for(floors_run: bool, blank_run: bool, errored: bool) -> str:
     """Per-record claim: only what the data in that record establishes."""
     head = (
         "At the recorded corner(s) the CBCM branch current difference Delta I = Cbar_gg * V_DD * f "
@@ -54,8 +54,11 @@ def claim_for(floors_run: bool, errored: bool) -> str:
         "out-of-budget points are reported as unresolved."
     )
     floors = (
-        " Mismatch floors, including the nominal offset and 3 sigma of the blank pair, were run; "
+        " Mismatch floors, including the 3 sigma of the CBCM blank pair, were run; "
         "qualification against them is tabulated per DUT."
+        if floors_run and blank_run
+        else " The K = 1 ring and CBCM DUT mismatch floors were run, but the CBCM blank-pair floor "
+        "is UNRESOLVED in this record, so CBCM floor qualification is too."
         if floors_run
         else " Mismatch floors (CBCM blank-pair and K = 1 ring Delta t_floor) and therefore "
         "floor qualification are UNRESOLVED in this record: not yet run."
@@ -275,25 +278,22 @@ def collect(run_dir: Path) -> tuple[list[dict], list[dict], dict]:
     """Rows from every finished report: the fleet campaign under `run_dir` and the
     local single-corner run under `run_dir / nominal`."""
     rows, mc = [], []
-    reports: dict[str, Path] = {}
-    plan = {**bench.plans(), **bench.nominal_plans()}
+    # Keyed on (origin, request name): the fleet and local plans share 14 request names.
+    reports: dict[tuple[str, str], Path] = {}
+    plans = {"fleet": bench.plans(), "local": bench.nominal_plans()}
     candidates = []
     for req in sorted((HERE / "requests").glob("*.request.json")):
-        candidates.append(
-            (
-                req.name[: -len(".request.json")],
-                run_dir / req.name[: -len(".request.json")] / "report.json",
-            )
-        )
+        name = req.name[: -len(".request.json")]
+        candidates.append(("fleet", name, run_dir / name / "report.json"))
     for req in sorted((HERE / "nominal" / "requests").glob("*.request.json")):
         name = req.name[: -len(".request.json")]
-        candidates.append((name, run_dir / "nominal" / name / "report.json"))
-    for name, rep_path in candidates:
+        candidates.append(("local", name, run_dir / "nominal" / name / "report.json"))
+    for origin, name, rep_path in candidates:
         if not rep_path.is_file():
             continue
-        bench_name, model, _corners, mc_on = plan[name]
+        bench_name, model, _corners, mc_on = plans[origin][name]
         report = json.loads(rep_path.read_text())
-        reports[name] = rep_path
+        reports[(origin, name)] = rep_path
         if mc_on:
             mc += _mc_rows(report, bench_name, model, name)
         else:
@@ -318,18 +318,26 @@ def cmd_reduce(args: argparse.Namespace) -> int:
     by_family_mc: dict[str, list[dict]] = defaultdict(list)
     for r in mc:
         by_family_mc[r["family"]].append(r)
-    by_family_mc["3v"] += [m for m in mc if m["request"] == "cbcm_blank_mc"]
+    # The one blank-vs-blank CBCM pair is a shared RF-INFRA structure (spec/0001 R2): its
+    # floor applies to every family. It already sits in its own family's rows (nfet_03v3 -> 3v).
+    plans = {"fleet": bench.plans(), "local": bench.nominal_plans()}
+    blank_mc = [m for m in mc if m["request"] == "cbcm_blank_mc"]
+    for family in by_family:
+        if family != bench.FAMILY_OF["nfet_03v3"]:
+            by_family_mc[family] += blank_mc
     for family, frows in sorted(by_family.items()):
         family_models = {m for m, f in bench.FAMILY_OF.items() if f == family}
-        family_reports = {
-            name: path
-            for name, path in reports.items()
-            if name.split("_", 1)[1] in family_models or name == "cbcm_blank_mc"
-        }
-        # Provenance follows where each report was produced: the local single-corner run
-        # writes under `run_dir / "nominal"`, the batch fleet directly under `run_dir`.
-        # Request names collide between the two plans, so a name test cannot tell them apart.
-        local_only = all(p.parent.parent.name == "nominal" for p in family_reports.values())
+        # Bundle file labels stay the request name for fleet reports; local ones get a
+        # `nominal_` prefix so the two origins never overwrite each other.
+        family_reports = {}
+        origins = set()
+        for (origin, name), path in reports.items():
+            model = plans[origin][name][1]
+            if model in family_models or name == "cbcm_blank_mc":
+                family_reports[name if origin == "fleet" else f"nominal_{name}"] = path
+                origins.add(origin)
+        # Provenance follows the origin tag of each archived report, not a path shape.
+        local_only = origins == {"local"}
         write_record(family, frows, by_family_mc[family], family_reports, summary_dir, local_only)
     print(f"{len(rows)} corner rows, {len(mc)} monte-carlo statistics -> {summary_dir}")
     return 0
@@ -418,7 +426,7 @@ def write_record(
         "status": status,
         "started_utc": started,
         "wall_seconds": 0.0,
-        "claim": claim_for(bool(mc), bool(errored)),
+        "claim": claim_for(bool(mc), blank_floor is not None, bool(errored)),
         "supersedes": "",
         "statistical_convention": (
             f"Monte Carlo: mismatch only (sw_stat_mismatch), n = {bench.MC_N} per point, seed {bench.MC_SEED}, "
