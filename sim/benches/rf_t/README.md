@@ -48,7 +48,8 @@ python3 sim/benches/rf_t/run.py reduce           # reports -> evidence/summary.j
 ```
 
 `submit` is the only path for multi-corner and Monte Carlo runs (five process
-corners × −40/27/125 °C for every DUT; `sw_stat_mismatch` Monte Carlo, n = 64,
+corners × −40/27/125 °C for the `cbcm_*` and `gm_*` requests [`ring_nominal_*` is
+12 units, typical/27 °C only]; `sw_stat_mismatch` Monte Carlo, n = 64,
 for the blank pair, the smallest and largest `W_total` of each device on the
 CBCM bench and the smallest on the ring bench). `local-nominal` runs one
 process corner at one temperature and nothing else.
@@ -78,18 +79,38 @@ Findings the records state:
 - Every DUT's CBCM branch draws `ΔI = C̄_gg · V_DD · f` between 0.36 µA and
   18 µA at 6.25 MHz, above the blank pair's nominal offset (−1.2e-18 A);
   the mismatch part of `ΔC_floor` is still to be measured on the fleet.
-- With the **proposed** DC budget (`I_D ≤ 10 mA`, `P_D ≤ 33 mW`), `gm,sat` at
-  `V_gs = V_ds = 3.3 V` is bias-limited for every DUT wider than 40 µm; the
-  bench reports `gm` at the bias points inside the budget (`V_gs = 1.8`/`1.2 V
-  for the smallest, none for the largest). The budget is a proposal awaiting
-  an EE decision record.
+- With the **proposed** DC budget (`I_D ≤ 10 mA`, `P_D ≤ 33 mW`, both
+  evaluated per bias point at `V_ds = 3.3 V`), `gm,sat` at `V_gs = V_ds = 3.3 V`
+  is bias-limited for 49 of 84 DUTs. For a bias-limited point the records
+  publish no `I_D`, `gm` or `fT,qs`: the table cell reads `unresolved`, the
+  `bias-limited` column is `yes`, and `in-budget V_gs` lists the points that
+  do fit (down to `none`). `records/<id>.json` omits the out-of-budget values
+  too. `summary.json` and the gzipped `reports/` stay the raw, unmasked
+  simulator output; they are not published measurements. The budget is a
+  proposal awaiting an EE decision record.
 - The two-stage ring decomposition `Δt_d = Δt_stage,load + δt_slew` holds
   within the measurement residual for light loads (`δt_slew ≈ 12 %` of `Δt_d`,
   inside the map's 10–20 %); above roughly 1 ns of `Δt_d` the 50 %-crossing
   decomposition stops being additive (residuals to −1 ns), so the record
   tabulates all three terms rather than folding them.
-- `fT,qs = gm,sat / (2π C̄_gg)` at 3.3 V / 3.3 V runs 1 – 23 GHz across the
-  matrix; it is a quasi-static proxy, never `fT`.
+- `fT,qs = gm,sat / (2π C_gg,sat)` at 3.3 V / 3.3 V, with `C_gg,sat` the gate
+  capacitance at the same bias point, is computed by `gm_row` in `run.py` for
+  the 35 in-budget DUTs only and runs 0.78 – 40 GHz across them (the other 49
+  are `unresolved`). It is a quasi-static proxy, never `fT`.
+- Not-yet-run: the Monte Carlo mismatch floors, so no record claims floor
+  qualification; each record's `Claim` says so.
+- `C̄_gg` is derived with `V_sense ≈ V_DD`, but the DUT node swings up to
+  about 3.65 V (driver feedthrough, ideal 1 ns edges; `swing` column), so
+  `C̄_gg` carries a scale bias of order 7 % at the smallest DUTs. Not corrected;
+  the spec defers `δ_swing` to PEX.
+
+### Record lineage
+
+`20261208-0213{44..47}-82170bb` supersede `20261208-0142{36..39}-1d5de67`
+(same data, re-reduced): the earlier headline `Claim` asserted floor
+qualification and in-budget bias points the data did not support, the tables
+published out-of-budget `I_D`/`gm` as values, and numbers were printed at one
+significant figure. The earlier records stay as evidence.
 
 ### Still due on the batch fleet
 

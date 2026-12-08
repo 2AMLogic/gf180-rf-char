@@ -40,13 +40,25 @@ KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 CAMPAIGN = "rf_t_measurability_v1"
 MAX_IN_FLIGHT = 4
 CAPACITY_WAIT_S = 600
-CLAIM = (
-    "Every RF-T on-die readout is measurable in simulation: the CBCM charge-averaged "
-    "Cbar_gg sits above the branch-mismatch floor, the DC Kelvin gm bias points stay "
-    "inside the stated current budget, and the K = 1 loaded-ring delay sits above its "
-    "mismatch floor. This is a measurability check of simulated circuits, never a "
-    "model-accuracy claim."
-)
+CLAIM_TAIL = " This is a measurability check of simulated circuits, never a model-accuracy claim."
+
+
+def claim_for(floors_run: bool, errored: bool) -> str:
+    """Per-record claim: only what the data in that record establishes."""
+    head = (
+        "At the recorded corner(s) the CBCM branch current difference Delta I = Cbar_gg * V_DD * f "
+        "is nonzero for every DUT (nominal offset of the blank pair reported), the K = 1 loaded-ring "
+        "delay difference Delta t_d against the DUT-omitted reference ring is resolvable, and the DC "
+        "Kelvin gm / fT,qs points inside the proposed current and power budget are identified; "
+        "out-of-budget points are reported as unresolved."
+    )
+    floors = (
+        " Mismatch floors were run; qualification against them is tabulated per DUT."
+        if floors_run
+        else " Mismatch floors (CBCM blank-pair and K = 1 ring Delta t_floor) and therefore "
+        "floor qualification are UNRESOLVED in this record: not yet run."
+    )
+    return head + floors + CLAIM_TAIL + (" Some points errored." if errored else "")
 
 
 def run_klt(args: list[str], *, timeout: int | None = None) -> dict:
@@ -396,7 +408,7 @@ def write_record(
         "status": status,
         "started_utc": started,
         "wall_seconds": 0.0,
-        "claim": CLAIM,
+        "claim": claim_for(bool(mc), bool(errored)),
         "supersedes": "",
         "statistical_convention": (
             f"Monte Carlo: mismatch only (sw_stat_mismatch), n = {bench.MC_N} per point, seed {bench.MC_SEED}, "
@@ -497,16 +509,24 @@ def geometry_label(r: dict) -> str:
 
 
 def gm_row(r: dict) -> dict:
-    out = {}
+    """DC Kelvin readout. A bias point outside the proposed budget (I_D and P_D = I_D * V_ds,
+    V_ds = 3.3 V here) is unresolved: its I_D / gm are not published, only the flag."""
+    out: dict = {"unresolved_points_V": []}
     for vgs in (3.3, 2.5, 1.8, 1.2):
         pt = f"vgs{bench._num(vgs)}_vds3p3"
-        if f"id_{pt}" in r:
-            out[f"id_{vgs:g}"] = r[f"id_{pt}"]
+        if f"id_{pt}" not in r:
+            continue
+        i_d = r[f"id_{pt}"]
+        out[f"cgg_{vgs:g}"] = r[f"cgg_{pt}"]
+        if i_d <= bench.ID_BUDGET_A and i_d * 3.3 <= bench.PD_BUDGET_W:
+            out[f"id_{vgs:g}"] = i_d
             out[f"gm_{vgs:g}"] = r[f"gm_{pt}"]
             out[f"gme_{vgs:g}"] = r[f"gme_{pt}"]
-            out[f"cgg_{vgs:g}"] = r[f"cgg_{pt}"]
-    sat = "id_3.3" in out
-    out["bias_limited"] = sat and out["id_3.3"] > bench.ID_BUDGET_A
+            # quasi-static proxy, never fT: gm / (2 pi C_gg) at the same bias point
+            out[f"ft_qs_{vgs:g}"] = r[f"gm_{pt}"] / (2 * math.pi * r[f"cgg_{pt}"])
+        else:
+            out["unresolved_points_V"].append(vgs)
+    out["bias_limited"] = 3.3 in out["unresolved_points_V"]
     return out
 
 
@@ -548,21 +568,23 @@ def ring_row(r: dict, mc: list[dict]) -> dict:
 
 def render_family_table(table: list[dict]) -> list[str]:
     lines = [
-        "| Model | Geometry | Bench | Cbar_gg (fF) | swing (V) | 3sigma Cbar (fF) | I_D @3.3V (mA) | gm @3.3V (mS) | C_gg,sat (fF) | bias-limited | f_loaded (MHz) | dt_d (ps) | dt_stage (ps) | dt_slew (ps) | 3sigma dt (ps) |",
-        "|" + "---|" * 15,
+        "| Model | Geometry | Bench | Cbar_gg (fF) | swing (V) | 3sigma Cbar (fF) | I_D @3.3V (mA) | gm @3.3V (mS) | fT,qs @3.3V (GHz) | C_gg,sat (fF) | in-budget V_gs (V) | bias-limited | f_loaded (MHz) | dt_d (ps) | dt_stage (ps) | dt_slew (ps) | 3sigma dt (ps) |",
+        "|" + "---|" * 17,
     ]
     for e in table:
         lines.append(
-            "| {model} | {geometry} | {bench} | {c} | {sw} | {s3} | {i} | {g} | {cg} | {bl} | {f} | {d} | {ds} | {dw} | {sd} |".format(
+            "| {model} | {geometry} | {bench} | {c} | {sw} | {s3} | {i} | {g} | {ft} | {cg} | {ib} | {bl} | {f} | {d} | {ds} | {dw} | {sd} |".format(
                 model=e["model"],
                 geometry=e["geometry"],
                 bench=e["bench"],
                 c=_num(e.get("c_bar_fF"), 2),
                 sw=_num(e.get("swing_V"), 2),
                 s3=_num(e.get("sigma3_cbar_fF"), 2),
-                i=_num((e.get("id_3.3") or float("nan")) * 1e3, 3) if e["bench"] == "gm" else "",
-                g=_num((e.get("gm_3.3") or float("nan")) * 1e3, 3) if e["bench"] == "gm" else "",
+                i=_gm_cell(e, "id_3.3", 1e3, 3),
+                g=_gm_cell(e, "gm_3.3", 1e3, 3),
+                ft=_gm_cell(e, "ft_qs_3.3", 1e-9, 3),
                 cg=_num((e.get("cgg_3.3") or float("nan")) * 1e15, 1) if e["bench"] == "gm" else "",
+                ib=_in_budget(e),
                 bl=("yes" if e.get("bias_limited") else "no") if e["bench"] == "gm" else "",
                 f=_num(e.get("f_loaded_MHz"), 1) if e["bench"] == "ring" else "",
                 d=_num(e.get("dt_d_ps"), 1) if e["bench"] == "ring" else "",
@@ -574,6 +596,21 @@ def render_family_table(table: list[dict]) -> list[str]:
     return lines
 
 
+def _gm_cell(e: dict, key: str, scale: float, digits: int) -> str:
+    if e["bench"] != "gm":
+        return ""
+    if key not in e:
+        return "unresolved" if 3.3 in e.get("unresolved_points_V", []) else "n/a"
+    return _num(e[key] * scale, digits)
+
+
+def _in_budget(e: dict) -> str:
+    if e["bench"] != "gm":
+        return ""
+    pts = [v for v in (3.3, 2.5, 1.8, 1.2) if f"id_{v:g}" in e]
+    return ", ".join(f"{v:g}" for v in pts) if pts else "none"
+
+
 def render_mc_table(mc: list[dict]) -> list[str]:
     lines = [
         "| Request | Geometry | Measurement | n | mean | 3 sigma |",
@@ -582,15 +619,21 @@ def render_mc_table(mc: list[dict]) -> list[str]:
     for m in mc:
         if m["measurement"] in ("c_bar", "dt_d", "dt_slew"):
             lines.append(
-                f"| {m['request']} | {geometry_label(m)} | {m['measurement']} | {m['n']} | {_num(m['mean'], 4)} | {_num(m['sigma_3'], 4)} |"
+                f"| {m['request']} | {geometry_label(m)} | {m['measurement']} | {m['n']} | {_sig(m['mean'], 4)} | {_sig(m['sigma_3'], 4)} |"
             )
     return lines
 
 
+def _sig(value, digits: int) -> str:
+    """Significant figures: for raw SI-unit statistics (seconds, amperes, farads)."""
+    return f"{value:.{digits}g}"
+
+
 def _num(value, digits: int) -> str:
+    """Decimal places (the call sites pass places, not significant figures)."""
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "n/a"
-    return f"{value:.{digits}g}"
+    return f"{value:.{digits}f}"
 
 
 def measurement_summary(rows: list[dict]) -> dict:
