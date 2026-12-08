@@ -280,6 +280,9 @@ def collect(run_dir: Path) -> tuple[list[dict], list[dict], dict]:
     rows, mc = [], []
     # Keyed on (origin, request name): the fleet and local plans share 14 request names.
     reports: dict[tuple[str, str], Path] = {}
+    # Measurement identity of every non-MC fleet report: its sweep already holds the
+    # typical/27 point of that (bench, model), whatever the two plans call the request.
+    fleet_points: set[tuple[str, str]] = set()
     plans = {"fleet": bench.plans(), "local": bench.nominal_plans()}
     candidates = []
     for req in sorted((HERE / "requests").glob("*.request.json")):
@@ -291,11 +294,14 @@ def collect(run_dir: Path) -> tuple[list[dict], list[dict], dict]:
     for origin, name, rep_path in candidates:
         if not rep_path.is_file():
             continue
-        # A fleet report of the same request name already holds the typical/27 point by
-        # construction, so the local report would count every nominal row twice.
-        if origin == "local" and ("fleet", name) in reports:
-            continue
         bench_name, model, _corners, mc_on = plans[origin][name]
+        # Keyed on (bench, model), not the request name (the ring plans name the same point
+        # differently): a fleet report already holds typical/27, so a local one would
+        # count every nominal row twice.
+        if origin == "local" and (bench_name, model) in fleet_points:
+            continue
+        if origin == "fleet" and not mc_on:
+            fleet_points.add((bench_name, model))
         report = json.loads(rep_path.read_text())
         reports[(origin, name)] = rep_path
         if mc_on:
