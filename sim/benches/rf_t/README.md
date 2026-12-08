@@ -119,8 +119,8 @@ every envelope and extracted netlist in the record's bundle.
 - The `rf-t-10v` device-representation term is large because `nfet_10v0_asym` /
   `pfet_10v0_asym` carry per-instance fixed gate capacitors: the layout extracts
   as `nf` single-finger instances while the bench instantiates `nf / 2`
-  two-finger units, and the layout's devices carry 1.49 – 8.41× the bench's gate (24 `rf-t-10v` CBCM cells; 1.42 – 5.69× in ring `Δt_d`)
-  charge. Which instantiation represents the drawn PCell group is an open model
+  two-finger units, and the layout's devices carry 1.49 – 8.41× the bench's gate
+  charge (24 `rf-t-10v` CBCM cells; 1.42 – 5.69× in ring `Δt_d`). Which instantiation represents the drawn PCell group is an open model
   question (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`, Q4); the `rf-t-10v` `C̄_gg` and
   `fT,qs` rows are representation-dependent.
 - For `rf-t-nvt` the extraction binds the drawn native device to the default
@@ -171,8 +171,11 @@ Findings the records state:
   converge (`timestep_too_small`), so that request reports n = 63.
 - `ΔC_floor = |ΔC_route,sys| + 3σ_mismatch` (3σ at the Monte Carlo member nearest
   in gate area) runs 4.81 – 100.24 fF and `Δt_floor = |Δt_attach,sys| + 3σ_ring`
-  25 – 480 ps. With the map's `10×` rule, 75 of 84 DUTs are CBCM-qualified (the
-  nine `rf-t-10v` `nf = 16` geometries are unresolved) and 80 of 84 are
+  25 – 480 ps. With the map's `10×` rule, 75 of 84 DUTs are CBCM-qualified (nine
+  `rf-t-10v` geometries are unresolved and their `C̄_gg` is published as
+  `unresolved`: eight of the twelve `nf = 16` geometries plus `nfet_10v0_asym`
+  `25 × 0.6 × 4`; they are the largest `rf-t-10v` DUTs, outside the sub-`~50–80 fF`
+  class `spec/0001` R1 declares expected-unqualifiable, see `DR-0003` Q3) and 80 of 84 are
   ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved,
   judged on the post-layout `Δt_d`). The `I_leak,err / (V_DD · f)` term of the
   CBCM floor is RF-INFRA's open-bus code (#8) and is not simulated here.
@@ -204,7 +207,8 @@ Findings the records state:
 supersede `20261208-0236{39..42}-dd261ce`, which supersede
 `20261208-0213{44..47}-82170bb`, which supersede `20261208-0142{36..39}-1d5de67`.
 The first set is the nominal-corner local run (same data, re-reduced each time;
-the lineage of those corrections is in the earlier records' bundles). The
+the per-correction rationale is in this README's git history and the PR
+thread, not in the earlier bundles, which carry only reports). The
 current set adds the fleet campaign, the mismatch floors, the post-layout floors
 and the qualification verdicts. The earlier records stay as evidence and are not
 to be quoted.

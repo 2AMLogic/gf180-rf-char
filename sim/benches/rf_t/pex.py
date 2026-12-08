@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Post-layout extraction (PEX) of the RF-T CBCM and ring cells: the systematic attach terms.
 
   python3 sim/benches/rf_t/pex.py run [--workers 2] [--only SUBSTRING]   # klt pex, one cell at a time

@@ -519,6 +519,55 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
     return ordered, tallies
 
 
+def _geometry_key(r: dict) -> tuple:
+    """(model, W_f um, L um, nf) of a nominal row, rounded as the PEX keys are."""
+    return (r["model"], *(round(v, 6) for v in bench.geometry_of(r["model"], r["wf_m"], r["l_m"], r["m"])))
+
+
+def unresolved_geometries(floors: list[dict]) -> tuple[set, set]:
+    """Geometries that miss the CBCM / ring qualification floor (verdict `NO`)."""
+    key = lambda f: (f["model"], *(round(v, 6) for v in f["geometry"]))
+    return (
+        {key(f) for f in floors if f.get("cbc_qualified") is False},
+        {key(f) for f in floors if f.get("ring_qualified") is False},
+    )
+
+
+def mask_unresolved(floors: list[dict]) -> list[dict]:
+    """Copies of the floor rows with the measured C̄_gg / dt_d of every geometry that misses
+    its floor removed (spec/0001 R1: reported unresolved, never as a measured value). The floor
+    terms and the verdict stay: they are why the geometry is unresolved."""
+    out = []
+    for f in floors:
+        g = dict(f)
+        if f.get("cbc_qualified") is False:
+            g.pop("c_bar_f", None)
+            g["c_bar_unresolved"] = True
+        if f.get("ring_qualified") is False:
+            for k in ("dt_d_s", "dt_d_pex_s"):
+                g.pop(k, None)
+            g["dt_d_unresolved"] = True
+        out.append(g)
+    return out
+
+
+def mask_unresolved_mc(mc: list[dict], unresolved_c: set, unresolved_t: set) -> list[dict]:
+    """Monte Carlo statistics with the mean (a measured C̄_gg / dt) of a member that is an
+    unresolved geometry removed; its 3 sigma is a floor term and stays."""
+    out = []
+    for m in mc:
+        g = dict(m)
+        if m.get("wf_m") is not None:
+            key = _geometry_key(m)
+            if (m["measurement"] == "c_bar" and key in unresolved_c) or (
+                m["measurement"] in ("dt_d", "dt_slew") and key in unresolved_t
+            ):
+                g["mean"] = None
+                g["mean_unresolved"] = True
+        out.append(g)
+    return out
+
+
 def _cell(v, scale: float, digits: int) -> str:
     return "n/a" if v is None else _num(v * scale, digits)
 
@@ -543,14 +592,14 @@ def render_floor_table(rows: list[dict]) -> list[str]:
             "| {model} | {geometry} | {c} | {dc} | {dcr} | {s3c} | {fc} | {qc} | {t} | {tp} | {dt} | {dtr} | {s3t} | {ft} | {qt} |".format(
                 model=r["model"],
                 geometry=f"W_f={r['geometry'][0]:g}um L={r['geometry'][1]:g}um nf={r['geometry'][2]}",
-                c=_cell(r.get("c_bar_f"), 1e15, 2),
+                c="unresolved" if r.get("c_bar_unresolved") else _cell(r.get("c_bar_f"), 1e15, 2),
                 dc=_cell(r.get("d_c_route_sys_f"), 1e15, 2),
                 dcr=_repr(r, "d_c_repr_f", 1e15, 2),
                 s3c=_cell(r.get("sigma3_mismatch_f"), 1e15, 3),
                 fc=_cell(r.get("d_c_floor_f"), 1e15, 2),
                 qc=_verdict(r, "cbc_qualified"),
-                t=_cell(r.get("dt_d_s"), 1e12, 1),
-                tp=_cell(r.get("dt_d_pex_s"), 1e12, 1),
+                t="unresolved" if r.get("dt_d_unresolved") else _cell(r.get("dt_d_s"), 1e12, 1),
+                tp="unresolved" if r.get("dt_d_unresolved") else _cell(r.get("dt_d_pex_s"), 1e12, 1),
                 dt=_cell(r.get("d_t_attach_sys_s"), 1e12, 1),
                 dtr=_repr(r, "d_t_repr_s", 1e12, 1),
                 s3t=_cell(r.get("sigma3_ring_s"), 1e12, 2),
@@ -719,11 +768,21 @@ def write_record(
 
     # per-geometry measurability table at the nominal corner
     table = []
-    # C̄_gg of the same DUT from the CBCM bench (the spec's fT,qs denominator)
+    # The qualification verdict comes first: a DUT that misses its floor is reported unresolved
+    # and never as a measured value (spec/0001 R1/R2), so its C̄_gg / dt_d must not reach any
+    # published table. `summary.json` and the archived reports stay raw.
+    floors, tallies = floor_rows(nominal, mc, pex)
+    unresolved_c, unresolved_t = unresolved_geometries(floors)
+    floors = mask_unresolved(floors)
+    mc = mask_unresolved_mc(mc, unresolved_c, unresolved_t)
+    # C̄_gg of the same DUT from the CBCM bench (the spec's fT,qs denominator); an unresolved
+    # C̄_gg is not a denominator either
     cbar_of = {
         (r["model"], r["wf_m"], r["l_m"], r["m"]): r["c_bar"]
         for r in nominal
-        if r["bench"] == "cbcm" and isinstance(r.get("c_bar"), float)
+        if r["bench"] == "cbcm"
+        and isinstance(r.get("c_bar"), float)
+        and _geometry_key(r) not in unresolved_c
     }
     # only Monte Carlo requests whose samples spread feed a floor or a sigma column
     mc_live = [m for m in mc if m["request"] in live_mc_requests(mc)]
@@ -733,13 +792,12 @@ def write_record(
         if r["bench"] == "gm":
             entry.update(gm_row(r, cbar_of.get((r["model"], r["wf_m"], r["l_m"], r["m"]))))
         elif r["bench"] == "cbcm":
-            entry.update(cbcm_row(r, mc_live))
+            entry.update(cbcm_row(r, mc_live, unresolved=_geometry_key(r) in unresolved_c))
         elif r["bench"] == "ring":
-            entry.update(ring_row(r, mc_live))
+            entry.update(ring_row(r, mc_live, unresolved=_geometry_key(r) in unresolved_t))
         table.append(entry)
     lines = render_family_table(table)
     mc_table = render_mc_table(mc_live)
-    floors, tallies = floor_rows(nominal, mc, pex)
     floor_table = render_floor_table(floors)
     blank_floor = tallies["blank_sigma3_f"]
     pex_run = any(r.get("d_c_route_sys_f") is not None or r.get("d_t_attach_sys_s") is not None for r in floors)
@@ -925,11 +983,12 @@ def _mc_sigma(mc: list[dict], request: str, key: tuple, measurement: str) -> flo
     return None
 
 
-def cbcm_row(r: dict, mc: list[dict]) -> dict:
-    out = {
-        "c_bar_fF": r.get("c_bar", float("nan")) * 1e15,
-        "swing_V": (r.get("dut_hi", 0) - r.get("dut_lo", 0)),
-    }
+def cbcm_row(r: dict, mc: list[dict], unresolved: bool = False) -> dict:
+    out = {"swing_V": (r.get("dut_hi", 0) - r.get("dut_lo", 0))}
+    if unresolved:
+        out["c_bar_unresolved"] = True
+    else:
+        out["c_bar_fF"] = r.get("c_bar", float("nan")) * 1e15
     key = (r["wf_m"], r["l_m"], r["m"])
     s3 = _mc_sigma(mc, f"cbcm_mc_{r['model']}", key, "c_bar")
     if s3 is not None:
@@ -937,8 +996,8 @@ def cbcm_row(r: dict, mc: list[dict]) -> dict:
     return out
 
 
-def ring_row(r: dict, mc: list[dict]) -> dict:
-    out = {
+def ring_row(r: dict, mc: list[dict], unresolved: bool = False) -> dict:
+    out: dict = {"dt_d_unresolved": True} if unresolved else {
         "f_loaded_MHz": r.get("f_loaded", float("nan")) / 1e6,
         "dt_d_ps": r.get("dt_d", float("nan")) * 1e12,
         "dt_stage_ps": r.get("dt_stage", float("nan")) * 1e12,
@@ -961,7 +1020,7 @@ def render_family_table(table: list[dict]) -> list[str]:
                 model=e["model"],
                 geometry=e["geometry"],
                 bench=e["bench"],
-                c=_num(e.get("c_bar_fF"), 2),
+                c="unresolved" if e.get("c_bar_unresolved") else _num(e.get("c_bar_fF"), 2),
                 sw=_num(e.get("swing_V"), 2),
                 s3=_num(e.get("sigma3_cbar_fF"), 2),
                 i=_gm_cell(e, "id_3.3", 1e3, 3),
@@ -971,14 +1030,20 @@ def render_family_table(table: list[dict]) -> list[str]:
                 cr=_num(e.get("cgg_ratio_3.3"), 2) if e["bench"] == "gm" else "",
                 ib=_in_budget(e),
                 bl=("yes" if e.get("bias_limited") else "no") if e["bench"] == "gm" else "",
-                f=_num(e.get("f_loaded_MHz"), 1) if e["bench"] == "ring" else "",
-                d=_num(e.get("dt_d_ps"), 1) if e["bench"] == "ring" else "",
-                ds=_num(e.get("dt_stage_ps"), 1) if e["bench"] == "ring" else "",
-                dw=_num(e.get("dt_slew_ps"), 1) if e["bench"] == "ring" else "",
+                f=_ring_cell(e, "f_loaded_MHz", 1),
+                d=_ring_cell(e, "dt_d_ps", 1),
+                ds=_ring_cell(e, "dt_stage_ps", 1),
+                dw=_ring_cell(e, "dt_slew_ps", 1),
                 sd=_num(e.get("sigma3_dt_ps"), 2) if e["bench"] == "ring" else "",
             )
         )
     return lines
+
+
+def _ring_cell(e: dict, key: str, digits: int) -> str:
+    if e["bench"] != "ring":
+        return ""
+    return "unresolved" if e.get("dt_d_unresolved") else _num(e.get(key), digits)
 
 
 def _gm_cell(e: dict, key: str, scale: float, digits: int) -> str:
@@ -1004,7 +1069,7 @@ def render_mc_table(mc: list[dict]) -> list[str]:
     for m in mc:
         if m["measurement"] in ("c_bar", "dt_d", "dt_slew"):
             lines.append(
-                f"| {m['request']} | {geometry_label(m)} | {m['measurement']} | {m['n']} | {_sig(m['mean'], 4)} | {_sig(m['sigma_3'], 4)} |"
+                f"| {m['request']} | {geometry_label(m)} | {m['measurement']} | {m['n']} | {'unresolved' if m.get('mean_unresolved') else _sig(m['mean'], 4)} | {_sig(m['sigma_3'], 4)} |"
             )
     return lines
 

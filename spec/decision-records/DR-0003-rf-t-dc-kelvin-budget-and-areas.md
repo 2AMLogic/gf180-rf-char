@@ -38,7 +38,7 @@ The structure map makes two numbers of the `RF-T` rows conditional on issue `#3`
 - The records publish no `I_D`, `gm` or `fT,qs` for an out-of-budget point (`spec/0001` R1: unresolved, never a measured value).
 - Over the five-corner × three-temperature sweep (`records/20261208-0638{38,39,41,42}-4042007`) 22 of 84 DUTs stay inside the budget at every corner and 43 at at least one corner; the largest `nfet_03v3` DUT reaches 415 mA / 1.37 W at `ff / −40 °C`.
 
-### 2. Drawn family areas (cell bounding boxes, `layout/rf_t/build/verification.json`)
+### 2. Drawn family areas (sums of the cell bounding boxes of the committed `layout/rf_t/build/rf_t_<family>.gds.gz` banks, cells named in `rf_t_<family>.json`; also tabulated in `layout/rf_t/README.md` § "Drawn areas")
 
 | Family | DUT cells | CBCM cells | ring cells | total drawn | map (proposed) | delta |
 |---|---:|---:|---:|---:|---:|---:|
@@ -91,7 +91,7 @@ The Builder's recommendation is **A**: the map already provides for the proposed
 
 - Floors as the map defines them, at the nominal corner: `ΔC_floor = |ΔC_route,sys| + 3σ_mismatch` with `3σ_mismatch = 0.033 – 2.03 fF` (CBCM pair Monte Carlo; blank pair `0.034 fF`; the `I_leak,err` term is RF-INFRA's and is not simulated), `Δt_floor = |Δt_attach,sys| + 3σ_ring` with `3σ_ring = 6.5 – 12 ps`. Verdicts: `C̄_gg ≥ 10 ΔC_floor` and `Δt_d ≥ 10 Δt_floor` (post-layout `Δt_d`).
 - **The proposed target `|ΔC_route,sys| ≤ 1 fF` is missed on all 84 CBCM cells.** The term is the attach difference the cells draw: the DUT branch adds one `Via1`, the `Metal1` gate bus and the poly gate pads over the reference branch's bare `Metal2` stub, so it scales with `nf` and `L` (4.7 fF at `nf = 8`, 18.5 fF at `nf = 32` for `rf-t-3v`).
-- With the systematic kept in the floor, 75 of 84 DUTs are CBCM-qualified (the nine `rf-t-10v` `nf = 16` geometries are unresolved) and 80 of 84 are ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved).
+- With the systematic kept in the floor, 75 of 84 DUTs are CBCM-qualified (nine `rf-t-10v` geometries miss the floor: `nfet_10v0_asym` `W_f × L × nf` = `5×0.6×16`, `5×2×16`, `10×0.6×16`, `25×0.6×4`, `25×0.6×16` and `pfet_10v0_asym` `5×0.6×16`, `5×2×16`, `10×0.6×16`, `25×0.6×16`; the records publish their `C̄_gg` as `unresolved`, not as a measured value. Judgment for the EE: these are the *largest* `rf-t-10v` DUTs at 125 – 529 fF, not the sub-`~50–80 fF` DUTs `spec/0001` R1 declares expected-unqualifiable, so R1's exception does not cover them; they are reported unresolved here because the floor verdict fails, and the ruling below decides whether they are cut or kept as an extension of R1) and 80 of 84 are ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved).
 - Modelling limits: lateral sidewall coupling on the unlabeled internal test nodes is not in the extraction model; four `rf-t-10v` pFET CBCM cells take the term from the extracted netlist's capacitance cards because their device-only leg did not converge.
 
 | Option | Change | Consequence |
