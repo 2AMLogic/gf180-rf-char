@@ -103,19 +103,22 @@ module rf_sel_reg (
                     shreg_in <= {shreg_in[14:0], mosi_sync[1]};
                     bit_cnt  <= bit_cnt + 5'd1;
                     if (bit_cnt == 5'd7) begin
-                        shreg_out <= read_mux({shreg_in[5:0], mosi_sync[1]}, ctrl_q, dut_sel_q);
+                        shreg_out <= shreg_in[6] ? 8'h00 : read_mux({shreg_in[5:0], mosi_sync[1]}, ctrl_q, dut_sel_q);
                     end
                 end
                 if (sclk_fall && bit_cnt >= 5'd8 && bit_cnt <= 5'd15) begin
                     miso_q    <= shreg_out[7];
                     shreg_out <= {shreg_out[6:0], 1'b0};
                 end
-            end else if (csn_rise && bit_cnt == 5'd16 && shreg_in[15]) begin
-                case (shreg_in[14:8])
-                    ADDR_RF_CTRL: ctrl_q    <= shreg_in[3:0];
-                    ADDR_DUT_SEL: dut_sel_q <= shreg_in[7:0];
-                    default: ;
-                endcase
+            end else begin
+                miso_q <= 1'b0;
+                if (csn_rise && bit_cnt == 5'd16 && shreg_in[15]) begin
+                    case (shreg_in[14:8])
+                        ADDR_RF_CTRL: ctrl_q    <= shreg_in[3:0];
+                        ADDR_DUT_SEL: dut_sel_q <= shreg_in[7:0];
+                        default: ;
+                    endcase
+                end
             end
         end
     end
