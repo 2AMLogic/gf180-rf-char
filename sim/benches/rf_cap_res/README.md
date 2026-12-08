@@ -12,7 +12,7 @@ check measurability, never model accuracy.
 | `rf_m` | `cap_mim_2f0_m4m5_noshield` `10×10` and `25×25 µm` | one matched no-DUT branch | [PASS](rf_m/records/20261207-235416-cf74021.md) |
 | `rf_s` | `cap_nmos_03v3` / `cap_nmos_06v0` `10×10` and `25×25 µm`, bottom plates on the `V_b` MIM bank | no-DUT branch per oxide, an ideal-bias copy of the largest DUT | [PASS](rf_s/records/20261207-235821-9952f70.md) |
 | `rf_r` | `npolyf_u`, `ppolyf_u`, `ppolyf_u_1k`, `nplus_u`, `pplus_u` 8×43 µm (~1 kΩ each) | no-DUT branch; 100 µA 4-terminal Kelvin copy | [PASS](rf_r/records/20261208-011257-076322f.md); supersedes the [FAIL](rf_r/records/20261207-234853-952bf2b.md) at `pplus_u` 6×32 µm, whose head fraction was read at `tnom` |
-| `cbcm_floor` | the blank-vs-blank CBCM pair every family is read against | itself | [PASS](cbcm_floor/records/20261207-235728-9952f70.md) |
+| `cbcm_floor` | the blank-vs-blank CBCM pair every family is read against | itself | [PASS](cbcm_floor/records/20261208-012003-bff1a21.md) |
 
 The restated charge-averaged values, the two results that the ratified rows do
 not hold, and the decisions they need are in
