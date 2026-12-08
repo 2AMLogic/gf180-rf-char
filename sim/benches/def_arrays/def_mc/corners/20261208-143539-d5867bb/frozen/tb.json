@@ -1,0 +1,67 @@
+{
+  "name": "def_arrays_def_mc",
+  "netlist": "def_mc.spice",
+  "description": "DEF-MC array readout: Is a short between the two combs of one 3,750 um^2 section of a DEF-MC array distinguishable, at the guarded force/sense bus, from the open-bus code and from the matched DUT-omitted reference member -- and how weak a short is still above that floor?",
+  "claim": "Across the mandated PVT matrix the DEF-MC readout described in the question is characterized. This is a simulation of measurability (above the selector floor, distinguishable from the on-die reference); it is not a claim about silicon or about PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "op",
+    "dc Vcode 0 17 1"
+  ],
+  "measure": {
+    "def_mc_m1_off_i": "i(vi_def_mc_m1)[17]",
+    "def_mc_m1_ref_i": "i(vi_def_mc_m1)[16]",
+    "def_mc_m1_healthy_i": "i(vi_def_mc_m1)[0]",
+    "def_mc_m1_weak_i": "i(vi_def_mc_m1)[1]",
+    "def_mc_m1_hard_i": "i(vi_def_mc_m1)[2]",
+    "def_mc_m2_off_i": "i(vi_def_mc_m2)[17]",
+    "def_mc_m2_ref_i": "i(vi_def_mc_m2)[16]",
+    "def_mc_m2_healthy_i": "i(vi_def_mc_m2)[0]",
+    "def_mc_m2_weak_i": "i(vi_def_mc_m2)[1]",
+    "def_mc_m2_hard_i": "i(vi_def_mc_m2)[2]",
+    "def_mc_m3_off_i": "i(vi_def_mc_m3)[17]",
+    "def_mc_m3_ref_i": "i(vi_def_mc_m3)[16]",
+    "def_mc_m3_healthy_i": "i(vi_def_mc_m3)[0]",
+    "def_mc_m3_weak_i": "i(vi_def_mc_m3)[1]",
+    "def_mc_m3_hard_i": "i(vi_def_mc_m3)[2]",
+    "def_mc_m4_off_i": "i(vi_def_mc_m4)[17]",
+    "def_mc_m4_ref_i": "i(vi_def_mc_m4)[16]",
+    "def_mc_m4_healthy_i": "i(vi_def_mc_m4)[0]",
+    "def_mc_m4_weak_i": "i(vi_def_mc_m4)[1]",
+    "def_mc_m4_hard_i": "i(vi_def_mc_m4)[2]",
+    "def_mc_m5_off_i": "i(vi_def_mc_m5)[17]",
+    "def_mc_m5_ref_i": "i(vi_def_mc_m5)[16]",
+    "def_mc_m5_healthy_i": "i(vi_def_mc_m5)[0]",
+    "def_mc_m5_weak_i": "i(vi_def_mc_m5)[1]",
+    "def_mc_m5_hard_i": "i(vi_def_mc_m5)[2]"
+  },
+  "options": [
+    "abstol=1e-15",
+    "gmin=1e-16",
+    "reltol=1e-6"
+  ],
+  "checks": {},
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice dc sweep of the layout generator's schematic netlist (layout/def_arrays/build/def_arrays.spice, klt lvs-matched to GDS; defects injected by sim/benches/def_arrays/render.py) through klt sim on the batch fleet, GF180MCU-D open_pdks f6eeac7",
+    "structure_id": "DEF-MC",
+    "question": "Is a short between the two combs of one 3,750 um^2 section of a DEF-MC array distinguishable, at the guarded force/sense bus, from the open-bus code and from the matched DUT-omitted reference member -- and how weak a short is still above that floor?",
+    "on_die_reference": "member 16 of every comb bank: the same bank and member switches and attach path with no comb attached (an open stub); its reading is the selector leakage floor every section reading of the bank is judged against. The open-bus code (every enable inactive) is the global floor.",
+    "claim_scope": "measurability",
+    "notes": [
+      "Readings are the current the 0 V-referenced bus instrument sources into bus_a with comb B tied to vbias = 0 V and the bus at V_DD of the PVT point (the screening bias for a short): off = open-bus code, ref = member 16 (DUT-omitted open stub), healthy = section 0, weak = section 1 with a 100 GOhm injected short, hard = section 2 with a 1 MOhm injected short.",
+      "The layout netlist carries no comb-to-comb element (a comb is metal, not a device), so a healthy section reads the selector floor by construction; what the bench settles is whether an injected short of a given strength rises above that floor. The injected resistances are the bench's, not a spec bound or a claim about real defect resistance.",
+      "Signed as ngspice reports i(Vi_*): positive is current flowing from the bias source into the bus pin."
+    ]
+  }
+}
