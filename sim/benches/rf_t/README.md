@@ -145,7 +145,7 @@ reduced row.
 
 ### What is recorded — five corners × three temperatures, Monte Carlo floors, post-layout floors
 
-The current set is `20261208-0805{27,29,30,31}-5d5d8e5` (minted at `5d5d8e5`, a clean
+The current set is `20261208-0830{52,54,55,57}-2855bf7` (minted at `2855bf7`, a clean
 tree; the `(dirty)` stamp on the last three is the per-family loop sampling git after the first record wrote its files; the id's sha is `HEAD` at mint
 time, not the merge commit). 2,604 corner rows, no errored row; the ids are minted at record time
 and the earlier sets stay as evidence.
@@ -179,6 +179,19 @@ Findings the records state:
   ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved,
   judged on the post-layout `Δt_d`). The `I_leak,err / (V_DD · f)` term of the
   CBCM floor is RF-INFRA's open-bus code (#8) and is not simulated here.
+- **Which `C̄_gg` / `Δt_d` each verdict is taken on.** The CBCM verdict grades the
+  **schematic** `C̄_gg` (the DUT's own capacitance, as the map's `C_DUT ≥ 10 × ΔC_floor`
+  reads) against the **post-layout** `ΔC_floor`; the ring verdict grades the **post-layout**
+  `Δt_d` against the post-layout `Δt_floor`, so the two benches differ. For `rf-t-nvt` the
+  extraction binds the native device to `nfet_03v3` (klayout-tools#9443): there is no
+  post-layout `Δt_d`, the schematic `Δt_d` is graded against a floor extracted on the other
+  device, and the table cell and the record's `PEX DUT model` line say so. **Sensitivity,
+  published beside the verdict** (`Cbar_gg PEX` and `Cbar_gg PEX >= 10 dC_floor` columns of
+  the floor table, `cbc_qualified_pex` in `records/<id>.json`): on the extracted `C̄_gg`
+  all 84 CBCM cells qualify, and the nine unresolved `rf-t-10v` geometries flip. The extracted
+  `C̄_gg` carries the `nf` vs `nf / 2` representation inflation (`DR-0003` Q4), so it is a
+  sensitivity, not a replacement numerator; the schematic `C̄_gg` of the nine stays
+  `unresolved`.
 - **The `gm` bench is DUT-intrinsic.** It biases the DUT from four ideal sources
   (`netlists/gm_*.spice`): no selection switch, force/sense lead or bus IR is in
   the loop (the CBCM bench, by contrast, models its Kelvin lead). Every
@@ -216,8 +229,11 @@ Findings the records state:
 
 ### Record lineage
 
-`20261208-0805{27,29,30,31}-5d5d8e5` supersede `20261208-0741{28,29,30,32}-590698b`
-(same data, same reduction; the record header now states the ideal-source DC Kelvin premise and
+`20261208-0830{52,54,55,57}-2855bf7` supersede `20261208-0805{27,29,30,31}-5d5d8e5`
+(same data, same verdicts; the records now state which representation each verdict's numerator is,
+publish the extracted-`C̄_gg` sensitivity beside the schematic one, and extend the `rf-t-nvt` DUT-model
+caveat to its ring verdict), which supersede `20261208-0741{28,29,30,32}-590698b`
+(same data, same reduction; the record header states the ideal-source DC Kelvin premise and
 that the `## Summary` envelope is raw-row), which supersede `20261208-0638{38,39,41,42}-4042007`
 (same data, re-reduced: the geometries that miss a qualification floor are published
 as `unresolved` instead of as measured `C̄_gg` / `Δt_d`; `spec/0001` R1/R2), which
