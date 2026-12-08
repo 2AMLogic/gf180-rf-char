@@ -22,8 +22,6 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
-import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -36,35 +34,14 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402
-from layout.toolchain_pin import check_klt_capabilities  # noqa: E402
+from layout.toolchain_pin import (  # noqa: E402
+    check_klt_capabilities,
+    klt_version,
+    run_klt,
+)
 
-KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 #: Two workers: this host is shared (keep builds and tests modest).
 WORKERS = 2
-
-
-def run_klt(
-    args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)
-) -> dict:
-    proc = subprocess.run(
-        [KLT, *args, "--format", "json"],
-        input=json.dumps(request) if request is not None else None,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if proc.returncode not in codes:
-        raise RuntimeError(
-            f"klt {args} exited {proc.returncode} (expected {codes}):\n"
-            f"STDOUT: {proc.stdout[-1200:]}\nSTDERR: {proc.stderr[-800:]}"
-        )
-    return json.loads(proc.stdout)
-
-
-def klt_version() -> str:
-    return subprocess.run(
-        [KLT, "--version"], capture_output=True, text=True, check=True
-    ).stdout.strip()
 
 
 def lvs_request(

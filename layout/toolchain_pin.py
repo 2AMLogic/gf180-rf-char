@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Shared klayout-tools capability check against `layout/toolchain.json`."""
+"""Shared klayout-tools invocation helpers (`KLT`, `run_klt`, `klt_version`) and the
+capability check against `layout/toolchain.json`."""
 
 from __future__ import annotations
 
@@ -13,16 +14,40 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PIN_FILE = HERE / "toolchain.json"
+KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
+
+
+def run_klt(
+    args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)
+) -> dict:
+    """Run `klt <args> --format json` and return the parsed report; a `request` is fed
+    on stdin (`klt lvs -`), and any exit code outside `codes` raises."""
+    proc = subprocess.run(
+        [KLT, *args, "--format", "json"],
+        input=json.dumps(request) if request is not None else None,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode not in codes:
+        raise RuntimeError(
+            f"klt {args} exited {proc.returncode} (expected {codes}):\n"
+            f"STDOUT: {proc.stdout[-1200:]}\nSTDERR: {proc.stderr[-800:]}"
+        )
+    return json.loads(proc.stdout)
+
+
+def klt_version() -> str:
+    """`klt --version` output as printed (``klt <version>``), raising if it fails."""
+    return subprocess.run(
+        [KLT, "--version"], capture_output=True, text=True, check=True
+    ).stdout.strip()
 
 
 def check_klt_capabilities(klt_bin: str | Path | None = None) -> dict:
     """Verify every subcommand listed in `layout/toolchain.json` exists in `klt --help`."""
     pin = json.loads(PIN_FILE.read_text())
-    resolved = (
-        str(klt_bin)
-        if klt_bin is not None
-        else (shutil.which("klt") or str(Path(sys.executable).with_name("klt")))
-    )
+    resolved = str(klt_bin) if klt_bin is not None else KLT
     proc = subprocess.run([resolved, "--help"], capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(
