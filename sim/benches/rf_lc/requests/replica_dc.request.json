@@ -1,0 +1,564 @@
+{
+ "netlist": "../lc_osc.spice",
+ "engine": "ngspice",
+ "models": {
+  "pdk": "gf180mcuD",
+  "lib": "libs.tech/ngspice/sm141064.ngspice",
+  "param_file": "libs.tech/ngspice/design.ngspice"
+ },
+ "backend": "batch",
+ "batch": {
+  "capacity_wait_s": 600
+ },
+ "corners": {
+  "process": [
+   {
+    "name": "tt",
+    "sections": [
+     "typical",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   },
+   {
+    "name": "ff",
+    "sections": [
+     "ff",
+     "mimcap_ff",
+     "moscap_ff"
+    ]
+   },
+   {
+    "name": "ss",
+    "sections": [
+     "ss",
+     "mimcap_ss",
+     "moscap_ss"
+    ]
+   },
+   {
+    "name": "fs",
+    "sections": [
+     "fs",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   },
+   {
+    "name": "sf",
+    "sections": [
+     "sf",
+     "mimcap_typical",
+     "moscap_typical"
+    ]
+   }
+  ],
+  "temperature_c": [
+   -40,
+   27,
+   125
+  ],
+  "supply_v": {
+   "vdd": [
+    2.97,
+    3.3,
+    3.63
+   ]
+  }
+ },
+ "analysis": {
+  "kind": "dc",
+  "args": "Ibias 0.5m 12.1m 0.1m"
+ },
+ "measurements": [
+  {
+   "name": "vg_005a",
+   "spice": ".meas dc vg_005a FIND v(gmrep) AT=0.0005",
+   "unit": "V"
+  },
+  {
+   "name": "vg_005b",
+   "spice": ".meas dc vg_005b FIND v(gmrep) AT=0.0006",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_005",
+   "spice": ".meas dc vds_core_005 FIND par('v(vop)-v(tail)') AT=0.0005",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_005",
+   "spice": ".meas dc vds_rep_005 FIND par('v(gmrep)-v(reptail)') AT=0.0005",
+   "unit": "V"
+  },
+  {
+   "name": "vg_010a",
+   "spice": ".meas dc vg_010a FIND v(gmrep) AT=0.001",
+   "unit": "V"
+  },
+  {
+   "name": "vg_010b",
+   "spice": ".meas dc vg_010b FIND v(gmrep) AT=0.0011",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_010",
+   "spice": ".meas dc vds_core_010 FIND par('v(vop)-v(tail)') AT=0.001",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_010",
+   "spice": ".meas dc vds_rep_010 FIND par('v(gmrep)-v(reptail)') AT=0.001",
+   "unit": "V"
+  },
+  {
+   "name": "vg_015a",
+   "spice": ".meas dc vg_015a FIND v(gmrep) AT=0.0015",
+   "unit": "V"
+  },
+  {
+   "name": "vg_015b",
+   "spice": ".meas dc vg_015b FIND v(gmrep) AT=0.0016",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_015",
+   "spice": ".meas dc vds_core_015 FIND par('v(vop)-v(tail)') AT=0.0015",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_015",
+   "spice": ".meas dc vds_rep_015 FIND par('v(gmrep)-v(reptail)') AT=0.0015",
+   "unit": "V"
+  },
+  {
+   "name": "vg_020a",
+   "spice": ".meas dc vg_020a FIND v(gmrep) AT=0.002",
+   "unit": "V"
+  },
+  {
+   "name": "vg_020b",
+   "spice": ".meas dc vg_020b FIND v(gmrep) AT=0.0021",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_020",
+   "spice": ".meas dc vds_core_020 FIND par('v(vop)-v(tail)') AT=0.002",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_020",
+   "spice": ".meas dc vds_rep_020 FIND par('v(gmrep)-v(reptail)') AT=0.002",
+   "unit": "V"
+  },
+  {
+   "name": "vg_025a",
+   "spice": ".meas dc vg_025a FIND v(gmrep) AT=0.0025",
+   "unit": "V"
+  },
+  {
+   "name": "vg_025b",
+   "spice": ".meas dc vg_025b FIND v(gmrep) AT=0.0026",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_025",
+   "spice": ".meas dc vds_core_025 FIND par('v(vop)-v(tail)') AT=0.0025",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_025",
+   "spice": ".meas dc vds_rep_025 FIND par('v(gmrep)-v(reptail)') AT=0.0025",
+   "unit": "V"
+  },
+  {
+   "name": "vg_030a",
+   "spice": ".meas dc vg_030a FIND v(gmrep) AT=0.003",
+   "unit": "V"
+  },
+  {
+   "name": "vg_030b",
+   "spice": ".meas dc vg_030b FIND v(gmrep) AT=0.0031",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_030",
+   "spice": ".meas dc vds_core_030 FIND par('v(vop)-v(tail)') AT=0.003",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_030",
+   "spice": ".meas dc vds_rep_030 FIND par('v(gmrep)-v(reptail)') AT=0.003",
+   "unit": "V"
+  },
+  {
+   "name": "vg_035a",
+   "spice": ".meas dc vg_035a FIND v(gmrep) AT=0.0035",
+   "unit": "V"
+  },
+  {
+   "name": "vg_035b",
+   "spice": ".meas dc vg_035b FIND v(gmrep) AT=0.0036",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_035",
+   "spice": ".meas dc vds_core_035 FIND par('v(vop)-v(tail)') AT=0.0035",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_035",
+   "spice": ".meas dc vds_rep_035 FIND par('v(gmrep)-v(reptail)') AT=0.0035",
+   "unit": "V"
+  },
+  {
+   "name": "vg_040a",
+   "spice": ".meas dc vg_040a FIND v(gmrep) AT=0.004",
+   "unit": "V"
+  },
+  {
+   "name": "vg_040b",
+   "spice": ".meas dc vg_040b FIND v(gmrep) AT=0.0041",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_040",
+   "spice": ".meas dc vds_core_040 FIND par('v(vop)-v(tail)') AT=0.004",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_040",
+   "spice": ".meas dc vds_rep_040 FIND par('v(gmrep)-v(reptail)') AT=0.004",
+   "unit": "V"
+  },
+  {
+   "name": "vg_045a",
+   "spice": ".meas dc vg_045a FIND v(gmrep) AT=0.0045",
+   "unit": "V"
+  },
+  {
+   "name": "vg_045b",
+   "spice": ".meas dc vg_045b FIND v(gmrep) AT=0.0046",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_045",
+   "spice": ".meas dc vds_core_045 FIND par('v(vop)-v(tail)') AT=0.0045",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_045",
+   "spice": ".meas dc vds_rep_045 FIND par('v(gmrep)-v(reptail)') AT=0.0045",
+   "unit": "V"
+  },
+  {
+   "name": "vg_050a",
+   "spice": ".meas dc vg_050a FIND v(gmrep) AT=0.005",
+   "unit": "V"
+  },
+  {
+   "name": "vg_050b",
+   "spice": ".meas dc vg_050b FIND v(gmrep) AT=0.0051",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_050",
+   "spice": ".meas dc vds_core_050 FIND par('v(vop)-v(tail)') AT=0.005",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_050",
+   "spice": ".meas dc vds_rep_050 FIND par('v(gmrep)-v(reptail)') AT=0.005",
+   "unit": "V"
+  },
+  {
+   "name": "vg_055a",
+   "spice": ".meas dc vg_055a FIND v(gmrep) AT=0.0055",
+   "unit": "V"
+  },
+  {
+   "name": "vg_055b",
+   "spice": ".meas dc vg_055b FIND v(gmrep) AT=0.0056",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_055",
+   "spice": ".meas dc vds_core_055 FIND par('v(vop)-v(tail)') AT=0.0055",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_055",
+   "spice": ".meas dc vds_rep_055 FIND par('v(gmrep)-v(reptail)') AT=0.0055",
+   "unit": "V"
+  },
+  {
+   "name": "vg_060a",
+   "spice": ".meas dc vg_060a FIND v(gmrep) AT=0.006",
+   "unit": "V"
+  },
+  {
+   "name": "vg_060b",
+   "spice": ".meas dc vg_060b FIND v(gmrep) AT=0.0061",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_060",
+   "spice": ".meas dc vds_core_060 FIND par('v(vop)-v(tail)') AT=0.006",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_060",
+   "spice": ".meas dc vds_rep_060 FIND par('v(gmrep)-v(reptail)') AT=0.006",
+   "unit": "V"
+  },
+  {
+   "name": "vg_065a",
+   "spice": ".meas dc vg_065a FIND v(gmrep) AT=0.0065",
+   "unit": "V"
+  },
+  {
+   "name": "vg_065b",
+   "spice": ".meas dc vg_065b FIND v(gmrep) AT=0.0066",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_065",
+   "spice": ".meas dc vds_core_065 FIND par('v(vop)-v(tail)') AT=0.0065",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_065",
+   "spice": ".meas dc vds_rep_065 FIND par('v(gmrep)-v(reptail)') AT=0.0065",
+   "unit": "V"
+  },
+  {
+   "name": "vg_070a",
+   "spice": ".meas dc vg_070a FIND v(gmrep) AT=0.007",
+   "unit": "V"
+  },
+  {
+   "name": "vg_070b",
+   "spice": ".meas dc vg_070b FIND v(gmrep) AT=0.0071",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_070",
+   "spice": ".meas dc vds_core_070 FIND par('v(vop)-v(tail)') AT=0.007",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_070",
+   "spice": ".meas dc vds_rep_070 FIND par('v(gmrep)-v(reptail)') AT=0.007",
+   "unit": "V"
+  },
+  {
+   "name": "vg_075a",
+   "spice": ".meas dc vg_075a FIND v(gmrep) AT=0.0075",
+   "unit": "V"
+  },
+  {
+   "name": "vg_075b",
+   "spice": ".meas dc vg_075b FIND v(gmrep) AT=0.0076",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_075",
+   "spice": ".meas dc vds_core_075 FIND par('v(vop)-v(tail)') AT=0.0075",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_075",
+   "spice": ".meas dc vds_rep_075 FIND par('v(gmrep)-v(reptail)') AT=0.0075",
+   "unit": "V"
+  },
+  {
+   "name": "vg_080a",
+   "spice": ".meas dc vg_080a FIND v(gmrep) AT=0.008",
+   "unit": "V"
+  },
+  {
+   "name": "vg_080b",
+   "spice": ".meas dc vg_080b FIND v(gmrep) AT=0.0081",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_080",
+   "spice": ".meas dc vds_core_080 FIND par('v(vop)-v(tail)') AT=0.008",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_080",
+   "spice": ".meas dc vds_rep_080 FIND par('v(gmrep)-v(reptail)') AT=0.008",
+   "unit": "V"
+  },
+  {
+   "name": "vg_085a",
+   "spice": ".meas dc vg_085a FIND v(gmrep) AT=0.0085",
+   "unit": "V"
+  },
+  {
+   "name": "vg_085b",
+   "spice": ".meas dc vg_085b FIND v(gmrep) AT=0.0086",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_085",
+   "spice": ".meas dc vds_core_085 FIND par('v(vop)-v(tail)') AT=0.0085",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_085",
+   "spice": ".meas dc vds_rep_085 FIND par('v(gmrep)-v(reptail)') AT=0.0085",
+   "unit": "V"
+  },
+  {
+   "name": "vg_090a",
+   "spice": ".meas dc vg_090a FIND v(gmrep) AT=0.009",
+   "unit": "V"
+  },
+  {
+   "name": "vg_090b",
+   "spice": ".meas dc vg_090b FIND v(gmrep) AT=0.0091",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_090",
+   "spice": ".meas dc vds_core_090 FIND par('v(vop)-v(tail)') AT=0.009",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_090",
+   "spice": ".meas dc vds_rep_090 FIND par('v(gmrep)-v(reptail)') AT=0.009",
+   "unit": "V"
+  },
+  {
+   "name": "vg_095a",
+   "spice": ".meas dc vg_095a FIND v(gmrep) AT=0.0095",
+   "unit": "V"
+  },
+  {
+   "name": "vg_095b",
+   "spice": ".meas dc vg_095b FIND v(gmrep) AT=0.0096",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_095",
+   "spice": ".meas dc vds_core_095 FIND par('v(vop)-v(tail)') AT=0.0095",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_095",
+   "spice": ".meas dc vds_rep_095 FIND par('v(gmrep)-v(reptail)') AT=0.0095",
+   "unit": "V"
+  },
+  {
+   "name": "vg_100a",
+   "spice": ".meas dc vg_100a FIND v(gmrep) AT=0.01",
+   "unit": "V"
+  },
+  {
+   "name": "vg_100b",
+   "spice": ".meas dc vg_100b FIND v(gmrep) AT=0.0101",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_100",
+   "spice": ".meas dc vds_core_100 FIND par('v(vop)-v(tail)') AT=0.01",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_100",
+   "spice": ".meas dc vds_rep_100 FIND par('v(gmrep)-v(reptail)') AT=0.01",
+   "unit": "V"
+  },
+  {
+   "name": "vg_105a",
+   "spice": ".meas dc vg_105a FIND v(gmrep) AT=0.0105",
+   "unit": "V"
+  },
+  {
+   "name": "vg_105b",
+   "spice": ".meas dc vg_105b FIND v(gmrep) AT=0.0106",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_105",
+   "spice": ".meas dc vds_core_105 FIND par('v(vop)-v(tail)') AT=0.0105",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_105",
+   "spice": ".meas dc vds_rep_105 FIND par('v(gmrep)-v(reptail)') AT=0.0105",
+   "unit": "V"
+  },
+  {
+   "name": "vg_110a",
+   "spice": ".meas dc vg_110a FIND v(gmrep) AT=0.011",
+   "unit": "V"
+  },
+  {
+   "name": "vg_110b",
+   "spice": ".meas dc vg_110b FIND v(gmrep) AT=0.0111",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_110",
+   "spice": ".meas dc vds_core_110 FIND par('v(vop)-v(tail)') AT=0.011",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_110",
+   "spice": ".meas dc vds_rep_110 FIND par('v(gmrep)-v(reptail)') AT=0.011",
+   "unit": "V"
+  },
+  {
+   "name": "vg_115a",
+   "spice": ".meas dc vg_115a FIND v(gmrep) AT=0.0115",
+   "unit": "V"
+  },
+  {
+   "name": "vg_115b",
+   "spice": ".meas dc vg_115b FIND v(gmrep) AT=0.0116",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_115",
+   "spice": ".meas dc vds_core_115 FIND par('v(vop)-v(tail)') AT=0.0115",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_115",
+   "spice": ".meas dc vds_rep_115 FIND par('v(gmrep)-v(reptail)') AT=0.0115",
+   "unit": "V"
+  },
+  {
+   "name": "vg_120a",
+   "spice": ".meas dc vg_120a FIND v(gmrep) AT=0.012",
+   "unit": "V"
+  },
+  {
+   "name": "vg_120b",
+   "spice": ".meas dc vg_120b FIND v(gmrep) AT=0.0121",
+   "unit": "V"
+  },
+  {
+   "name": "vds_core_120",
+   "spice": ".meas dc vds_core_120 FIND par('v(vop)-v(tail)') AT=0.012",
+   "unit": "V"
+  },
+  {
+   "name": "vds_rep_120",
+   "spice": ".meas dc vds_rep_120 FIND par('v(gmrep)-v(reptail)') AT=0.012",
+   "unit": "V"
+  }
+ ],
+ "options": {
+  "timeout_s": 900,
+  "keep_artifacts": true,
+  "ngspice_options": {
+   "reltol": 0.0001,
+   "abstol": 1e-12,
+   "vntol": 1e-07
+  }
+ }
+}

@@ -1,0 +1,23 @@
+* sim/benches/rf_lc/lc_osc_ac.spice -- small-signal top for the tank loss
+* partition and the replica-to-core gm comparison.
+* Circuit body (no title line, no .control/.end). k_fb = 1 restores the
+* cross-coupled pair (ideal unit-gain gate drive); k_fb = 0 drives both gates
+* from the tank common mode (an AC ground at the right DC point) so the
+* passive tank loss is measured with the pair biased but not regenerating.
+.include lc_osc_core.spice
+
+.param k_fb=1
+Bvcm vcm 0 V = 0.5*(v(vop)+v(von))
+Bvg1 vg1 0 V = k_fb*v(von) + (1-k_fb)*v(vcm)
+Bvg2 vg2 0 V = k_fb*v(vop) + (1-k_fb)*v(vcm)
+Xn1 vop vg1 tail 0 nfet_03v3 w=wn_c l={l_n} nf=nf_c m=m_c
+Xn2 von vg2 tail 0 nfet_03v3 w=wn_c l={l_n} nf=nf_c m=m_c
+
+* Differential 1 A excitation of the tank (i(vdinp) is the reference current).
+Vdinp vdinp vop 0
+Vdinn vdinn von 0
+Iac_p vdinp 0 ac 0.5
+Iac_n 0 vdinn ac 0.5
+* 1 A excitation of the gm replica and of the delta-C_ref replica branch.
+Iac_rep 0 gmrep ac 1
+Iac_ref 0 tapref ac 1
