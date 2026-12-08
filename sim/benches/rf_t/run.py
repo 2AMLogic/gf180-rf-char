@@ -519,6 +519,10 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
                 # the verdict is taken on the post-layout delay the ring would show
                 dt = row["dt_d_pex_s"] if row["dt_d_pex_s"] is not None else r["dt_d"]
                 row["ring_qualified"] = dt >= bench.QUALIFICATION_FACTOR * row["d_t_floor_s"]
+                if row["dt_d_pex_s"] is not None:
+                    # sensitivity: the bench (schematic) dt_d against the same floor; where the
+                    # extraction binds another device the verdict above is already the schematic one
+                    row["ring_qualified_sch"] = r["dt_d"] >= bench.QUALIFICATION_FACTOR * row["d_t_floor_s"]
                 # no post-layout delay for a DUT-model mismatch: the schematic delay is graded
                 # against a floor extracted on the default-flavour device (klayout-tools#9443)
                 row["ring_verdict_mixed_devices"] = row["dt_d_pex_s"] is None
@@ -536,6 +540,7 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
         "cbcm": tally("cbc_qualified"),
         "ring": tally("ring_qualified"),
         "cbcm_pex": tally("cbc_qualified_pex"),
+        "ring_sch": tally("ring_qualified_sch"),
         "blank_sigma3_f": blank3,
         "mc_live": sorted(live),
         "mc_dead": sorted({m["request"] for m in mc} - live),
@@ -608,12 +613,12 @@ def _repr(row: dict, key: str, scale: float, digits: int) -> str:
 
 def render_floor_table(rows: list[dict]) -> list[str]:
     lines = [
-        "| Model | Geometry | Cbar_gg (fF) | Cbar_gg PEX (fF) | dC_route,sys PEX (fF) | dC device repr. (fF) | 3sigma mismatch (fF) | dC_floor (fF) | Cbar_gg >= 10 dC_floor (schematic) | Cbar_gg PEX >= 10 dC_floor (sensitivity) | dt_d (ps) | dt_d PEX (ps) | dt_attach,sys PEX (ps) | dt device repr. (ps) | 3sigma ring (ps) | dt_floor (ps) | dt_d >= 10 dt_floor |",
-        "|" + "---|" * 17,
+        "| Model | Geometry | Cbar_gg (fF) | Cbar_gg PEX (fF) | dC_route,sys PEX (fF) | dC device repr. (fF) | 3sigma mismatch (fF) | dC_floor (fF) | Cbar_gg >= 10 dC_floor (schematic) | Cbar_gg PEX >= 10 dC_floor (sensitivity) | dt_d (ps) | dt_d PEX (ps) | dt_attach,sys PEX (ps) | dt device repr. (ps) | 3sigma ring (ps) | dt_floor (ps) | dt_d >= 10 dt_floor | dt_d >= 10 dt_floor (schematic, sensitivity) |",
+        "|" + "---|" * 18,
     ]
     for r in rows:
         lines.append(
-            "| {model} | {geometry} | {c} | {cp} | {dc} | {dcr} | {s3c} | {fc} | {qc} | {qcp} | {t} | {tp} | {dt} | {dtr} | {s3t} | {ft} | {qt} |".format(
+            "| {model} | {geometry} | {c} | {cp} | {dc} | {dcr} | {s3c} | {fc} | {qc} | {qcp} | {t} | {tp} | {dt} | {dtr} | {s3t} | {ft} | {qt} | {qts} |".format(
                 model=r["model"],
                 geometry=f"W_f={r['geometry'][0]:g}um L={r['geometry'][1]:g}um nf={r['geometry'][2]}",
                 c="unresolved" if r.get("c_bar_unresolved") else _cell(r.get("c_bar_f"), 1e15, 2),
@@ -632,6 +637,7 @@ def render_floor_table(rows: list[dict]) -> list[str]:
                 ft=_cell(r.get("d_t_floor_s"), 1e12, 1),
                 qt=_verdict(r, "ring_qualified")
                 + (" (schematic dt_d vs other-device floor)" if r.get("ring_verdict_mixed_devices") else ""),
+                qts=_verdict(r, "ring_qualified_sch"),
             )
         )
     return lines
@@ -722,6 +728,8 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
         )
     c_pex = [r for r in rows if "cbc_qualified_pex" in r]
     flips = [r for r in c_pex if r.get("cbc_qualified") is False and r["cbc_qualified_pex"]]
+    r_sch = [r for r in rows if "ring_qualified_sch" in r]
+    r_flips = [r for r in r_sch if r["ring_qualified"] and not r["ring_qualified_sch"]]
     lines.append(
         (
             "Qualification numerators",
@@ -740,7 +748,20 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
                 if flips
                 else ""
             )
-            + "); the 'Cbar_gg PEX' columns of the floor table carry it",
+            + "); the 'Cbar_gg PEX' columns of the floor table carry it. Ring sensitivity: on the bench"
+            f" (schematic) dt_d, dt_d >= 10 x dt_floor holds for {tallies['ring_sch']['qualified']} of"
+            f" {tallies['ring_sch']['evaluated']} geometries with a post-layout leg, against"
+            f" {sum(bool(r['ring_qualified']) for r in r_sch)} of {len(r_sch)} on the post-layout dt_d"
+            f" ({len(r_flips)} verdicts flip"
+            + (
+                ": "
+                + ", ".join(
+                    f"{r['model']} {r['geometry'][0]:g}x{r['geometry'][1]:g}x{r['geometry'][2]}" for r in r_flips
+                )
+                if r_flips
+                else ""
+            )
+            + "); the ring counts are contingent on the representation question (DR-0003 Q4)",
         )
     )
     for label, flag in (("CBCM", "cbc_qualified"), ("ring", "ring_qualified")):
