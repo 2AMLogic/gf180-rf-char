@@ -105,7 +105,7 @@ every envelope and extracted netlist in the record's bundle.
 | `rf-t-3v` | 4.7 – 26.1 fF | 18.9 – 217 ps | `C̄_gg` −1.1 – −1.4 fF, `Δt_d` +3 – +615 ps |
 | `rf-t-6v` | 5.3 – 40.8 fF | 34.1 – 469 ps | `C̄_gg` −1.3 – −1.4 fF, `Δt_d` +9 – +1127 ps |
 | `rf-t-10v` | 7.3 – 100 fF | 29 – 161 ps | `C̄_gg` +180 – +1287 fF, `Δt_d` +572 – +2019 ps |
-| `rf-t-nvt` | 4.8 – 36.7 fF | 19 – 194 ps | not published (DUT model, below) |
+| `rf-t-nvt` | 4.8 – 36.7 fF | 19.2 – 228.2 ps | not published (DUT model, below) |
 
 - **The map's proposed target `|ΔC_route,sys| ≤ 1 fF` is missed on all 84 CBCM
   cells.** The term is the attach difference the cells draw: the DUT branch adds
@@ -119,7 +119,7 @@ every envelope and extracted netlist in the record's bundle.
 - The `rf-t-10v` device-representation term is large because `nfet_10v0_asym` /
   `pfet_10v0_asym` carry per-instance fixed gate capacitors: the layout extracts
   as `nf` single-finger instances while the bench instantiates `nf / 2`
-  two-finger units, and the layout's devices carry 1.9 – 3.1× the bench's gate
+  two-finger units, and the layout's devices carry 1.49 – 8.41× the bench's gate (24 `rf-t-10v` CBCM cells; 1.42 – 5.69× in ring `Δt_d`)
   charge. Which instantiation represents the drawn PCell group is an open model
   question (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`, Q4); the `rf-t-10v` `C̄_gg` and
   `fT,qs` rows are representation-dependent.
@@ -165,12 +165,12 @@ Findings the records state:
   smallest value anywhere is 55.7 fF (`nfet_03v3`, `5 × 0.28 × 8`, `ff / −40 °C`).
 - **Mismatch floors are small and the attach term is not.** Monte Carlo
   (`sw_stat_mismatch`, n = 64, mismatch on): the blank pair's `c_bar` 3σ is
-  0.034 fF; the DUT pair's is 0.04 – 2.0 fF (it carries the DUT's own
+  0.034 fF; the DUT pair's is 0.033 – 2.03 fF (it carries the DUT's own
   gate-capacitance mismatch as well as the driver offset); the ring's `Δt_d` 3σ
   is 6.5 – 12 ps. One Monte Carlo sample of `ring_mc_pfet_10v0_asym` did not
   converge (`timestep_too_small`), so that request reports n = 63.
 - `ΔC_floor = |ΔC_route,sys| + 3σ_mismatch` (3σ at the Monte Carlo member nearest
-  in gate area) runs 6.3 – 100 fF and `Δt_floor = |Δt_attach,sys| + 3σ_ring`
+  in gate area) runs 4.81 – 100.24 fF and `Δt_floor = |Δt_attach,sys| + 3σ_ring`
   25 – 480 ps. With the map's `10×` rule, 75 of 84 DUTs are CBCM-qualified (the
   nine `rf-t-10v` `nf = 16` geometries are unresolved) and 80 of 84 are
   ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved,

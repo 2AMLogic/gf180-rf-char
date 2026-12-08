@@ -87,9 +87,9 @@ The Builder's recommendation is **A**: the map already provides for the proposed
 | `rf-t-3v` | 4.7 – 26.1 fF | 18.9 – 217 ps | 24 of 24 | 22 of 24 |
 | `rf-t-6v` | 5.3 – 40.8 fF | 34.1 – 469 ps | 24 of 24 | 22 of 24 |
 | `rf-t-10v` | 7.3 – 100 fF | 29 – 161 ps | 15 of 24 | 24 of 24 |
-| `rf-t-nvt` | 4.8 – 36.7 fF | 19 – 194 ps | 12 of 12 | 12 of 12 |
+| `rf-t-nvt` | 4.8 – 36.7 fF | 19.2 – 228.2 ps | 12 of 12 | 12 of 12 |
 
-- Floors as the map defines them, at the nominal corner: `ΔC_floor = |ΔC_route,sys| + 3σ_mismatch` with `3σ_mismatch = 0.05 – 2.0 fF` (CBCM pair Monte Carlo; blank pair `0.03 fF`; the `I_leak,err` term is RF-INFRA's and is not simulated), `Δt_floor = |Δt_attach,sys| + 3σ_ring` with `3σ_ring = 6.5 – 12 ps`. Verdicts: `C̄_gg ≥ 10 ΔC_floor` and `Δt_d ≥ 10 Δt_floor` (post-layout `Δt_d`).
+- Floors as the map defines them, at the nominal corner: `ΔC_floor = |ΔC_route,sys| + 3σ_mismatch` with `3σ_mismatch = 0.033 – 2.03 fF` (CBCM pair Monte Carlo; blank pair `0.034 fF`; the `I_leak,err` term is RF-INFRA's and is not simulated), `Δt_floor = |Δt_attach,sys| + 3σ_ring` with `3σ_ring = 6.5 – 12 ps`. Verdicts: `C̄_gg ≥ 10 ΔC_floor` and `Δt_d ≥ 10 Δt_floor` (post-layout `Δt_d`).
 - **The proposed target `|ΔC_route,sys| ≤ 1 fF` is missed on all 84 CBCM cells.** The term is the attach difference the cells draw: the DUT branch adds one `Via1`, the `Metal1` gate bus and the poly gate pads over the reference branch's bare `Metal2` stub, so it scales with `nf` and `L` (4.7 fF at `nf = 8`, 18.5 fF at `nf = 32` for `rf-t-3v`).
 - With the systematic kept in the floor, 75 of 84 DUTs are CBCM-qualified (the nine `rf-t-10v` `nf = 16` geometries are unresolved) and 80 of 84 are ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved).
 - Modelling limits: lateral sidewall coupling on the unlabeled internal test nodes is not in the extraction model; four `rf-t-10v` pFET CBCM cells take the term from the extracted netlist's capacitance cards because their device-only leg did not converge.
@@ -104,7 +104,7 @@ The Builder's recommendation is **C, with A's tables published meanwhile**: the 
 
 ### Q4. DUT model representation in the post-layout legs (`rf-t-10v`, `rf-t-nvt`)
 
-- `nfet_10v0_asym` / `pfet_10v0_asym` carry per-instance fixed gate capacitors. The layout extracts as `nf` single-finger instances; the schematic bench instantiates `nf / 2` two-finger units. The device-only leg's `C̄_gg` is 3.1× the bench's value at the smallest geometry and 1.9× at the largest, and its `Δt_d` 1.8 – 3.0×. The `rf-t-10v` `C̄_gg` and `fT,qs` rows therefore depend on which instantiation represents the drawn PCell group; the Builder does not choose.
+- `nfet_10v0_asym` / `pfet_10v0_asym` carry per-instance fixed gate capacitors. The layout extracts as `nf` single-finger instances; the schematic bench instantiates `nf / 2` two-finger units. The device-only leg's `C̄_gg` is 1.49 – 8.41× the bench's value over the 24 `rf-t-10v` CBCM cells (3.1× at the smallest `W_total` geometry and 1.9× at the largest), and its `Δt_d` is 1.42 – 5.69× over the 24 ring cells (2.18 – 2.97× at 20 µm `W_total`, 1.44 – 2.58× at 400 µm). The `rf-t-10v` `C̄_gg` and `fT,qs` rows therefore depend on which instantiation represents the drawn PCell group; the Builder does not choose.
 - The extraction binds the native device to `nfet_03v3` (klayout-tools#9443), so for `rf-t-nvt` the interconnect terms are read with that caveat and no post-layout delay or representation term is published.
 
 Question for the EE: which `nfet_10v0_asym` instantiation (`nf` single-finger instances, `nf / 2` two-finger units, or one `w = W_total` card) represents the drawn PCell group, and should the bench move to it?
