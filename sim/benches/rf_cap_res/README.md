@@ -16,7 +16,7 @@ check measurability, never model accuracy.
 
 The restated charge-averaged values, the two results that the ratified rows do
 not hold, and the decisions they need are in
-[spec/0004](../../spec/0004-rf-cap-res-charge-averaged.md) (`Status: proposed`);
+[spec/0004](../../spec/0004-rf-cap-res-charge-averaged.md) (`Status: RATIFIED`);
 `python3 spec/scripts/derive_spec_tables.py --check` asserts its tables.
 
 ## What each bench does
