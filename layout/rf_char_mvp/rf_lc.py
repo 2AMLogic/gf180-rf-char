@@ -41,6 +41,7 @@ from primitives import (
     draw_mos_array,
     draw_moscap_array,
     draw_option_b_mim,
+    draw_unsalicided_resistor,
     mos_spice_cards,
     moscap_spice_cards,
     place_cbcm_logic_grid,
@@ -286,17 +287,29 @@ def build_lc_osc_tile(
         var_spice.extend(moscap_spice_cards("var_p", "tank_p", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 20))
         var_spice.extend(moscap_spice_cards("var_n", "tank_n", "v_ctrl", "cap_nmos_03v3_b", 5_000, 1_000, 20))
 
-    # 5. CMOS Prescaler Buffer (`tank_p -> osc_buf`) + 5-stage TSPC `/32` Divider (`rf_div32_cell`)
-    #    Place mbuf_n (x=256_000) and mbuf_p (x=272_000) in distinct X columns so vertical M4 drops never share X!
-    mbuf_n = draw_mos_array(ly, c, 256_000, 32_000, "nfet_03v3", 4_000, 280, 2)
-    mbuf_p = draw_mos_array(ly, c, 272_000, 50_000, "pfet_03v3", 8_000, 280, 2)
+    # 5. AC-Coupled Self-Biased CMOS Prescaler (`tank_p -> C_ac -> buf_in -> Xmbuf -> osc_buf`,
+    #    with `ppolyf_u_1k` feedback `R_fb` + symmetric dummy `C_ac_n` on `tank_n`) + `/32` Divider (`rf_div32_cell`)
+    cac_n = draw_option_b_mim(p, 246_500, 56_000, 12_000, 10_000)
+    cac_p = draw_option_b_mim(p, 263_500, 56_000, 12_000, 10_000)
+    rfb = draw_unsalicided_resistor(ly, c, 250_000, 8_500, "ppolyf_u_1k", 2_000, 44_000)
+    mbuf_n = draw_mos_array(ly, c, 281_500, 32_500, "nfet_03v3", 4_000, 280, 2)
+    mbuf_p = draw_mos_array(ly, c, 294_500, 50_000, "pfet_03v3", 8_000, 280, 2)
+
+    drop_m4_to_track(cac_n["top_m3"], tn_tr_y)
+    drop_m4_to_track(cac_n["bot_m3"], vdd_y, x_jog=244_000)
+    drop_m4_to_track(cac_p["top_m3"], tp_tr_y)
+
     drop_m4_to_track(mbuf_n["S"], vss_y)
     drop_m4_to_track(mbuf_n["B"], vss_y)
     drop_m4_to_track(mbuf_p["S"], vdd_y)
     drop_m4_to_track(mbuf_p["B"], vdd_y)
 
-    drop_m4_to_track(mbuf_n["G"], tp_tr_y)
-    drop_m4_to_track(mbuf_p["G"], tp_tr_y)
+    buf_in_y = 22_500
+    p.route(L_M3, [(rfb["A"][0], buf_in_y), (mbuf_p["G"][0], buf_in_y)], 500)
+    drop_m4_to_track(rfb["A"], buf_in_y)
+    drop_m4_to_track(cac_p["bot_m3"], buf_in_y)
+    drop_m4_to_track(mbuf_n["G"], buf_in_y)
+    drop_m4_to_track(mbuf_p["G"], buf_in_y)
 
     div_ox, div_oy = 8_000, 5_000
     c.insert(db.CellInstArray(div_cell.cell_index(), db.Trans(div_ox, div_oy)))
@@ -307,10 +320,12 @@ def build_lc_osc_tile(
     buf_y = 28_500
     div_clk_x = div_ox + div_pins["clk_in"][0]
     div_clk_y = div_oy + div_pins["clk_in"][1]
-    p.route(L_M3, [(div_clk_x, buf_y), (mbuf_p["D"][0], buf_y)], 500)
+    rfb_b_jog = 305_000
+    p.route(L_M3, [(div_clk_x, buf_y), (rfb_b_jog, buf_y)], 500)
     drop_m4_to_track((div_clk_x, div_clk_y), buf_y)
     drop_m4_to_track(mbuf_n["D"], buf_y)
     drop_m4_to_track(mbuf_p["D"], buf_y)
+    drop_m4_to_track(rfb["B"], buf_y, x_jog=rfb_b_jog)
 
     div_out_pt = (div_ox + div_pins["div_out"][0], div_oy + div_pins["div_out"][1])
     out_pin = (tile_w - 4_000, div_out_pt[1])
@@ -332,8 +347,11 @@ def build_lc_osc_tile(
         *mos_spice_cards("mswp", "sw_p", "cal_en", "vss", "vss", "nfet_03v3", 10_000, 280, 4),
         *mos_spice_cards("mswn", "sw_n", "cal_en", "vss", "vss", "nfet_03v3", 10_000, 280, 4),
         *var_spice,
-        *mos_spice_cards("mbuf_n", "osc_buf", "tank_p", "vss", "vss", "nfet_03v3", 4_000, 280, 2),
-        *mos_spice_cards("mbuf_p", "osc_buf", "tank_p", "vdd", "vdd", "pfet_03v3", 8_000, 280, 2),
+        "Xcac_p tank_p buf_in cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u",
+        "Xcac_n tank_n vdd cap_mim_2f0_m4m5_noshield c_width=12u c_length=10u",
+        "Rfb buf_in osc_buf vss ppolyf_u_1k l=44u w=2u",
+        *mos_spice_cards("mbuf_n", "osc_buf", "buf_in", "vss", "vss", "nfet_03v3", 4_000, 280, 2),
+        *mos_spice_cards("mbuf_p", "osc_buf", "buf_in", "vdd", "vdd", "pfet_03v3", 8_000, 280, 2),
         "Xdiv32 osc_buf div_out vdd vss rf_div32_cell",
         ".ends",
     ]

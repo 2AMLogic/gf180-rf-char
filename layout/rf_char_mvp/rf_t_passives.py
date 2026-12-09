@@ -531,9 +531,9 @@ def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object]
     s6_10 = draw_moscap_array(ly, c, safe_x(851_000, 1_600), y_dev, "cap_nmos_06v0", 10_000, 1_000, 10)
     s6_25 = draw_moscap_array(ly, c, safe_x(877_000, 1_600), y_dev, "cap_nmos_06v0", 25_000, 1_000, 25)
 
-    r_pp = draw_unsalicided_resistor(ly, c, safe_x(928_000, -360), y_dev, "ppolyf_u", 20_000, 56_000)
-    r_1k = draw_unsalicided_resistor(ly, c, safe_x(994_000, -440), y_dev - 3_000, "ppolyf_u_1k", 35_000, 35_000)
-    r_np = draw_unsalicided_resistor(ly, c, safe_x(1_040_000, -360), y_dev, "npolyf_u", 20_000, 60_000)
+    r_pp = draw_unsalicided_resistor(ly, c, safe_x(928_000, -330), y_dev, "ppolyf_u", 20_000, 56_000)
+    r_1k = draw_unsalicided_resistor(ly, c, safe_x(994_000, -430), y_dev - 3_000, "ppolyf_u_1k", 35_000, 35_000)
+    r_np = draw_unsalicided_resistor(ly, c, safe_x(1_040_000, -330), y_dev, "npolyf_u", 20_000, 60_000)
     r_nd = draw_unsalicided_resistor(ly, c, safe_x(1_110_000, -320), y_dev + 4_000, "nplus_u", 6_000, 95_000)
     r_pd = draw_unsalicided_resistor(ly, c, safe_x(1_218_000, -320), y_dev + 4_000, "pplus_u", 6_000, 32_000)
 

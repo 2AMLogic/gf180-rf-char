@@ -58,6 +58,7 @@ L_M3_RES = (110, 13)
 L_M4_RES = (110, 14)
 L_M5_RES = (110, 15)
 L_DIODE_MK = (115, 5)
+L_IND_MK = (151, 5)
 
 L_CAP_MK = (117, 5)
 L_MIM_L_MK = (117, 10)
@@ -1063,11 +1064,11 @@ def draw_unsalicided_resistor(
         p.box(L_RES_MK, x0, y0, x1, y1)
         p.box(L_SAB, x0, y0 - 300, x1, y1 + 300)
         p.box(imp, x0 - head_ext - 320, y0 - 320, x1 + head_ext + 320, y1 + 320)
-        ax, bx = x0 - 360, x1 + 360
+        ax, bx = x0 - 330, x1 + 330
         p.contacts_col(ax, y0 + 150, y1 - 150)
         p.contacts_col(bx, y0 + 150, y1 - 150)
-        p.box(L_M1, ax - 200, y0, ax + 140, y1)
-        p.box(L_M1, bx - 140, y0, bx + 200, y1)
+        p.box(L_M1, ax - 200, y0, ax + 170, y1)
+        p.box(L_M1, bx - 170, y0, bx + 200, y1)
         p.via_stack(ax, cy, 34, 42)
         p.via_stack(bx, cy, 34, 42)
         return {"A": (ax, cy), "B": (bx, cy), "WELL": None, "VSS": None}
@@ -1080,7 +1081,7 @@ def draw_unsalicided_resistor(
         p.box(L_RESISTOR, x0 - head_ext - 420, y0 - 420, x1 + head_ext + 420, y1 + 420)
         p.box(L_PPLUS, x0 - head_ext - 220, y0 - 220, x0, y1 + 220)
         p.box(L_PPLUS, x1, y0 - 220, x1 + head_ext + 220, y1 + 220)
-        ax, bx = x0 - 440, x1 + 440
+        ax, bx = x0 - 430, x1 + 430
         p.contacts_col(ax, y0 + 220, y1 - 220)
         p.contacts_col(bx, y0 + 220, y1 - 220)
         p.box(L_M1, ax - 200, y0, ax + 180, y1)
@@ -1144,11 +1145,11 @@ def draw_unsalicided_resistor(
 def build_div2_stage_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
     """Build 11-transistor Yuan-Svensson TSPC `/2` frequency divider stage (`rf_div2_stage`).
 
-    Transistors (3.3 V thin-oxide, L=0.28u, Wn=2u, Wp=4u):
-      Branch 1 (`s1`): Mp1(VDD, qb, p12), Mp2(p12, clk, s1), Mn1(s1, qb, VSS)
-      Branch 2 (`s2`): Mp3(VDD, clk, s2), Mn2(s2, s1, n23), Mn3(n23, clk, VSS)
-      Branch 3 (`qn`): Mp4(VDD, s2, qn), Mn4(qn, clk, n45), Mn5(n45, s1, VSS)
-      Branch 4 (`qb`): Mp5(VDD, qn, qb), Mn6(qb, qn, VSS) -> feeds back `qb` and outputs `qb`!
+    Speed-balanced 3.3 V thin-oxide sizing (`L=0.28u`, `SS 3.0V 125C` f_max > 4.0 GHz, covering all 11 LC tanks):
+      Branch 1 (`s1`): Mp1(4u, VDD, qn, p12), Mp2(4u, p12, clk, s1), Mn1(2.4u, s1, qn, VSS)   [D = ~Q = qn!]
+      Branch 2 (`s2`): Mp3(2.4u, VDD, clk, s2), Mn2(3.6u, s2, s1, n23), Mn3(3.6u, n23, clk, VSS)
+      Branch 3 (`qn`): Mp4(3.6u, VDD, s2, qn), Mn4(3.6u, qn, clk, n45), Mn5(3.6u, n45, s2, VSS) [gated by s2!]
+      Branch 4 (`q_out`): Mp5(2.4u, VDD, qn, q_out), Mn6(1.4u, q_out, qn, VSS) -> outputs buffered `Q = q_out`
     """
     cname = "rf_div2_stage"
     existing = ly.cell(cname)
@@ -1164,17 +1165,17 @@ def build_div2_stage_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, 
     }
     spice = [
         f".subckt {cname} clk q_out vdd vss",
-        "Xmp1 p12 q_out vdd vdd pfet_03v3 w=4u l=0.28u",
+        "Xmp1 p12 qn vdd vdd pfet_03v3 w=4u l=0.28u",
         "Xmp2 s1 clk p12 vdd pfet_03v3 w=4u l=0.28u",
-        "Xmn1 s1 q_out vss vss nfet_03v3 w=2u l=0.28u",
-        "Xmp3 s2 clk vdd vdd pfet_03v3 w=4u l=0.28u",
-        "Xmn2 s2 s1 n23 vss nfet_03v3 w=2u l=0.28u",
-        "Xmn3 n23 clk vss vss nfet_03v3 w=2u l=0.28u",
-        "Xmp4 qn s2 vdd vdd pfet_03v3 w=4u l=0.28u",
-        "Xmn4 qn clk n45 vss nfet_03v3 w=2u l=0.28u",
-        "Xmn5 n45 s1 vss vss nfet_03v3 w=2u l=0.28u",
-        "Xmp5 q_out qn vdd vdd pfet_03v3 w=4u l=0.28u",
-        "Xmn6 q_out qn vss vss nfet_03v3 w=2u l=0.28u",
+        "Xmn1 s1 qn vss vss nfet_03v3 w=2.4u l=0.28u",
+        "Xmp3 s2 clk vdd vdd pfet_03v3 w=2.4u l=0.28u",
+        "Xmn2 s2 s1 n23 vss nfet_03v3 w=3.6u l=0.28u",
+        "Xmn3 n23 clk vss vss nfet_03v3 w=3.6u l=0.28u",
+        "Xmp4 qn s2 vdd vdd pfet_03v3 w=3.6u l=0.28u",
+        "Xmn4 qn clk n45 vss nfet_03v3 w=3.6u l=0.28u",
+        "Xmn5 n45 s2 vss vss nfet_03v3 w=3.6u l=0.28u",
+        "Xmp5 q_out qn vdd vdd pfet_03v3 w=2.4u l=0.28u",
+        "Xmn6 q_out qn vss vss nfet_03v3 w=1.4u l=0.28u",
         ".ends",
     ]
     if existing is not None:
@@ -1203,186 +1204,163 @@ def build_div2_stage_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, 
     p.via_stack(w_cell - 1_400, vss_y, 34, 42)
 
     # Helper to draw an isolated 1-finger or 2-finger series island at x_left
-    # PMOS y=[12_400..16_400] (W=4u), NMOS y=[4_000..6_000] (W=2u)
-    pm_y0, pm_y1 = 12_400, 16_400
-    nm_y0, nm_y1 = 4_000, 6_000
+    # PMOS bottom anchored at y = 12_400 (pg_y = 11_600); NMOS centered around y = 5_000
+    pm_base_y0 = 12_400
     sd = 1_400
     gl = 280
 
-    def pmos_1(xl: int) -> tuple[int, int, int]:
-        p.box(L_COMP, xl, pm_y0, xl + 2 * sd + gl, pm_y1)
-        p.box(L_PPLUS, xl - 200, pm_y0 - 240, xl + 2 * sd + gl + 200, pm_y1 + 240)
+    def pmos_1(xl: int, w_nm: int) -> tuple[int, int, int, int]:
+        py0, py1 = pm_base_y0, pm_base_y0 + w_nm
+        p.box(L_COMP, xl, py0, xl + 2 * sd + gl, py1)
+        p.box(L_PPLUS, xl - 200, py0 - 240, xl + 2 * sd + gl + 200, py1 + 240)
         gx = xl + sd
-        p.box(L_POLY2, gx, pm_y0 - 1_100, gx + gl, pm_y1 + 300)
+        p.box(L_POLY2, gx, py0 - 1_100, gx + gl, py1 + 300)
         sx, dx = xl + sd // 2, xl + sd + gl + sd // 2
-        p.contacts_col(sx, pm_y0 + 200, pm_y1 - 200)
-        p.contacts_col(dx, pm_y0 + 200, pm_y1 - 200)
-        p.box(L_M1, sx - 180, pm_y0, sx + 180, pm_y1)
-        p.box(L_M1, dx - 180, pm_y0, dx + 180, pm_y1)
-        # Gate pad at pm_y0 - 800
+        p.contacts_col(sx, py0 + 200, py1 - 200)
+        p.contacts_col(dx, py0 + 200, py1 - 200)
+        p.box(L_M1, sx - 180, py0, sx + 180, py1)
+        p.box(L_M1, dx - 180, py0, dx + 180, py1)
         g_cx = gx + gl // 2
-        p.box(L_POLY2, g_cx - 260, pm_y0 - 1_100, g_cx + 260, pm_y0 - 500)
-        p.square(L_CONTACT, g_cx, pm_y0 - 800, 220)
-        p.box(L_M1, g_cx - 240, pm_y0 - 1_040, g_cx + 240, pm_y0 - 560)
-        return sx, g_cx, dx
+        p.box(L_POLY2, g_cx - 260, py0 - 1_100, g_cx + 260, py0 - 500)
+        p.square(L_CONTACT, g_cx, py0 - 800, 220)
+        p.box(L_M1, g_cx - 240, py0 - 1_040, g_cx + 240, py0 - 560)
+        return sx, g_cx, dx, py1
 
-    def pmos_2(xl: int) -> tuple[int, int, int, int]:
-        # 2 series PMOS sharing mid node (p12): left=S(VDD), mid=p12, right=D(s1)
+    def pmos_2(xl: int, w_nm: int) -> tuple[int, int, int, int, int]:
+        py0, py1 = pm_base_y0, pm_base_y0 + w_nm
         w2 = 3 * sd + 2 * gl
-        p.box(L_COMP, xl, pm_y0, xl + w2, pm_y1)
-        p.box(L_PPLUS, xl - 200, pm_y0 - 240, xl + w2 + 200, pm_y1 + 240)
+        p.box(L_COMP, xl, py0, xl + w2, py1)
+        p.box(L_PPLUS, xl - 200, py0 - 240, xl + w2 + 200, py1 + 240)
         g1x = xl + sd
         g2x = xl + 2 * sd + gl
-        p.box(L_POLY2, g1x, pm_y0 - 1_100, g1x + gl, pm_y1 + 300)
-        p.box(L_POLY2, g2x, pm_y0 - 1_100, g2x + gl, pm_y1 + 300)
+        p.box(L_POLY2, g1x, py0 - 1_100, g1x + gl, py1 + 300)
+        p.box(L_POLY2, g2x, py0 - 1_100, g2x + gl, py1 + 300)
         sx = xl + sd // 2
         mx = xl + sd + gl + sd // 2
         dx = xl + 2 * sd + 2 * gl + sd // 2
         for cx in (sx, mx, dx):
-            p.contacts_col(cx, pm_y0 + 200, pm_y1 - 200)
-            p.box(L_M1, cx - 180, pm_y0, cx + 180, pm_y1)
+            p.contacts_col(cx, py0 + 200, py1 - 200)
+            p.box(L_M1, cx - 180, py0, cx + 180, py1)
         gc1 = g1x + gl // 2
         gc2 = g2x + gl // 2
         for gcx in (gc1, gc2):
-            p.box(L_POLY2, gcx - 260, pm_y0 - 1_100, gcx + 260, pm_y0 - 500)
-            p.square(L_CONTACT, gcx, pm_y0 - 800, 220)
-            p.box(L_M1, gcx - 240, pm_y0 - 1_040, gcx + 240, pm_y0 - 560)
-        return sx, gc1, gc2, dx
+            p.box(L_POLY2, gcx - 260, py0 - 1_100, gcx + 260, py0 - 500)
+            p.square(L_CONTACT, gcx, py0 - 800, 220)
+            p.box(L_M1, gcx - 240, py0 - 1_040, gcx + 240, py0 - 560)
+        return sx, gc1, gc2, dx, py1
 
-    def nmos_1(xl: int) -> tuple[int, int, int]:
-        p.box(L_COMP, xl, nm_y0, xl + 2 * sd + gl, nm_y1)
-        p.box(L_NPLUS, xl - 200, nm_y0 - 240, xl + 2 * sd + gl + 200, nm_y1 + 240)
+    def nmos_1(xl: int, w_nm: int) -> tuple[int, int, int, int, int]:
+        ny0, ny1 = 5_000 - w_nm // 2, 5_000 + w_nm // 2
+        ngy = ny1 + 800
+        p.box(L_COMP, xl, ny0, xl + 2 * sd + gl, ny1)
+        p.box(L_NPLUS, xl - 200, ny0 - 240, xl + 2 * sd + gl + 200, ny1 + 240)
         gx = xl + sd
-        p.box(L_POLY2, gx, nm_y0 - 300, gx + gl, nm_y1 + 1_100)
+        p.box(L_POLY2, gx, ny0 - 300, gx + gl, ny1 + 1_100)
         sx, dx = xl + sd // 2, xl + sd + gl + sd // 2
-        p.contacts_col(sx, nm_y0 + 200, nm_y1 - 200)
-        p.contacts_col(dx, nm_y0 + 200, nm_y1 - 200)
-        p.box(L_M1, sx - 180, nm_y0, sx + 180, nm_y1)
-        p.box(L_M1, dx - 180, nm_y0, dx + 180, nm_y1)
+        p.contacts_col(sx, ny0 + 200, ny1 - 200)
+        p.contacts_col(dx, ny0 + 200, ny1 - 200)
+        p.box(L_M1, sx - 180, ny0, sx + 180, ny1)
+        p.box(L_M1, dx - 180, ny0, dx + 180, ny1)
         g_cx = gx + gl // 2
-        p.box(L_POLY2, g_cx - 260, nm_y1 + 500, g_cx + 260, nm_y1 + 1_100)
-        p.square(L_CONTACT, g_cx, nm_y1 + 800, 220)
-        p.box(L_M1, g_cx - 240, nm_y1 + 560, g_cx + 240, nm_y1 + 1_040)
-        return sx, g_cx, dx
+        p.box(L_POLY2, g_cx - 260, ny1 + 500, g_cx + 260, ny1 + 1_100)
+        p.square(L_CONTACT, g_cx, ngy, 220)
+        p.box(L_M1, g_cx - 240, ny1 + 560, g_cx + 240, ny1 + 1_040)
+        return sx, g_cx, dx, ny0, ngy
 
-    def nmos_2(xl: int) -> tuple[int, int, int, int]:
+    def nmos_2(xl: int, w_nm: int) -> tuple[int, int, int, int, int, int]:
+        ny0, ny1 = 5_000 - w_nm // 2, 5_000 + w_nm // 2
+        ngy = ny1 + 800
         w2 = 3 * sd + 2 * gl
-        p.box(L_COMP, xl, nm_y0, xl + w2, nm_y1)
-        p.box(L_NPLUS, xl - 200, nm_y0 - 240, xl + w2 + 200, nm_y1 + 240)
+        p.box(L_COMP, xl, ny0, xl + w2, ny1)
+        p.box(L_NPLUS, xl - 200, ny0 - 240, xl + w2 + 200, ny1 + 240)
         g1x = xl + sd
         g2x = xl + 2 * sd + gl
-        p.box(L_POLY2, g1x, nm_y0 - 300, g1x + gl, nm_y1 + 1_100)
-        p.box(L_POLY2, g2x, nm_y0 - 300, g2x + gl, nm_y1 + 1_100)
+        p.box(L_POLY2, g1x, ny0 - 300, g1x + gl, ny1 + 1_100)
+        p.box(L_POLY2, g2x, ny0 - 300, g2x + gl, ny1 + 1_100)
         sx = xl + sd // 2
         mx = xl + sd + gl + sd // 2
         dx = xl + 2 * sd + 2 * gl + sd // 2
         for cx in (sx, mx, dx):
-            p.contacts_col(cx, nm_y0 + 200, nm_y1 - 200)
-            p.box(L_M1, cx - 180, nm_y0, cx + 180, nm_y1)
+            p.contacts_col(cx, ny0 + 200, ny1 - 200)
+            p.box(L_M1, cx - 180, ny0, cx + 180, ny1)
         gc1 = g1x + gl // 2
         gc2 = g2x + gl // 2
         for gcx in (gc1, gc2):
-            p.box(L_POLY2, gcx - 260, nm_y1 + 500, gcx + 260, nm_y1 + 1_100)
-            p.square(L_CONTACT, gcx, nm_y1 + 800, 220)
-            p.box(L_M1, gcx - 240, nm_y1 + 560, gcx + 240, nm_y1 + 1_040)
-        return sx, gc1, gc2, dx
+            p.box(L_POLY2, gcx - 260, ny1 + 500, gcx + 260, ny1 + 1_100)
+            p.square(L_CONTACT, gcx, ngy, 220)
+            p.box(L_M1, gcx - 240, ny1 + 560, gcx + 240, ny1 + 1_040)
+        return sx, gc1, gc2, dx, ny0, ngy
 
-    pg_y = pm_y0 - 800   # 11_600
-    ng_y = nm_y1 + 800   # 6_800
+    pg_y = pm_base_y0 - 800  # 11_600
 
-    # Branch 1 (x = 2_400): Mp1+Mp2 series, Mn1 single
-    p1_s, p1_g1, p1_g2, p1_d = pmos_2(2_400)
-    n1_s, n1_g, n1_d = nmos_1(2_400)
-    p.box(L_M1, p1_s - 180, pm_y1, p1_s + 180, vdd_y)  # Mp1.S -> VDD
-    p.box(L_M1, n1_s - 180, vss_y, n1_s + 180, nm_y0)  # Mn1.S -> VSS
+    # Branch 1 (x = 2_400): Mp1+Mp2 series (4u), Mn1 single (2.4u)
+    p1_s, p1_g1, p1_g2, p1_d, p1_y1 = pmos_2(2_400, 4_000)
+    n1_s, n1_g, n1_d, n1_y0, n1_gy = nmos_1(2_400, 2_400)
+    p.box(L_M1, p1_s - 180, p1_y1, p1_s + 180, vdd_y)
+    p.box(L_M1, n1_s - 180, vss_y, n1_s + 180, n1_y0)
 
-    # Branch 2 (x = 13_400): Mp3 single, Mn2+Mn3 series (Mn3.S=VSS, Mn3.G=clk, Mn2.G=s1, Mn2.D=s2)
-    p3_s, p3_g, p3_d = pmos_1(13_400)
-    n3_s, n3_g, n2_g, n2_d = nmos_2(13_400)
-    p.box(L_M1, p3_s - 180, pm_y1, p3_s + 180, vdd_y)
-    p.box(L_M1, n3_s - 180, vss_y, n3_s + 180, nm_y0)
+    # Branch 2 (x = 13_400): Mp3 single (2.4u), Mn2+Mn3 series (3.6u)
+    p3_s, p3_g, p3_d, p3_y1 = pmos_1(13_400, 2_400)
+    n3_s, n3_g, n2_g, n2_d, n3_y0, n3_gy = nmos_2(13_400, 3_600)
+    p.box(L_M1, p3_s - 180, p3_y1, p3_s + 180, vdd_y)
+    p.box(L_M1, n3_s - 180, vss_y, n3_s + 180, n3_y0)
 
-    # Branch 3 (x = 24_400): Mp4 single, Mn5+Mn4 series (Mn5.S=VSS, Mn5.G=s1, Mn4.G=clk, Mn4.D=qn)
-    p4_s, p4_g, p4_d = pmos_1(24_400)
-    n5_s, n5_g, n4_g, n4_d = nmos_2(24_400)
-    p.box(L_M1, p4_s - 180, pm_y1, p4_s + 180, vdd_y)
-    p.box(L_M1, n5_s - 180, vss_y, n5_s + 180, nm_y0)
+    # Branch 3 (x = 24_400): Mp4 single (3.6u), Mn5+Mn4 series (3.6u)
+    p4_s, p4_g, p4_d, p4_y1 = pmos_1(24_400, 3_600)
+    n5_s, n5_g, n4_g, n4_d, n5_y0, n4_gy = nmos_2(24_400, 3_600)
+    p.box(L_M1, p4_s - 180, p4_y1, p4_s + 180, vdd_y)
+    p.box(L_M1, n5_s - 180, vss_y, n5_s + 180, n5_y0)
+    p.box(L_M1, p4_g - 180, n4_gy, p4_g + 180, pg_y)
 
-    # Branch 4 (x = 35_400): Mp5 single, Mn6 single (`qn -> q_out`)
-    p5_s, p5_g, p5_d = pmos_1(35_400)
-    n6_s, n6_g, n6_d = nmos_1(35_400)
-    p.box(L_M1, p5_s - 180, pm_y1, p5_s + 180, vdd_y)
-    p.box(L_M1, n6_s - 180, vss_y, n6_s + 180, nm_y0)
-    # Tie Mp5.G & Mn6.G (`qn`) vertically on M1 (same x: p5_g == n6_g), and Mp5.D & Mn6.D (`q_out`) on M1!
-    p.box(L_M1, p5_g - 180, ng_y, p5_g + 180, pg_y)
-    p.box(L_M1, p5_d - 180, nm_y1, p5_d + 180, pm_y0)
+    # Branch 4 (x = 35_400): Mp5 single (2.4u), Mn6 single (1.4u) (`qn -> q_out`)
+    p5_s, p5_g, p5_d, p5_y1 = pmos_1(35_400, 2_400)
+    n6_s, n6_g, n6_d, n6_y0, n6_gy = nmos_1(35_400, 1_400)
+    p.box(L_M1, p5_s - 180, p5_y1, p5_s + 180, vdd_y)
+    p.box(L_M1, n6_s - 180, vss_y, n6_s + 180, n6_y0)
+    p.box(L_M1, p5_g - 180, n6_gy, p5_g + 180, pg_y)
+    p.box(L_M1, p5_d - 180, 5_000 + 700, p5_d + 180, pm_base_y0)
 
-    # Clean non-overlapping horizontal Metal2 routing tracks + vertical Metal3 drops:
+    # Clean non-overlapping horizontal Metal3 routing tracks + vertical Metal2 risers:
     # Track Y1 = 10_000 (M3): `clk` bus across `p1_g2`, `p3_g`, `n3_g`, `n4_g`!
     clk_y = 10_000
     p.route(L_M3, [(1_200, clk_y), (n4_g, clk_y)], 400)
-    for gx, gy in ((p1_g2, pg_y), (p3_g, pg_y), (n3_g, ng_y), (n4_g, ng_y)):
-        p.via_stack(gx, gy, 34, 36, pad=500)
-        p.route(L_M2, [(gx, gy), (gx, clk_y)], 340)
-        p.via_stack(gx, clk_y, 36, 42, pad=540)
+    for gx, gy in ((p1_g2, pg_y), (p3_g, pg_y), (n3_g, n3_gy), (n4_g, n4_gy)):
+        _m2_to_m3(p, gx, gy, clk_y)
 
-    # Track Y2 = 8_400 (M3): `s1` (`p1_d` + `n1_d` -> `n2_g` + `n5_g`)
+    # Track Y2 = 8_400 (M3): `s1` (`p1_d` + `n1_d` -> `n2_g`)
     s1_y = 8_400
-    p.via_stack(p1_d, 14_400, 34, 36, pad=500)
-    p.route(L_M2, [(p1_d, 14_400), (p1_d, s1_y)], 340)
-    p.via_stack(p1_d, s1_y, 36, 42, pad=540)
+    _m2_to_m3(p, p1_d, 14_400, s1_y)
+    _m2_to_m3(p, n1_d, 5_000, s1_y)
+    _m2_to_m3(p, n2_g, n3_gy, s1_y)
+    p.route(L_M3, [(min(n1_d, p1_d), s1_y), (n2_g, s1_y)], 400)
 
-    p.via_stack(n1_d, 5_000, 34, 36, pad=500)
-    p.route(L_M2, [(n1_d, 5_000), (n1_d, s1_y)], 340)
-    p.via_stack(n1_d, s1_y, 36, 42, pad=540)
-
-    for gx in (n2_g, n5_g):
-        p.via_stack(gx, ng_y, 34, 36, pad=500)
-        p.route(L_M2, [(gx, ng_y), (gx, s1_y)], 340)
-        p.via_stack(gx, s1_y, 36, 42, pad=540)
-    p.route(L_M3, [(min(n1_d, p1_d), s1_y), (n5_g, s1_y)], 400)
-
-    # Track Y3 = 13_400 (M3): `s2` (`p3_d` + `n2_d` -> `p4_g`)
+    # Track Y3 = 13_400 (M3): `s2` (`p3_d` + `n2_d` -> `p4_g` + `n5_g`)
     s2_y = 13_400
-    p.via_stack(p3_d, 15_200, 34, 36, pad=500)
-    p.route(L_M2, [(p3_d, 15_200), (p3_d, s2_y)], 340)
-    p.via_stack(p3_d, s2_y, 36, 42, pad=540)
-
-    p.via_stack(n2_d, 5_000, 34, 36, pad=500)
-    p.route(L_M2, [(n2_d, 5_000), (n2_d, s2_y)], 340)
-    p.via_stack(n2_d, s2_y, 36, 42, pad=540)
-
-    p.via_stack(p4_g, pg_y, 34, 36, pad=500)
-    p.route(L_M2, [(p4_g, pg_y), (p4_g, s2_y)], 340)
-    p.via_stack(p4_g, s2_y, 36, 42, pad=540)
+    p.via_stack(p3_d, s2_y, 34, 42, pad=540)
+    _m2_to_m3(p, n2_d, 5_000, s2_y)
+    _m2_to_m3(p, p4_g, pg_y, s2_y)
     p.route(L_M3, [(min(p3_d, n2_d), s2_y), (p4_g, s2_y)], 400)
 
-    # Track Y4 = 15_200 (M3): `qn` (`p4_d` + `n4_d` -> `p5_g`)
+    # Track Y4 = 15_200 (M3) & Track Y5 = 3_100 (M3): `qn` (`p4_d` + `n4_d` -> `p5_g`/`n6_g` -> `p1_g1`/`n1_g`)
     qn_y = 15_200
-    p.via_stack(p4_d, 15_200, 34, 42, pad=540)
-    p.via_stack(n4_d, 5_000, 34, 36, pad=500)
-    p.route(L_M2, [(n4_d, 5_000), (n4_d, qn_y)], 340)
-    p.via_stack(n4_d, qn_y, 36, 42, pad=540)
-    p.via_stack(p5_g, 9_200, 34, 36, pad=500)
-    p.route(L_M2, [(p5_g, 9_200), (p5_g, qn_y)], 340)
+    fb_y = 3_100
+    p.via_stack(p4_d, qn_y, 34, 42, pad=540)
+    _m2_to_m3(p, n4_d, 5_000, qn_y)
+    p.via_stack(p5_g, 8_200, 34, 36, pad=500)
+    p.route(L_M2, [(p5_g, fb_y), (p5_g, qn_y)], 340)
     p.via_stack(p5_g, qn_y, 36, 42, pad=540)
+    p.via_stack(p5_g, fb_y, 36, 42, pad=540)
     p.route(L_M3, [(min(p4_d, n4_d), qn_y), (p5_g, qn_y)], 400)
 
-    # Track Y5 = 3_100 (M3): feedback `q_out` (`p5_d` -> `p1_g1` + `n1_g` + east `q_out` pin at w_cell - 1_400, 10_000)
-    fb_y = 3_100
-    q_pin_x = w_cell - 1_400
-    p.box(L_M1, p1_g1 - 180, ng_y, p1_g1 + 180, pg_y)  # p1_g1 == n1_g!
-    p.via_stack(p1_g1, 9_200, 34, 36, pad=500)
-    p.route(L_M2, [(p1_g1, 9_200), (p1_g1, fb_y)], 340)
-    p.via_stack(p1_g1, fb_y, 36, 42, pad=540)
+    p.box(L_M1, p1_g1 - 180, n1_gy, p1_g1 + 180, pg_y)  # p1_g1 == n1_g!
+    _m2_to_m3(p, p1_g1, 9_200, fb_y)
+    p.route(L_M3, [(p1_g1, fb_y), (p5_g, fb_y)], 400)
 
-    p.via_stack(p5_d, 10_000, 34, 36, pad=500)
-    p.route(L_M2, [(p5_d, 10_000), (p5_d, fb_y)], 340)
-    p.via_stack(p5_d, fb_y, 36, 42, pad=540)
-    p.route(L_M3, [(p1_g1, fb_y), (q_pin_x, fb_y)], 400)
-    p.via_stack(q_pin_x, fb_y, 36, 42, pad=540)
-    p.route(L_M2, [(q_pin_x, fb_y), (q_pin_x, 10_000)], 400)
-    p.via_stack(q_pin_x, 10_000, 36, 42, pad=560)
+    # Buffered output `q_out`: direct Metal3 from `p5_d` (`37_780, 10_000`) East to `q_pin_x` (`44_600, 10_000`)
+    q_pin_x = w_cell - 1_400
+    p.via_stack(p5_d, 10_000, 34, 42, pad=540)
+    p.route(L_M3, [(p5_d, 10_000), (q_pin_x, 10_000)], 500)
+    p.square(L_M3, q_pin_x, 10_000, 560)
 
     return c, pins, spice
 
