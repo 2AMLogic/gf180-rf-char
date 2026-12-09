@@ -1,0 +1,392 @@
+{
+ "cells": {
+  "spiral_l1": {
+   "cell": "spiral_l1",
+   "spiral": {
+    "name": "l1",
+    "turns": 4.5,
+    "width": 15.0,
+    "space": 4.0,
+    "d_in": 100.0,
+    "d_out": 286.0,
+    "pitch": 19.0,
+    "path_length_um": 2991.098983621116,
+    "underpass_length_um": 108.04633641700804,
+    "r_dc_ohm": 11.217654048833218,
+    "l_wheeler_nh": 3.9498424550864426
+   },
+   "underpass_width_um": 3.0,
+   "via4_count": 26,
+   "keepout_um": 50.0,
+   "pins": {
+    "inn": "inner end (Metal4 underpass, Via3 to Metal3)",
+    "out": "outer end (Metal5 lead, Via4 stack to Metal3)"
+   },
+   "pins_nm": {
+    "inn": [
+     112180,
+     112180
+    ],
+    "out": [
+     -162230.0,
+     -61340.0
+    ]
+   },
+   "on_die_reference": "the spiral is the DUT; its references are the switched delta-C_ref step and the DC gm replica of the oscillator core (sim/benches/rf_lc/lc_osc_core.spice)",
+   "gds": "spiral_l1.gds",
+   "gds_sha256": "0b2bbacd63e75e299cbd16c5392049070de074ea08070666a5d735d3e322c3ca"
+  },
+  "spiral_l2": {
+   "cell": "spiral_l2",
+   "spiral": {
+    "name": "l2",
+    "turns": 3.5,
+    "width": 10.0,
+    "space": 2.0,
+    "d_in": 100.0,
+    "d_out": 194.0,
+    "pitch": 12.0,
+    "path_length_um": 1763.4064834449734,
+    "underpass_length_um": 63.69649570322509,
+    "r_dc_ohm": 8.964520804876646,
+    "l_wheeler_nh": 2.3105479347092186
+   },
+   "underpass_width_um": 3.0,
+   "via4_count": 26,
+   "keepout_um": 50.0,
+   "pins": {
+    "inn": "inner end (Metal4 underpass, Via3 to Metal3)",
+    "out": "outer end (Metal5 lead, Via4 stack to Metal3)"
+   },
+   "pins_nm": {
+    "inn": [
+     79650,
+     79650
+    ],
+    "out": [
+     -116230.0,
+     -42285.0
+    ]
+   },
+   "on_die_reference": "the spiral is the DUT; its references are the switched delta-C_ref step and the DC gm replica of the oscillator core (sim/benches/rf_lc/lc_osc_core.spice)",
+   "gds": "spiral_l2.gds",
+   "gds_sha256": "911f370bbc428425612ff5ef3c388de93a0dba411606a62c04d643a992379d35"
+  },
+  "spiral_l3": {
+   "cell": "spiral_l3",
+   "spiral": {
+    "name": "l3",
+    "turns": 3.5,
+    "width": 20.0,
+    "space": 2.0,
+    "d_in": 100.0,
+    "d_out": 274.0,
+    "pitch": 22.0,
+    "path_length_um": 2286.1717481997925,
+    "underpass_length_um": 100.396177130791,
+    "r_dc_ohm": 7.5842288103233155,
+    "l_wheeler_nh": 2.366657118328368
+   },
+   "underpass_width_um": 3.0,
+   "via4_count": 26,
+   "keepout_um": 50.0,
+   "pins": {
+    "inn": "inner end (Metal4 underpass, Via3 to Metal3)",
+    "out": "outer end (Metal5 lead, Via4 stack to Metal3)"
+   },
+   "pins_nm": {
+    "inn": [
+     107935,
+     107935
+    ],
+    "out": [
+     -156230.0,
+     -58850.0
+    ]
+   },
+   "on_die_reference": "the spiral is the DUT; its references are the switched delta-C_ref step and the DC gm replica of the oscillator core (sim/benches/rf_lc/lc_osc_core.spice)",
+   "gds": "spiral_l3.gds",
+   "gds_sha256": "0f6d0358a0744d8494147dfe578713479f9591b62963d25b84b94b609132d4a1"
+  },
+  "spiral_l4": {
+   "cell": "spiral_l4",
+   "spiral": {
+    "name": "l4",
+    "turns": 5.0,
+    "width": 15.0,
+    "space": 2.0,
+    "d_in": 100.0,
+    "d_out": 285.0,
+    "pitch": 17.0,
+    "path_length_um": 3314.87215922009,
+    "underpass_length_um": 107.54633641700804,
+    "r_dc_ohm": 12.066049183763816,
+    "l_wheeler_nh": 4.872303359495065
+   },
+   "underpass_width_um": 3.0,
+   "via4_count": 26,
+   "keepout_um": 50.0,
+   "pins": {
+    "inn": "inner end (Metal4 underpass, Via3 to Metal3)",
+    "out": "outer end (Metal5 lead, Via4 stack to Metal3)"
+   },
+   "pins_nm": {
+    "inn": [
+     111825,
+     111825
+    ],
+    "out": [
+     181730.0,
+     81130.0
+    ]
+   },
+   "on_die_reference": "the spiral is the DUT; its references are the switched delta-C_ref step and the DC gm replica of the oscillator core (sim/benches/rf_lc/lc_osc_core.spice)",
+   "gds": "spiral_l4.gds",
+   "gds_sha256": "354e1f4b55d1e5c58211f302801d1ee805de448f73183f9c510a165acf56f612"
+  },
+  "spiral_l5": {
+   "cell": "spiral_l5",
+   "spiral": {
+    "name": "l5",
+    "turns": 6.5,
+    "width": 10.0,
+    "space": 2.0,
+    "d_in": 100.0,
+    "d_out": 266.0,
+    "pitch": 12.0,
+    "path_length_um": 4050.1510817820854,
+    "underpass_length_um": 99.69649570322508,
+    "r_dc_ohm": 19.191499198225095,
+    "l_wheeler_nh": 8.11494289979508
+   },
+   "underpass_width_um": 3.0,
+   "via4_count": 26,
+   "keepout_um": 50.0,
+   "pins": {
+    "inn": "inner end (Metal4 underpass, Via3 to Metal3)",
+    "out": "outer end (Metal5 lead, Via4 stack to Metal3)"
+   },
+   "pins_nm": {
+    "inn": [
+     105105,
+     105105
+    ],
+    "out": [
+     -152230.0,
+     -57195.0
+    ]
+   },
+   "on_die_reference": "the spiral is the DUT; its references are the switched delta-C_ref step and the DC gm replica of the oscillator core (sim/benches/rf_lc/lc_osc_core.spice)",
+   "gds": "spiral_l5.gds",
+   "gds_sha256": "e0cf4da4a0a45f5e7e69deffbbde10784028f053e763addf6a55cb1e0f6ec893"
+  },
+  "spiral_l6": {
+   "cell": "spiral_l6",
+   "spiral": {
+    "name": "l6",
+    "turns": 6.5,
+    "width": 20.0,
+    "space": 2.0,
+    "d_in": 100.0,
+    "d_out": 406.0,
+    "pitch": 22.0,
+    "path_length_um": 5666.806999550623,
+    "underpass_length_um": 166.396177130791,
+    "r_dc_ohm": 16.325499313024977,
+    "l_wheeler_nh": 9.30548929447519
+   },
+   "underpass_width_um": 3.0,
+   "via4_count": 26,
+   "keepout_um": 50.0,
+   "pins": {
+    "inn": "inner end (Metal4 underpass, Via3 to Metal3)",
+    "out": "outer end (Metal5 lead, Via4 stack to Metal3)"
+   },
+   "pins_nm": {
+    "inn": [
+     154605,
+     154605
+    ],
+    "out": [
+     -222230.0,
+     -86190.0
+    ]
+   },
+   "on_die_reference": "the spiral is the DUT; its references are the switched delta-C_ref step and the DC gm replica of the oscillator core (sim/benches/rf_lc/lc_osc_core.spice)",
+   "gds": "spiral_l6.gds",
+   "gds_sha256": "cfcaecf26a6a3779c8a3f9c3a82b5fa0e75840b5a0ad1c91d5937aabdf46d61b"
+  },
+  "varcap_nmos033_10f": {
+   "cell": "varcap_nmos033_10f",
+   "model": "cap_nmos_03v3_b",
+   "fingers": 10,
+   "finger_um": [
+    1.0,
+    5.0
+   ],
+   "area_um2": 50.0,
+   "pins_nm": {
+    "g": [
+     6500,
+     18200
+    ],
+    "b": [
+     41500,
+     20400
+    ],
+    "vss": [
+     4500,
+     5500
+    ]
+   },
+   "on_die_reference": "CBCM: matched no-DUT branch (sim/benches/rf_lc/rfv_cbcm.spice); LC: fixed-MIM rf-l-base tank",
+   "gds": "varcap_nmos033_10f.gds",
+   "gds_sha256": "c2e313e6507c1f1931673086b396650894cb22cf4865bb1a267bda1c9db95a25"
+  },
+  "varcap_nmos033_40f": {
+   "cell": "varcap_nmos033_40f",
+   "model": "cap_nmos_03v3_b",
+   "fingers": 40,
+   "finger_um": [
+    1.0,
+    5.0
+   ],
+   "area_um2": 200.0,
+   "pins_nm": {
+    "g": [
+     6500,
+     18200
+    ],
+    "b": [
+     131500,
+     20400
+    ],
+    "vss": [
+     4500,
+     5500
+    ]
+   },
+   "on_die_reference": "CBCM: matched no-DUT branch (sim/benches/rf_lc/rfv_cbcm.spice); LC: fixed-MIM rf-l-base tank",
+   "gds": "varcap_nmos033_40f.gds",
+   "gds_sha256": "fa9332d7872d0fb3316b5b268d9a8095b1fc961c86d6a0d588e93c42e9ad8be5"
+  },
+  "varcap_pmos033_40f": {
+   "cell": "varcap_pmos033_40f",
+   "model": "cap_pmos_03v3_b",
+   "fingers": 40,
+   "finger_um": [
+    1.0,
+    5.0
+   ],
+   "area_um2": 200.0,
+   "pins_nm": {
+    "g": [
+     6500,
+     18200
+    ],
+    "b": [
+     131500,
+     20400
+    ],
+    "vss": [
+     4500,
+     5500
+    ]
+   },
+   "on_die_reference": "CBCM: matched no-DUT branch (sim/benches/rf_lc/rfv_cbcm.spice); LC: fixed-MIM rf-l-base tank",
+   "gds": "varcap_pmos033_40f.gds",
+   "gds_sha256": "0a921e8b2672b8c01e2fffb5b68125bc43fec4c969c9ef917b5dd22a68cb5360"
+  },
+  "varcap_nmos060_40f": {
+   "cell": "varcap_nmos060_40f",
+   "model": "cap_nmos_06v0_b",
+   "fingers": 40,
+   "finger_um": [
+    1.0,
+    5.0
+   ],
+   "area_um2": 200.0,
+   "pins_nm": {
+    "g": [
+     6500,
+     18200
+    ],
+    "b": [
+     131500,
+     20400
+    ],
+    "vss": [
+     4500,
+     5500
+    ]
+   },
+   "on_die_reference": "CBCM: matched no-DUT branch (sim/benches/rf_lc/rfv_cbcm.spice); LC: fixed-MIM rf-l-base tank",
+   "gds": "varcap_nmos060_40f.gds",
+   "gds_sha256": "f4b7c55d16667eec137a5aa51fb4bcceec3da9655f22d4cad5becac1dd20ddf5"
+  }
+ },
+ "spice": {
+  "spiral_l1": [
+   "* spiral_l1: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device",
+   ".subckt spiral_l1 inn out",
+   "Rsp inn nsp 11.2177",
+   "Lsp nsp out 3.94984e-09",
+   ".ends"
+  ],
+  "spiral_l2": [
+   "* spiral_l2: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device",
+   ".subckt spiral_l2 inn out",
+   "Rsp inn nsp 8.9645",
+   "Lsp nsp out 2.31055e-09",
+   ".ends"
+  ],
+  "spiral_l3": [
+   "* spiral_l3: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device",
+   ".subckt spiral_l3 inn out",
+   "Rsp inn nsp 7.5842",
+   "Lsp nsp out 2.36666e-09",
+   ".ends"
+  ],
+  "spiral_l4": [
+   "* spiral_l4: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device",
+   ".subckt spiral_l4 inn out",
+   "Rsp inn nsp 12.0660",
+   "Lsp nsp out 4.87230e-09",
+   ".ends"
+  ],
+  "spiral_l5": [
+   "* spiral_l5: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device",
+   ".subckt spiral_l5 inn out",
+   "Rsp inn nsp 19.1915",
+   "Lsp nsp out 8.11494e-09",
+   ".ends"
+  ],
+  "spiral_l6": [
+   "* spiral_l6: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device",
+   ".subckt spiral_l6 inn out",
+   "Rsp inn nsp 16.3255",
+   "Lsp nsp out 9.30549e-09",
+   ".ends"
+  ],
+  "varcap_nmos033_10f": [
+   ".subckt varcap_nmos033_10f g b vss",
+   "Xc g b cap_nmos_03v3_b c_length=1u c_width=5u m=10",
+   ".ends"
+  ],
+  "varcap_nmos033_40f": [
+   ".subckt varcap_nmos033_40f g b vss",
+   "Xc g b cap_nmos_03v3_b c_length=1u c_width=5u m=40",
+   ".ends"
+  ],
+  "varcap_pmos033_40f": [
+   ".subckt varcap_pmos033_40f g b vss",
+   "Xc g b cap_pmos_03v3_b c_length=1u c_width=5u m=40",
+   ".ends"
+  ],
+  "varcap_nmos060_40f": [
+   ".subckt varcap_nmos060_40f g b vss",
+   "Xc g b cap_nmos_06v0_b c_length=1u c_width=5u m=40",
+   ".ends"
+  ]
+ }
+}

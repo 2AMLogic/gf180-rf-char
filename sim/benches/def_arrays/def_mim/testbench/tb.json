@@ -1,0 +1,46 @@
+{
+  "name": "def_arrays_def_mim",
+  "netlist": "def_mim.spice",
+  "description": "DEF-MIM array readout: Is a dielectric leak in one 3,750 um^2 MIM section (isolated Metal4 bottom plates) of the DEF-MIM array distinguishable at the screening bias from the open-bus code and from the matched DUT-omitted reference member?",
+  "claim": "Across the mandated PVT matrix the DEF-MIM readout described in the question is characterized. This is a simulation of measurability (above the selector floor, distinguishable from the on-die reference); it is not a claim about silicon or about PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "op",
+    "dc Vcode 0 17 1"
+  ],
+  "measure": {
+    "def_mim_off_i": "i(vi_def_mim)[17]",
+    "def_mim_ref_i": "i(vi_def_mim)[16]",
+    "def_mim_healthy_i": "i(vi_def_mim)[0]",
+    "def_mim_weak_i": "i(vi_def_mim)[1]",
+    "def_mim_hard_i": "i(vi_def_mim)[2]"
+  },
+  "options": [
+    "abstol=1e-15",
+    "gmin=1e-16",
+    "reltol=1e-6"
+  ],
+  "checks": {},
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice dc sweep of the layout generator's schematic netlist (layout/def_arrays/build/def_arrays.spice, klt lvs-matched to GDS; defects injected by sim/benches/def_arrays/render.py) through klt sim on the batch fleet, GF180MCU-D open_pdks f6eeac7",
+    "structure_id": "DEF-MIM",
+    "question": "Is a dielectric leak in one 3,750 um^2 MIM section (isolated Metal4 bottom plates) of the DEF-MIM array distinguishable at the screening bias from the open-bus code and from the matched DUT-omitted reference member?",
+    "on_die_reference": "member 16 of the bank: the same bank and member switches and attach path with no MIM attached (an open stub); its reading is the selector leakage floor. The open-bus code is the global floor.",
+    "claim_scope": "measurability",
+    "notes": [
+      "Readings are the current the bias source delivers to the bottom-plate bus with the common top plate (vbias) at 0 V and the bus at V_DD of the PVT point: off = open-bus code, ref = member 16 (DUT-omitted open stub), healthy = section 0, weak = section 1 with a 100 GOhm injected plate-to-plate leak, hard = section 2 with a 1 MOhm leak.",
+      "The injected resistances are the bench's, not a spec bound or a claim about real dielectric defects."
+    ]
+  }
+}

@@ -28,6 +28,10 @@ layout/rf_char_mvp/build/cells/
 layout/rf_passives/build/cells/
 layout/rf_passives/build/*.lvsdb
 layout/rf_passives/build/*_extracted.cir
+layout/rf_t/build/cells/
+layout/rf_t/build/pcells/
+layout/rf_t/build/*.gds
+sim/benches/rf_t/runs/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>
@@ -121,3 +125,18 @@ layout/rf_passives/build/*_extracted.cir
 
 # Repo Skills Codex-side machine-local install metadata (never committed)
 .agents/skills/repo/.install-local.json
+
+# layout/rf_infra: the standalone filled cells are regenerated and DRC/LVS-checked by
+# layout/rf_infra/verify.py (the GDS, SPICE, manifest and verification.json are committed)
+layout/rf_infra/build/cells/
+# sim/benches/<family>/<experiment>/ is the harness layout two levels deeper
+!sim/*/*/*/corners/**/*.log
+sim/*/*/*/_build/
+sim/*/*/*/_selftest/
+sim/benches/rf_t/nominal/
+# sim/benches/rf_lc: per-unit klt sim logs/decks are scratch (the append-only
+# records under sim/benches/rf_lc/records/ carry the raw report, gzipped)
+sim/benches/rf_lc/runs/
+
+# layout/def_arrays: standalone filled cells are regenerated and DRC/LVS-checked by verify.py
+layout/def_arrays/build/cells/

@@ -1,0 +1,121 @@
+{
+  "netlist": "../netlists/cbcm_pfet_03v3.spice",
+  "engine": "ngspice",
+  "models": {
+    "pdk": "gf180mcuD",
+    "lib": "libs.tech/ngspice/sm141064.ngspice",
+    "param_file": "libs.tech/ngspice/design.ngspice"
+  },
+  "corners": {
+    "process": [
+      {
+        "name": "typical",
+        "sections": [
+          {
+            "lib": "libs.tech/ngspice/sm141064.ngspice",
+            "section": "typical"
+          },
+          {
+            "lib": "libs.tech/ngspice/sm141064.ngspice",
+            "section": "res_typical"
+          }
+        ]
+      }
+    ],
+    "temperature_c": [
+      27
+    ],
+    "params": {
+      "wf": [
+        4.9999999999999996e-06,
+        1.9999999999999998e-05
+      ],
+      "l": [
+        2.8e-07,
+        1e-06
+      ],
+      "m": [
+        8,
+        32
+      ]
+    },
+    "supply_v": {
+      "vfa": [
+        3.3
+      ],
+      "vfb": [
+        3.3
+      ],
+      "vdd": [
+        3.3
+      ]
+    }
+  },
+  "options": {
+    "timeout_s": 900,
+    "keep_artifacts": true,
+    "stage_model_inputs": true,
+    "pdk_revision": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "ngspice_options": {
+      "reltol": 0.0001,
+      "abstol": 1e-14,
+      "vntol": 1e-07
+    }
+  },
+  "backend": "batch",
+  "batch": {
+    "capacity_wait_s": 600,
+    "job_timeout_s": 3400
+  },
+  "analysis": {
+    "kind": "tran",
+    "args": "0.25n 2e-06"
+  },
+  "measurements": [
+    {
+      "name": "i_dut",
+      "spice": ".meas tran i_dut AVG par('-i(Vfa)') FROM=1e-06 TO=1.96e-06",
+      "unit": "A"
+    },
+    {
+      "name": "i_ref",
+      "spice": ".meas tran i_ref AVG par('-i(Vfb)') FROM=1e-06 TO=1.96e-06",
+      "unit": "A"
+    },
+    {
+      "name": "v_sense",
+      "spice": ".meas tran v_sense AVG v(sa) FROM=1e-06 TO=1.96e-06",
+      "unit": "V"
+    },
+    {
+      "name": "dut_hi",
+      "spice": ".meas tran dut_hi MAX v(xcbcm.dut_node) FROM=1e-06 TO=1.96e-06",
+      "unit": "V"
+    },
+    {
+      "name": "dut_lo",
+      "spice": ".meas tran dut_lo MIN v(xcbcm.dut_node) FROM=1e-06 TO=1.96e-06",
+      "unit": "V"
+    },
+    {
+      "name": "delta_i",
+      "spice": ".meas tran delta_i PARAM='i_dut - i_ref'",
+      "unit": "A"
+    },
+    {
+      "name": "c_bar",
+      "spice": ".meas tran c_bar PARAM='delta_i / (v_sense * 6.25e+06)'",
+      "unit": "F"
+    }
+  ],
+  "monte_carlo": {
+    "n": 64,
+    "seed": 20261207,
+    "vary": "mismatch",
+    "quantiles": [
+      5,
+      50,
+      95
+    ]
+  }
+}

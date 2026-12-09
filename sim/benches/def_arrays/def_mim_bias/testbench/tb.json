@@ -1,0 +1,63 @@
+{
+  "name": "def_arrays_def_mim_bias",
+  "netlist": "def_mim_bias.spice",
+  "description": "DEF-MIM array readout: What does a defect-free 3,750 um^2 MIM section of DEF-MIM leak, through the selector, from 0 to V_DD of the point -- and how does that compare with the matched reference member -- so the screening bias can be set from the cell's own leakage curve?",
+  "claim": "Across the mandated PVT matrix the DEF-MIM readout described in the question is characterized. This is a simulation of measurability (above the selector floor, distinguishable from the on-die reference); it is not a claim about silicon or about PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "op",
+    "dc Vscan 0 1 0.1"
+  ],
+  "measure": {
+    "def_mim_sec_b00": "i(vi_def_mim_sec)[0]",
+    "def_mim_sec_b01": "i(vi_def_mim_sec)[1]",
+    "def_mim_sec_b02": "i(vi_def_mim_sec)[2]",
+    "def_mim_sec_b03": "i(vi_def_mim_sec)[3]",
+    "def_mim_sec_b04": "i(vi_def_mim_sec)[4]",
+    "def_mim_sec_b05": "i(vi_def_mim_sec)[5]",
+    "def_mim_sec_b06": "i(vi_def_mim_sec)[6]",
+    "def_mim_sec_b07": "i(vi_def_mim_sec)[7]",
+    "def_mim_sec_b08": "i(vi_def_mim_sec)[8]",
+    "def_mim_sec_b09": "i(vi_def_mim_sec)[9]",
+    "def_mim_sec_b10": "i(vi_def_mim_sec)[10]",
+    "def_mim_ref_b00": "i(vi_def_mim_ref)[0]",
+    "def_mim_ref_b01": "i(vi_def_mim_ref)[1]",
+    "def_mim_ref_b02": "i(vi_def_mim_ref)[2]",
+    "def_mim_ref_b03": "i(vi_def_mim_ref)[3]",
+    "def_mim_ref_b04": "i(vi_def_mim_ref)[4]",
+    "def_mim_ref_b05": "i(vi_def_mim_ref)[5]",
+    "def_mim_ref_b06": "i(vi_def_mim_ref)[6]",
+    "def_mim_ref_b07": "i(vi_def_mim_ref)[7]",
+    "def_mim_ref_b08": "i(vi_def_mim_ref)[8]",
+    "def_mim_ref_b09": "i(vi_def_mim_ref)[9]",
+    "def_mim_ref_b10": "i(vi_def_mim_ref)[10]"
+  },
+  "options": [
+    "abstol=1e-15",
+    "gmin=1e-16",
+    "reltol=1e-6"
+  ],
+  "checks": {},
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice dc sweep of the layout generator's schematic netlist (layout/def_arrays/build/def_arrays.spice, klt lvs-matched to GDS; defects injected by sim/benches/def_arrays/render.py) through klt sim on the batch fleet, GF180MCU-D open_pdks f6eeac7",
+    "structure_id": "DEF-MIM",
+    "question": "What does a defect-free 3,750 um^2 MIM section of DEF-MIM leak, through the selector, from 0 to V_DD of the point -- and how does that compare with the matched reference member -- so the screening bias can be set from the cell's own leakage curve?",
+    "on_die_reference": "member 16 of the bank (open stub) swept over the same bias: the selector leakage curve the section's curve is judged against.",
+    "claim_scope": "measurability",
+    "notes": [
+      "<cell>_<role>_bNN is the current into the bus pin at bias = NN/10 * V_DD of the point; sec = section 0 (defect-free), ref = member 16 (open stub), common top plate at 0 V.",
+      "Screening-bias rule applied by the bench: the largest bias the selector passes, V_DD of the point (the 3.3 V selector, not the MIM, bounds it)."
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+* spiral_l1: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device
+.subckt spiral_l1 inn out
+Rsp inn nsp 11.2177
+Lsp nsp out 3.94984e-09
+.ends
+* spiral_l2: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device
+.subckt spiral_l2 inn out
+Rsp inn nsp 8.9645
+Lsp nsp out 2.31055e-09
+.ends
+* spiral_l3: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device
+.subckt spiral_l3 inn out
+Rsp inn nsp 7.5842
+Lsp nsp out 2.36666e-09
+.ends
+* spiral_l4: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device
+.subckt spiral_l4 inn out
+Rsp inn nsp 12.0660
+Lsp nsp out 4.87230e-09
+.ends
+* spiral_l5: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device
+.subckt spiral_l5 inn out
+Rsp inn nsp 19.1915
+Lsp nsp out 8.11494e-09
+.ends
+* spiral_l6: series R_dc + L (drawn-geometry estimate, layout/rf_lc/spirals.py); not an LVS device
+.subckt spiral_l6 inn out
+Rsp inn nsp 16.3255
+Lsp nsp out 9.30549e-09
+.ends
+.subckt varcap_nmos033_10f g b vss
+Xc g b cap_nmos_03v3_b c_length=1u c_width=5u m=10
+.ends
+.subckt varcap_nmos033_40f g b vss
+Xc g b cap_nmos_03v3_b c_length=1u c_width=5u m=40
+.ends
+.subckt varcap_pmos033_40f g b vss
+Xc g b cap_pmos_03v3_b c_length=1u c_width=5u m=40
+.ends
+.subckt varcap_nmos060_40f g b vss
+Xc g b cap_nmos_06v0_b c_length=1u c_width=5u m=40
+.ends

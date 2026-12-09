@@ -15,8 +15,35 @@
 //   | Addr | Name    | R/W | Reset | Description                                     |
 //   |------|---------|-----|-------|-------------------------------------------------|
 //   | 0x00 | RF_CTRL | R/W | 0x00  | [0]=MEAS_EN, [1]=RO3V3_EN, [2]=RO6V0_EN, [3]=CAL|
-//   | 0x01 | DUT_SEL | R/W | 0x00  | [7:0]=local structure / defect-section index    |
-//   | 0x02 | RF_ID   | R   | 0x52  | 'R' (0x52) silicon signature for rf-char MVP v1 |
+//   | 0x01 | DUT_SEL | R/W | 0x00  | Unified 8-bit RF DUT / osc / substrate selector |
+//   | 0x02 | RF_ID   | R   | 0x52  | 'R' (0x52) silicon signature for gf180-rf-char  |
+//
+// `DUT_SEL[7:0]` decode inside `rf_char_block` (Slot A v2 & backward-compatible Slot B v3):
+//   - Per-DUT 1:1 CBCM mode (`DUT_SEL[7] == 1'b0`, `0x00..0x7F`; parked OFF for `0x80..0xFF`):
+//       `0x00..0x03`: `RF-S` MOSCAPs (`s3_10, s3_25, s6_10, s6_25`)
+//       `0x04..0x07`: `RF-V` accumulation varactors (`vn10, vn40, vn6, vp3`)
+//       `0x08..0x0C`: `RF-R` unsalicided resistors (`ppolyf_u, ppolyf_u_1k, npolyf_u, nplus_u, pplus_u`)
+//       `0x0E`:       `RF-L` `dC_ref` MIM replica
+//       `0x10..0x17`: `RF-T` `nfet_03v3` (8 CBCM geometries)
+//       `0x18..0x19`: Slot B `60x60 um` ESD-clamped bondpad & standalone ESD witness (`pad_esd_60x60, esd_only_witness`)
+//       `0x20..0x29`: `RF-T` `pfet_03v3` (10 CBCM geometries)
+//       `0x30..0x37`: `RF-T` `nfet_06v0` (8 CBCM geometries)
+//       `0x40..0x49`: `RF-T` `pfet_06v0` (10 CBCM geometries)
+//       `0x50..0x59`: `RF-T` `nfet_06v0_nvt` (10 CBCM geometries)
+//       `0x60..0x6F`: Slot B 1-sided vs. 2-sided gate-contact `R_g` split (`16` CBCM geometries; `--include-ldmos` on Slot A)
+//       `0x70..0x7F`: Slot B OpenRCX `M2..M5` `1x/2x/4x` combs (`0x70..0x7B`), ILD overlap plates (`0x7C..0x7E`), & `pad_bare_60x60` (`0x7F`)
+//   - Oscillator mux & `RF-SUB` per-pair mode (`DUT_SEL[5]=DIV4_EN`, `DUT_SEL[4:0]=CH_SEL`):
+//       `DUT_SEL[7:6] == 2'b00`: `RF-L` (`ch 0..5`) & `RF-V` VCO (`ch 6`) enabled when `MEAS_EN=1`
+//       `DUT_SEL[7:6] == 2'b01`: `RF-TL` 8 loaded + 1 ref rings (`ch 8..16`) enabled when `MEAS_EN=1`
+//       `DUT_SEL[7:6] == 2'b10`: `RF-T` 15 `K=1` rings (`ch 17..31`) enabled when `MEAS_EN=1`
+//       `DUT_SEL[7:6] == 2'b11, DUT_SEL[4:3] == 2'b00` (`0xC0..0xC7` / `0xE0..0xE7`):
+//                                `RF-SUB` individual pair `k = DUT_SEL[2:0]` (`0..7`: `b50..b500, i50..i500`)
+//                                victim detector selected onto `sub_det_out` (`MEAS_EN=0` dark baseline;
+//                                `MEAS_EN=1` drives pair `k` aggressor & `/32` `ch 7` at `0xC7`/`0xE7`)
+//       `DUT_SEL[7:6] == 2'b11, DUT_SEL[4:3] != 2'b00` (`0xC8..0xD8` direct / `0xE8..0xF8` `/4`, Slot B Page 1):
+//                                `0xC8..0xCB`: Extended `RF-L` `L9_pgs_ref, L10_pgs, L7_din140, L8_sym_din180` (`/32`)
+//                                `0xCC..0xD5`: Extended 1-sided vs. 2-sided `R_g` `K=1` rings (`8` loaded + `2` ref)
+//                                `0xD6..0xD8`: Extended `1.0 mm` & `3.0 mm` stacked `M4+Via4+M5` shielded-TL `K=1` rings + `1` ref
 
 `default_nettype none
 

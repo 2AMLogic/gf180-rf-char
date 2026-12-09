@@ -24,7 +24,7 @@ re-derive it.
 | `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics. Fully generic already. |
 | `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `run_point()` / `run_grid()` execute it and parse measurements. |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
-| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
+| `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, an append-only Markdown writer, and path-redacted bundling of raw `klt sim` reports. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
 | `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together. |
 
@@ -43,7 +43,8 @@ This core deliberately does not know:
   open PDKs' ngspice model libraries use exactly these section names for the
   MOS family; if this PDK's do not, edit the `sections` tuples on
   `corners.CORNERS`' built-in entries — that is the one PDK-specific edit
-  most blocks need before their first run.
+  most blocks need before their first run. (Done for GF180MCU-D — see
+  "gf180-rf-char additions" below.)
 - **Block-specific corners.** A capacitor-dominated block (e.g. a SAR ADC's
   CDAC) or a resistor/BJT-dominated one (e.g. a bandgap) needs corners this
   core does not define. Call `corners.register_corner()` /
@@ -92,7 +93,9 @@ stderr and exits 1. A recorded run still writes its error record first.
 - `sim/pdk.json` — required. `{"name": ..., "default_variant": ...,
   "model_lib": "path/relative/to/variant/dir", "design_include": "...",
   "search_roots": [...]}`. See `pdk.py`'s module docstring for the full
-  shape. Discovered install dirs (env var, `PDK_ROOT`, `search_roots`) are
+  shape. (Present for GF180MCU-D: `sm141064.ngspice` is the library whose
+  sections `corners.py` selects and `design.ngspice` carries the global
+  switches those sections reference.) Discovered install dirs (env var, `PDK_ROOT`, `search_roots`) are
   anchored to an absolute, lexically normalized path (`os.path.abspath`; no
   symlink resolution) against the cwd at discovery time, so a relative root
   such as `PDK_ROOT=../pdks` keeps working when ngspice runs in its own
@@ -112,7 +115,9 @@ stderr and exits 1. A recorded run still writes its error record first.
   declares the same key twice — `_` commentary keys included — is likewise
   rejected at parse time, naming the file and the duplicate key
   (see `strict_json.py`).
-- `sim/<experiment-slug>/testbench/tb.json` — one per experiment. See
+- `sim/<experiment-slug>/testbench/tb.json` — one per experiment, directly
+  under `sim/` or family-nested (`sim/benches/<family>/<slug>/testbench/tb.json`;
+  the experiment's name is then its path under `sim/`). See
   `testbench.py`'s module docstring for the manifest schema.
 
   Numeric fields are validated when the manifest loads, with errors naming
@@ -172,9 +177,55 @@ From `sim/`:
 
 ```
 python3 -m harness.cli list
-python3 -m harness.cli run <experiment-slug> --corners mos
-python3 -m harness.cli selftest <experiment-slug>
+python3 -m harness.cli run <experiment> --corners mos
+python3 -m harness.cli selftest <experiment>
 ```
+
+An experiment is `sim/<slug>/` or family-nested, `sim/benches/<family>/<slug>/`
+(`testbench.discover` finds both); the CLI names it by its path under `sim/`
+(`benches/rf_infra/cbcm_floor`).
+
+### gf180-rf-char additions (issue #8)
+
+This repo's one PDK-specific edit and its block-specific pieces:
+
+- **Corners are GF180MCU-D bundles** (`corners.CORNERS`). `sm141064.ngspice`
+  calls its nominal MOS section `typical` (there is no `tt`), and a
+  mixed-signal corner carries one section per family: MOS first, then
+  `res_*`, `mimcap_*`, `moscap_*`. Only `nfet_03v3` / `pfet_03v3` skew in
+  `ff` / `ss` / `fs` / `sf`; the PDK ships no `fs` / `sf` passive sections,
+  so those corners carry the typical ones. Nominal supply is `3.3 V`.
+- **Evidence is `evidence.RfCharExtensions`**: every record names its
+  `structure_id`, `question` and `on_die_reference`; `claim_scope` is a
+  closed set (`measurability`, `digital-function` — `model-accuracy` is
+  not a value it can hold); a seeded campaign declares `evidence.monte_carlo`
+  (`n`, `controls`, `seed`, `vary`, `measurement`, `convention`), which
+  `fleet.check_monte_carlo_params` checks against the statistical switches
+  the deck actually ends up with; `fleet` is refused in a manifest and
+  filled in by the transport.
+- **`--backend auto|local|klt`** (`cli.py`). `auto` follows
+  `$KLT_SIM_BACKEND` the way `klt sim` does; `local` is `runner.run_grid`
+  (refused above one point on a `batch` host); `klt` is `fleet.py`: every
+  composed deck is made host-independent (`$PDK_ROOT/...`, fragment inlined),
+  shipped byte-for-byte as one `klt sim` deck-list request
+  (`--submit-only --wait-for-capacity 600`), polled, attached, and turned
+  back into `PointResult`s, so the record is `report.build_record`'s either
+  way, with the batch job id and the worker PDK stamp under `evidence.fleet`.
+  One unit runs on the local `ngspice` through `klt sim`; several go to the
+  fleet. `--point CORNER,TEMP,VDD` (`--no-write` only) is that probe.
+- **Seeded campaigns** need the `klt` backend: `fleet.seeded` writes a
+  control-only wrapper that runs `setseed` before `source`-ing the circuit,
+  because the GF180MCU models draw local mismatch at elaboration. A sample
+  is a point whose corner name carries the seed (`tt_mc1001`), so
+  one-result-per-point reconciliation stays exact; the record is judged on
+  its base corners and keeps `samples.csv` plus one representative deck per
+  base corner. `--mc-samples` / `--mc-controls` thin a probe (`--no-write`
+  only).
+- **`sim/pdk.json` and `sim/toolchain.json`** pin GF180MCU-D
+  (`open_pdks f6eeac7`), `ngspice >= 46` and Python `>= 3.12`.
+
+The benches under `sim/benches/` are documented in
+[`sim/benches/rf_infra/README.md`](../benches/rf_infra/README.md).
 
 ### Which corners a run uses
 
@@ -261,6 +312,7 @@ nearest existing ids). Blank means no supersession; `--no-write` and
 | Frozen inputs of a recorded run (exact `tb.json` and netlist fragment bytes) | `sim/<slug>/corners/<record-id>/frozen/` (read-only where the platform allows) |
 | Frozen inputs of a `--no-write` / `--sabotage` run and of `selftest` | `frozen/` inside that invocation's scratch workspace (nothing permanent) |
 | Executed decks and simulator scratch (`run`) | `<parent>/run-<UTC>-<random>/`, parent = `--workdir` or `sim/<slug>/_build/` |
+| `--backend klt` request, decks and the fleet's collected output | `sim/<slug>/_build/fleet-<record-id>/` (scratch; what the record cites is copied into `corners/<record-id>/`) |
 | `--no-write` / `--sabotage` decks and logs | `<parent>/nowrite-…/` or `<parent>/sabotage-…/` (nothing under `corners/`) |
 | `selftest` grids | `<parent>/selftest-…/normal/` and `…/sabotaged/`, parent = `--workdir` or `sim/<slug>/_selftest/` |
 
@@ -298,6 +350,18 @@ when no run is active. Scaffolded repos git-ignore `sim/*/_build/` and
 `sim/*/_selftest/`. (Earlier versions reused one `_build/` / `_selftest/`
 directory for every run, and wrote disposable logs to `corners/_scratch/`;
 those leftovers can be deleted.)
+
+**Raw `klt sim` reports are bundled path-redacted.** `klt` names each
+unit's artifacts and the simulator binary by the generating worker's
+absolute path, so a report committed as evidence would publish that
+worker's home directory and checkout layout. `report.bundle_report`
+rewrites those paths (relative to the checkout, or the bare basename of
+anything outside it) before gzipping and returns the sha256 of the
+redacted bytes for the record to cite; a report that still names a home
+directory afterwards is refused, not bundled. Every bench bundles its raw
+reports through that one helper. Bundles committed before this convention
+keep their original bytes: records cite them by digest, and append-only
+evidence is never rewritten.
 
 `harness/` needs no third-party dependencies — everything above is Python
 standard library, so it runs the same way in a fresh agent container as on a

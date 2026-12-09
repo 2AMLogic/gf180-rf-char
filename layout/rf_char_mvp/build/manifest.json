@@ -1,21 +1,88 @@
 {
   "macro": "rf_char_block",
-  "pdk": "gf180mcuD (5LM, 11K Metal5, Option-B 2.0 fF/um^2 MIM)",
-  "outline_um": [
-    0.0,
-    0.0,
-    540.0,
-    560.0
+  "version": "v2",
+  "pdk_variant": "gf180mcuD",
+  "metal_stack": "5LM_11K_MIM_OptionB_2fF",
+  "include_ldmos": false,
+  "size_um": [
+    1400.0,
+    2200.0
   ],
-  "area_mm2": 0.3024,
-  "fits_run3_region_um": [
-    0.0,
-    0.0,
-    1748.0,
-    2100.0
-  ],
-  "gds_sha256": "032343d0bd1c964d318251d1994a2abb9525a6fc023df96a586d2b2a4ac86285",
-  "pin_count": 54,
+  "area_mm2": 3.08,
+  "gds_sha256": "07153ac1178b92f6aeb3fe3736a4afdc76fe871d4990dcb490c68074c6734e37",
+  "pin_count": 83,
+  "rf_dut_count": 98,
+  "families": {
+    "RF-L": {
+      "spirals": 6,
+      "cells": [
+        "rf_lc_l1_base",
+        "rf_lc_l2_t3p5",
+        "rf_lc_l3_t6p5",
+        "rf_lc_l4_w10",
+        "rf_lc_l5_w20",
+        "rf_lc_l6_s2"
+      ],
+      "keepout_um": 50.0
+    },
+    "RF-V": {
+      "duts": 5,
+      "vco": "rf_v_lc_vco",
+      "decap_pf": 80.0
+    },
+    "RF-TL": {
+      "lines": 8,
+      "k1_rings": 8,
+      "ref_rings": 1
+    },
+    "RF-SUB": {
+      "pairs": 8,
+      "spacings_um": [
+        50,
+        100,
+        200,
+        500
+      ]
+    },
+    "RF-T": {
+      "duts": 60,
+      "k1_rings": 12,
+      "ref_rings": 3,
+      "ldmos_gated": true
+    },
+    "RF-M": {
+      "duts": 2,
+      "sizes_um": [
+        "10x10",
+        "25x25"
+      ]
+    },
+    "RF-S": {
+      "duts": 4,
+      "decap_pf": 250.0
+    },
+    "RF-R": {
+      "duts": 5,
+      "types": [
+        "ppolyf_u",
+        "ppolyf_u_1k",
+        "npolyf_u",
+        "nplus_u",
+        "pplus_u"
+      ]
+    },
+    "RF-INFRA": {
+      "cbcm_blank_pair": 1,
+      "osc_mux_channels": 32
+    },
+    "DEF": {
+      "def_ms": 4,
+      "def_mc": 4,
+      "def_mim_um2": 3750,
+      "def_go_03v3_um2": 3750,
+      "def_go_06v0_um2": 3750
+    }
+  },
   "standalone_cells": [
     "def_ms_m2",
     "def_ms_m3",
@@ -29,31 +96,373 @@
     "ro21_3v3",
     "ro21_6v0",
     "cbcm_blank_pair",
-    "cbcm_mim_pair"
+    "cbcm_mim_pair",
+    "rf_lc_l1_base",
+    "rf_v_lc_vco",
+    "def_go_bank",
+    "rf_r_bank"
   ],
+  "subcells": {
+    "def_ms_m2": {
+      "cell": "def_ms_m2",
+      "metal": "m2",
+      "model": "rm2",
+      "runs": 71,
+      "length_nm": 2859600,
+      "pins_nm": {
+        "fp": [
+          3400,
+          3500
+        ],
+        "sp": [
+          6400,
+          3500
+        ],
+        "sn": [
+          51600,
+          3500
+        ],
+        "fn": [
+          54200,
+          3500
+        ]
+      }
+    },
+    "def_ms_m3": {
+      "cell": "def_ms_m3",
+      "metal": "m3",
+      "model": "rm3",
+      "runs": 71,
+      "length_nm": 2859600,
+      "pins_nm": {
+        "fp": [
+          3400,
+          3500
+        ],
+        "sp": [
+          6400,
+          3500
+        ],
+        "sn": [
+          51600,
+          3500
+        ],
+        "fn": [
+          54200,
+          3500
+        ]
+      }
+    },
+    "def_ms_m4": {
+      "cell": "def_ms_m4",
+      "metal": "m4",
+      "model": "rm4",
+      "runs": 71,
+      "length_nm": 2859600,
+      "pins_nm": {
+        "fp": [
+          3400,
+          3500
+        ],
+        "sp": [
+          6400,
+          3500
+        ],
+        "sn": [
+          51600,
+          3500
+        ],
+        "fn": [
+          54200,
+          3500
+        ]
+      }
+    },
+    "def_ms_m5": {
+      "cell": "def_ms_m5",
+      "metal": "m5",
+      "model": "tm11k",
+      "runs": 44,
+      "length_nm": 1779780,
+      "pins_nm": {
+        "fp": [
+          3400,
+          3500
+        ],
+        "sp": [
+          6400,
+          3500
+        ],
+        "sn": [
+          51600,
+          3500
+        ],
+        "fn": [
+          54200,
+          3500
+        ]
+      }
+    },
+    "def_mc_m2": {
+      "cell": "def_mc_m2",
+      "metal": "m2",
+      "fingers": 71,
+      "pins_nm": {
+        "af": [
+          3400,
+          3500
+        ],
+        "as": [
+          6400,
+          3500
+        ],
+        "bs": [
+          50600,
+          3500
+        ],
+        "bf": [
+          53600,
+          3500
+        ]
+      }
+    },
+    "def_mc_m3": {
+      "cell": "def_mc_m3",
+      "metal": "m3",
+      "fingers": 71,
+      "pins_nm": {
+        "af": [
+          3400,
+          3500
+        ],
+        "as": [
+          6400,
+          3500
+        ],
+        "bs": [
+          50600,
+          3500
+        ],
+        "bf": [
+          53600,
+          3500
+        ]
+      }
+    },
+    "def_mc_m4": {
+      "cell": "def_mc_m4",
+      "metal": "m4",
+      "fingers": 71,
+      "pins_nm": {
+        "af": [
+          3400,
+          3500
+        ],
+        "as": [
+          6400,
+          3500
+        ],
+        "bs": [
+          50600,
+          3500
+        ],
+        "bf": [
+          53600,
+          3500
+        ]
+      }
+    },
+    "def_mc_m5": {
+      "cell": "def_mc_m5",
+      "metal": "m5",
+      "fingers": 44,
+      "pins_nm": {
+        "af": [
+          3400,
+          3500
+        ],
+        "as": [
+          6400,
+          3500
+        ],
+        "bs": [
+          50600,
+          3500
+        ],
+        "bf": [
+          53600,
+          3500
+        ]
+      }
+    },
+    "rf_mim_bank": {
+      "cell": "rf_mim_bank",
+      "def_mim_area_um2": 3750,
+      "pins_nm": {
+        "vss": [
+          4000,
+          12000
+        ],
+        "mim10_top": [
+          4000,
+          33000
+        ],
+        "mim25_top": [
+          4000,
+          51000
+        ],
+        "def_mim_bot": [
+          4000,
+          64000
+        ],
+        "def_mim_top": [
+          4000,
+          76000
+        ]
+      }
+    },
+    "def_go_bank": {
+      "cell": "def_go_bank",
+      "def_go_area_um2_each": 3750
+    },
+    "ro21_3v3": {
+      "cell": "ro21_3v3",
+      "voltage_class": "3v3",
+      "stages": 21,
+      "pins_nm": {
+        "en": [
+          121200,
+          15800
+        ],
+        "out": [
+          118000,
+          11000
+        ],
+        "vdd": [
+          1000,
+          18400
+        ],
+        "vss": [
+          4000,
+          6000
+        ]
+      }
+    },
+    "ro21_6v0": {
+      "cell": "ro21_6v0",
+      "voltage_class": "6v0",
+      "stages": 21,
+      "pins_nm": {
+        "en": [
+          121200,
+          15800
+        ],
+        "out": [
+          118000,
+          11000
+        ],
+        "vdd": [
+          1000,
+          18400
+        ],
+        "vss": [
+          4000,
+          6000
+        ]
+      }
+    },
+    "cbcm_blank_pair": {
+      "cell": "cbcm_blank_pair",
+      "with_mim_dut": false,
+      "pins_nm": {
+        "fa": [
+          20860,
+          26000
+        ],
+        "sa": [
+          24060,
+          26000
+        ],
+        "fb": [
+          35260,
+          26000
+        ],
+        "sb": [
+          32060,
+          26000
+        ],
+        "phi1": [
+          8700,
+          26000
+        ],
+        "phi2": [
+          13500,
+          26000
+        ],
+        "vdd": [
+          1000,
+          18400
+        ],
+        "vss": [
+          4000,
+          6000
+        ]
+      }
+    },
+    "cbcm_mim_pair": {
+      "cell": "cbcm_mim_pair",
+      "with_mim_dut": true,
+      "pins_nm": {
+        "fa": [
+          20860,
+          26000
+        ],
+        "sa": [
+          24060,
+          26000
+        ],
+        "fb": [
+          35260,
+          26000
+        ],
+        "sb": [
+          32060,
+          26000
+        ],
+        "phi1": [
+          8700,
+          26000
+        ],
+        "phi2": [
+          13500,
+          26000
+        ],
+        "vdd": [
+          1000,
+          18400
+        ],
+        "vss": [
+          4000,
+          6000
+        ]
+      }
+    }
+  },
   "density_fill": {
     "extent_nm": [
       0,
       0,
-      540000,
-      560000
+      1400000,
+      2200000
     ],
     "density_pct": {
-      "COMP": 36.646,
-      "Poly2": 46.889,
-      "Metal1": 53.729,
-      "Metal2": 50.436,
-      "Metal3": 45.544,
-      "Metal4": 58.374,
-      "Metal5": 56.176
+      "COMP": 33.856,
+      "Poly2": 32.732,
+      "Metal1": 46.075,
+      "Metal2": 47.678,
+      "Metal3": 43.026,
+      "Metal4": 52.254,
+      "Metal5": 47.855
     }
-  },
-  "experiments_covered": [
-    "rf-infra (CBCM blank-vs-blank calibration pair on F1..S2 + driven GUARD + phase driver)",
-    "rf-cap (RF-M 10x10 um & 25x25 um Option-B MIM scaling pair + 1.25 pF CBCM DUT/ref pair on F3..S4)",
-    "rf-def-cap (DEF-MIM 3,750 um^2 isolated-bottom-plate section)",
-    "rf-def-met (DEF-MS 4-wire Kelvin serpentines & DEF-MC combs on Metal2..Metal5)",
-    "rf-t-3v (21-stage gate-enabled 3.3 V thin-oxide reference ring oscillator -> freq_counter.osc_in[1])",
-    "rf-t-6v (21-stage gate-enabled 6.0 V Dualgate reference ring oscillator -> freq_counter.osc_in[2])"
-  ]
+  }
 }

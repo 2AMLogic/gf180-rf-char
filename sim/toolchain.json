@@ -1,0 +1,12 @@
+{
+  "_comment": [
+    "Checked, not merely recorded, before any sim/harness point runs.",
+    "pdk_version is the first line of the variant's SOURCES file, which is",
+    "what pdk.Pdk.version reports and what the batch worker reports as its",
+    "pdk stamp text. ngspice_min_major is a floor: 46 replays every sibling",
+    "campaign (gf180-cryo-char sim/README.md); 47 is what the fleet runs."
+  ],
+  "pdk_version": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "ngspice_min_major": 46,
+  "python_min": "3.12"
+}

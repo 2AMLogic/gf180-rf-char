@@ -1,0 +1,7 @@
+.subckt rf_r_bank r_pp_a r_pp_b r_1k_a r_1k_b r_np_a r_np_b r_nd_a r_nd_b r_pd_a r_pd_b vdd vss
+Rr_pp r_pp_a r_pp_b vss ppolyf_u l=56u w=20u
+Rr_1k r_1k_a r_1k_b vss ppolyf_u_1k l=35u w=35u
+Rr_np r_np_a r_np_b vss npolyf_u l=60u w=20u
+Rr_nd r_nd_a r_nd_b vss nplus_u l=95u w=6u
+Rr_pd r_pd_a r_pd_b vdd pplus_u l=32u w=6u
+.ends

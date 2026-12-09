@@ -1,0 +1,83 @@
+{
+  "name": "def_arrays_def_ms",
+  "netlist": "def_ms.spice",
+  "description": "DEF-MS array readout: Is an open in one 3,750 um^2 serpentine section of a DEF-MS array distinguishable, through the 4-terminal force/sense bus, from a healthy section and from the Kelvin-short reference member (the residual every section reading carries)?",
+  "claim": "Across the mandated PVT matrix the DEF-MS readout described in the question is characterized. This is a simulation of measurability (above the selector floor, distinguishable from the on-die reference); it is not a claim about silicon or about PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "corners": [
+    "mos"
+  ],
+  "analyses": [
+    "op",
+    "dc Vcode 0 17 1"
+  ],
+  "measure": {
+    "def_ms_m1_off_i": "-i(vi_def_ms_m1)[17]",
+    "def_ms_m1_off_vsense": "v(bus_def_ms_m1_sp)[17] - v(bus_def_ms_m1_sn)[17]",
+    "def_ms_m1_ref_i": "-i(vi_def_ms_m1)[16]",
+    "def_ms_m1_ref_vsense": "v(bus_def_ms_m1_sp)[16] - v(bus_def_ms_m1_sn)[16]",
+    "def_ms_m1_healthy_i": "-i(vi_def_ms_m1)[0]",
+    "def_ms_m1_healthy_vsense": "v(bus_def_ms_m1_sp)[0] - v(bus_def_ms_m1_sn)[0]",
+    "def_ms_m1_open_i": "-i(vi_def_ms_m1)[1]",
+    "def_ms_m1_open_vsense": "v(bus_def_ms_m1_sp)[1] - v(bus_def_ms_m1_sn)[1]",
+    "def_ms_m2_off_i": "-i(vi_def_ms_m2)[17]",
+    "def_ms_m2_off_vsense": "v(bus_def_ms_m2_sp)[17] - v(bus_def_ms_m2_sn)[17]",
+    "def_ms_m2_ref_i": "-i(vi_def_ms_m2)[16]",
+    "def_ms_m2_ref_vsense": "v(bus_def_ms_m2_sp)[16] - v(bus_def_ms_m2_sn)[16]",
+    "def_ms_m2_healthy_i": "-i(vi_def_ms_m2)[0]",
+    "def_ms_m2_healthy_vsense": "v(bus_def_ms_m2_sp)[0] - v(bus_def_ms_m2_sn)[0]",
+    "def_ms_m2_open_i": "-i(vi_def_ms_m2)[1]",
+    "def_ms_m2_open_vsense": "v(bus_def_ms_m2_sp)[1] - v(bus_def_ms_m2_sn)[1]",
+    "def_ms_m3_off_i": "-i(vi_def_ms_m3)[17]",
+    "def_ms_m3_off_vsense": "v(bus_def_ms_m3_sp)[17] - v(bus_def_ms_m3_sn)[17]",
+    "def_ms_m3_ref_i": "-i(vi_def_ms_m3)[16]",
+    "def_ms_m3_ref_vsense": "v(bus_def_ms_m3_sp)[16] - v(bus_def_ms_m3_sn)[16]",
+    "def_ms_m3_healthy_i": "-i(vi_def_ms_m3)[0]",
+    "def_ms_m3_healthy_vsense": "v(bus_def_ms_m3_sp)[0] - v(bus_def_ms_m3_sn)[0]",
+    "def_ms_m3_open_i": "-i(vi_def_ms_m3)[1]",
+    "def_ms_m3_open_vsense": "v(bus_def_ms_m3_sp)[1] - v(bus_def_ms_m3_sn)[1]",
+    "def_ms_m4_off_i": "-i(vi_def_ms_m4)[17]",
+    "def_ms_m4_off_vsense": "v(bus_def_ms_m4_sp)[17] - v(bus_def_ms_m4_sn)[17]",
+    "def_ms_m4_ref_i": "-i(vi_def_ms_m4)[16]",
+    "def_ms_m4_ref_vsense": "v(bus_def_ms_m4_sp)[16] - v(bus_def_ms_m4_sn)[16]",
+    "def_ms_m4_healthy_i": "-i(vi_def_ms_m4)[0]",
+    "def_ms_m4_healthy_vsense": "v(bus_def_ms_m4_sp)[0] - v(bus_def_ms_m4_sn)[0]",
+    "def_ms_m4_open_i": "-i(vi_def_ms_m4)[1]",
+    "def_ms_m4_open_vsense": "v(bus_def_ms_m4_sp)[1] - v(bus_def_ms_m4_sn)[1]",
+    "def_ms_m5_off_i": "-i(vi_def_ms_m5)[17]",
+    "def_ms_m5_off_vsense": "v(bus_def_ms_m5_sp)[17] - v(bus_def_ms_m5_sn)[17]",
+    "def_ms_m5_ref_i": "-i(vi_def_ms_m5)[16]",
+    "def_ms_m5_ref_vsense": "v(bus_def_ms_m5_sp)[16] - v(bus_def_ms_m5_sn)[16]",
+    "def_ms_m5_healthy_i": "-i(vi_def_ms_m5)[0]",
+    "def_ms_m5_healthy_vsense": "v(bus_def_ms_m5_sp)[0] - v(bus_def_ms_m5_sn)[0]",
+    "def_ms_m5_open_i": "-i(vi_def_ms_m5)[1]",
+    "def_ms_m5_open_vsense": "v(bus_def_ms_m5_sp)[1] - v(bus_def_ms_m5_sn)[1]"
+  },
+  "options": [
+    "abstol=1e-14",
+    "gmin=1e-12",
+    "reltol=1e-6"
+  ],
+  "checks": {},
+  "evidence": {
+    "record_kind": "characterization",
+    "data_provenance": "simulated: ngspice dc sweep of the layout generator's schematic netlist (layout/def_arrays/build/def_arrays.spice, klt lvs-matched to GDS; defects injected by sim/benches/def_arrays/render.py) through klt sim on the batch fleet, GF180MCU-D open_pdks f6eeac7",
+    "structure_id": "DEF-MS",
+    "question": "Is an open in one 3,750 um^2 serpentine section of a DEF-MS array distinguishable, through the 4-terminal force/sense bus, from a healthy section and from the Kelvin-short reference member (the residual every section reading carries)?",
+    "on_die_reference": "member 16 of every serpentine bank: the same four attach stubs joined by a plain strap (the Kelvin short); its 4-terminal reading is the residual resistance every section reading carries. The open-bus code is the global floor.",
+    "claim_scope": "measurability",
+    "notes": [
+      "4-terminal reading: V_DD in series with 100 kOhm drives bus_fp, bus_fn returns to 0 V, the sense lines bus_sp / bus_sn sit behind 1 GOhm voltmeters. <cell>_<code>_i is the force current (A, positive into the array) and _vsense the sense voltage v(bus_sp) - v(bus_sn); the section resistance is _vsense / _i (post-processing: a record has the two columns).",
+      "Codes: healthy = section 0, open = section 1 with its serpentine body replaced by 1 TOhm, ref = member 16 (Kelvin short: the four stubs joined), off = open-bus code (no path: force current is the selector floor).",
+      "Solver floor: gmin = 1e-12 S, so off_i (the open-bus force current) is gmin x V_DD-limited and is reported as such, not as a leakage measurement.",
+      "The marked Metal2 lead resistors (rm2 at 2 um x 0.4 um) sit in the force legs, outside the sense taps, so they appear in neither the healthy nor the Kelvin-short sense reading."
+    ]
+  }
+}

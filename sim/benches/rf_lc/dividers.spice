@@ -1,0 +1,94 @@
+* sim/benches/rf_lc/dividers.spice -- prescaler and ripple-divider subcircuits.
+* Circuit body fragment (no title line, no .control/.end); included by the
+* rf_lc bench tops. Every parameter referenced here is defined at the top
+* level of the including file before the .include (ngspice resolves the
+* subcircuit bodies at expansion time).
+*
+* CML divide-by-2 (master/slave latches; the steering and latch pairs are
+* twice the sample pair's width so the latch holds through a slow clock edge)
+* in nfet_03v3 ahead of a CMOS
+* level converter and a ripple chain of transmission-gate T flip-flops,
+* per spec/structure-map.md item 3 ("CML /4 first stage in nfet_03v3 ahead of
+* the ripple divider"). This bench checks that the chain is *measurable*;
+* it makes no claim about silicon or PDK model accuracy.
+
+.subckt cml_latch d db q qb clk clkb vdd vss
+Itail nt vss {i_cml}
+Xck_s ns clk nt vss nfet_03v3 w='2*w_cml' l=ln_cml nf=4
+Xck_l nl clkb nt vss nfet_03v3 w='2*w_cml' l=ln_cml nf=4
+Xd1  q  db ns vss nfet_03v3 w=w_cml l=ln_cml nf=4
+Xd2  qb d  ns vss nfet_03v3 w=w_cml l=ln_cml nf=4
+Xx1  q  qb nl vss nfet_03v3 w='2*w_cml' l=ln_cml nf=4
+Xx2  qb q  nl vss nfet_03v3 w='2*w_cml' l=ln_cml nf=4
+Rl1 q  vdd {r_cml}
+Rl2 qb vdd {r_cml}
+.ends cml_latch
+
+.subckt cml_div2 outp outm clk clkb vdd vss
+Xmst outm outp qm qbm clk clkb vdd vss cml_latch
+Xslv qm qbm outp outm clkb clk vdd vss cml_latch
+.ends cml_div2
+
+* Differential (CML-level, common mode near vdd) to CMOS converter: NMOS
+* source followers level-shift the inputs down by V_gs, an NMOS pair with a
+* PMOS mirror load (the pull-up keeps it out of the all-zero operating point
+* an NMOS-mirror load admits) saturates, then two inverters.
+.subckt cml2cmos inp inm out vdd vss
+Iref vdd vb_c {i_conv}
+Xnr vb_c vb_c vss vss nfet_03v3 w=w_conv_m l=l_conv
+Xsf1 vdd inp sfp vss nfet_03v3 w=w_conv l=l_conv
+Xsf2 vdd inm sfm vss nfet_03v3 w=w_conv l=l_conv
+Xsi1 sfp vb_c vss vss nfet_03v3 w=w_conv_m l=l_conv
+Xsi2 sfm vb_c vss vss nfet_03v3 w=w_conv_m l=l_conv
+Xnt ns vb_c vss vss nfet_03v3 w=w_conv_m l=l_conv
+Xn1 n1 sfp ns vss nfet_03v3 w=w_conv l=l_conv
+Xn2 n2 sfm ns vss nfet_03v3 w=w_conv l=l_conv
+Xmp1 n1 n1 vdd vdd pfet_03v3 w='2*w_conv_m' l=l_conv
+Xmp2 n2 n1 vdd vdd pfet_03v3 w='2*w_conv_m' l=l_conv
+Xinv1 n2 n3 vdd vss cmos_inv
+Xinv2 n3 out vdd vss cmos_inv
+.ends cml2cmos
+
+.subckt cmos_inv a y vdd vss
+Xn y a vss vss nfet_03v3 w=w_inv l=l_inv
+Xp y a vdd vdd pfet_03v3 w='2*w_inv' l=l_inv
+.ends cmos_inv
+
+.subckt tg in out en enb vdd vss
+Xn in en  out vss nfet_03v3 w=w_tg l=l_inv
+Xp in enb out vdd pfet_03v3 w='2*w_tg' l=l_inv
+.ends tg
+
+* T flip-flop (toggles on the falling clock edge): two transmission-gate
+* latches, each with a two-inverter hold loop; D is wired to Q.
+.subckt tff clk q qb vdd vss
+Xckb clk clkb vdd vss cmos_inv
+Xtm  q  nm clk  clkb vdd vss tg
+Xim  nm mi vdd vss cmos_inv
+Ximh mi mh vdd vss cmos_inv
+Xtmh mh nm clkb clk vdd vss tg
+Xts  mi ns clkb clk vdd vss tg
+Xis  ns qb vdd vss cmos_inv
+Xish qb q vdd vss cmos_inv
+Xtsh q  ns clk  clkb vdd vss tg
+.ends tff
+
+* Ripple chain of `n_tff` T flip-flops: `div_out` toggles at clk_in / 2^n.
+.subckt ripple_div clk_in div_out vdd vss
+Xt0 clk_in t0q t0qb vdd vss tff
+Xt1 t0q t1q t1qb vdd vss tff
+Xt2 t1q t2q t2qb vdd vss tff
+Xt3 t2q t3q t3qb vdd vss tff
+Xt4 t3q t4q t4qb vdd vss tff
+Xt5 t4q t5q t5qb vdd vss tff
+Xt6 t5q t6q t6qb vdd vss tff
+Xt7 t6q div_out t7qb vdd vss tff
+.ends ripple_div
+
+* Full readout path behind the tank: CML /4, CMOS conversion, ripple /256.
+.subckt readout_chain vop von div_out vdd vss
+Xdiv1 d1p d1m vop von vdd vss cml_div2
+Xdiv2 d2p d2m d1p d1m vdd vss cml_div2
+Xcvt d2p d2m cmos_ck vdd vss cml2cmos
+Xrip cmos_ck div_out vdd vss ripple_div
+.ends readout_chain
