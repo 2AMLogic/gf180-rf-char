@@ -123,6 +123,20 @@ every envelope and extracted netlist in the record's bundle.
   charge (24 `rf-t-10v` CBCM cells; 1.42 – 5.69× in ring `Δt_d`). Which instantiation represents the drawn PCell group is an open model
   question (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`, Q4); the `rf-t-10v` `C̄_gg` and
   `fT,qs` rows are representation-dependent.
+- **Recorded negative results (operator ruling 2026-12-09; `DR-0003` "Recorded result").**
+  (1) The DC Kelvin force path resolves `gm,sat` only at `≲ 0.1 mA`-class
+  currents, so no Q1 budget (`10 / 40 / 330 mA`) is reachable; on the
+  DUT-intrinsic bench `fT,qs` is resolved for 35 of 84 DUTs at nominal and 22 of
+  84 at every corner. (2) `|ΔC_route,sys|` is `4.68 – 100.19 fF` on 84 of 84
+  CBCM cells against the `1 fF` target: the DUT branch draws a `Via1`, `Metal1`
+  gate bus and poly pads the reference stub lacks. Both are characterizations of
+  the drawn structures, not capability claims; redesigns are separate issues.
+- The `rf-t-3v` / `rf-t-6v` post-layout ring delay delta (`+3.2 – 1127.4 ps`) is
+  load-proportional and not a gate-capacitance effect; the extracted DUT cards
+  carry layout `AS/AD/PS/PD` that the schematic card lacks (candidate cause, not
+  isolated; `DR-0003` Q4).
+- CBCM verdicts exclude the `I_leak,err / (V_DD · f)` floor term (`0.0485 fF` per
+  nA at `3.3 V`, `6.25 MHz`); read a `yes` as qualified before that term.
 - For `rf-t-nvt` the extraction binds the drawn native device to the default
   flavour (`nfet_03v3`, klayout-tools#9443). `klt pex` reports it as a
   `model_set` mismatch; the interconnect terms are read with that caveat, and no
