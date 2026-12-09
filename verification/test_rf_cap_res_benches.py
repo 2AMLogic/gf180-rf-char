@@ -11,6 +11,7 @@ same C(V) as the PDK compact model it replaces (one local ngspice run).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -299,4 +300,35 @@ def test_moscap_charge_form_matches_the_pdk_compact_model() -> None:
     plateau = caps["charge"][len(biases) - 1]
     assert 3.8e-13 < plateau < 4.1e-13, (
         f"3.3 V 10x10 plateau near 3.98 fF/um^2, got {plateau:.3e} F"
+    )
+
+
+# The newest record of each bench: the one spec/0004 cites.
+_CITED_RECORDS = {
+    "rf_m": "20261207-235416-cf74021",
+    "rf_s": "20261207-235821-9952f70",
+    "rf_r": "20261208-011257-076322f",
+    "cbcm_floor": "20261208-012003-bff1a21",
+}
+
+
+@pytest.mark.parametrize("experiment", sorted(_CITED_RECORDS))
+def test_record_manifests_are_the_frozen_copies(experiment: str) -> None:
+    """A record's inputs are its frozen manifest; the committed one may differ
+    only inside ``evidence`` (the schema remap made after the runs, disclosed
+    in spec/0004). Any other edit makes the record stale: run the bench again
+    with ``--supersedes``, never edit the record."""
+    rid = _CITED_RECORDS[experiment]
+    base = BENCH_DIR / experiment
+    record = (base / "records" / f"{rid}.md").read_text(encoding="utf-8")
+    match = re.search(r"\*\*Manifest SHA-256\*\*: `([0-9a-f]{64})`", record)
+    assert match, f"{experiment}: record states no manifest SHA"
+    frozen_path = base / "corners" / rid / "frozen" / "tb.json"
+    assert hashlib.sha256(frozen_path.read_bytes()).hexdigest() == match.group(1)
+    frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
+    committed = json.loads((base / "testbench" / "tb.json").read_text(encoding="utf-8"))
+    frozen.pop("evidence", None)
+    committed.pop("evidence", None)
+    assert frozen == committed, (
+        f"{experiment}: tb.json changed outside `evidence` since {rid}; run the bench again"
     )
