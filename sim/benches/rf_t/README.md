@@ -126,8 +126,10 @@ every envelope and extracted netlist in the record's bundle.
 - **Recorded negative results (operator ruling 2026-12-09; `DR-0003` "Recorded result").**
   (1) The DC Kelvin force path resolves `gm,sat` only at `≲ 0.1 mA`-class
   currents, so no Q1 budget (`10 / 40 / 330 mA`) is reachable; on the
-  DUT-intrinsic bench `fT,qs` is resolved for 35 of 84 DUTs at nominal and 22 of
-  84 at every corner. (2) `|ΔC_route,sys|` is `4.68 – 100.19 fF` on 84 of 84
+  DUT-intrinsic bench `I_D` is in budget at `V_gs = V_ds = 3.3 V` for 35 of 84
+  DUTs at nominal and 22 of 84 at every corner; `fT,qs` is published for 30 of
+  the 35 at nominal (five `rf-t-10v` DUTs have a sub-floor `C̄_gg`) and no
+  per-corner `fT,qs` is formed. (2) `|ΔC_route,sys|` is `4.68 – 100.19 fF` on 84 of 84
   CBCM cells against the `1 fF` target: the DUT branch draws a `Via1`, `Metal1`
   gate bus and poly pads the reference stub lacks. Both are characterizations of
   the drawn structures, not capability claims; redesigns are separate issues.
@@ -235,7 +237,8 @@ Findings the records state:
   none of them are published measurements. The budget is a proposal awaiting
   an EE decision record (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`).
 - `fT,qs = gm,sat / (2π C̄_gg)` at `V_gs = V_ds = 3.3 V` is published for the
-  in-budget DUTs only. It is a quasi-static proxy, never `fT`; the companion
+  in-budget DUTs whose `C̄_gg` is above the CBCM floor only. Sub-`3.3 V` readings
+  (including 13 points at `≤ 0.1 mA`) are in `records/<id>.json`, not the `.md` tables. It is a quasi-static proxy, never `fT`; the companion
   conversion factor `C_gg,sat / C̄_gg` is tabulated per DUT.
 - The two-stage ring decomposition `Δt_d = Δt_stage,load + δt_slew` holds within
   the measurement residual for light loads; above roughly 1 ns of `Δt_d` the
