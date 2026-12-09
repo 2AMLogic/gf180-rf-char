@@ -130,9 +130,11 @@
   },
   "evidence": {
     "record_kind": "corner-matrix",
+    "structure_id": "RF-M",
+    "question": "What charge-averaged capacitance (I_DUT - I_REF)/(V_DD*f_CBCM) does the RF-M CBCM readout return for the 10x10 and 25x25 um option-B MIM DUTs over PVT, and is it measurable above the branch leakage and offset terms?",
+    "on_die_reference": "matched no-DUT CBCM branch (branch b); cross-checked in simulation by an isolated slow-ramp quasi-static copy and a static held-level copy of each DUT",
+    "claim_scope": "measurability",
     "extra": {
-      "Structure": "RF-M (rf-cap): cap_mim_2f0_m4m5_noshield 10x10 um and 25x25 um",
-      "On-die reference": "matched no-DUT CBCM branch (branch b); cross-checked in simulation by an isolated slow-ramp quasi-static copy and a static held-level copy of each DUT",
       "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz, 40 ns phases, 40 ns dead times",
       "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
     },

@@ -4,11 +4,9 @@
 own subckt-call netlist, and the foundry `gf180mcu.lvs` runset against the flat
 M/R netlist with open/short fault-injection controls.
 
-`klt lvs` is a known mismatch today: its gf180mcu extraction deck does not
-declare `npolyf_u`, `nplus_u` or `pplus_u` (2AMLogic/klayout-tools#9403), so the
-check asserts that every declared class matches to the last device and that the
-unmatched classes are exactly those three. The foundry runset, which declares
-all five, must match outright and must flag a shorted DUT and a cut lead.
+`klt lvs` must match outright on every cell (its gf180mcu deck declares all five
+resistor classes since 2AMLogic/klayout-tools#9403 was fixed). The foundry runset
+must also match and must flag a shorted DUT and a cut lead.
 
     python3 layout/rf_passives/verify.py            # regenerate, then check
 """
@@ -158,10 +156,6 @@ def check_drc(build_dir: Path, names: list[str]) -> dict:
     return results
 
 
-#: Resistor classes the `klt` gf180mcu extraction deck does not declare yet
-#: (2AMLogic/klayout-tools#9403); the foundry deck below covers them.
-KLT_UNDECLARED_CLASSES = {"NPOLYF_U", "NPLUS_U", "PPLUS_U"}
-
 #: Foundry LVS runset shipped with the PDK (open_pdks gf180mcuD).
 NATIVE_LVS_DECK = Path(
     os.environ.get("GF180MCUD_PDK", Path.home() / ".ciel" / "gf180mcuD")
@@ -169,13 +163,14 @@ NATIVE_LVS_DECK = Path(
 
 
 def check_klt_lvs(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
-    """`klt lvs` against the subckt-call netlist.
+    """`klt lvs` against the subckt-call netlist: a plain match is the only acceptable
+    outcome, with every device class matched to the last device.
 
-    Today the result is a mismatch whose only cause is the deck gap above, so the
-    check asserts exactly that: every class the deck declares matches to the last
-    device, and the unmatched reference classes are the undeclared ones. When the
-    deck declares them the status becomes `match` and this fails loudly, prompting
-    the strict form.
+    The gf180mcu extraction deck declares all five resistor classes since
+    2AMLogic/klayout-tools#9403 was fixed; before that the full cell was a
+    mismatch whose only cause was the missing `npolyf_u`, `nplus_u` and `pplus_u`
+    classes (the superseded verdict is in this file's git history and the
+    README).
     """
     rep = run_klt(
         ["lvs", "-"], request=lvs_request(gds, spice, top, pins), codes=(0, 3)
@@ -184,32 +179,15 @@ def check_klt_lvs(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
         row["class"].upper(): (row["layout_devices"], row["reference_devices"])
         for row in rep["device_parameter_coverage"]
     }
-    if not (
-        set(KLT_UNDECLARED_CLASSES) & {c for c, (_l, r) in per_class.items() if r > 0}
-    ):
-        # nothing undeclared on the reference side (the reduced `*_lvs` cells): a
-        # plain match is the only acceptable outcome
-        if rep["status"] != "match" or rep["error_count"] != 0:
-            raise AssertionError(
-                f"klt lvs: {top} status {rep['status']}, errors {rep['error_count']}"
-            )
-        return {"status": "match", "counts": rep["counts"], "per_class": per_class}
-    # the full cell: the mismatch must be explained by the undeclared classes alone
-    problems = [
+    unmatched = [
         f"{cls}: layout {lay}, reference {ref}"
         for cls, (lay, ref) in per_class.items()
-        if cls not in KLT_UNDECLARED_CLASSES and not (lay == ref and lay > 0)
+        if lay != ref
     ]
-    undeclared = sorted(
-        cls
-        for cls, (lay, ref) in per_class.items()
-        if cls in KLT_UNDECLARED_CLASSES and ref > 0
-    )
-    if problems:
-        raise AssertionError(f"klt lvs: declared classes do not match: {problems}")
-    if undeclared != sorted(KLT_UNDECLARED_CLASSES):
+    if rep["status"] != "match" or rep["error_count"] != 0 or unmatched:
         raise AssertionError(
-            f"klt lvs: undeclared classes on the reference side: {undeclared}"
+            f"klt lvs: {top} status {rep['status']}, errors {rep['error_count']}, "
+            f"unmatched classes {unmatched}"
         )
     return {
         "status": rep["status"],
@@ -218,8 +196,6 @@ def check_klt_lvs(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
         "per_class": {
             c: {"layout": l, "reference": r} for c, (l, r) in sorted(per_class.items())
         },
-        "blocked_by": "2AMLogic/klayout-tools#9403",
-        "undeclared_classes": undeclared,
     }
 
 

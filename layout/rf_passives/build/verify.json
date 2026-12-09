@@ -1,7 +1,7 @@
 {
   "gds_sha256": {
-    "rf_r": "d24d888a60253fbe1630f2f12148d5cd7449f996dec2189561f85643ca85913e",
-    "rf_r_lvs": "d918b30db0056d1108f221421bf4510c51e4d23d664613d79c53d13a8d8ac603"
+    "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
+    "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06"
   },
   "deterministic": true,
   "cob": {
@@ -22,18 +22,18 @@
   },
   "klt_lvs": {
     "rf_r": {
-      "status": "mismatch",
-      "error_count": 20,
+      "status": "match",
+      "error_count": 0,
       "counts": {
         "nets": {
-          "layout": 29,
+          "layout": 32,
           "reference": 32,
-          "matched": 24
+          "matched": 32
         },
         "devices": {
-          "layout": 27,
+          "layout": 30,
           "reference": 30,
-          "matched": 21
+          "matched": 30
         },
         "pins": {
           "layout": 23,
@@ -47,11 +47,11 @@
           "reference": 9
         },
         "NPLUS_U": {
-          "layout": 0,
+          "layout": 1,
           "reference": 1
         },
         "NPOLYF_U": {
-          "layout": 0,
+          "layout": 1,
           "reference": 1
         },
         "PFET": {
@@ -59,7 +59,7 @@
           "reference": 9
         },
         "PPLUS_U": {
-          "layout": 0,
+          "layout": 1,
           "reference": 1
         },
         "PPOLYF_U": {
@@ -74,16 +74,11 @@
           "layout": 7,
           "reference": 7
         }
-      },
-      "blocked_by": "2AMLogic/klayout-tools#9403",
-      "undeclared_classes": [
-        "NPLUS_U",
-        "NPOLYF_U",
-        "PPLUS_U"
-      ]
+      }
     },
     "rf_r_lvs": {
       "status": "match",
+      "error_count": 0,
       "counts": {
         "nets": {
           "layout": 20,
@@ -102,26 +97,26 @@
         }
       },
       "per_class": {
-        "NFET": [
-          6,
-          6
-        ],
-        "PFET": [
-          6,
-          6
-        ],
-        "PPOLYF_U": [
-          1,
-          1
-        ],
-        "PPOLYF_U_1K": [
-          1,
-          1
-        ],
-        "RM2": [
-          4,
-          4
-        ]
+        "NFET": {
+          "layout": 6,
+          "reference": 6
+        },
+        "PFET": {
+          "layout": 6,
+          "reference": 6
+        },
+        "PPOLYF_U": {
+          "layout": 1,
+          "reference": 1
+        },
+        "PPOLYF_U_1K": {
+          "layout": 1,
+          "reference": 1
+        },
+        "RM2": {
+          "layout": 4,
+          "reference": 4
+        }
       }
     }
   },

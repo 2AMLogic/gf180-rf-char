@@ -53,8 +53,9 @@ def test_standalone_cells_are_drc_clean(verify_report: dict) -> None:
 
 
 def test_klt_lvs(verify_report: dict) -> None:
-    """The reduced cell matches outright; the full cell is blocked only by the three
-    resistor classes `klt`'s deck does not declare (2AMLogic/klayout-tools#9403)."""
+    """Both cells match outright under `klt lvs`, every device class to the last
+    device (the deck declares all five resistor classes since
+    2AMLogic/klayout-tools#9403 was fixed)."""
     reduced = verify_report["klt_lvs"]["rf_r_lvs"]
     assert reduced["status"] == "match"
     assert reduced["counts"]["devices"] == {
@@ -63,15 +64,12 @@ def test_klt_lvs(verify_report: dict) -> None:
         "matched": 18,
     }
     full = verify_report["klt_lvs"]["rf_r"]
-    assert (
-        full["status"] == "mismatch"
-        and full["blocked_by"] == "2AMLogic/klayout-tools#9403"
-    )
-    assert full["undeclared_classes"] == ["NPLUS_U", "NPOLYF_U", "PPLUS_U"]
+    assert full["status"] == "match" and full["error_count"] == 0
+    assert "blocked_by" not in full and "undeclared_classes" not in full
+    for cls in ("NPLUS_U", "NPOLYF_U", "PPLUS_U"):
+        assert full["per_class"][cls] == {"layout": 1, "reference": 1}, cls
     for cls, counts in full["per_class"].items():
-        if cls not in full["undeclared_classes"]:
-            assert counts["layout"] == counts["reference"] > 0, cls
-    assert full["per_class"]["NPOLYF_U"] == {"layout": 0, "reference": 1}
+        assert counts["layout"] == counts["reference"] > 0, cls
 
 
 def test_foundry_lvs_matches_with_fault_controls(verify_report: dict) -> None:

@@ -184,16 +184,16 @@
           52500
         ],
         "density_pct": {
-          "COMP": 28.087,
-          "Poly2": 42.754,
-          "Metal1": 49.089,
-          "Metal2": 47.423,
-          "Metal3": 52.093,
-          "Metal4": 57.299,
-          "Metal5": 57.299
+          "COMP": 22.118,
+          "Poly2": 34.92,
+          "Metal1": 55.15,
+          "Metal2": 52.505,
+          "Metal3": 55.047,
+          "Metal4": 62.779,
+          "Metal5": 62.779
         }
       },
-      "gds_sha256": "d24d888a60253fbe1630f2f12148d5cd7449f996dec2189561f85643ca85913e",
+      "gds_sha256": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
       "outline_nm": [
         -21500,
         -150100,
@@ -303,16 +303,16 @@
           52500
         ],
         "density_pct": {
-          "COMP": 25.102,
-          "Poly2": 45.183,
-          "Metal1": 47.838,
-          "Metal2": 48.803,
-          "Metal3": 53.851,
-          "Metal4": 54.752,
-          "Metal5": 54.752
+          "COMP": 17.396,
+          "Poly2": 35.119,
+          "Metal1": 54.528,
+          "Metal2": 54.059,
+          "Metal3": 59.487,
+          "Metal4": 60.883,
+          "Metal5": 60.883
         }
       },
-      "gds_sha256": "d918b30db0056d1108f221421bf4510c51e4d23d664613d79c53d13a8d8ac603",
+      "gds_sha256": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06",
       "outline_nm": [
         -21500,
         -93100,

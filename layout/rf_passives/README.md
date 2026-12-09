@@ -39,12 +39,12 @@ pytest -q verification/test_rf_passives_layout.py
 `build/verify.json`:
 
 - `drc`: `klt drc --deck gf180mcu`, 0 violations on each standalone cell.
-- `klt_lvs`: against the subckt-call netlist. `rf_r_lvs` matches outright. `rf_r`
-  is a mismatch whose only cause is that `klt`'s `gf180mcu` extraction deck does
-  not declare `npolyf_u`, `nplus_u` or `pplus_u`
+- `klt_lvs`: against the subckt-call netlist; both `rf_r_lvs` and `rf_r` match
+  outright, every device class to the last device. This supersedes the earlier
+  recorded verdict, where `rf_r` was a mismatch caused only by `klt`'s `gf180mcu`
+  extraction deck not declaring `npolyf_u`, `nplus_u` or `pplus_u`
   ([2AMLogic/klayout-tools#9403](https://github.com/2AMLogic/klayout-tools/issues/9403));
-  the check asserts every declared class matches and the undeclared ones are
-  exactly those three.
+  that issue is fixed upstream, so the check is now the strict form.
 - `native_lvs`: the foundry `gf180mcu.lvs` runset of the PDK (which declares all
   five) against the flat `M`/`R` netlist `build/*.lvs.spice`: match on both cells,
   and a shorted DUT or a cut CBCM lead turns it into a mismatch.

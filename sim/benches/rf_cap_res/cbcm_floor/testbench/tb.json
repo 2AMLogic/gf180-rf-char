@@ -49,9 +49,19 @@
   },
   "evidence": {
     "record_kind": "corner-matrix",
+    "structure_id": "RF-INFRA",
+    "question": "What is the 3 sigma local-mismatch term of the CBCM qualification floor, dC_err = (I_A - I_B)/(V_DD*f_CBCM), of the blank-vs-blank pair of the rf_cap_res CBCM cell at the pinned 6.25 MHz cbcm_drive ceiling?",
+    "on_die_reference": "the pair is itself the on-die reference; it qualifies the DUT branches of rf_m, rf_s and rf_r",
+    "claim_scope": "measurability",
+    "monte_carlo": {
+      "n": 128,
+      "controls": 3,
+      "seed": 1001,
+      "vary": "mismatch",
+      "measurement": "dc_err",
+      "convention": "128 local-mismatch samples per process corner at 27 C and 3.3 V, seeds 1001..1128 (setseed before the circuit is sourced; sw_stat_global=0, sw_stat_mismatch=1), plus 3 mismatch-off control samples per corner (seeds 0..2); sigma is the sample standard deviation over the 128 samples and is reported as 3 sigma"
+    },
     "extra": {
-      "Structure": "CBCM blank-vs-blank pair (RF-INFRA reference cell used by RF-M, RF-S and RF-R)",
-      "On-die reference": "the pair is itself the on-die reference; it qualifies the DUT branches of rf_m, rf_s and rf_r",
       "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz",
       "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600): one seeded deck per sample, setseed before the circuit is sourced"
     },

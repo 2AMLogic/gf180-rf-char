@@ -303,9 +303,11 @@
   },
   "evidence": {
     "record_kind": "corner-matrix",
+    "structure_id": "RF-R",
+    "question": "What charge-averaged parasitic capacitance does the RF-R CBCM readout return for each of the five unsalicided resistor DUTs over PVT, and does the 4-terminal Kelvin copy resolve R and the model heads (< 2%) on the same die?",
+    "on_die_reference": "matched no-DUT CBCM branch (branch b) and the Kelvin bus short; cross-checked in simulation by an isolated slow-ramp quasi-static copy and a static held-level copy of each DUT",
+    "claim_scope": "measurability",
     "extra": {
-      "Structure": "RF-R (rf-r): npolyf_u, ppolyf_u, ppolyf_u_1k, nplus_u, pplus_u (one ~1 kohm DUT each)",
-      "On-die reference": "matched no-DUT CBCM branch (branch b) and the Kelvin bus short; cross-checked in simulation by an isolated slow-ramp quasi-static copy and a static held-level copy of each DUT",
       "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz, 40 ns phases, 40 ns dead times",
       "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
     },

@@ -293,9 +293,11 @@
   },
   "evidence": {
     "record_kind": "corner-matrix",
+    "structure_id": "RF-S",
+    "question": "What charge-averaged capacitance does the RF-S CBCM readout return for the 3.3 V and 6.0 V MOSCAP DUTs at V_b = 0 over PVT, and does the V_b decoupling bank hold the bias-node ripple within delta_Vb <= 1% of V_DD?",
+    "on_die_reference": "matched no-DUT CBCM branch per oxide (b3, b6); ideal-bias copy of the largest DUT (n3_25i) for the decoupling shortfall; slow-ramp quasi-static and static held-level copies",
+    "claim_scope": "measurability",
     "extra": {
-      "Structure": "RF-S (rf-cap): cap_nmos_03v3 and cap_nmos_06v0, 10x10 and 25x25 um, plus the V_b MIM decoupling bank",
-      "On-die reference": "matched no-DUT CBCM branch per oxide (b3, b6); ideal-bias copy of the largest DUT (n3_25i) for the decoupling shortfall; slow-ramp quasi-static and static held-level copies",
       "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz, 40 ns phases, 40 ns dead times",
       "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
     },

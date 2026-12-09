@@ -58,7 +58,9 @@ def test_experiment_is_a_valid_harness_testbench(experiment: str) -> None:
     )
     assert tuple(tb.temperatures_c) == expected_temps
     assert tb.evidence.record_kind == "corner-matrix"
-    assert "reference" in " ".join(tb.evidence.extra).lower()
+    assert tb.evidence.structure_id.strip() and tb.evidence.question.strip()
+    assert tb.evidence.on_die_reference.strip(), "every structure ships its on-die reference"
+    assert (tb.evidence.monte_carlo is not None) == (experiment == bench.FLOOR)
     assert tb.checks, "a corner-matrix record needs at least one executable limit"
     assert "win_cycles" in tb.checks, (
         "the window-alignment self-check guards a silently skipped tran"

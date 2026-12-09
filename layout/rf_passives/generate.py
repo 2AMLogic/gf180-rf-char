@@ -402,8 +402,9 @@ def flat_lvs_netlist(top: str, pins: list[str], elements: list[tuple]) -> list[s
 # ---------------------------------------------------------------------------
 # 5. RF-R cell
 # ---------------------------------------------------------------------------
-#: `rf_r_lvs`: the same cell with only the resistor classes `klt`'s gf180mcu deck
-#: declares (2AMLogic/klayout-tools#9403), so `klt lvs` can match it outright.
+#: `rf_r_lvs`: the same cell with only the `ppolyf_u` resistors (the classes `klt`'s
+#: gf180mcu deck declared before 2AMLogic/klayout-tools#9403 was fixed); kept as a
+#: reduced second LVS case.
 RF_R_KLT_DUTS = {k: v for k, v in RF_R_DUTS.items() if k in ("ppolyf", "ppolyf1k")}
 
 
