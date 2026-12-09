@@ -36,7 +36,7 @@
 * sm141064.spice and the corner factor is the PDK's own cap_nmos_*_corner.
 * ln cosh(x) is written |x| + ln(1 + exp(-2|x|)) - ln 2 so a stray Newton
 * iterate on a floating gate cannot overflow cosh.
-* verification/test_rf_passives_benches.py proves both forms give the same C(V).
+* verification/test_rf_cap_res_benches.py proves both forms give the same C(V).
 * Layout draws them as multi-finger L = 1 um devices with source/drain straps
 * at both ends; that distributed channel RC belongs to post-layout extraction.
 .subckt rf_char_moscap03_q g b l=10u w=10u
