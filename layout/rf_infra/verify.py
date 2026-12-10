@@ -34,6 +34,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402
+from layout.netlist import subckt_blocks  # noqa: E402
 from layout.toolchain_pin import (  # noqa: E402
     check_klt_capabilities,
     klt_version,
@@ -72,22 +73,6 @@ def lvs_request(
             "compare_parameters": {name: ["L", "W"] for name in classes},
         },
     }
-
-
-def subckt_blocks(spice_text: str) -> dict[str, list[str]]:
-    """`.subckt <name>` ... `.ends` blocks of the generator's netlist, by name."""
-    blocks: dict[str, list[str]] = {}
-    current: list[str] | None = None
-    for line in spice_text.splitlines():
-        if line.startswith(".subckt "):
-            current = [line]
-        elif current is not None:
-            current.append(line)
-            if line.startswith(".ends"):
-                name = current[0].split()[1]
-                blocks[name] = current
-                current = None
-    return blocks
 
 
 def pins_of(block: list[str]) -> list[str]:
