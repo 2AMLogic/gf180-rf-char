@@ -1,0 +1,36 @@
+name: pytest (nightly)
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pytest:
+    name: pytest -q (full suite)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      PYTEST_FAIL_ON_SKIP: '1'
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        uses: ./.github/actions/pytest-toolchain
+
+      - name: Run the full suite
+        run: python -m pytest -q --durations=25

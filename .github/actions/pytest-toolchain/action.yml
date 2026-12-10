@@ -1,0 +1,122 @@
+name: pytest toolchain
+description: >-
+  The pinned toolchain `pytest -q` needs on a GitHub-hosted runner: klt at a
+  klayout-tools commit with the pip klayout wheel, the pinned GF180MCU-D PDK,
+  ngspice, the KLayout app, iverilog, yosys, and the gf180-ws-run3 commit the
+  clocking bench reads its RTL from. Exports PDK_ROOT and GF180_WS_RUN3_ROOT to
+  the steps that follow.
+
+inputs:
+  klt-commit:
+    description: klayout-tools commit klt is installed from
+    required: false
+    default: 72edc8f88db541b65de694557bb4468a6a0fc5e9
+  klayout-version:
+    description: pip klayout installed beside klt, the version the committed GDS was written with
+    required: false
+    default: 0.30.14
+  pytest-version:
+    description: pytest version that runs the suite
+    required: false
+    default: 9.2.0
+  ciel-version:
+    description: ciel version that fetches the PDK
+    required: false
+    default: 2.6.1
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+
+    - name: Install KLayout 0.30.12, iverilog, yosys and the ngspice build dependencies
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      run: |
+        curl -fsSL --retry 3 -A 'Mozilla/5.0' \
+          https://www.klayout.org/downloads/Ubuntu-24/klayout_0.30.12-1_amd64.deb \
+          -o klayout.deb
+        echo '23480767fec91bc9a15e075a9bd6906ba85cd7fdda8b4040dde4ffc95c26a742  klayout.deb' \
+          | sha256sum -c -
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends \
+          ./klayout.deb iverilog yosys build-essential bison flex
+
+    - name: Restore the ngspice build
+      id: ngspice
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/ngspice
+        key: ngspice-47-${{ runner.os }}-${{ runner.arch }}-v1
+
+    - name: Build ngspice 47
+      if: steps.ngspice.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      run: |
+        curl -fsSL --retry 3 \
+          https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/47/ngspice-47.tar.gz \
+          -o ngspice-47.tar.gz
+        echo '894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f  ngspice-47.tar.gz' \
+          | sha256sum -c -
+        tar xzf ngspice-47.tar.gz
+        prefix="$HOME/.local/ngspice"
+        (
+          cd ngspice-47
+          ./configure --prefix="$prefix" --with-x=no --with-readline=no \
+            --enable-xspice --disable-debug
+          make -j"$(nproc)"
+          make install
+        )
+
+    - name: Put ngspice on PATH
+      shell: bash
+      run: echo "$HOME/.local/ngspice/bin" >> "$GITHUB_PATH"
+
+    - name: Install klt at the pinned commit, with pytest and ciel
+      shell: bash
+      env:
+        KLT_COMMIT: ${{ inputs.klt-commit }}
+        KLAYOUT_VERSION: ${{ inputs.klayout-version }}
+        PYTEST_VERSION: ${{ inputs.pytest-version }}
+        CIEL_VERSION: ${{ inputs.ciel-version }}
+      run: |
+        python -m pip install --disable-pip-version-check \
+          "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@${KLT_COMMIT}" \
+          "klayout==${KLAYOUT_VERSION}" \
+          "pytest==${PYTEST_VERSION}" \
+          "ciel==${CIEL_VERSION}"
+
+    - name: Fetch the pinned GF180MCU-D PDK
+      shell: bash
+      run: |
+        pdk_commit="$(python -c "import json; print(json.load(open('sim/toolchain.json'))['pdk_version'].split()[1])")"
+        ciel enable --pdk-family gf180mcu -l gf180mcu_fd_pr -l gf180mcu_fd_io "$pdk_commit"
+        echo "PDK_ROOT=$HOME/.ciel" >> "$GITHUB_ENV"
+
+    - name: Check out the gf180-ws-run3 commit the clocking bench pins
+      shell: bash
+      run: |
+        pin="$(grep -oE '^WS_RUN3_PIN = "[0-9a-f]{40}"' sim/benches/rf_infra/clocking/run.py \
+          | grep -oE '[0-9a-f]{40}')"
+        checkout="$RUNNER_TEMP/gf180-ws-run3"
+        mkdir -p "$checkout"
+        git -C "$checkout" init -q
+        git -C "$checkout" fetch -q --depth 1 https://github.com/2AMLogic/gf180-ws-run3.git "$pin"
+        git -C "$checkout" checkout -q --detach FETCH_HEAD
+        echo "GF180_WS_RUN3_ROOT=$checkout" >> "$GITHUB_ENV"
+
+    - name: Report the toolchain
+      shell: bash
+      run: |
+        pdk_commit="$(python -c "import json; print(json.load(open('sim/toolchain.json'))['pdk_version'].split()[1])")"
+        klt --version
+        python -c "import klayout; print('klayout', klayout.__version__)"
+        klayout -v
+        ngspice --version
+        iverilog -V 2>&1 | sed -n 1p
+        yosys -V
+        klt pdk find --pdk gf180mcuD --pdk-root "$HOME/.ciel" --expect-version "$pdk_commit"
