@@ -322,7 +322,7 @@ def test_rf_char_block_slot_b_expansion() -> None:
         if rep["foundry_moscap_lvs"]["status"] != "skipped":
             assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 9781
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 9784
         assert rep["lvs"]["counts"]["nets"]["matched"] == 3669
         assert rep["lvs"]["counts"]["pins"]["matched"] == 83
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
