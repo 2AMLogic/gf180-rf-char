@@ -19,96 +19,35 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import re
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
-import klayout.db as db
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402
+
 from layout.netlist import subckt_blocks  # noqa: E402
 from layout.toolchain_pin import (  # noqa: E402
     check_klt_capabilities,
     klt_version,
     run_klt,
 )
+from layout.verify_common import (  # noqa: E402
+    check_determinism,
+    closure,
+    drc_cell,
+    lvs_request,
+    manifest_cells,
+    pins_of,
+    write_reference,
+)
 
 #: Two workers: this host is shared (keep builds and tests modest).
 WORKERS = 2
-
-
-def lvs_request(
-    gds: Path, spice: Path, top: str, pins: list[str], classes: dict[str, list[str]]
-) -> dict:
-    """`klt lvs` request in the `layout/rf_char_mvp/verify.py` form; `classes`
-    are the device classes whose L / W are compared (`klt lvs` refuses a class
-    present on neither side, so a cell names only what it draws)."""
-    return {
-        "layout": {
-            "file": str(gds),
-            "top": top,
-            "deck": "gf180mcu",
-            "deck_options": {"metal_top": "11K"},
-            "declared_pins": pins,
-        },
-        "reference": {
-            "netlist": str(spice),
-            "top": top,
-            "form": "subckt-call",
-            "deck": "gf180mcu",
-        },
-        "options": {
-            "flatten_layout": True,
-            "flatten_reference": True,
-            "combine_devices": False,
-            "anchor_top_level_pins": True,
-            "compare_parameters": classes,
-        },
-    }
-
-
-def pins_of(block: list[str]) -> list[str]:
-    return block[0].split()[2:]
-
-
-def closure(blocks: dict[str, list[str]], top: str) -> list[str]:
-    """`top` and every subcircuit it instantiates, transitively, `top` first."""
-    needed = [top]
-    for name in needed:
-        for line in blocks[name]:
-            token = re.findall(r"\b([A-Za-z_][\w]*)\s*$", line)
-            if token and token[0] in blocks and token[0] not in needed:
-                needed.append(token[0])
-    return needed
-
-
-def write_reference(directory: Path, blocks: dict[str, list[str]], top: str) -> Path:
-    path = directory / f"{top}.spice"
-    text = (
-        "\n".join("\n".join(blocks[name]) for name in reversed(closure(blocks, top)))
-        + "\n"
-    )
-    path.write_text(text)
-    return path
-
-
-def drc_cell(cell: str) -> dict:
-    gds = generate.DEFAULT_OUT / "cells" / f"{cell}.gds"
-    rep = run_klt(["drc", str(gds), "--deck", "gf180mcu", "--top", cell])
-    if rep["status"] != "clean" or rep["violation_count"] != 0:
-        raise AssertionError(f"{cell} failed DRC: {rep.get('rule_counts')}")
-    return {
-        "status": rep["status"],
-        "violations": rep["violation_count"],
-        "rules_checked": len(rep["coverage"]["rules_checked"]),
-        "deck_hash": rep["provenance"]["deck"]["content_hash"],
-    }
 
 
 def lvs_cell(cell: str, spice_text: str) -> dict:
@@ -190,24 +129,6 @@ def fault_control(
     }
 
 
-def check_determinism() -> str:
-    first = generate.build(generate.DEFAULT_OUT)
-    with tempfile.TemporaryDirectory() as td:
-        second = generate.build(Path(td))
-    for key in ("gds_sha256", "spice_sha256"):
-        if first[key] != second[key]:
-            raise AssertionError(
-                f"Non-deterministic output: {key} {first[key]} != {second[key]}"
-            )
-    for cell, info in first["cells"].items():
-        if (
-            info["standalone_gds_sha256"]
-            != second["cells"][cell]["standalone_gds_sha256"]
-        ):
-            raise AssertionError(f"Non-deterministic standalone GDS for {cell}")
-    return first["gds_sha256"]
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -222,12 +143,14 @@ def main() -> int:
         gds_sha = manifest["gds_sha256"]
         deterministic = "skipped (--skip-determinism)"
     else:
-        gds_sha = check_determinism()
+        gds_sha = check_determinism(generate)
         deterministic = "two builds hash identically (GDS, SPICE, standalone cells)"
     spice_text = (generate.DEFAULT_OUT / "def_arrays.spice").read_text()
-    cells = list(manifest_cells())
+    cells = list(manifest_cells(generate))
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        drc = dict(zip(cells, pool.map(drc_cell, cells), strict=True))
+        drc = dict(
+            zip(cells, pool.map(lambda c: drc_cell(generate, c), cells), strict=True)
+        )
         lvs = dict(
             zip(cells, pool.map(lambda c: lvs_cell(c, spice_text), cells), strict=True)
         )
@@ -251,11 +174,6 @@ def main() -> int:
     out.write_text(json.dumps(report, indent=2) + "\n")
     print(f"{out}: {len(cells)} cells, DRC clean, LVS match, fault controls mismatch")
     return 0
-
-
-def manifest_cells() -> list[str]:
-    manifest = json.loads((generate.DEFAULT_OUT / "manifest.json").read_text())
-    return list(manifest["cells"])
 
 
 if __name__ == "__main__":
