@@ -213,6 +213,7 @@ def test_rf_char_block_include_ldmos_option() -> None:
         assert drc_rep["violation_count"] == 0
 
 
+@pytest.mark.slow
 def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
@@ -270,6 +271,7 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 81
 
 
+@pytest.mark.slow
 def test_rf_char_block_slot_b_expansion() -> None:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
