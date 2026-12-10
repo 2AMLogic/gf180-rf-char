@@ -9,11 +9,13 @@
 The bench (`verification/tb_rf_infra_clocking.sv`, iverilog) checks the two
 shared digital blocks `RF-INFRA` taps on the Run 3 die -- `cbcm_drive` and
 `freq_counter` -- against the `RF-INFRA` row of `spec/structure-map.md`. The
-RTL is `gf180-ws-run3`'s, read from a checkout of that repository (never
-copied here): `$GF180_WS_RUN3_ROOT`, else the sibling directory
-`../gf180-ws-run3`. The record pins the exact bytes it ran (SHA-256 of both
-RTL files and of the testbench), so it says what was verified whichever
-checkout supplied it.
+RTL is `gf180-ws-run3`'s at the commit `spec/0002-reuse.md` pins
+(`WS_RUN3_PIN`), never copied here: each file is read from a checkout of
+that repository (`$GF180_WS_RUN3_ROOT`, else the sibling directory
+`../gf180-ws-run3`) with `git show <pin>:<file>`, never from its working
+tree, so the bench runs the same bytes wherever that checkout is parked. A
+checkout without the commit exits 2. The record pins the exact bytes it ran
+(SHA-256 of both RTL files and of the testbench).
 
 Record format: the harness's. The evidence block is
 `harness.evidence.RfCharExtensions` (structure, question, on-die reference,
@@ -42,6 +44,7 @@ from harness.evidence import RfCharExtensions  # noqa: E402
 EXPERIMENT = "clocking"
 TESTBENCH = ROOT / "verification" / "tb_rf_infra_clocking.sv"
 RTL_FILES = ("src/cbcm_drive.sv", "src/freq_counter.sv")
+WS_RUN3_PIN = "9da01f3356076d89fffafebddceb0f9e1d7e7cbe"
 CLK_HZ = 25_000_000.0
 
 #: The `RF-INFRA` row: f_CBCM = f_CLK / (2 * eff_div) from the 6.25 MHz
@@ -53,32 +56,78 @@ CEILING_HZ = 6_250_000.0
 _MEAS_RE = re.compile(r"^MEAS (\w+)=(-?\d+)$", re.M)
 
 
+class PinMissing(LookupError):
+    """The checkout does not hold `WS_RUN3_PIN`, so there are no bytes to run."""
+
+
+def pinned_rtl(root: Path) -> dict[str, bytes]:
+    """`RTL_FILES` as they are at `WS_RUN3_PIN` in the `root` checkout, each
+    read with `git show` -- never from the working tree.
+
+    Raises `PinMissing` when the checkout does not hold the commit."""
+    sources: dict[str, bytes] = {}
+    for name in RTL_FILES:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "show", f"{WS_RUN3_PIN}:{name}"],
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise PinMissing(
+                f"gf180-ws-run3 checkout {root} does not hold commit {WS_RUN3_PIN}"
+            )
+        sources[name] = proc.stdout
+    return sources
+
+
 def ws_run3_root() -> Path | None:
-    """`$GF180_WS_RUN3_ROOT`, else `gf180-ws-run3` beside the main checkout
-    (a Loom worktree lives under `.loom/worktrees/`, so the sibling directory
-    is looked up next to the repository's common git directory)."""
+    """The `gf180-ws-run3` checkout the bench reads `WS_RUN3_PIN` from, or
+    `None` when there is none: `$GF180_WS_RUN3_ROOT` when it names an
+    existing directory, else `gf180-ws-run3` beside the main checkout (a Loom
+    worktree lives under `.loom/worktrees/`, so the sibling directory is
+    looked up next to the repository's common git directory). Only a checkout
+    that yields the pinned files qualifies; having them on disk is not
+    enough."""
     import os
 
-    candidates = [os.environ.get("GF180_WS_RUN3_ROOT")]
-    common = subprocess.run(
-        ["git", "rev-parse", "--git-common-dir"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    if common:
-        candidates.append(Path(common).resolve().parent.parent / "gf180-ws-run3")
-    for candidate in candidates:
-        if not candidate:
+    override = os.environ.get("GF180_WS_RUN3_ROOT")
+    if override and Path(override).is_dir():
+        candidates = [Path(override)]
+    else:
+        common = subprocess.run(
+            ["git", "rev-parse", "--git-common-dir"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        candidates = (
+            [Path(common).resolve().parent.parent / "gf180-ws-run3"] if common else []
+        )
+    for path in candidates:
+        try:
+            pinned_rtl(path)
+        except PinMissing:
             continue
-        path = Path(candidate)
-        if all((path / name).is_file() for name in RTL_FILES):
-            return path
+        return path
     return None
 
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def stage_rtl(root: Path, workdir: Path) -> tuple[list[Path], dict[str, str]]:
+    """Write the pinned RTL under `workdir`; returns the paths to compile
+    with the SHA-256 of each."""
+    staged: list[Path] = []
+    inputs: dict[str, str] = {}
+    for name, data in pinned_rtl(root).items():
+        path = workdir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        staged.append(path)
+        inputs[name] = hashlib.sha256(data).hexdigest()
+    return staged, inputs
 
 
 def _tool_version(name: str, args: list[str]) -> str:
@@ -90,8 +139,7 @@ def _tool_version(name: str, args: list[str]) -> str:
 
 def run(root: Path, workdir: Path) -> tuple[dict[str, int], str, dict]:
     """Compile and run the bench; returns (measurements, transcript, inputs)."""
-    workdir.mkdir(parents=True, exist_ok=True)
-    sources = [root / name for name in RTL_FILES]
+    sources, inputs = stage_rtl(root, workdir)
     binary = workdir / "tb_rf_infra_clocking.vvp"
     compile_cmd = [
         "iverilog",
@@ -107,10 +155,7 @@ def run(root: Path, workdir: Path) -> tuple[dict[str, int], str, dict]:
     )
     transcript = proc.stdout + proc.stderr
     measurements = {name: int(value) for name, value in _MEAS_RE.findall(proc.stdout)}
-    inputs = {
-        **{name: sha256(root / name) for name in RTL_FILES},
-        "verification/tb_rf_infra_clocking.sv": sha256(TESTBENCH),
-    }
+    inputs["verification/tb_rf_infra_clocking.sv"] = sha256(TESTBENCH)
     return measurements, transcript, inputs
 
 
@@ -215,12 +260,13 @@ def write_record(
             ),
             data_provenance=(
                 "simulated: iverilog RTL simulation of gf180-ws-run3 src/cbcm_drive.sv and "
-                "src/freq_counter.sv (the RTL spec/0002 pins for the shared Run 3 die) with "
-                "verification/tb_rf_infra_clocking.sv"
+                "src/freq_counter.sv at the commit spec/0002 pins for the shared Run 3 die "
+                f"({WS_RUN3_PIN}) with verification/tb_rf_infra_clocking.sv"
             ),
             extra={
-                "RTL source": "gf180-ws-run3 checkout (GF180_WS_RUN3_ROOT or ../gf180-ws-run3); "
-                "SHA-256 of each file in inputs.sha256.json",
+                "RTL source": f"gf180-ws-run3 commit {WS_RUN3_PIN} (the spec/0002 pin), each "
+                "file read with `git show` from a checkout holding that commit, never its "
+                "working tree; SHA-256 of each file in inputs.sha256.json",
                 "iverilog": _tool_version("iverilog", ["-V"]),
             },
             notes=[
@@ -234,6 +280,17 @@ def write_record(
                 "Supersedes record 20261208-031002-c86eadd, whose Claim and Note printed the "
                 "eff_div = 65535 frequency as 190.754 Hz; 25e6 / (2 * 65535) = 190.738 Hz. "
                 "Only that hardcoded figure changed; the measured counts are the same.",
+                (
+                    "Supersedes record 20261209-234508-8394c2b, which ran against the "
+                    "gf180-ws-run3 working tree (`484bf4f`, after `972221e` rewrote both "
+                    "files) and so pinned `src/cbcm_drive.sv` `8a0ce4ed0fea7f04` and "
+                    "`src/freq_counter.sv` `27beed7ec28ce694`: bytes spec/0002 does not "
+                    f"pin. Both files are read at the spec/0002 pin {WS_RUN3_PIN} instead; "
+                    "with the testbench of that record (`6f3a18b3e3d4367d`) the pinned "
+                    "bytes give the same 46 `MEAS` values (`run.py --check` reproduced "
+                    "them before the first record against the pin was written). That "
+                    "record and its `corners/` bundle are kept."
+                ),
             ],
         )
         evidence.validate()
@@ -335,7 +392,9 @@ def main() -> int:
     root = ws_run3_root()
     if root is None:
         print(
-            "gf180-ws-run3 checkout not found: set GF180_WS_RUN3_ROOT", file=sys.stderr
+            f"no gf180-ws-run3 checkout holds the pinned commit {WS_RUN3_PIN}: point "
+            "GF180_WS_RUN3_ROOT at one that does",
+            file=sys.stderr,
         )
         return 2
     if shutil.which("iverilog") is None or shutil.which("vvp") is None:

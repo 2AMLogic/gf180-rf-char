@@ -72,6 +72,46 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _git(repo: Path, *args: str) -> str:
+    proc = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=bench",
+            "-c",
+            "user.email=bench@localhost",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout.strip()
+
+
+def _scratch_checkout(path: Path, files: dict[str, bytes], message: str) -> None:
+    for name, data in files.items():
+        (path / name).parent.mkdir(parents=True, exist_ok=True)
+        (path / name).write_bytes(data)
+    _git(path, "init", "-q")
+    _git(path, "add", "-A")
+    _git(path, "commit", "-qm", message)
+
+
+def _spec_reuse_pin() -> str:
+    """The one commit `spec/0002-reuse.md` pins both instruments at."""
+    pin = re.search(
+        r"`([0-9a-f]{40})`, `src/freq_counter\.sv`, `src/cbcm_drive\.sv`",
+        (ROOT / "spec" / "0002-reuse.md").read_text(),
+    )
+    assert pin, "spec/0002-reuse.md no longer names one commit for both instruments"
+    return pin.group(1)
+
+
 # ---------------------------------------------------------------------------
 # Layout generator
 # ---------------------------------------------------------------------------
@@ -334,7 +374,7 @@ def test_clocking_bench_replays_and_matches_its_record() -> None:
     clocking = _clocking()
     root = clocking.ws_run3_root()
     if root is None or shutil.which("iverilog") is None or shutil.which("vvp") is None:
-        pytest.skip("gf180-ws-run3 checkout or iverilog not available")
+        pytest.skip("gf180-ws-run3 checkout holding the pin or iverilog not available")
     proc = subprocess.run(
         [sys.executable, str(BENCH_DIR / "clocking" / "run.py"), "--check"],
         capture_output=True,
@@ -347,9 +387,66 @@ def test_clocking_bench_replays_and_matches_its_record() -> None:
     inputs = json.loads(
         (BENCH_DIR / "clocking" / "corners" / record.stem / "inputs.sha256.json").read_text()
     )
-    # The RTL is read from the sibling checkout, never copied: the record
-    # says exactly which bytes it ran.
+    # The RTL is read at the spec's pinned commit, never copied and never
+    # taken from a working tree: the record names exactly the bytes the pin
+    # holds, wherever the checkout is parked.
     for name in clocking.RTL_FILES:
-        assert inputs[name] == _sha256((root / name).read_bytes()), (
-            f"{name} moved since the record; run the bench again"
+        pinned = subprocess.run(
+            ["git", "-C", str(root), "show", f"{_spec_reuse_pin()}:{name}"],
+            capture_output=True,
+            check=True,
+        ).stdout
+        assert inputs[name] == _sha256(pinned), (
+            f"{name}: the record does not pin the bytes at the spec/0002 commit; "
+            "run the bench again"
         )
+
+
+def test_clocking_bench_pins_the_commit_spec_0002_pins() -> None:
+    assert _clocking().WS_RUN3_PIN == _spec_reuse_pin(), (
+        "run.py's WS_RUN3_PIN and the spec/0002 reuse pin have drifted apart"
+    )
+
+
+def test_clocking_bench_refuses_a_checkout_without_the_pinned_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clocking = _clocking()
+    checkout = tmp_path / "ws-run3"
+    _scratch_checkout(
+        checkout,
+        {name: b"module stand_in; endmodule\n" for name in clocking.RTL_FILES},
+        "other bytes on disk, but not the pin",
+    )
+    monkeypatch.setenv("GF180_WS_RUN3_ROOT", str(checkout))
+    proc = subprocess.run(
+        [sys.executable, str(BENCH_DIR / "clocking" / "run.py"), "--check"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 2, f"{proc.stdout}\n{proc.stderr}"
+    assert clocking.WS_RUN3_PIN in proc.stderr
+    assert clocking.ws_run3_root() is None
+    with pytest.raises(clocking.PinMissing, match=clocking.WS_RUN3_PIN):
+        clocking.stage_rtl(checkout, tmp_path / "build")
+
+
+def test_clocking_stages_the_pinned_commit_not_the_working_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clocking = _clocking()
+    pinned = {name: f"// pinned {name}\n".encode() for name in clocking.RTL_FILES}
+    repo = tmp_path / "ws-run3"
+    _scratch_checkout(repo, pinned, "the pinned revision")
+    monkeypatch.setattr(clocking, "WS_RUN3_PIN", _git(repo, "rev-parse", "HEAD"))
+    for name, data in pinned.items():
+        (repo / name).write_bytes(data.replace(b"pinned", b"later"))
+    _git(repo, "commit", "-qam", "a later revision, now on disk")
+    build = tmp_path / "build"
+    staged, inputs = clocking.stage_rtl(repo, build)
+    assert [path.relative_to(build).as_posix() for path in staged] == list(
+        clocking.RTL_FILES
+    )
+    assert [path.read_bytes() for path in staged] == list(pinned.values())
+    assert inputs == {name: _sha256(data) for name, data in pinned.items()}
