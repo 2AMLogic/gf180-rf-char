@@ -119,8 +119,8 @@ every envelope and extracted netlist in the record's bundle.
 - The `rf-t-10v` device-representation term is large because `nfet_10v0_asym` /
   `pfet_10v0_asym` carry per-instance fixed gate capacitors: the layout extracts
   as `nf` single-finger instances while the bench instantiates `nf / 2`
-  two-finger units, and the layout's devices carry 1.49 – 8.41× the bench's gate
-  charge (24 `rf-t-10v` CBCM cells; 1.42 – 5.69× in ring `Δt_d`). Which instantiation represents the drawn PCell group is an open model
+  two-finger units, and the layout's devices carry 1.49 – 3.10× the bench's gate
+  charge over the 14 `rf-t-10v` CBCM cells whose schematic `C̄_gg` the records publish (20 of 24 cells have a device-only leg; the four `pfet_10v0_asym` `5×2×16`, `10×0.6×16`, `10×2×16`, `25×0.6×16` cells do not converge, and the upper end is not stated for cells whose schematic `C̄_gg` is withheld); 1.42 – 5.69× in ring `Δt_d` over all 24 ring cells. Which instantiation represents the drawn PCell group is an open model
   question (`spec/decision-records/DR-0003-rf-t-dc-kelvin-budget-and-areas.md`, Q4); the `rf-t-10v` `C̄_gg` and
   `fT,qs` rows are representation-dependent.
 - **Recorded negative results (operator ruling 2026-12-09; `DR-0003` "Recorded result").**
