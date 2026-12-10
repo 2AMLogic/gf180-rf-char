@@ -15,7 +15,6 @@ it, and a layout change cannot land without passing DRC and LVS again.
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import re
@@ -27,6 +26,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from layout.toolchain_pin import klt_python, sha256_hex  # noqa: I001
 SIM_DIR = ROOT / "sim"
 LAYOUT_DIR = ROOT / "layout" / "rf_infra"
 BUILD_DIR = LAYOUT_DIR / "build"
@@ -37,16 +38,6 @@ from harness import testbench as tb_mod  # noqa: E402
 
 NGSPICE_EXPERIMENTS = ("bus_leakage", "bus_on_state", "cbcm_floor")
 CELLS = ("cbcm_blank_pair", "bus_isolate", "bus_isolate_bank")
-
-
-def _klt_python() -> str:
-    """The Python paired with `klt` (it carries `klayout.db`)."""
-    klt_bin = shutil.which("klt")
-    if klt_bin is not None:
-        candidate = Path(klt_bin).resolve().with_name("python")
-        if candidate.exists():
-            return str(candidate)
-    return sys.executable
 
 
 def _clocking():
@@ -66,10 +57,6 @@ def _recorded_measurements(record: Path) -> dict[str, int]:
         name: int(value)
         for name, value in re.findall(r"^MEAS (\w+)=(-?\d+)$", block.group(1), re.M)
     }
-
-
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -128,7 +115,7 @@ def test_generator_is_deterministic_and_matches_the_committed_build() -> None:
         "    print(json.dumps(m))\n"
     )
     proc = subprocess.run(
-        [_klt_python(), "-c", script], capture_output=True, text=True, check=False
+        [klt_python(), "-c", script], capture_output=True, text=True, check=False
     )
     assert proc.returncode == 0, f"generate.build failed:\n{proc.stdout}\n{proc.stderr}"
     fresh = json.loads(proc.stdout.strip().splitlines()[-1])
@@ -140,8 +127,8 @@ def test_generator_is_deterministic_and_matches_the_committed_build() -> None:
         assert fresh["cells"][cell]["standalone_gds_sha256"] == (
             committed["cells"][cell]["standalone_gds_sha256"]
         ), cell
-    assert _sha256((BUILD_DIR / "rf_infra.gds").read_bytes()) == committed["gds_sha256"]
-    assert _sha256((BUILD_DIR / "rf_infra.spice").read_bytes()) == committed["spice_sha256"]
+    assert sha256_hex((BUILD_DIR / "rf_infra.gds").read_bytes()) == committed["gds_sha256"]
+    assert sha256_hex((BUILD_DIR / "rf_infra.spice").read_bytes()) == committed["spice_sha256"]
 
 
 def test_committed_verification_records_drc_clean_and_lvs_match_per_cell() -> None:
@@ -176,7 +163,7 @@ def test_rf_infra_cells_pass_drc_and_lvs_now() -> None:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
     with subprocess.Popen(
-        [_klt_python(), str(LAYOUT_DIR / "verify.py")],
+        [klt_python(), str(LAYOUT_DIR / "verify.py")],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -262,10 +249,10 @@ def test_every_ngspice_bench_has_a_record_of_the_committed_inputs() -> None:
         assert records, slug
         latest = records[-1].read_text()
         assert "**Status**: characterized" in latest, slug
-        assert f"**Manifest SHA-256**: `{_sha256(tb.manifest_bytes)}`" in latest, (
+        assert f"**Manifest SHA-256**: `{sha256_hex(tb.manifest_bytes)}`" in latest, (
             f"{slug}: tb.json changed since {records[-1].name}; run the bench again"
         )
-        assert f"**Netlist fragment SHA-256**: `{_sha256(tb.netlist_bytes)}`" in latest, (
+        assert f"**Netlist fragment SHA-256**: `{sha256_hex(tb.netlist_bytes)}`" in latest, (
             f"{slug}: {slug}.spice changed since {records[-1].name}; run the bench again"
         )
         bundle = BENCH_DIR / slug / "corners" / records[-1].stem
@@ -343,7 +330,7 @@ def test_clocking_record_passes_its_evaluation() -> None:
     inputs = json.loads(
         (BENCH_DIR / "clocking" / "corners" / record.stem / "inputs.sha256.json").read_text()
     )
-    assert inputs["verification/tb_rf_infra_clocking.sv"] == _sha256(
+    assert inputs["verification/tb_rf_infra_clocking.sv"] == sha256_hex(
         (ROOT / "verification" / "tb_rf_infra_clocking.sv").read_bytes()
     ), "the testbench changed since the record; run the bench again"
 
@@ -396,7 +383,7 @@ def test_clocking_bench_replays_and_matches_its_record() -> None:
             capture_output=True,
             check=True,
         ).stdout
-        assert inputs[name] == _sha256(pinned), (
+        assert inputs[name] == sha256_hex(pinned), (
             f"{name}: the record does not pin the bytes at the spec/0002 commit; "
             "run the bench again"
         )
@@ -449,4 +436,4 @@ def test_clocking_stages_the_pinned_commit_not_the_working_tree(
         clocking.RTL_FILES
     )
     assert [path.read_bytes() for path in staged] == list(pinned.values())
-    assert inputs == {name: _sha256(data) for name, data in pinned.items()}
+    assert inputs == {name: sha256_hex(data) for name, data in pinned.items()}

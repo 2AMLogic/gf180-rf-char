@@ -19,17 +19,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from layout.toolchain_pin import klt_python  # noqa: I001
 RECORD = ROOT / "layout" / "rf_t" / "build" / "verification.json"
-
-
-def _klt_python() -> str:
-    """The Python paired with `klt` (carries `klayout.db`)."""
-    klt_bin = shutil.which("klt")
-    if klt_bin is not None:
-        candidate = Path(klt_bin).resolve().with_name("python")
-        if candidate.exists():
-            return str(candidate)
-    return sys.executable
 
 
 MATRIX_PROBE = r"""
@@ -104,7 +96,7 @@ print("probe ok")
 
 def test_rf_t_geometry_matrix_matches_spec() -> None:
     proc = subprocess.run(
-        [_klt_python(), "-c", MATRIX_PROBE, str(ROOT)],
+        [klt_python(), "-c", MATRIX_PROBE, str(ROOT)],
         capture_output=True,
         text=True,
         check=False,
@@ -123,7 +115,7 @@ def test_rf_t_probe_cells_drc_lvs_match_committed_record() -> None:
     assert record["native_open_pdks_klayout_drc"]["status"] in ("clean", "pcell_baseline")
     with tempfile.TemporaryDirectory() as td:
         proc = subprocess.run(
-            [_klt_python(), "-c", CELL_PROBE, str(ROOT), td, str(RECORD)],
+            [klt_python(), "-c", CELL_PROBE, str(ROOT), td, str(RECORD)],
             capture_output=True,
             text=True,
             check=False,
