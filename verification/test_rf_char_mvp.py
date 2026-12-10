@@ -265,10 +265,11 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         if rep["foundry_moscap_lvs"]["status"] != "skipped":
             assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 6800
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 2452
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 6803
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 2455
         assert rep["lvs"]["counts"]["pins"]["matched"] == 83
-        assert rep["lvs"]["full_5res_accounting"]["undeclared_classes"] == ["NPLUS_U", "NPOLYF_U", "PPLUS_U"]
+        assert rep["lvs"]["full_5res_accounting"]["undeclared_classes"] == []
+        assert rep["lvs"]["full_5res_accounting"]["projection"] is None
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
         assert rep["socket_lef_and_liberty"]["size_um"] == [1400.0, 2200.0]
         assert rep["socket_lef_and_liberty"]["pin_count"] == 83
@@ -321,8 +322,8 @@ def test_rf_char_block_slot_b_expansion() -> None:
         if rep["foundry_moscap_lvs"]["status"] != "skipped":
             assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 9781
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 3666
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 9784
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 3669
         assert rep["lvs"]["counts"]["pins"]["matched"] == 83
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
         assert rep["socket_lef_and_liberty"]["size_um"] == [1500.0, 2800.0]

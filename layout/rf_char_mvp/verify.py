@@ -17,9 +17,9 @@ Verifies:
      STA + `pdngen` macro power-strap connection (`Metal4`/`Metal5` `75 um` pitch in a `3,880 x 5,070 um` Run-3
      floorplan with `rf_char_block` at `(500, 520) um`) when `yosys`/`openroad` are available.
   7. `klt lvs` (`--deck gf180mcu`, `metal_top=11K`, `compare_mos_flavour=True`, `anchor_top_level_pins=True`):
-     - full 5-resistor `rf_char_block.spice` per-class accounting confirming every declared class matches 1:1
-       and only `2AMLogic/klayout-tools#9403` (`NPOLYF_U`, `NPLUS_U`, `PPLUS_U`) remain undeclared in `klt`;
-     - strict `#9403`-projected graph isomorphism (`match`, `2,445/2,445` nets, `6,779/6,779` devices, `83/83` pins,
+     - full 5-resistor `rf_char_block.spice` per-class accounting confirming every device class (including
+       `NPOLYF_U`, `NPLUS_U`, `PPLUS_U`, declared by `klt` since `2AMLogic/klayout-tools#9403`) matches 1:1;
+     - strict un-projected graph isomorphism (`match`, `2,455/2,455` nets, `6,803/6,803` devices, `83/83` pins,
        `0` errors) + comb-short, serpentine-open, and `RF-TL` `1000u -> 500u` meander-length fault controls;
      - foundry `gf180mcu.lvs` on standalone 5-resistor `rf_r_bank` (`Netlists match.` + layout short & length
        fault controls) when KLayout + GF180MCU-D PDK LVS deck are available.
@@ -66,14 +66,13 @@ DEFAULT_PDK_GF180D = (
     else (Path.home() / ".ciel" / "gf180mcuD")
 ).resolve()
 
-EXPECTED_LVS_DEVICES = 6800
-EXPECTED_LVS_NETS = 2452
-SLOT_B_EXPECTED_LVS_DEVICES = 9781
-SLOT_B_EXPECTED_LVS_NETS = 3666
+EXPECTED_LVS_DEVICES = 6803
+EXPECTED_LVS_NETS = 2455
+SLOT_B_EXPECTED_LVS_DEVICES = 9784
+SLOT_B_EXPECTED_LVS_NETS = 3669
 EXPECTED_LVS_PINS = 83
 EXPECTED_STANDALONE_CELLS = 17
 SLOT_B_EXPECTED_STANDALONE_CELLS = 23
-KLT_UNDECLARED_CLASSES = {"NPOLYF_U", "NPLUS_U", "PPLUS_U"}
 
 
 def lvs_request(
@@ -81,7 +80,6 @@ def lvs_request(
     spice: Path,
     pins: list[str],
     *,
-    include_9403_map: bool = False,
     is_slot_b: bool = False,
 ) -> dict:
     reference: dict[str, object] = {
@@ -90,11 +88,6 @@ def lvs_request(
         "form": "subckt-call",
         "deck": "gf180mcu",
     }
-    if include_9403_map:
-        reference["device_map"] = {
-            name: {"kind": "resistor", "class": name}
-            for name in ("npolyf_u", "nplus_u", "pplus_u")
-        }
     cmp_params = {
         "nfet": ["L", "W"],
         "nfet__06v0": ["L", "W"],
@@ -1071,35 +1064,25 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
     assert header is not None
     pins = header.group(1).split()
 
-    # 1. Direct 5-resistor `rf_char_block.spice` accounting (`2AMLogic/klayout-tools#9403` pattern):
-    full_rep = run_klt(
-        ["lvs", "-"],
-        request=lvs_request(gds, spice, pins, include_9403_map=True, is_slot_b=is_slot_b),
-        codes=(0, 3),
-    )
+    # 1. Strict un-projected `klt lvs` on the full 5-resistor `rf_char_block.spice`, with per-class accounting.
+    #    (`2AMLogic/klayout-tools#9403` is fixed: `npolyf_u`/`nplus_u`/`pplus_u` are declared and extract.)
+    clean = run_klt(["lvs", "-"], request=lvs_request(gds, spice, pins, is_slot_b=is_slot_b), codes=(0,))
     per_class = {
         row["class"].upper(): (row["layout_devices"], row["reference_devices"])
-        for row in full_rep["device_parameter_coverage"]
+        for row in clean["device_parameter_coverage"]
     }
-    declared_problems = [
-        f"{cls}: layout={lay}, ref={ref}"
-        for cls, (lay, ref) in per_class.items()
-        if cls not in KLT_UNDECLARED_CLASSES and not (lay == ref and lay > 0)
+    class_problems = [
+        f"{cls}: layout={lay}, ref={ref}" for cls, (lay, ref) in per_class.items() if not (lay == ref and lay > 0)
     ]
-    if declared_problems:
-        raise AssertionError(f"klt lvs declared device classes mismatch: {declared_problems}")
-    undeclared_present = sorted(cls for cls in KLT_UNDECLARED_CLASSES if per_class.get(cls) == (0, 1))
-    if undeclared_present != sorted(KLT_UNDECLARED_CLASSES):
-        raise AssertionError(f"Unexpected #9403 undeclared class counts: {per_class}")
+    if class_problems:
+        raise AssertionError(f"klt lvs device classes mismatch: {class_problems}")
+    for cls in ("NPOLYF_U", "NPLUS_U", "PPLUS_U"):
+        if cls not in per_class:
+            raise AssertionError(f"klt lvs did not extract resistor class {cls}: {per_class}")
 
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
-        # 2. Strict graph-isomorphism `klt lvs` (`status == "match"`, `error_count == 0`) on `#9403`-projected netlist:
-        proj_spice = td_path / "rf_char_block_klt9403_proj.spice"
-        proj_txt = re.sub(r"^(Xr_(?:npoly|nplus|pplus)\b.*)$", r"* #9403: \1", spice_txt, flags=re.M)
-        proj_spice.write_text(proj_txt)
-
-        clean = run_klt(["lvs", "-"], request=lvs_request(gds, proj_spice, pins, is_slot_b=is_slot_b), codes=(0,))
+        # 2. Strict graph-isomorphism (`status == "match"`, `error_count == 0`) and counts:
         if clean["status"] != "match" or clean["error_count"] != 0:
             raise AssertionError(f"LVS failed: status={clean['status']}, errors={clean['error_count']}")
         exp_nets = SLOT_B_EXPECTED_LVS_NETS if is_slot_b else EXPECTED_LVS_NETS
@@ -1120,7 +1103,7 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
         short_gds = td_path / "short.gds"
         ly_short.write(str(short_gds))
         short_rep = run_klt(
-            ["lvs", "-"], request=lvs_request(short_gds, proj_spice, pins, is_slot_b=is_slot_b), codes=(3,)
+            ["lvs", "-"], request=lvs_request(short_gds, spice, pins, is_slot_b=is_slot_b), codes=(3,)
         )
         if short_rep["status"] != "mismatch" or short_rep["error_count"] == 0:
             raise AssertionError("Comb-short fault control escaped LVS!")
@@ -1138,14 +1121,14 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
         open_gds = td_path / "open.gds"
         ly_open.write(str(open_gds))
         open_rep = run_klt(
-            ["lvs", "-"], request=lvs_request(open_gds, proj_spice, pins, is_slot_b=is_slot_b), codes=(3,)
+            ["lvs", "-"], request=lvs_request(open_gds, spice, pins, is_slot_b=is_slot_b), codes=(3,)
         )
         if open_rep["status"] != "mismatch" or open_rep["error_count"] == 0:
             raise AssertionError("Serpentine-open fault control escaped LVS!")
 
         # Fault control 3: halve `RF-TL` 1,000 um meander length (`1000u -> 500u`) -> must fail parameter LVS!
         bad_tl_spice = td_path / "bad_tl_len.spice"
-        bad_tl_spice.write_text(proj_txt.replace("tm11k l=1000u w=2u", "tm11k l=500u w=2u", 1))
+        bad_tl_spice.write_text(spice_txt.replace("tm11k l=1000u w=2u", "tm11k l=500u w=2u", 1))
         tl_len_rep = run_klt(
             ["lvs", "-"], request=lvs_request(gds, bad_tl_spice, pins, is_slot_b=is_slot_b), codes=(3,)
         )
@@ -1156,9 +1139,14 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
         "status": clean["status"],
         "counts": clean["counts"],
         "full_5res_accounting": {
-            "blocked_by": "2AMLogic/klayout-tools#9403",
-            "undeclared_classes": undeclared_present,
-            "declared_classes_matched": len(per_class) - len(undeclared_present),
+            "projection": None,
+            "supersedes": (
+                "records carrying `blocked_by: 2AMLogic/klayout-tools#9403`: that klt bug is fixed, so the three "
+                "resistor classes now extract and match strictly instead of being projected out of the netlist"
+            ),
+            "undeclared_classes": [],
+            "classes_matched": len(per_class),
+            "per_class": {cls: list(v) for cls, v in sorted(per_class.items())},
         },
         "fault_controls": {
             "comb_m3_short": short_rep["status"],
@@ -1209,6 +1197,13 @@ def main() -> None:
         default=None,
         help="Alias for --variant",
     )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="Report path (default: <build>/verification_report.json). Use a new name to append a record "
+        "without overwriting a committed one.",
+    )
     args = parser.parse_args()
     variant = generate.normalize_variant(args.variant, args.profile)
     build_dir = args.build if args.build is not None else (HERE / ("build_slot_b" if variant == "slot_b" else "build"))
@@ -1253,7 +1248,7 @@ def main() -> None:
         "lvs": lvs_res,
         "rtl_compile": rtl_res,
     }
-    report_path = build_dir / "verification_report.json"
+    report_path = args.report if args.report is not None else build_dir / "verification_report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print(f"ALL VERIFICATION CHECKS PASSED ({variant}):")
     print(f"  - Deterministic GDS SHA-256: {gds_sha}")
