@@ -14,7 +14,6 @@ evidence schema (measurability only).
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import shutil
@@ -25,6 +24,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from layout.toolchain_pin import klt_python, sha256_hex  # noqa: I001
 LAYOUT_DIR = ROOT / "layout" / "def_arrays"
 BUILD_DIR = LAYOUT_DIR / "build"
 BENCH_DIR = ROOT / "sim" / "benches" / "def_arrays"
@@ -40,23 +41,10 @@ STRUCTURE = {"def_mc": "DEF-MC", "def_ms": "DEF-MS", "def_go": "DEF-GO", "def_mi
 sys.path.insert(0, str(ROOT / "sim"))
 
 
-def _klt_python() -> str:
-    klt_bin = shutil.which("klt")
-    if klt_bin is not None:
-        candidate = Path(klt_bin).resolve().with_name("python")
-        if candidate.exists():
-            return str(candidate)
-    return sys.executable
-
-
 def _subckt(spice: str, name: str) -> list[str]:
     match = re.search(rf"^\.subckt {name}\b.*?^\.ends", spice, re.S | re.M)
     assert match, name
     return match.group(0).splitlines()
-
-
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -74,15 +62,15 @@ def test_generator_is_deterministic_and_matches_the_committed_build() -> None:
         "    m = generate.build(Path(td), fill=False)\n"
         "    print(json.dumps(m))\n"
     )
-    proc = subprocess.run([_klt_python(), "-c", script], capture_output=True, text=True, check=False)
+    proc = subprocess.run([klt_python(), "-c", script], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, f"generate.build failed:\n{proc.stdout}\n{proc.stderr}"
     fresh = json.loads(proc.stdout.strip().splitlines()[-1])
     committed = json.loads((BUILD_DIR / "manifest.json").read_text())
     assert fresh["gds_sha256"] == committed["gds_sha256"]
     assert fresh["spice_sha256"] == committed["spice_sha256"]
     assert tuple(fresh["cells"]) == CELLS
-    assert _sha256((BUILD_DIR / "def_arrays.gds").read_bytes()) == committed["gds_sha256"]
-    assert _sha256((BUILD_DIR / "def_arrays.spice").read_bytes()) == committed["spice_sha256"]
+    assert sha256_hex((BUILD_DIR / "def_arrays.gds").read_bytes()) == committed["gds_sha256"]
+    assert sha256_hex((BUILD_DIR / "def_arrays.spice").read_bytes()) == committed["spice_sha256"]
 
 
 def test_committed_verification_records_drc_clean_and_lvs_match_per_array() -> None:
@@ -168,8 +156,8 @@ def test_record_is_characterized_complete_and_names_its_reference(exp: str) -> N
     assert manifest_sha and netlist_sha
     # The record's inputs are the committed inputs (a fragment edit makes the
     # record stale: run the bench again with --supersedes, never edit it).
-    assert _sha256((BENCH_DIR / exp / "testbench" / "tb.json").read_bytes()) == manifest_sha[1]
-    assert _sha256((BENCH_DIR / exp / "testbench" / f"{exp}.spice").read_bytes()) == netlist_sha[1]
+    assert sha256_hex((BENCH_DIR / exp / "testbench" / "tb.json").read_bytes()) == manifest_sha[1]
+    assert sha256_hex((BENCH_DIR / exp / "testbench" / f"{exp}.spice").read_bytes()) == netlist_sha[1]
 
 
 def test_records_are_never_deleted_only_superseded() -> None:

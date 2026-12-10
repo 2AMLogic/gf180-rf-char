@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Shared klayout-tools invocation helpers (`KLT`, `run_klt`, `klt_version`) and the
+"""Shared klayout-tools invocation helpers (`KLT`, `run_klt`, `klt_version`, `klt_python`) and the
 capability check against `layout/toolchain.json`."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -35,6 +36,22 @@ def run_klt(
             f"STDOUT: {proc.stdout[-1200:]}\nSTDERR: {proc.stderr[-800:]}"
         )
     return json.loads(proc.stdout)
+
+
+def klt_python() -> str:
+    """The Python interpreter paired with `klt` (it carries `klayout.db`); falls back to
+    `sys.executable` when no `python` sits next to the `klt` binary."""
+    klt_bin = shutil.which("klt")
+    if klt_bin is not None:
+        candidate = Path(klt_bin).resolve().with_name("python")
+        if candidate.exists():
+            return str(candidate)
+    return sys.executable
+
+
+def sha256_hex(data: bytes) -> str:
+    """Hex SHA-256 digest of `data`."""
+    return hashlib.sha256(data).hexdigest()
 
 
 def klt_version() -> str:
