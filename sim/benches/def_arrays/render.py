@@ -12,8 +12,8 @@ a fragment is never edited by hand.
 Two mechanical rewrites stand between the layout netlist and a deck:
 
 * a marked resistor's `klt lvs` card (`R<n> <a> <b> rmN l= w=`) becomes the PDK
-  subcircuit call (`X<n> <a> <b> rmN r_length= r_width=`), as in
-  `sim/benches/rf_infra/render.py`;
+  subcircuit call (`X<n> <a> <b> rmN r_length= r_width=`), through the shared
+  `layout/netlist.py` helpers `sim/benches/rf_infra/render.py` also uses;
 * the bench's **injected defects** (see `DEFECTS`) are appended to named
   sections of the bench copy of a cell. A defect is a resistor between two
   nodes of a section (a short / leak) or the replacement of a serpentine body
@@ -35,12 +35,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT))
+
+from layout.netlist import simulation_form, subckt_blocks  # noqa: E402
+
 LAYOUT_SPICE = ROOT / "layout" / "def_arrays" / "build" / "def_arrays.spice"
 LAYOUT_MANIFEST = ROOT / "layout" / "def_arrays" / "build" / "manifest.json"
 
@@ -103,37 +106,6 @@ EXPERIMENTS: dict[str, dict] = {
 
 #: The reading points of `bias-*` experiments: bias = (k / 10) * V_DD.
 BIAS_STEPS = 10
-
-_LVS_RESISTOR_RE = re.compile(
-    r"^(?P<kind>[Rr])(?P<name>\w+)\s+(?P<a>\S+)\s+(?P<b>\S+)\s+(?P<model>\w+)"
-    r"\s+l=(?P<l>\S+)\s+w=(?P<w>\S+)\s*$"
-)
-
-
-def subckt_blocks(spice_text: str) -> dict[str, list[str]]:
-    blocks: dict[str, list[str]] = {}
-    current: list[str] | None = None
-    for line in spice_text.splitlines():
-        if line.startswith(".subckt "):
-            current = [line]
-        elif current is not None:
-            current.append(line)
-            if line.startswith(".ends"):
-                blocks[current[0].split()[1]] = current
-                current = None
-    return blocks
-
-
-def simulation_form(lines: list[str]) -> list[str]:
-    out = []
-    for line in lines:
-        m = _LVS_RESISTOR_RE.match(line)
-        out.append(
-            f"X{m['name']} {m['a']} {m['b']} {m['model']} r_length={m['l']} r_width={m['w']}"
-            if m
-            else line
-        )
-    return out
 
 
 def inject(kind: str, cell: str, lines: list[str]) -> list[str]:

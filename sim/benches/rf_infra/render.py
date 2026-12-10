@@ -14,7 +14,7 @@ deck maps it to an ``rm2`` device with ``L`` / ``W``), but in GF180MCU-D
 ``rm2`` is a *subcircuit* (``.subckt rm2 1 2 r_length=... r_width=...``), so
 ngspice rejects that card (``unknown parameter (rm2)``). A fragment carries it
 as the PDK subcircuit call, ``X<name> <a> <b> rm2 r_length=<L> r_width=<W>``
--- the gf180-cryo-char spelling (:func:`simulation_form`).
+-- the gf180-cryo-char spelling (:func:`layout.netlist.simulation_form`).
 
     python3 sim/benches/rf_infra/render.py           # rewrite every fragment
     python3 sim/benches/rf_infra/render.py --check    # exit 1 if one is stale
@@ -26,12 +26,15 @@ that reaches the bench netlists cannot land without re-rendering them.
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT))
+
+from layout.netlist import simulation_form, subckt_blocks  # noqa: E402
+
 LAYOUT_SPICE = ROOT / "layout" / "rf_infra" / "build" / "rf_infra.spice"
 
 FLOOR_STIMULUS = """\
@@ -148,43 +151,6 @@ EXPERIMENTS: dict[str, tuple[tuple[str, ...], str]] = {
 }
 
 
-def subckt_blocks(spice_text: str) -> dict[str, str]:
-    """`.subckt <name>` ... `.ends` blocks of the generator's netlist, by name."""
-    blocks: dict[str, str] = {}
-    current: list[str] | None = None
-    for line in spice_text.splitlines():
-        if line.startswith(".subckt "):
-            current = [line]
-        elif current is not None:
-            current.append(line)
-            if line.startswith(".ends"):
-                blocks[current[0].split()[1]] = "\n".join(current) + "\n"
-                current = None
-    return blocks
-
-
-#: An ``lvs``-form marked-resistor card: ``R<name> <a> <b> <model> l=<L> w=<W>``.
-_LVS_RESISTOR_RE = re.compile(
-    r"^(?P<kind>[Rr])(?P<name>\w+)\s+(?P<a>\S+)\s+(?P<b>\S+)\s+(?P<model>\w+)"
-    r"\s+l=(?P<l>\S+)\s+w=(?P<w>\S+)\s*$"
-)
-
-
-def simulation_form(cell_text: str) -> str:
-    """A generator subcircuit's text with every marked resistor rewritten from
-    its `klt lvs` card to the PDK subcircuit call ngspice can elaborate."""
-    out = []
-    for line in cell_text.splitlines():
-        match = _LVS_RESISTOR_RE.match(line)
-        out.append(
-            f"X{match['name']} {match['a']} {match['b']} {match['model']}"
-            f" r_length={match['l']} r_width={match['w']}"
-            if match
-            else line
-        )
-    return "\n".join(out) + "\n"
-
-
 def fragment(experiment: str, spice_text: str) -> str:
     cells, stimulus = EXPERIMENTS[experiment]
     blocks = subckt_blocks(spice_text)
@@ -198,7 +164,7 @@ def fragment(experiment: str, spice_text: str) -> str:
         "* netlist (klt lvs-matched to layout/rf_infra/build/rf_infra.gds), with\n"
         "* marked resistors as PDK subcircuit calls (rm2 is a subckt in GF180MCU-D).\n"
     )
-    body = "".join(simulation_form(blocks[name]) for name in cells)
+    body = "".join("\n".join(simulation_form(blocks[name])) + "\n" for name in cells)
     return header + body + "\n" + stimulus
 
 
