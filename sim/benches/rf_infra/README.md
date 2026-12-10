@@ -63,15 +63,22 @@ is issue #3's to state.
 ### `clocking` (digital)
 
 `clocking/run.py` compiles `verification/tb_rf_infra_clocking.sv` against
-`gf180-ws-run3`'s `src/cbcm_drive.sv` and `src/freq_counter.sv`, read from a
-checkout of that repository (`$GF180_WS_RUN3_ROOT`, else `../gf180-ws-run3`;
-the RTL is never copied here) and pins the bytes it ran by SHA-256. Record:
-`20261208-031002-c86eadd`. Self-test count equals the gate; every divider
-setting counts its gate to within half a period from `eff_div = 2`
-(`6.25 MHz`) to `65535` (band `186.1 … 190.7 Hz`, which contains the map's
-`190.7 Hz`); 0 overlaps and 0 width or dead-time errors over 7406 judged
-phases. `eff_div` ends at `65535`, not the map's `65536`: `DIV` is 16 bits
-(`190.738 Hz` vs `190.735 Hz`; both round to `190.7 Hz`).
+`gf180-ws-run3`'s `src/cbcm_drive.sv` and `src/freq_counter.sv` at the commit
+`spec/0002-reuse.md` pins (`9da01f3`, `WS_RUN3_PIN` in `run.py`). Each file is
+read with `git show <pin>:<file>` from a checkout of that repository holding
+the commit (`$GF180_WS_RUN3_ROOT`, else `../gf180-ws-run3`; the RTL is never
+copied here), never from the checkout's working tree, so a sibling `git pull`
+changes neither what the bench runs nor whether its replay guard passes. A
+checkout without the commit makes the bench exit 2 naming the pin, and the
+replay test skips. The record pins the bytes it ran by SHA-256. Record:
+`20261210-072618-c423abb`, which supersedes `20261209-234508-8394c2b`: that
+one ran against a working tree at `484bf4f` and pinned RTL bytes the spec
+does not. Self-test count equals the gate; every divider setting counts its
+gate to within half a period from `eff_div = 2` (`6.25 MHz`) to `65535`
+(band `186.1 … 190.7 Hz`, which contains the map's `190.7 Hz`); 0 overlaps
+and 0 width or dead-time errors over 7406 judged phases. `eff_div` ends at
+`65535`, not the map's `65536`: `DIV` is 16 bits (`190.738 Hz` vs
+`190.735 Hz`; both round to `190.7 Hz`).
 
 ## Netlist fragments
 
