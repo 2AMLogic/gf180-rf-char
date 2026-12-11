@@ -147,8 +147,32 @@ def dut_card(model: str, d: str, g: str, s: str, b: str) -> str:
     return f"Xdut {d} {g} {s} {b} {model} w={{wf}} l={{l}} nf={fingers(model)} m={{m}}\n"
 
 
+def _cbcm_pair_lines(dev: Device, *, blank: bool) -> list[str]:
+    """Devices inside the CBCM pair, in netlist order (the `cbcm_pair` body).
+
+    Shared by the schematic bench (`_cbcm_body`) and the per-cell PEX reference
+    DUT (`pex.py`), so the two cannot drift apart."""
+    dut = (
+        "" if blank else dut_card(dev.model, dev.bias, "dut_node", dev.bias, dev.bias).rstrip("\n")
+    )
+    return [
+        "Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u",
+        "Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u",
+        "Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u",
+        "Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u",
+        "Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u",
+        "Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u",
+        "Xkelvin_a fa sa rm2 r_length=2u r_width=0.4u",
+        "Xmp_a dut_node phi1_n sa vdd pfet_03v3 w=4u l=0.54u",
+        "Xmn_a dut_node phi2_b vss vss nfet_03v3 w=2u l=0.54u",
+        dut,
+        "Xkelvin_b fb sb rm2 r_length=2u r_width=0.4u",
+        "Xmp_b ref_node phi1_n sb vdd pfet_03v3 w=4u l=0.54u",
+        "Xmn_b ref_node phi2_b vss vss nfet_03v3 w=2u l=0.54u",
+    ]
+
+
 def _cbcm_body(dev: Device, *, blank: bool) -> str:
-    dut = "" if blank else dut_card(dev.model, dev.bias, "dut_node", dev.bias, dev.bias)
     return (
         "* RF-T CBCM pair: DUT branch (A) + matched no-DUT reference branch (B).\n"
         "* Active-high non-overlapping phi1/phi2 from cbcm_drive at the pinned 6.25 MHz;\n"
@@ -159,20 +183,8 @@ def _cbcm_body(dev: Device, *, blank: bool) -> str:
         f"Vphi1 phi1 0 PULSE(0 3.3 0 1n 1n {CBCM_PERIOD * 0.44:g} {CBCM_PERIOD:g})\n"
         f"Vphi2 phi2 0 PULSE(0 3.3 {CBCM_PERIOD * 0.5:g} 1n 1n {CBCM_PERIOD * 0.44:g} {CBCM_PERIOD:g})\n"
         + ".subckt cbcm_pair fa sa fb sb phi1 phi2 vdd vss\n"
-        "Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u\n"
-        "Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u\n"
-        "Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u\n"
-        "Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u\n"
-        "Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u\n"
-        "Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u\n"
-        "Xkelvin_a fa sa rm2 r_length=2u r_width=0.4u\n"
-        "Xmp_a dut_node phi1_n sa vdd pfet_03v3 w=4u l=0.54u\n"
-        "Xmn_a dut_node phi2_b vss vss nfet_03v3 w=2u l=0.54u\n"
-        + dut
-        + "Xkelvin_b fb sb rm2 r_length=2u r_width=0.4u\n"
-        "Xmp_b ref_node phi1_n sb vdd pfet_03v3 w=4u l=0.54u\n"
-        "Xmn_b ref_node phi2_b vss vss nfet_03v3 w=2u l=0.54u\n"
-        ".ends cbcm_pair\n"
+        + "".join(line + "\n" for line in _cbcm_pair_lines(dev, blank=blank) if line)
+        + ".ends cbcm_pair\n"
         "Xcbcm fa sa fb sb phi1 phi2 vdd vss cbcm_pair\n"
     )
 
@@ -519,10 +531,12 @@ def build_request(bench: str, model: str, *, corners: bool, monte_carlo: bool) -
             req["corners"]["supply_v"] = {"vfa": [VDD], "vfb": [VDD], "vdd": [VDD]}
         elif bench == "ring":
             req["corners"]["supply_v"] = {"vdd": [VDD]}
+        # mismatch_scale: 1 -> klt sim writes `.param sw_stat_mismatch=1` (design.ngspice pins it to 0)
         req["monte_carlo"] = {
             "n": MC_N,
             "seed": MC_SEED,
             "vary": "mismatch",
+            "mismatch_scale": 1,
             "quantiles": [5, 50, 95],
         }
     return req
