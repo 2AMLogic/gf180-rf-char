@@ -10,6 +10,57 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-10
+
+- **PR #48**: feat: run a fast pytest subset per PR and the full suite nightly
+- **PR #46**: refactor: share klt_python and sha256_hex in layout/toolchain_pin.py
+- **PR #45**: fix(rf_char_mvp): assert strict klt lvs match now that klayout-tools#9403 is fixed
+- **PR #43**: refactor: share identical verifier helpers in layout/verify_common.py
+- **PR #40**: fix(rf-infra): hold the clocking bench to the gf180-ws-run3 spec pin
+- **PR #39**: refactor: move subckt_blocks/simulation_form into layout/netlist.py
+- **Issue #47** (closed): No CI runs the pytest suite, so a test that breaks on main sits unseen (4 instances: #27, #35, #38, #42)
+- **Issue #44** (closed): Dedupe _klt_python across the verification tests
+- **Issue #42** (closed): layout/rf_char_mvp/verify.py asserts klayout-tools#9403 is still broken, so test_rf_char_mvp fails on main now that it is fixed
+- **Issue #41** (closed): Dedupe identical helpers across def_arrays and rf_infra verify.py
+- **Issue #38** (closed): clocking bench tracks the gf180-ws-run3 working tree, so its record now pins RTL spec/0002 does not
+- **Issue #37** (closed): Dedupe subckt_blocks / simulation_form helpers copied across render.py and verify.py
+
+### 2026-12-09
+
+- **PR #36**: test(rf-infra): supersede clocking record against current gf180-ws-run3 RTL
+- **Issue #35** (closed): test_clocking_bench_replays_and_matches_its_record fails on main: the clocking record is stale against src/cbcm_drive.sv
+
+### 2026-12-08
+
+- **PR #34**: fix(rf_char_mvp): fix TSPC div2 feedback/fmax, AC-couple LC prescalers, and clear Magic PRES/HRES.7
+- **PR #33**: feat(def-arrays): DEF-* defect-array generators and screening bench
+- **PR #32**: fix(rf-char): resolve Slot B precheck M2.1 dummy-fill necks and DCF.1a active-free gaps
+- **PR #31**: feat(rf-char): add 1500x2800 Slot B v3 RF/RCX profile, M3 antenna clamps, and Foundry LVS MOScap fix
+- **PR #30**: refactor(layout): import rf_lc run_klt/KLT from toolchain_pin
+- **PR #28**: refactor(layout): dedupe run_klt/KLT/klt_version into toolchain_pin
+- **PR #26**: fix(harness): redact worker paths from bundled raw klt sim reports
+- **PR #25**: fix(rf_lc): make cmd_probe create runs/ before writing the probe file
+- **PR #20**: feat(rf-lc): add RF-L spiral and RF-V varactor generators with the LC-oscillator bench
+- **PR #19**: fix(layout): make rf_char_block density-fill GDS order independent of db.Region iteration
+- **PR #18**: feat: add the RF-INFRA generator, bench and klt sim harness backend
+- **PR #16**: feat(layout): scale rf_char_block to v2 3.08 mm^2 full ratified RF macro
+- **PR #15**: feat: add RF-T MOSFET structure generators and klt sim measurability benches
+- **Issue #12** (closed): DEF-* defect-array generators and screening bench
+- **Issue #29** (closed): refactor(layout): switch rf_lc/verify.py to the shared toolchain_pin run_klt/KLT
+- **Issue #21** (closed): Dedupe run_klt/KLT across layout verifiers into toolchain_pin
+- **Issue #23** (closed): Committed raw klt sim reports embed absolute worker paths (repo-wide, already on main)
+- **Issue #22** (closed): sim/benches/rf_lc/run.py probe crashes on a fresh checkout (runs/ is never created)
+- **Issue #10** (closed): RF-L/RF-V LC-oscillator generators and benches
+- **Issue #17** (closed): rf_char_mvp: committed deterministic GDS hash does not reproduce on the current worker klt/klayout
+- **Issue #8** (closed): Harness scaffolding, RF-INFRA bench, toolchain pins
+
+### 2026-12-07
+
+- **PR #13**: fix: hold SPI_MISO low during write frames and on CS_N_RF fall
+- **PR #7**: feat: add 0-DRC LVS-clean rf_char_block MVP macro and SPI control
+- **PR #5**: spec: ratify v1 on-die structure map, reuse and die plan
+- **Issue #2** (closed): Ratify the target spec (structure list)
+
 ### 2026-12-06
 
 - **PR #1**: chore: install Repo Skills v0.27.11
