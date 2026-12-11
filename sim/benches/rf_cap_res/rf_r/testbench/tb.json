@@ -1,0 +1,322 @@
+{
+  "name": "rf_r_dc_kelvin_cbcm",
+  "netlist": "rf_r.spice",
+  "description": "RF-R: npolyf_u 20x60, ppolyf_u 20x56, ppolyf_u_1k 35x35, nplus_u 6x95 and pplus_u 8x43 um resistors as CBCM parasitic-capacitance DUTs against one no-DUT reference branch, each with a 100 uA 4-terminal DC Kelvin copy and a slow-ramp quasi-static copy.",
+  "claim": "The RF-R on-die readout is measurable in simulation: at every PVT point the CBCM difference returns each resistor's charge-averaged parasitic capacitance within 5% of the quasi-static charge Q(V_DD)/V_DD, the 4-terminal Kelvin resistance stays within -50%/+60% of the 1 kohm design target with the model's 1 um heads below 2% of it, and DC leakage is negligible against the signal. Simulation of measurability only; no claim about silicon or PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "analyses": [
+    "op",
+    "set tper = $&v(tper)",
+    "set nwin = $&v(nwin)",
+    "set tstart = $&v(tstart)",
+    "set tstop = $&v(tstop)",
+    "set rstart = $&v(rstart)",
+    "set rstop = $&v(rstop)",
+    "set ileak_npolyf = $&i(vfa_npolyf)",
+    "set vhi_npolyf = $&v(dut_h_npolyf)",
+    "set ileakdut_npolyf = $&i(vsen_h_npolyf)",
+    "set vlo_npolyf = $&v(dut_l_npolyf)",
+    "set ileak_ppolyf = $&i(vfa_ppolyf)",
+    "set vhi_ppolyf = $&v(dut_h_ppolyf)",
+    "set ileakdut_ppolyf = $&i(vsen_h_ppolyf)",
+    "set vlo_ppolyf = $&v(dut_l_ppolyf)",
+    "set ileak_ppolyf1k = $&i(vfa_ppolyf1k)",
+    "set vhi_ppolyf1k = $&v(dut_h_ppolyf1k)",
+    "set ileakdut_ppolyf1k = $&i(vsen_h_ppolyf1k)",
+    "set vlo_ppolyf1k = $&v(dut_l_ppolyf1k)",
+    "set ileak_nplusu = $&i(vfa_nplusu)",
+    "set vhi_nplusu = $&v(dut_h_nplusu)",
+    "set ileakdut_nplusu = $&i(vsen_h_nplusu)",
+    "set vlo_nplusu = $&v(dut_l_nplusu)",
+    "set ileak_pplusu = $&i(vfa_pplusu)",
+    "set vhi_pplusu = $&v(dut_h_pplusu)",
+    "set ileakdut_pplusu = $&i(vsen_h_pplusu)",
+    "set vlo_pplusu = $&v(dut_l_pplusu)",
+    "set ileak_b = $&i(vfa_b)",
+    "let rk_npolyf = v(k1_npolyf)/i(vk_npolyf)",
+    "set r_npolyf = $&rk_npolyf",
+    "let rh_npolyf = 1 - (v(xk_npolyf.11) - v(xk_npolyf.21))/v(k1_npolyf)",
+    "set head_npolyf = $&rh_npolyf",
+    "let rk_ppolyf = v(k1_ppolyf)/i(vk_ppolyf)",
+    "set r_ppolyf = $&rk_ppolyf",
+    "let rh_ppolyf = 1 - (v(xk_ppolyf.11) - v(xk_ppolyf.21))/v(k1_ppolyf)",
+    "set head_ppolyf = $&rh_ppolyf",
+    "let rk_ppolyf1k = v(k1_ppolyf1k)/i(vk_ppolyf1k)",
+    "set r_ppolyf1k = $&rk_ppolyf1k",
+    "let rh_ppolyf1k = 1 - (v(xk_ppolyf1k.11) - v(xk_ppolyf1k.21))/v(k1_ppolyf1k)",
+    "set head_ppolyf1k = $&rh_ppolyf1k",
+    "let rk_nplusu = v(k1_nplusu)/i(vk_nplusu)",
+    "set r_nplusu = $&rk_nplusu",
+    "let rh_nplusu = 1 - (v(xk_nplusu.11) - v(xk_nplusu.21))/v(k1_nplusu)",
+    "set head_nplusu = $&rh_nplusu",
+    "let rk_pplusu = v(k1_pplusu)/i(vk_pplusu)",
+    "set r_pplusu = $&rk_pplusu",
+    "let rh_pplusu = 1 - (v(xk_pplusu.11) - v(xk_pplusu.21))/v(k1_pplusu)",
+    "set head_pplusu = $&rh_pplusu",
+    "tran 5n $rstop $rstart 5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_rnpolyf = i(vramp_npolyf)",
+    "let q_rnpolyf = mean(0.5*(i_rnpolyf[1,n-1]+i_rnpolyf[0,n-2])*dt)*length(dt)",
+    "set qr_npolyf = $&q_rnpolyf",
+    "let i_rppolyf = i(vramp_ppolyf)",
+    "let q_rppolyf = mean(0.5*(i_rppolyf[1,n-1]+i_rppolyf[0,n-2])*dt)*length(dt)",
+    "set qr_ppolyf = $&q_rppolyf",
+    "let i_rppolyf1k = i(vramp_ppolyf1k)",
+    "let q_rppolyf1k = mean(0.5*(i_rppolyf1k[1,n-1]+i_rppolyf1k[0,n-2])*dt)*length(dt)",
+    "set qr_ppolyf1k = $&q_rppolyf1k",
+    "let i_rnplusu = i(vramp_nplusu)",
+    "let q_rnplusu = mean(0.5*(i_rnplusu[1,n-1]+i_rnplusu[0,n-2])*dt)*length(dt)",
+    "set qr_nplusu = $&q_rnplusu",
+    "let i_rpplusu = i(vramp_pplusu)",
+    "let q_rpplusu = mean(0.5*(i_rpplusu[1,n-1]+i_rpplusu[0,n-2])*dt)*length(dt)",
+    "set qr_pplusu = $&q_rpplusu",
+    "tran 0.1n $tstop $tstart 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_npolyf = i(vfa_npolyf)",
+    "let q_npolyf = mean(0.5*(i_npolyf[1,n-1]+i_npolyf[0,n-2])*dt)*length(dt)",
+    "let i_ppolyf = i(vfa_ppolyf)",
+    "let q_ppolyf = mean(0.5*(i_ppolyf[1,n-1]+i_ppolyf[0,n-2])*dt)*length(dt)",
+    "let i_ppolyf1k = i(vfa_ppolyf1k)",
+    "let q_ppolyf1k = mean(0.5*(i_ppolyf1k[1,n-1]+i_ppolyf1k[0,n-2])*dt)*length(dt)",
+    "let i_nplusu = i(vfa_nplusu)",
+    "let q_nplusu = mean(0.5*(i_nplusu[1,n-1]+i_nplusu[0,n-2])*dt)*length(dt)",
+    "let i_pplusu = i(vfa_pplusu)",
+    "let q_pplusu = mean(0.5*(i_pplusu[1,n-1]+i_pplusu[0,n-2])*dt)*length(dt)",
+    "let i_b = i(vfa_b)",
+    "let q_b = mean(0.5*(i_b[1,n-1]+i_b[0,n-2])*dt)*length(dt)",
+    "let twin = time[n-1] - time[0]"
+  ],
+  "measure": {
+    "vdd": "v(vddc)[0]",
+    "win_cycles": "twin/$tper",
+    "i_b": "-q_b/twin",
+    "i_npolyf": "-q_npolyf/twin",
+    "cbar_npolyf": "(m_i_npolyf - m_i_b)*twin/($nwin*m_vdd)",
+    "cqs_npolyf": "-$qr_npolyf/m_vdd",
+    "cbc_err_npolyf": "m_cbar_npolyf/m_cqs_npolyf - 1",
+    "swing_hi_npolyf": "$vhi_npolyf/m_vdd",
+    "swing_lo_npolyf": "$vlo_npolyf/m_vdd",
+    "ileak_idle_npolyf": "$ileak_npolyf",
+    "ileak_dut_npolyf": "$ileakdut_npolyf",
+    "i_ppolyf": "-q_ppolyf/twin",
+    "cbar_ppolyf": "(m_i_ppolyf - m_i_b)*twin/($nwin*m_vdd)",
+    "cqs_ppolyf": "-$qr_ppolyf/m_vdd",
+    "cbc_err_ppolyf": "m_cbar_ppolyf/m_cqs_ppolyf - 1",
+    "swing_hi_ppolyf": "$vhi_ppolyf/m_vdd",
+    "swing_lo_ppolyf": "$vlo_ppolyf/m_vdd",
+    "ileak_idle_ppolyf": "$ileak_ppolyf",
+    "ileak_dut_ppolyf": "$ileakdut_ppolyf",
+    "i_ppolyf1k": "-q_ppolyf1k/twin",
+    "cbar_ppolyf1k": "(m_i_ppolyf1k - m_i_b)*twin/($nwin*m_vdd)",
+    "cqs_ppolyf1k": "-$qr_ppolyf1k/m_vdd",
+    "cbc_err_ppolyf1k": "m_cbar_ppolyf1k/m_cqs_ppolyf1k - 1",
+    "swing_hi_ppolyf1k": "$vhi_ppolyf1k/m_vdd",
+    "swing_lo_ppolyf1k": "$vlo_ppolyf1k/m_vdd",
+    "ileak_idle_ppolyf1k": "$ileak_ppolyf1k",
+    "ileak_dut_ppolyf1k": "$ileakdut_ppolyf1k",
+    "i_nplusu": "-q_nplusu/twin",
+    "cbar_nplusu": "(m_i_nplusu - m_i_b)*twin/($nwin*m_vdd)",
+    "cqs_nplusu": "-$qr_nplusu/m_vdd",
+    "cbc_err_nplusu": "m_cbar_nplusu/m_cqs_nplusu - 1",
+    "swing_hi_nplusu": "$vhi_nplusu/m_vdd",
+    "swing_lo_nplusu": "$vlo_nplusu/m_vdd",
+    "ileak_idle_nplusu": "$ileak_nplusu",
+    "ileak_dut_nplusu": "$ileakdut_nplusu",
+    "i_pplusu": "-q_pplusu/twin",
+    "cbar_pplusu": "(m_i_pplusu - m_i_b)*twin/($nwin*m_vdd)",
+    "cqs_pplusu": "-$qr_pplusu/m_vdd",
+    "cbc_err_pplusu": "m_cbar_pplusu/m_cqs_pplusu - 1",
+    "swing_hi_pplusu": "$vhi_pplusu/m_vdd",
+    "swing_lo_pplusu": "$vlo_pplusu/m_vdd",
+    "ileak_idle_pplusu": "$ileak_pplusu",
+    "ileak_dut_pplusu": "$ileakdut_pplusu",
+    "ileak_idle_b": "$ileak_b",
+    "r_kelvin_npolyf": "$r_npolyf",
+    "head_frac_npolyf": "$head_npolyf",
+    "r_kelvin_ppolyf": "$r_ppolyf",
+    "head_frac_ppolyf": "$head_ppolyf",
+    "r_kelvin_ppolyf1k": "$r_ppolyf1k",
+    "head_frac_ppolyf1k": "$head_ppolyf1k",
+    "r_kelvin_nplusu": "$r_nplusu",
+    "head_frac_nplusu": "$head_nplusu",
+    "r_kelvin_pplusu": "$r_pplusu",
+    "head_frac_pplusu": "$head_pplusu"
+  },
+  "options": [
+    "reltol=1e-4",
+    "method=gear"
+  ],
+  "checks": {
+    "win_cycles": {
+      "min": 7.98,
+      "max": 8.02
+    },
+    "cbc_err_npolyf": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_npolyf": {
+      "min": 0.99
+    },
+    "swing_lo_npolyf": {
+      "max": 0.01
+    },
+    "cbar_npolyf": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "cqs_npolyf": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "ileak_dut_npolyf": {
+      "max": 1e-09
+    },
+    "cbc_err_ppolyf": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_ppolyf": {
+      "min": 0.99
+    },
+    "swing_lo_ppolyf": {
+      "max": 0.01
+    },
+    "cbar_ppolyf": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "cqs_ppolyf": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "ileak_dut_ppolyf": {
+      "max": 1e-09
+    },
+    "cbc_err_ppolyf1k": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_ppolyf1k": {
+      "min": 0.99
+    },
+    "swing_lo_ppolyf1k": {
+      "max": 0.01
+    },
+    "cbar_ppolyf1k": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "cqs_ppolyf1k": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "ileak_dut_ppolyf1k": {
+      "max": 1e-09
+    },
+    "cbc_err_nplusu": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_nplusu": {
+      "min": 0.99
+    },
+    "swing_lo_nplusu": {
+      "max": 0.01
+    },
+    "cbar_nplusu": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "cqs_nplusu": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "ileak_dut_nplusu": {
+      "max": 1e-09
+    },
+    "cbc_err_pplusu": {
+      "min": -0.05,
+      "max": 0.05
+    },
+    "swing_hi_pplusu": {
+      "min": 0.99
+    },
+    "swing_lo_pplusu": {
+      "max": 0.01
+    },
+    "cbar_pplusu": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "cqs_pplusu": {
+      "min": 5e-14,
+      "max": 6e-13
+    },
+    "ileak_dut_pplusu": {
+      "max": 1e-09
+    },
+    "r_kelvin_npolyf": {
+      "min": 468.5,
+      "max": 1499.2
+    },
+    "head_frac_npolyf": {
+      "max": 0.02
+    },
+    "r_kelvin_ppolyf": {
+      "min": 494.5,
+      "max": 1582.4
+    },
+    "head_frac_ppolyf": {
+      "max": 0.02
+    },
+    "r_kelvin_ppolyf1k": {
+      "min": 503.0,
+      "max": 1609.6000000000001
+    },
+    "head_frac_ppolyf1k": {
+      "max": 0.02
+    },
+    "r_kelvin_nplusu": {
+      "min": 470.5,
+      "max": 1505.6000000000001
+    },
+    "head_frac_nplusu": {
+      "max": 0.02
+    },
+    "r_kelvin_pplusu": {
+      "min": 506.5,
+      "max": 1620.8000000000002
+    },
+    "head_frac_pplusu": {
+      "max": 0.02
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "structure_id": "RF-R",
+    "question": "What charge-averaged parasitic capacitance does the RF-R CBCM readout return for each of the five unsalicided resistor DUTs over PVT, and does the 4-terminal Kelvin copy resolve R and the model heads (< 2%) on the same die?",
+    "on_die_reference": "matched no-DUT CBCM branch (branch b) and the Kelvin bus short; cross-checked in simulation by an isolated slow-ramp quasi-static copy and a static held-level copy of each DUT",
+    "claim_scope": "measurability",
+    "extra": {
+      "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz, 40 ns phases, 40 ns dead times",
+      "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
+    },
+    "notes": [
+      "cbar_* is the CBCM reading (I_DUT - I_REF)/(V_DD*f); cqs_* is Q(V_DD)/V_DD from a 1 us 0 -> V_DD ramp into an isolated copy with the same substrate/well bias; cbc_err_* = cbar/cqs - 1.",
+      "r_kelvin_* is V(I)/I at 100 uA including the model's rt1/rt2 heads; head_frac_* is their share of it, taken as 1 - V(body)/V(total) from the model's internal body nodes so it is evaluated at the simulated temperature (the rt1/rt2 [resistance] parameter is the tnom value).",
+      "ileak_idle_* is the branch supply current with both switches off; ileak_dut_* is the DUT's own DC current with the DUT held at V_DD (sense source in its substrate or well leg), the I_leak,err term of Delta_C_floor.",
+      "Without post-layout extraction the DUT branch carries no routing capacitance, so cbc_err_* is the schematic-level switch charge-injection offset only.",
+      "Measured on die as DC current and 4-terminal DC resistance on the guarded force/sense bus; simulation checks measurability, never silicon or model accuracy."
+    ]
+  }
+}
