@@ -5,6 +5,10 @@ cocotb testbenches. Recorded results are append-only evidence.
 - `tb_rf_sel_reg.sv` — the `rf_sel_reg` SPI companion (Icarus)
 - `tb_rf_infra_clocking.sv` — the shared `cbcm_drive` / `freq_counter` RTL against the
   `RF-INFRA` row; run and recorded by `sim/benches/rf_infra/clocking/run.py`
+- `test_signoff.py` — the `rf_sel_reg` T1 signoff baseline (`signoff/`): the
+  manifest's top and interface against the RTL and the synthesized netlist, the
+  item-1 binding of the exact design inputs, the three `klt --check` gates, and
+  the drift controls (a removed source or a changed derived artifact reads `drifted`)
 - `test_def_arrays.py` — the `DEF-*` arrays: build determinism, DRC/LVS record, reference members, bench fragments and records
 - `test_rf_char_mvp.py`, `test_rf_infra_benches.py`, `test_harness.py`,
   `test_netlist.py` (the shared `layout/netlist.py` helpers) — pytest
