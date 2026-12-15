@@ -94,7 +94,7 @@ runs:
       shell: bash
       run: |
         pdk_commit="$(python -c "import json; print(json.load(open('sim/toolchain.json'))['pdk_version'].split()[1])")"
-        ciel enable --pdk-family gf180mcu -l gf180mcu_fd_pr -l gf180mcu_fd_io "$pdk_commit"
+        ciel enable --pdk-family gf180mcu -l gf180mcu_fd_pr -l gf180mcu_fd_io -l gf180mcu_fd_sc_mcu9t5v0 "$pdk_commit"
         echo "PDK_ROOT=$HOME/.ciel" >> "$GITHUB_ENV"
 
     - name: Check out the gf180-ws-run3 commit the clocking bench pins

@@ -105,6 +105,10 @@ def _run_klt(args: list[str], *, cwd: Path, codes: tuple[int, ...]) -> tuple[int
         f"klt {args[:3]} exited {proc.returncode} (expected {codes}):\n"
         f"STDOUT: {proc.stdout[-1200:]}\nSTDERR: {proc.stderr[-800:]}"
     )
+    assert proc.stdout.strip(), (
+        f"klt {args[:3]} exited {proc.returncode} with empty stdout "
+        f"(klt reports errors on stderr):\nSTDERR: {proc.stderr[-800:]}"
+    )
     return proc.returncode, json.loads(proc.stdout)
 
 
