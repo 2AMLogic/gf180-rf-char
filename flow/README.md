@@ -2,6 +2,19 @@
 
 Synthesis and place-and-route recipes (Yosys, OpenROAD), driven through klt.
 
+## Synthesis (`request-synth.json`)
+
+`klt synthesize flow/request-synth.json --pdk gf180mcuD` maps
+`rtl/rf_sel_reg.sv` to `gf180mcu_fd_sc_mcu9t5v0` at `tt_025C_1v80` and writes the
+netlist, by `outputs.dir`, to the committed `flow/synth/rf_sel_reg/` (the mapped
+`rf_sel_reg_synth.v` plus the commit-safe `synth_rf_sel_reg.ys`; the engine logs
+and the rehydrated `.run.ys` embed host paths and are gitignored scratch). The
+report of record is `flow/synth/rf_sel_reg.synth.json`;
+`klt synthesize flow/request-synth.json --pdk gf180mcuD --check flow/synth/rf_sel_reg.synth.json`
+re-hashes the RTL, the liberty and the netlist against it with no Yosys run.
+That chain is what [`signoff/`](../signoff/README.md) binds as T1 item 1 for
+`rf_sel_reg`. Re-run it after an RTL edit, then re-attest and re-render.
+
 ## Structural power delivery (T1 item 11)
 
 **Every `klt place-and-route` request in this directory carries a `power`
@@ -37,8 +50,10 @@ The three gates, and where each is read:
 PDK's default PDN strap geometry in its `power` block (`power_net`/
 `ground_net` plus `straps[]`, layers listed bottom-to-top) — gate 1
 above. Fill in the `<!-- FILL: ... -->` markers (netlist path, top-level
-module, floorplan utilization, IO layers, clock constraints) once synthesis
-is wired up; the `power` block itself needs no per-block edits. Gates 2
+module, floorplan utilization, IO layers, clock constraints) to place-and-route
+the synthesized netlist — `flow/synth/rf_sel_reg/rf_sel_reg_synth.v`, top
+`rf_sel_reg`, clock port `clk` at 40 ns, once the floorplan values are chosen.
+The `power` block itself needs no per-block edits. Gates 2
 and 3 still need their own requests — a `klt lvs` request with
 `reference.form: "gate-level-verilog"` and `options.power_connectivity`,
 and a `klt erc` supply spec — once there is a routed layout to check.

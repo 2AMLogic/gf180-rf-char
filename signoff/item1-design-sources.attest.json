@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 1,
+  "summary": "T1 item 1 (Design sources): 5/5 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/item1-design-sources.inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 2,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 5,
+    "passed_count": 5,
+    "checks": [
+      {
+        "check": "present",
+        "role": "source",
+        "path": "flow/request-synth.json",
+        "passed": true,
+        "content_hash": "sha256:e64860fc5ae43ec79e019bf5126df7623896cf449e994afed5e2a73f9cbdc4a1"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "flow/synth/rf_sel_reg.synth.json",
+        "passed": true,
+        "content_hash": "sha256:c103463c50982328c668532df42c92541aa932db9129ca419597829c7957284e"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/rf_sel_reg.sv",
+        "passed": true,
+        "content_hash": "sha256:a66b347f5171bbf09af3785f0a5c09a195db6fc563183233d03a9bc81ce7f421"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "flow/synth/rf_sel_reg/rf_sel_reg_synth.v",
+        "passed": true,
+        "content_hash": "sha256:c23c20c9569cadb822387dbef2ff8192f053b6151e643c196eaeb67cb7b04f60"
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "flow/synth/rf_sel_reg/rf_sel_reg_synth.v",
+        "generator": "klt synthesize flow/request-synth.json --pdk gf180mcuD --format json > flow/synth/rf_sel_reg.synth.json",
+        "argv": [
+          "klt",
+          "synthesize",
+          "flow/request-synth.json",
+          "--pdk",
+          "gf180mcuD",
+          "--check",
+          "flow/synth/rf_sel_reg.synth.json"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ],
+    "description": "rf_sel_reg only (rtl/rf_sel_reg.sv): the RTL sources plus the gate-level netlist klt synthesize derives from them against gf180mcu_fd_sc_mcu9t5v0 at tt_025C_1v80, with the synthesis request and its report bound as the derivation's own inputs. The netlist is not place-and-routed: no layout, DRC, LVS, STA or post-layout evidence is bound here, and nothing is claimed for any other rf-char structure or for the whole chip."
+  },
+  "provenance": {
+    "klt_version": "0.9.3.dev6665+g7ccd86879437",
+    "klt_git_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7ccd868794371c038f08a74a40a7c06de809e774",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "paths": [
+        {
+          "path": {
+            "path": "flow/request-synth.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:e64860fc5ae43ec79e019bf5126df7623896cf449e994afed5e2a73f9cbdc4a1"
+        },
+        {
+          "path": {
+            "path": "flow/synth/rf_sel_reg.synth.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:c103463c50982328c668532df42c92541aa932db9129ca419597829c7957284e"
+        },
+        {
+          "path": {
+            "path": "flow/synth/rf_sel_reg/rf_sel_reg_synth.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:c23c20c9569cadb822387dbef2ff8192f053b6151e643c196eaeb67cb7b04f60"
+        },
+        {
+          "path": {
+            "path": "rtl/rf_sel_reg.sv",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:a66b347f5171bbf09af3785f0a5c09a195db6fc563183233d03a9bc81ce7f421"
+        },
+        {
+          "path": {
+            "path": "signoff/item1-design-sources.inventory.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:fb3eabfa453b5d8e7686b83bf5c133d98e9f9df23d0b46147c25089d91c81f4d"
+        }
+      ],
+      "content_hash": "sha256:9748ad08bb3c75487096e6fb2a5f461c9249c898de7bdd5bccf0ac787d85f5a5"
+    }
+  }
+}
