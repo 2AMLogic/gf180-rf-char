@@ -10,6 +10,17 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-17
+
+- **PR #55**: refactor: check RF-T's klt gen requirement through one help probe
+- **PR #53**: Bump Repo Skills 0.27.11 -> 0.29.20
+- **Issue #54** (closed): Check RF-T klt capabilities with one help probe
+
+### 2026-12-15
+
+- **PR #52**: feat(signoff): add rf_sel_reg T1 baseline binding its design inputs
+- **Issue #50** (closed): T1 baseline — grade the RF selection register from a clean checkout
+
 ### 2026-12-10
 
 - **PR #48**: feat: run a fast pytest subset per PR and the full suite nightly
