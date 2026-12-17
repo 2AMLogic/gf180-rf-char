@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -61,8 +62,11 @@ def klt_version() -> str:
     ).stdout.strip()
 
 
-def check_klt_capabilities(klt_bin: str | Path | None = None) -> dict:
-    """Verify every subcommand listed in `layout/toolchain.json` exists in `klt --help`."""
+def check_klt_capabilities(
+    klt_bin: str | Path | None = None, *, extra_required: Sequence[str] = ()
+) -> dict:
+    """Verify every subcommand listed in `layout/toolchain.json`, plus each
+    `extra_required` one a caller invokes, exists in `klt --help`."""
     pin = json.loads(PIN_FILE.read_text())
     resolved = str(klt_bin) if klt_bin is not None else KLT
     proc = subprocess.run([resolved, "--help"], capture_output=True, text=True)
@@ -73,10 +77,12 @@ def check_klt_capabilities(klt_bin: str | Path | None = None) -> dict:
         )
     # Parse 4-space-indented subcommand rows under `<command>` in `klt --help`
     available = set(re.findall(r"^    ([a-z][a-z0-9-]*)\b", proc.stdout, re.M))
-    missing = [cmd for cmd in pin["klt_required_commands"] if cmd not in available]
+    required = [*pin["klt_required_commands"], *extra_required]
+    missing = [cmd for cmd in required if cmd not in available]
     if missing:
         raise RuntimeError(
-            f"`{resolved}` is missing required subcommands {missing} declared in {PIN_FILE}. "
+            f"`{resolved}` is missing required subcommands {missing} "
+            f"(pinned commands are declared in {PIN_FILE}). "
             f"Install pinned revision via: uv tool install \"{pin['klt_install']}\""
         )
     return {
