@@ -112,6 +112,7 @@
     "n": 64,
     "seed": 20261207,
     "vary": "mismatch",
+    "mismatch_scale": 1,
     "quantiles": [
       5,
       50,
