@@ -60,19 +60,7 @@ DEVICE_MAP = {
 
 
 def check_toolchain() -> dict:
-    info = check_klt_capabilities(KLT)
-    available = set(
-        re.findall(
-            r"^    ([a-z][a-z0-9-]*)\b",
-            subprocess.run([KLT, "--help"], capture_output=True, text=True, check=True).stdout,
-            re.MULTILINE,
-        )
-    )
-    missing = [cmd for cmd in EXTRA_REQUIRED_COMMANDS if cmd not in available]
-    if missing:
-        raise RuntimeError(
-            f"`{KLT}` is missing required subcommands {missing} (layout/rf_t uses `klt gen`)"
-        )
+    info = check_klt_capabilities(KLT, extra_required=EXTRA_REQUIRED_COMMANDS)
     version = klt_version()
     return {
         **info,
