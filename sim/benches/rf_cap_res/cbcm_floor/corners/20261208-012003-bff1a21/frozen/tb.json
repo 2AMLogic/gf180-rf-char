@@ -1,0 +1,63 @@
+{
+  "name": "cbcm_blank_pair_floor",
+  "netlist": "cbcm_floor.spice",
+  "description": "Blank-vs-blank CBCM pair (two no-DUT branches on the same phases) with local mismatch on and global variation off: one seeded deck per sample, dc_err = (I_A - I_B)/(V_DD*f) is the mismatch floor of the rf_cap_res CBCM cell.",
+  "claim": "The schematic-level 3-sigma local-mismatch term of the CBCM qualification floor for the rf_cap_res CBCM cell is measured by a seeded Monte Carlo (128 seeds per process corner) at 27 C and nominal supply, with a mismatch-off control that collapses the spread. Simulation of measurability only; no claim about silicon or PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    27
+  ],
+  "analyses": [
+    "op",
+    "set tper = $&v(tper)",
+    "set nwin = $&v(nwin)",
+    "set tstart = $&v(tstart)",
+    "set tstop = $&v(tstop)",
+    "set rstart = $&v(rstart)",
+    "set rstop = $&v(rstop)",
+    "tran 0.1n $tstop $tstart 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_a = i(vfa_a)",
+    "let q_a = mean(0.5*(i_a[1,n-1]+i_a[0,n-2])*dt)*length(dt)",
+    "let i_b = i(vfa_b)",
+    "let q_b = mean(0.5*(i_b[1,n-1]+i_b[0,n-2])*dt)*length(dt)",
+    "let twin = time[n-1] - time[0]"
+  ],
+  "measure": {
+    "vdd": "v(vddc)[0]",
+    "win_cycles": "twin/$tper",
+    "i_a": "-q_a/twin",
+    "i_b": "-q_b/twin",
+    "dc_err": "(m_i_a - m_i_b)*twin/($nwin*m_vdd)"
+  },
+  "options": [
+    "reltol=1e-4",
+    "method=gear"
+  ],
+  "checks": {
+    "win_cycles": {
+      "min": 7.98,
+      "max": 8.02
+    },
+    "dc_err": {
+      "min": -5e-13,
+      "max": 5e-13
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Structure": "CBCM blank-vs-blank pair (RF-INFRA reference cell used by RF-M, RF-S and RF-R)",
+      "On-die reference": "the pair is itself the on-die reference; it qualifies the DUT branches of rf_m, rf_s and rf_r",
+      "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz",
+      "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600): one seeded deck per sample, setseed before the circuit is sourced"
+    },
+    "notes": [
+      "dc_err = (I_A - I_B)/(V_DD*f) in farads per seed; the record's per-corner mean and sample standard deviation give sigma_mismatch, reported as 3 sigma in the rf_cap_res README and the derived decision record.",
+      "Without post-layout extraction the two branches carry no routing capacitance: |Delta C_route,sys| and clock skew are layout terms this bench cannot see."
+    ]
+  }
+}
