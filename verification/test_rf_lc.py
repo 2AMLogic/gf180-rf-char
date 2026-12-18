@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from layout.toolchain_pin import klt_python  # noqa: I001
 LC = ROOT / "layout" / "rf_lc"
 BENCH = ROOT / "sim" / "benches" / "rf_lc"
 
@@ -29,15 +31,6 @@ def _load(name: str, path: Path):
 
 
 spirals = _load("rf_lc_spirals", LC / "spirals.py")
-
-
-def _klt_python() -> str:
-    klt_bin = shutil.which("klt")
-    if klt_bin is not None:
-        candidate = Path(klt_bin).resolve().with_name("python")
-        if candidate.exists():
-            return str(candidate)
-    return sys.executable
 
 
 # ------------------------------------------------------------------ geometry
@@ -142,7 +135,7 @@ def test_probe_creates_runs_dir_on_a_fresh_tree(tmp_path, monkeypatch):
 def test_rf_lc_cells_drc_lvs_and_connectivity():
     with tempfile.TemporaryDirectory() as td:
         proc = subprocess.run(
-            [_klt_python(), str(LC / "verify.py"), "--out", td],
+            [klt_python(), str(LC / "verify.py"), "--out", td],
             capture_output=True,
             text=True,
         )

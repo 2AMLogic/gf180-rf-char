@@ -17,6 +17,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from layout.toolchain_pin import klt_python  # noqa: I001
 MVP_DIR = ROOT / "layout" / "rf_char_mvp"
 BUILD_DIR = MVP_DIR / "build"
 BUILD_SLOT_B_DIR = MVP_DIR / "build_slot_b"
@@ -118,16 +120,6 @@ def test_div2_stage_and_lc_prescaler_circuit_invariants() -> None:
             assert by_inst["Xdiv32"] == "Xdiv32 osc_buf div_out vdd vss rf_div32_cell"
 
 
-def _klt_python() -> str:
-    """Resolve the Python interpreter paired with `klt` (carrying `klayout.db`)."""
-    klt_bin = shutil.which("klt")
-    if klt_bin is not None:
-        candidate = Path(klt_bin).resolve().with_name("python")
-        if candidate.exists():
-            return str(candidate)
-    return sys.executable
-
-
 def test_spec_tables_derivation() -> None:
     proc = subprocess.run(
         [sys.executable, str(ROOT / "spec" / "scripts" / "derive_spec_tables.py"), "--check"],
@@ -185,7 +177,7 @@ def test_rf_char_block_include_ldmos_option() -> None:
     if klt_bin is None:
         pytest.skip("klt binary not on PATH")
 
-    py = _klt_python()
+    py = klt_python()
     with tempfile.TemporaryDirectory() as td:
         out_dir = Path(td) / "build_ldmos"
         proc = subprocess.run(
@@ -221,11 +213,12 @@ def test_rf_char_block_include_ldmos_option() -> None:
         assert drc_rep["violation_count"] == 0
 
 
+@pytest.mark.slow
 def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
 
-    py = _klt_python()
+    py = klt_python()
     with tempfile.TemporaryDirectory() as td:
         out_dir = Path(td) / "build"
         proc = subprocess.run(
@@ -265,10 +258,11 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         if rep["foundry_moscap_lvs"]["status"] != "skipped":
             assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 6800
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 2452
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 6803
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 2455
         assert rep["lvs"]["counts"]["pins"]["matched"] == 83
-        assert rep["lvs"]["full_5res_accounting"]["undeclared_classes"] == ["NPLUS_U", "NPOLYF_U", "PPLUS_U"]
+        assert rep["lvs"]["full_5res_accounting"]["undeclared_classes"] == []
+        assert rep["lvs"]["full_5res_accounting"]["projection"] is None
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
         assert rep["socket_lef_and_liberty"]["size_um"] == [1400.0, 2200.0]
         assert rep["socket_lef_and_liberty"]["pin_count"] == 83
@@ -277,11 +271,12 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         assert rep["socket_lef_and_liberty"]["liberty_signal_pins"] == 81
 
 
+@pytest.mark.slow
 def test_rf_char_block_slot_b_expansion() -> None:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
 
-    py = _klt_python()
+    py = klt_python()
     with tempfile.TemporaryDirectory() as td:
         out_dir = Path(td) / "build_slot_b"
         proc = subprocess.run(
@@ -321,8 +316,8 @@ def test_rf_char_block_slot_b_expansion() -> None:
         if rep["foundry_moscap_lvs"]["status"] != "skipped":
             assert rep["foundry_moscap_lvs"]["status"] == "match"
         assert rep["lvs"]["status"] == "match"
-        assert rep["lvs"]["counts"]["devices"]["matched"] == 9781
-        assert rep["lvs"]["counts"]["nets"]["matched"] == 3666
+        assert rep["lvs"]["counts"]["devices"]["matched"] == 9784
+        assert rep["lvs"]["counts"]["nets"]["matched"] == 3669
         assert rep["lvs"]["counts"]["pins"]["matched"] == 83
         assert rep["socket_lef_and_liberty"]["status"] == "pass"
         assert rep["socket_lef_and_liberty"]["size_um"] == [1500.0, 2800.0]

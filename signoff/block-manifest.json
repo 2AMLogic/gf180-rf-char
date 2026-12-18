@@ -1,0 +1,48 @@
+{
+  "_comment": [
+    "T1 baseline block manifest for rf_sel_reg (issue #50), graded by the pinned",
+    "`klt signoff --manifest` (layout/toolchain.json klt_install). `top` and",
+    "`interface` are this repo's declaration of the block boundary, checked against",
+    "rtl/rf_sel_reg.sv and the synthesized netlist by verification/test_signoff.py;",
+    "klt signoff itself reads only block, kind, evidence and disclosed_evidence.",
+    "Scope: the CS_N_RF SPI selection register alone. The other rf-char structures",
+    "(RF-INFRA, RF-T, RF-L, RF-V, RF-S, RF-R, RF-M, RF-TL, RF-SUB and the DEF-*",
+    "arrays) have their own generators and benches and are deliberately outside this",
+    "first manifest: nothing here is a whole-chip qualification, and no tier is",
+    "awarded while any T1 item is unmet.",
+    "Only T1 item 1 is bound. Its evidence is the artifact-anchored envelope minted by",
+    "`klt signoff --attest 1` over signoff/item1-design-sources.inventory.json, which",
+    "hash-binds the RTL, the synthesis request, the synthesis report and the derived",
+    "gate-level netlist as one set. Every other item is left unmet: there is no",
+    "place-and-route output, no layout, no ratified rf_sel_reg spec and no klt-native",
+    "STA or functional-verification report (see signoff/README.md).",
+    "disclosed_evidence names a committed non-klt artifact for an item the grader",
+    "cannot read; it fixes the record, not the verdict: the row stays unmet."
+  ],
+  "block": "rf_sel_reg",
+  "kind": "digital",
+  "top": "rf_sel_reg",
+  "interface": {
+    "clk":       { "direction": "input",  "width": 1 },
+    "rst_n":     { "direction": "input",  "width": 1 },
+    "spi_sclk":  { "direction": "input",  "width": 1 },
+    "spi_mosi":  { "direction": "input",  "width": 1 },
+    "spi_cs_n":  { "direction": "input",  "width": 1 },
+    "miso_o":    { "direction": "output", "width": 1 },
+    "miso_oe":   { "direction": "output", "width": 1 },
+    "meas_en_o": { "direction": "output", "width": 1 },
+    "ro3v3_en_o": { "direction": "output", "width": 1 },
+    "ro6v0_en_o": { "direction": "output", "width": 1 },
+    "cal_en_o":  { "direction": "output", "width": 1 },
+    "dut_sel_o": { "direction": "output", "width": 8 }
+  },
+  "evidence": {
+    "1": {
+      "file": "signoff/item1-design-sources.attest.json",
+      "content_hash": "sha256:9748ad08bb3c75487096e6fb2a5f461c9249c898de7bdd5bccf0ac787d85f5a5"
+    }
+  },
+  "disclosed_evidence": {
+    "9": "verification/tb_rf_sel_reg.sv"
+  }
+}

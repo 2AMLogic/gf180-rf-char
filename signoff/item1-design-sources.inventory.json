@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 1,
+  "description": "rf_sel_reg only (rtl/rf_sel_reg.sv): the RTL sources plus the gate-level netlist klt synthesize derives from them against gf180mcu_fd_sc_mcu9t5v0 at tt_025C_1v80, with the synthesis request and its report bound as the derivation's own inputs. The netlist is not place-and-routed: no layout, DRC, LVS, STA or post-layout evidence is bound here, and nothing is claimed for any other rf-char structure or for the whole chip.",
+  "sources": [
+    "flow/request-synth.json",
+    "flow/synth/rf_sel_reg.synth.json",
+    "rtl/rf_sel_reg.sv"
+  ],
+  "derived": [
+    {
+      "path": "flow/synth/rf_sel_reg/rf_sel_reg_synth.v",
+      "generator": "klt synthesize flow/request-synth.json --pdk gf180mcuD --format json > flow/synth/rf_sel_reg.synth.json",
+      "check": {
+        "argv": [
+          "klt",
+          "synthesize",
+          "flow/request-synth.json",
+          "--pdk",
+          "gf180mcuD",
+          "--check",
+          "flow/synth/rf_sel_reg.synth.json"
+        ]
+      }
+    }
+  ]
+}

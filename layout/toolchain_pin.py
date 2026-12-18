@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Shared klayout-tools invocation helpers (`KLT`, `run_klt`, `klt_version`) and the
+"""Shared klayout-tools invocation helpers (`KLT`, `run_klt`, `klt_version`, `klt_python`) and the
 capability check against `layout/toolchain.json`."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,6 +39,22 @@ def run_klt(
     return json.loads(proc.stdout)
 
 
+def klt_python() -> str:
+    """The Python interpreter paired with `klt` (it carries `klayout.db`); falls back to
+    `sys.executable` when no `python` sits next to the `klt` binary."""
+    klt_bin = shutil.which("klt")
+    if klt_bin is not None:
+        candidate = Path(klt_bin).resolve().with_name("python")
+        if candidate.exists():
+            return str(candidate)
+    return sys.executable
+
+
+def sha256_hex(data: bytes) -> str:
+    """Hex SHA-256 digest of `data`."""
+    return hashlib.sha256(data).hexdigest()
+
+
 def klt_version() -> str:
     """`klt --version` output as printed (``klt <version>``), raising if it fails."""
     return subprocess.run(
@@ -44,8 +62,11 @@ def klt_version() -> str:
     ).stdout.strip()
 
 
-def check_klt_capabilities(klt_bin: str | Path | None = None) -> dict:
-    """Verify every subcommand listed in `layout/toolchain.json` exists in `klt --help`."""
+def check_klt_capabilities(
+    klt_bin: str | Path | None = None, *, extra_required: Sequence[str] = ()
+) -> dict:
+    """Verify every subcommand listed in `layout/toolchain.json`, plus each
+    `extra_required` one a caller invokes, exists in `klt --help`."""
     pin = json.loads(PIN_FILE.read_text())
     resolved = str(klt_bin) if klt_bin is not None else KLT
     proc = subprocess.run([resolved, "--help"], capture_output=True, text=True)
@@ -56,10 +77,12 @@ def check_klt_capabilities(klt_bin: str | Path | None = None) -> dict:
         )
     # Parse 4-space-indented subcommand rows under `<command>` in `klt --help`
     available = set(re.findall(r"^    ([a-z][a-z0-9-]*)\b", proc.stdout, re.M))
-    missing = [cmd for cmd in pin["klt_required_commands"] if cmd not in available]
+    required = [*pin["klt_required_commands"], *extra_required]
+    missing = [cmd for cmd in required if cmd not in available]
     if missing:
         raise RuntimeError(
-            f"`{resolved}` is missing required subcommands {missing} declared in {PIN_FILE}. "
+            f"`{resolved}` is missing required subcommands {missing} "
+            f"(pinned commands are declared in {PIN_FILE}). "
             f"Install pinned revision via: uv tool install \"{pin['klt_install']}\""
         )
     return {

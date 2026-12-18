@@ -1,0 +1,23 @@
+{
+  "_comment": [
+    "klt synthesize request for rtl/rf_sel_reg.sv (issue #50): the reproducible",
+    "derivation of the T1 item 1 gate-level netlist, and the netlist input that",
+    "flow/request-par.json names once place-and-route is wired up. Reuse of the",
+    "pinned flow: same cell library and nominal liberty corner as request-par.json",
+    "(gf180mcu_fd_sc_mcu9t5v0, tt_025C_1v80), which is also the corner",
+    "layout/rf_char_mvp/verify.py runs its OpenROAD STA against.",
+    "clocks: the RTL declares clk as the 25 MHz die clock (40 ns period); it is",
+    "only ABC's delay target here, never a timing claim.",
+    "outputs.dir pins the netlist to a stable, committed path so that",
+    "`klt synthesize --check` and signoff/item1-design-sources.inventory.json",
+    "resolve it from a clean checkout; the directory is claimed exclusively, so",
+    "re-running means clearing it first (see signoff/README.md)."
+  ],
+  "schema": "klt.synthesize.request/1",
+  "engine": "yosys",
+  "sources": ["../rtl/rf_sel_reg.sv"],
+  "hdl_toplevel": "rf_sel_reg",
+  "pdk": { "cell_library": "gf180mcu_fd_sc_mcu9t5v0", "corner": "tt_025C_1v80" },
+  "constraints": { "clocks": [{ "port": "clk", "period_ns": 40}] },
+  "outputs": { "dir": "synth/rf_sel_reg" }
+}
