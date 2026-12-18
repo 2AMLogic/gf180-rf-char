@@ -100,12 +100,12 @@ an earlier one by citing it, never by editing it.
 |---|---|
 | `RF-M` `C̄` CBCM vs quasi-static | `211.5` vs `208.5 fF`, `1273.0` vs `1267.6 fF` (+1.4%, +0.4%) |
 | `RF-S` `C̄` density, `V_b = 0` | `3.227 fF/µm²` (3.3 V), `1.743 fF/µm²` (6.0 V); plateau / `C̄` = `1.23`, `1.25` |
-| `RF-S` `δ_Vb` over PVT | `0.82%` worst (`nmos03_25x25`), ripple = charge count within 3%; shortfall `≤ 0.97%` |
+| `RF-S` `δ_Vb`, tied MOSCAP/MIM skews | `0.82%` maximum (`nmos03_25x25`). Ripple agrees with the charge count within 3%, with readout shortfall `≤ 0.97%`. The `≤ 1%` ripple bound is unresolved at the unsimulated `moscap_ss` × `mimcap_ff` corner. |
 | `RF-R` `C̄` | `106`, `99`, `108 fF` (poly `C_sub`); `426 fF`, `243 fF` (`C_eff`, junction law cited in 0004) |
 | `RF-R` `R` Kelvin | `934`, `988`, `1004`, `943`, `1017 Ω`; heads `0.43–1.24%` typical |
-| `RF-R` `pplus_u` heads over PVT | `0.76–1.90%` at `8×43 µm`, inside the structure map's `< 2%` (`6×32 µm` was `2.53%` at `ff`, `−40 °C`; decision C of 0004) |
+| `RF-R` `pplus_u` heads, deterministic resistor corners | `0.76–1.90%` at `8×43 µm` (previously `2.53%` at `6×32 µm`, `ff`, `−40 °C`). The `< 2%` bound holds on this grid. Resistor process spread remains unresolved because the grid excludes `res_statistical` (0004, decision C). |
 | CBCM `3σ_mismatch` | `8–42 aF` per corner, 128 seeds; mismatch-off controls agree to `0 aF` |
-| DUT-vs-reference injection offset | `+0.5 … +5.3 fF` systematic at tt/27 °C (`cbc_err` `−2.8% … +4.4%` over PVT); every DUT here is `≥ 174 fF` |
+| DUT-vs-reference injection offset | `+0.5 … +5.3 fF` systematic at tt/27 °C (`cbc_err` `−2.8% … +4.4%` over PVT). The smallest DUT is `RF-R` `ppolyf_u` at `98.9 fF` |
 
 ## Limits
 

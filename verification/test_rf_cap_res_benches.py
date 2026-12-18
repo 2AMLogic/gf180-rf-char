@@ -31,8 +31,8 @@ for path in (SIM, BENCH_DIR):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-import bench  # noqa: E402
 from benches import klt_decks as kd  # noqa: E402
+from benches.rf_cap_res import bench  # noqa: E402
 from harness import corners, runner  # noqa: E402
 
 
