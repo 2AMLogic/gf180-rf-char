@@ -3,9 +3,10 @@
 GENERIC CORE mechanics reused, nothing re-derived: the deck is still
 ``runner.compose_deck``'s (models, corner ``.lib`` sections, ``.temp``, the
 ``.control`` measurement block), measurements are still parsed by
-``runner.parse_measurements``, a point is still ok exactly on the conditions
-``runner.run_point`` applies (complete measurements, exit 0, no fatal
-diagnostic, finite values), and the record is still ``report.build_record``'s.
+``runner.parse_measurements``, the first fatal diagnostic is still found by
+``runner.first_fatal_diagnostic``, a point is still ok exactly on the
+conditions ``runner.run_point`` applies (complete measurements, exit 0, no
+fatal diagnostic, finite values), and the record is still ``report.build_record``'s.
 This module only moves the decks: ``runner.run_grid`` launches one local
 ``ngspice -b`` per point, which the shared dispatch workers forbid, so a
 multi-point grid goes to the Spot batch fleet as one ``klt sim`` *deck-list*
@@ -76,13 +77,6 @@ DEFAULT_TIMEOUT_S = 120.0
 DEFAULT_WAIT_S = 1800.0
 
 _ACCEPTED = ("valid", "pass", "submitted", "pending")
-
-# Mirrors ``runner._ERROR_RE`` (private there); ``verification/test_harness.py``
-# pins the two patterns together.
-_ERROR_RE = re.compile(
-    r"^\s*(?:Error|ERROR|Fatal|fatal error|doAnalyses:|.*: no such command available)",
-    re.MULTILINE,
-)
 
 _SEED_RE = re.compile(r"^(?P<base>.+)_mc(?P<seed>\d+)$")
 
@@ -603,9 +597,7 @@ def results(
             )
         measurements = runner.parse_measurements(text)
         missing = [name for name in tb.measure if name not in measurements]
-        first_error = next(
-            (line.strip() for line in text.splitlines() if _ERROR_RE.match(line)), ""
-        )
+        first_error = runner.first_fatal_diagnostic(text)
         exit_code = entry.get("exit_code")
         bad_exit = entry.get("status") != "pass" or (
             exit_code is not None and exit_code not in runner.ACCEPTED_EXIT_CODES
