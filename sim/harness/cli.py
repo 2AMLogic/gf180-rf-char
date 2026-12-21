@@ -60,7 +60,11 @@ Where ``run`` executes (``--backend``, gf180-rf-char issue #8):
               is not done within ``--fleet-wait-s`` nothing is recorded, the
               reserved bundle keeps ``fleet-pending.json``, and
               ``run ... --backend klt --attach`` collects that job into the
-              same reserved bundle.
+              same reserved bundle. The marker binds the job to the decks
+              and staged inputs it shipped, by digest: ``--attach`` archives
+              exactly those and refuses -- nothing recorded, the bundle
+              still pending -- a checkout or a fleet report that does not
+              reproduce them.
 
 A manifest whose ``evidence.monte_carlo`` declares a seeded campaign turns
 each grid point into ``n`` seeded samples (corner ``<base>_mc<seed>``) plus
@@ -406,9 +410,11 @@ def _fleet_units(
 
 def _pending_fleet_run(tb, record_id: str | None) -> dict | None:
     """The reserved bundle whose fleet job is still pending, as written by
-    ``_fleet_and_record``: ``{"record_id", "job_id", "run_dir",
-    "request_sha256"}`` plus ``bundle`` (its directory), or None. ``record_id``
-    names one bundle; without it the newest pending bundle is taken."""
+    ``_fleet_run``: ``{"record_id", "job_id", "run_dir", "request_sha256",
+    "inputs"}`` -- the last one the decks and staged inputs the job was
+    shipped with, by digest, absent from a bundle marked before it was kept --
+    plus ``bundle`` (its directory), or None. ``record_id`` names one bundle;
+    without it the newest pending bundle is taken."""
     corners_dir = tb.experiment_dir / "corners"
     if record_id:
         candidates = [corners_dir / record_id / FLEET_PENDING]
@@ -434,6 +440,9 @@ def _fleet_run(
     probe -- or an exit code. A recorded run reserves its bundle before the
     submit, so a job still pending at the end of the wait leaves
     ``fleet-pending.json`` there and exits 2 for ``--attach`` to finish.
+    ``--attach`` collects the job only from inputs that reproduce the
+    submission (``fleet.reattach``); anything else exits 2 with the bundle
+    still pending and the job still available.
     """
     if len(units) > 1:
         bound = args.unit_timeout * len(units) + FLEET_JOB_OVERHEAD_S
@@ -458,25 +467,36 @@ def _fleet_run(
         # Scratch, never evidence: what the record cites is copied into the bundle.
         else tb.experiment_dir / "_build" / f"fleet-{record_id or workdir_name}"
     )
-    run = fleet_mod.write_run(units, run_dir, pdk=pdk, timeout_s=args.unit_timeout)
+    if not pending:
+        run = fleet_mod.write_run(units, run_dir, pdk=pdk, timeout_s=args.unit_timeout)
     if pending:
-        digest = fleet_mod.request_sha256(run)
-        if digest != pending.get("request_sha256"):
-            print(
-                "error: the recomposed request differs from the one the pending job was "
-                f"submitted from ({pending.get('request_sha256')} != {digest}): the testbench, "
-                "its netlist or the grid changed. Nothing was recorded; the pending bundle "
-                f"stays marked at {pending['bundle']}.",
-                file=sys.stderr,
-            )
-            return 2
+        # Collected from inputs that reproduce the submission (fleet.reattach
+        # refuses a recomposition that differs, before the fleet is asked and
+        # against its report); never recomposed over the pending run.
         job_id = pending["job_id"]
         print(f"reattaching fleet job {job_id}")
-        run = fleet_mod.attach(run, job_id)
+        try:
+            run = fleet_mod.reattach(
+                run_dir,
+                units,
+                job_id=job_id,
+                request_digest=pending.get("request_sha256"),
+                binding=pending.get("inputs"),
+                pdk=pdk,
+                timeout_s=args.unit_timeout,
+            )
+        except fleet_mod.FleetError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            print("Nothing was recorded; the job can be attached again: the pending bundle "
+                  f"stays marked at {pending['bundle']}.", file=sys.stderr)
+            return 2
     elif len(units) == 1:
         run = fleet_mod.run_local(run, pdk)
         job_id = ""
     else:
+        # Bind the job to what it ships: the request names decks and staged
+        # inputs by path only, so the marker keeps their digests too.
+        binding = fleet_mod.input_digests(run)
         receipt = fleet_mod.submit(run)
         job_id = fleet_mod.job_id_of(receipt)
         if record_id:
@@ -485,6 +505,7 @@ def _fleet_run(
                 "job_id": job_id,
                 "run_dir": str(run_dir),
                 "request_sha256": fleet_mod.request_sha256(run),
+                "inputs": binding,
             }
             (bundle / FLEET_PENDING).write_text(json.dumps(marker, indent=2) + "\n")
         print(f"fleet job {job_id} submitted ({len(units)} units); waiting up to "

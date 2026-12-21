@@ -9,12 +9,15 @@ without one.
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
+import hashlib
 import json
 import platform
 import shutil
 import sys
 import types
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -521,6 +524,456 @@ def test_pending_fleet_marker_is_found_only_when_present(tmp_path: Path) -> None
     assert pending["job_id"] == "klt-sim-x" and pending["bundle"] == bundle
     assert cli_mod._pending_fleet_run(fake, "20261208-000000-abcdef0") == pending
     assert cli_mod._pending_fleet_run(fake, "20261208-000000-other00") is None
+
+
+# ---------------------------------------------------------------------------
+# klt sim transport: reattaching a pending job (issue #62)
+# ---------------------------------------------------------------------------
+#: A captured batch run: the fake fleet answers with this report's shape and
+#: worker identity, not a hand-drawn one.
+_REAL_RUN = RF_INFRA / "bus_leakage" / "corners" / "20261208-025429-b9faf19"
+_RECORD = "20261221-000000-abcdef0"
+_STAGED = "tt_mc1001_27c_3.30v.dut.cir"
+_PDK_STANDIN = types.SimpleNamespace(variant="gf180mcuD")
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class _FakeFleet:
+    """``klt sim`` with the fleet behind it, for ``fleet._klt``. A submitted
+    job keeps the decks and staged inputs it was shipped, and its report names
+    each deck's SHA-256 the way the worker does (``sim_decks.run_deck_unit``:
+    the deck in the unit directory). ``state`` is what ``--job-status``
+    answers, ``logs`` a unit's engine output, ``ran`` lets a test make the
+    worker have run another deck (unit id, shipped bytes -> bytes run), and
+    ``dead`` reports a job that failed before any deck ran, every unit in
+    ``sim_decks._failed_deck_unit``'s shape (errored, no digest)."""
+
+    def __init__(
+        self,
+        *,
+        state: str = "done",
+        logs: dict[str, str] | None = None,
+        ran: Callable[[str, bytes], bytes] | None = None,
+        dead: bool = False,
+    ) -> None:
+        self.state = state
+        self.logs = logs or {}
+        self.ran = ran
+        self.dead = dead
+        self.shipped: dict[str, bytes] = {}
+        self.staged: dict[str, bytes] = {}
+        self.job_id = ""
+        self.attached = 0
+        self._jobs = 0
+
+    def __call__(self, args: list[str], **_kwargs) -> dict:
+        request_path = Path(args[0])
+        flags = args[1:]
+        request = json.loads(request_path.read_text())
+        if "--submit-only" in flags:
+            self._jobs += 1
+            self.job_id = f"klt-sim-fake{self._jobs}"
+            for entry in request["decks"]:
+                self.shipped[entry["id"]] = (request_path.parent / entry["deck"]).read_bytes()
+                for rel in entry.get("inputs", []):
+                    self.staged[Path(rel).name] = (request_path.parent / rel).read_bytes()
+            return {"schema_version": 1, "status": "submitted", "job_id": self.job_id}
+        if "--job-status" in flags:
+            return {"status": "valid", "job": {"state": self.state}}
+        assert "--attach" in flags, args
+        self.attached += 1
+        outdir = Path(flags[flags.index("-o") + 1])
+        report_path = Path(flags[flags.index("--report-out") + 1])
+        template = json.loads((_REAL_RUN / "klt-sim-report.json").read_text())
+        units = []
+        for entry in request["decks"]:
+            shipped = self.shipped[entry["id"]]
+            ran = shipped if self.ran is None else self.ran(entry["id"], shipped)
+            (outdir / entry["id"]).mkdir(parents=True, exist_ok=True)
+            (outdir / entry["id"] / "stdout.bin").write_bytes(
+                self.logs.get(entry["id"], "m_i_leak = 1.000000e-09\n").encode()
+            )
+            (outdir / entry["id"] / "stderr.bin").write_bytes(b"")
+            units.append(
+                {
+                    **template["units"][0],
+                    "id": entry["id"],
+                    "deck": Path(entry["deck"]).name,
+                    "deck_sha256": _sha(ran),
+                    "stdout": f"{entry['id']}/stdout.bin",
+                    "stderr": f"{entry['id']}/stderr.bin",
+                }
+            )
+        remote = {**template["environment"]["remote"], "job_id": self.job_id}
+        report = {
+            **template,
+            "unit_count": len(units),
+            "passed": len(units),
+            "units": units,
+            "environment": {**template["environment"], "remote": remote},
+        }
+        if self.dead:
+            report.update(status="error", passed=0, errored=len(units))
+            for unit in units:
+                unit.update(
+                    status="error",
+                    exit_code=None,
+                    timed_out=False,
+                    duration_s=None,
+                    engine_version=None,
+                    deck_sha256=None,
+                    diagnostics=[
+                        {"severity": "error", "code": "batch_job_interrupted", "message": "lost"}
+                    ],
+                )
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(report))
+        return report
+
+
+def _args(*extra: str) -> argparse.Namespace:
+    return cli_mod.build_parser().parse_args(
+        ["run", "x", "--backend", "klt", "--unit-timeout", "30", "--fleet-wait-s", "1", *extra]
+    )
+
+
+def _units() -> list[fleet_mod.Unit]:
+    """Two plain units and a seeded one (a wrapper plus its staged circuit);
+    a one-unit grid runs locally and is never pending."""
+    tt, ff = (corners_mod.CORNERS[name] for name in ("tt", "ff"))
+    plain = [corners_mod.PvtPoint(corner, 27.0, 3.3) for corner in (tt, ff)]
+    units = [
+        fleet_mod.Unit(p, f"* plain deck {p.corner_id}\n.control\nmeas\n.endc\n.end\n")
+        for p in plain
+    ]
+    seeded = fleet_mod.sample_point(plain[0], 0, 1001)
+    units.append(fleet_mod.seeded(seeded, "* circuit\n.control\nmeas\n.endc\n.end\n", 1001))
+    return units
+
+
+def _submitted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fleet: _FakeFleet, units: list
+) -> tuple[dict, Path, types.SimpleNamespace]:
+    """Submit ``units`` by the real submit path against ``fleet`` and leave the
+    job pending: its marker, the reserved bundle and a tb owning the
+    experiment (the scratch run directory lives under the experiment too)."""
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+    monkeypatch.setattr(fleet_mod, "wait_for_job", lambda run, job_id, max_wait_s: fleet.state)
+    tb = types.SimpleNamespace(experiment_dir=tmp_path / "experiment", measure={"i_leak": "A"})
+    bundle = tb.experiment_dir / report_mod.EVIDENCE_DIR / _RECORD
+    bundle.mkdir(parents=True)
+    (bundle / report_mod.INCOMPLETE_MARKER).write_text("reserved\n")
+    assert cli_mod._fleet_run(_args(), tb, _PDK_STANDIN, units, _RECORD, bundle, "run") == 2
+    return cli_mod._pending_fleet_run(tb, _RECORD), bundle, tb
+
+
+def _reattach(tb, bundle: Path, units: list, capsys) -> tuple[object, str]:
+    """``--attach`` with ``units`` recomposed from "the current checkout":
+    what ``_fleet_run`` returned (the collected run and job id, or its exit
+    code) and the run's stderr."""
+    outcome = cli_mod._fleet_run(
+        _args("--attach"), tb, _PDK_STANDIN, units, _RECORD, bundle, "run"
+    )
+    return outcome, capsys.readouterr().err
+
+
+def _deck(run_dir: Path, unit: fleet_mod.Unit) -> bytes:
+    return (run_dir / "decks" / f"{unit.id}.spice").read_bytes()
+
+
+def _staged(run_dir: Path) -> bytes:
+    return (run_dir / "decks" / _STAGED).read_bytes()
+
+
+def _unbound(pending: dict, bundle: Path) -> None:
+    """Rewrite the marker the way a bundle marked before the binding was
+    written looks: record id, job, run directory and request digest only."""
+    marker = {k: v for k, v in pending.items() if k not in ("inputs", "bundle")}
+    (bundle / cli_mod.FLEET_PENDING).write_text(json.dumps(marker))
+
+
+def test_pending_marker_binds_the_decks_and_staged_inputs_the_job_shipped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The binding is what ``klt sim`` staged, decks and staged circuits
+    alike; the request digest alone cannot see a same-name edit."""
+    units = _units()
+    fleet = _FakeFleet(state="pending")
+    pending, _bundle, _tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    run_dir = Path(pending["run_dir"])
+    plain, other, seeded = units
+    assert pending["inputs"] == {
+        plain.id: {"deck": _sha(fleet.shipped[plain.id]), "inputs": {}},
+        other.id: {"deck": _sha(fleet.shipped[other.id]), "inputs": {}},
+        seeded.id: {
+            "deck": _sha(fleet.shipped[seeded.id]),
+            "inputs": {_STAGED: _sha(fleet.staged[_STAGED])},
+        },
+    }
+    assert pending["inputs"][plain.id]["deck"] == _sha(_deck(run_dir, plain))
+    assert pending["inputs"][seeded.id]["inputs"][_STAGED] == _sha(_staged(run_dir))
+    edited = [dataclasses.replace(plain, deck="* edited\n" + plain.deck), *units[1:]]
+    document = fleet_mod.request_document(edited, pdk=_PDK_STANDIN, timeout_s=30.0)
+    assert fleet_mod.document_sha256(document) == pending["request_sha256"]
+
+
+@pytest.mark.parametrize("run_dir_kept", [True, False])
+def test_reattach_of_an_unchanged_run_archives_the_submitted_bytes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, run_dir_kept: bool
+) -> None:
+    """An unchanged checkout collects the job whether or not the scratch run
+    directory survived, and the bundle holds the shipped bytes."""
+    units = _units()
+    fleet = _FakeFleet(state="pending")
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    if not run_dir_kept:
+        shutil.rmtree(pending["run_dir"])
+    fleet.state = "done"
+    run, job_id = cli_mod._fleet_run(
+        _args("--attach"), tb, _PDK_STANDIN, units, _RECORD, bundle, "run"
+    )
+    assert job_id == pending["job_id"] == fleet.job_id and fleet.attached == 1
+    results = fleet_mod.results(run, tb, log_dir=bundle)
+    assert [r.status for r in results] == ["ok"] * 3
+    for unit in units:
+        archived = (bundle / f"{unit.id}.spice").read_bytes()
+        assert archived == fleet.shipped[unit.id] == unit.deck.encode()
+        assert run.unit_report(unit.id)["deck_sha256"] == _sha(archived)
+    assert (bundle / _STAGED).read_bytes() == fleet.staged[_STAGED]
+
+
+def test_reattach_refuses_an_edited_deck_with_the_same_unit_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The reproduction: a comment added to a deck keeps the request digest,
+    and used to be archived beside the job's log as the deck that ran."""
+    units = _units()
+    fleet = _FakeFleet(state="pending")
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    submitted = _deck(Path(pending["run_dir"]), units[0])
+    fleet.state = "done"
+    edited = [
+        dataclasses.replace(units[0], deck="* edited after submission\n" + units[0].deck),
+        *units[1:],
+    ]
+    outcome, err = _reattach(tb, bundle, edited, capsys)
+    assert outcome == 2, err
+    assert "tt_27c_3.30v" in err and "stays marked" in err and bundle.as_posix() in err
+    assert fleet.attached == 0
+    assert _deck(Path(pending["run_dir"]), units[0]) == submitted
+    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    assert (bundle / report_mod.INCOMPLETE_MARKER).read_text() == "reserved\n"
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert not isinstance(outcome, int), err
+    run, _job_id = outcome
+    fleet_mod.results(run, tb, log_dir=bundle)
+    assert (bundle / "tt_27c_3.30v.spice").read_bytes() == submitted
+
+
+def test_reattach_refuses_an_edited_staged_circuit_behind_an_unchanged_wrapper(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The worker's digest covers a seeded unit's wrapper only, so an edited
+    circuit behind it is caught by the binding alone."""
+    units = _units()
+    fleet = _FakeFleet(state="pending")
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    submitted = _staged(Path(pending["run_dir"]))
+    fleet.state = "done"
+    edited = [
+        units[0],
+        units[1],
+        dataclasses.replace(units[2], inputs={_STAGED: b"* edited\n.end\n"}),
+    ]
+    document = fleet_mod.request_document(edited, pdk=_PDK_STANDIN, timeout_s=30.0)
+    assert fleet_mod.document_sha256(document) == pending["request_sha256"]
+    outcome, err = _reattach(tb, bundle, edited, capsys)
+    assert outcome == 2, err
+    assert "tt_mc1001_27c_3.30v" in err and _STAGED in err and "stays marked" in err
+    assert fleet.attached == 0
+    assert _staged(Path(pending["run_dir"])) == submitted
+    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+
+
+def test_reattach_refuses_a_report_that_ran_another_deck(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The binding holds, but the worker's own digest names another deck: the
+    measurements are not evidence about the submitted one, so neither the
+    reattachment nor a later ``read_run`` of the collected run may record it."""
+    fleet = _FakeFleet(
+        state="pending", ran=lambda _id, shipped: b"* another deck\n" + shipped
+    )
+    units = _units()
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    fleet.state = "done"
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert outcome == 2, err
+    assert fleet.attached == 1 and "the fleet ran" in err and "stays marked" in err
+    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    with pytest.raises(fleet_mod.FleetError, match="the fleet ran"):
+        fleet_mod.read_run(Path(pending["run_dir"]), units)
+
+
+def test_a_job_that_never_ran_is_still_collected_as_failed_units(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A job that failed before any deck ran is reported with every unit
+    errored and no digest: nothing is attributed to a deck, so it is graded
+    failed as before. A pass without a digest cannot be tied to a deck."""
+    units = _units()
+    fleet = _FakeFleet(state="pending", dead=True)
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    fleet.state = "done"
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert not isinstance(outcome, int), err
+    run, _job_id = outcome
+    results = fleet_mod.results(run, tb, log_dir=bundle)
+    assert [r.status for r in results] == ["failed"] * 3
+    run.report["units"][0]["status"] = "pass"
+    with pytest.raises(fleet_mod.FleetError, match="without naming the deck"):
+        fleet_mod.check_report(run)
+
+
+def test_an_old_pending_bundle_is_tied_to_its_submission_by_the_fleet_digest_alone(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A bundle marked before the binding existed has no digests of its own:
+    its decks are checked against the worker's, and its submission copy on
+    disk is not recomposed over before that check."""
+    units = _units()[:2]
+    fleet = _FakeFleet(
+        state="pending", ran=lambda _id, shipped: b"* another deck\n" + shipped
+    )
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    _unbound(pending, bundle)
+    pending = cli_mod._pending_fleet_run(tb, _RECORD)
+    assert "inputs" not in pending
+    submitted = _deck(Path(pending["run_dir"]), units[0])
+    fleet.state = "done"
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert outcome == 2 and "the fleet ran" in err, err
+    assert fleet.attached == 1
+    assert _deck(Path(pending["run_dir"]), units[0]) == submitted
+    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    fleet.ran = None
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert not isinstance(outcome, int), err
+    run, _job_id = outcome
+    fleet_mod.results(run, tb, log_dir=bundle)
+    assert (bundle / "tt_27c_3.30v.spice").read_bytes() == submitted
+
+
+def test_an_old_pending_bundle_whose_run_directory_is_gone_is_rebuilt_for_the_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The run directory is scratch: without it the recomposition is staged
+    for ``--attach`` and still has to match the worker's digests."""
+    units = _units()[:2]
+    fleet = _FakeFleet(state="pending")
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    _unbound(pending, bundle)
+    shutil.rmtree(pending["run_dir"])
+    fleet.state = "done"
+    fleet.ran = lambda _id, shipped: b"* another deck\n" + shipped
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert outcome == 2 and "the fleet ran" in err, err
+    assert cli_mod._pending_fleet_run(tb, _RECORD)["job_id"] == pending["job_id"]
+    fleet.ran = None
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert not isinstance(outcome, int), err
+    run, _job_id = outcome
+    for unit in units:
+        assert fleet_mod.unit_digests(unit)["deck"] == run.unit_report(unit.id)["deck_sha256"]
+
+
+def test_an_old_seeded_pending_bundle_cannot_be_tied_to_its_circuits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No binding and a staged circuit: the worker's digest covers the wrapper
+    only, so the job is refused up front and left pending."""
+    units = _units()
+    fleet = _FakeFleet(state="pending")
+    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
+    _unbound(pending, bundle)
+    pending = cli_mod._pending_fleet_run(tb, _RECORD)
+    circuit = _staged(Path(pending["run_dir"]))
+    fleet.state = "done"
+    outcome, err = _reattach(tb, bundle, units, capsys)
+    assert outcome == 2, err
+    assert "staged" in err and "stays marked" in err
+    assert fleet.attached == 0
+    assert _staged(Path(pending["run_dir"])) == circuit
+    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+
+
+def test_replay_of_a_committed_run_is_recorded_only_from_its_own_decks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The reproduction with captured fleet data, through the CLI: two
+    committed bus-leakage units' decks, report and logs stand in for the
+    fleet, and ``_fleet_units`` is what "the current checkout" composes. A
+    reattachment from an edited deck records nothing and leaves the bundle
+    pending; one from the submission's own inputs finishes it."""
+    pdk = _pdk()
+    tb = dataclasses.replace(
+        _load("bus_leakage"), directory=tmp_path / "experiment" / "testbench"
+    )
+    experiment = tb.experiment_dir
+    ids = ("tt_-40c_2.97v", "ff_-40c_2.97v")
+    points = [
+        corners_mod.PvtPoint(corners_mod.CORNERS[corner], -40.0, 2.97) for corner in ("tt", "ff")
+    ]
+    assert [p.corner_id for p in points] == list(ids)
+    decks = {unit_id: (_REAL_RUN / f"{unit_id}.spice").read_text() for unit_id in ids}
+    logs = {unit_id: (_REAL_RUN / f"{unit_id}.log").read_text() for unit_id in ids}
+    submitted = [fleet_mod.Unit(point, decks[point.corner_id]) for point in points]
+    recomposed = submitted
+    fleet = _FakeFleet(state="pending", logs=logs)
+    monkeypatch.setattr(cli_mod, "load", lambda *_a, **_k: tb)
+    monkeypatch.setattr(cli_mod, "_resolve_pdk", lambda: pdk)
+    monkeypatch.setattr(cli_mod, "_toolchain_preflight", lambda *_a, **_k: ("ngspice-47", {}))
+    monkeypatch.setattr(cli_mod, "_fleet_units", lambda *_a, **_k: recomposed)
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+    monkeypatch.setattr(fleet_mod, "wait_for_job", lambda run, job_id, max_wait_s: fleet.state)
+
+    def run(*extra: str) -> int:
+        return cli_mod.main(
+            ["run", "x", "--backend", "klt", "--fleet-wait-s", "1", "--subset-reason",
+             "two units of the grid, offline replay", *extra]
+        )
+
+    assert run() == 2, "the job is still pending when the wait ends"
+    corners = experiment / report_mod.EVIDENCE_DIR
+    bundle = next(corners.glob(f"*/{cli_mod.FLEET_PENDING}")).parent
+    incomplete = (bundle / report_mod.INCOMPLETE_MARKER).read_text()
+    fleet.state = "done"
+    recomposed = [
+        fleet_mod.Unit(points[0], "* edited after submission\n" + decks[ids[0]]), submitted[1]
+    ]
+    assert run("--attach") == 2
+    assert fleet.attached == 0
+    assert not (experiment / report_mod.RECORDS_DIR).exists()
+    assert not (experiment / report_mod.SNAPSHOT_DIR).exists()
+    assert (bundle / report_mod.INCOMPLETE_MARKER).read_text() == incomplete
+    assert (bundle / cli_mod.FLEET_PENDING).is_file()
+    assert not list(bundle.glob("*.spice"))
+    recomposed = submitted
+    assert run("--attach") in (0, 1)
+    assert fleet.attached == 1
+    report = json.loads((bundle / "klt-sim-report.json").read_text())
+    for unit_id in ids:
+        archived = (bundle / f"{unit_id}.spice").read_bytes()
+        assert archived == fleet.shipped[unit_id] == decks[unit_id].encode()
+        assert next(e for e in report["units"] if e["id"] == unit_id)["deck_sha256"] == _sha(
+            archived
+        )
+    assert len(list((experiment / report_mod.RECORDS_DIR).glob("*.md"))) == 1
+    assert not (bundle / cli_mod.FLEET_PENDING).exists()
+    assert not (bundle / report_mod.INCOMPLETE_MARKER).exists()
 
 
 def test_a_seeded_campaign_cannot_run_on_the_local_runner(

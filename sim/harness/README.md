@@ -213,6 +213,19 @@ This repo's one PDK-specific edit and its block-specific pieces:
   way, with the batch job id and the worker PDK stamp under `evidence.fleet`.
   One unit runs on the local `ngspice` through `klt sim`; several go to the
   fleet. `--point CORNER,TEMP,VDD` (`--no-write` only) is that probe.
+- **A pending fleet job is bound to what it shipped.** The request names
+  decks and staged inputs by path only, so `fleet-pending.json` — left in
+  the reserved bundle when the job outlives `--fleet-wait-s` — also keeps
+  the SHA-256 of every deck and staged input the job was submitted with.
+  `--attach` (`fleet.reattach`) collects and archives exactly those: a
+  checkout that no longer recomposes them is refused before the fleet is
+  asked, and a collected report whose per-unit `deck_sha256` names another
+  deck is refused before anything is recorded. Either way nothing is
+  recorded and the bundle stays pending for a later `--attach`; the run's
+  scratch directory is never overwritten with inputs that have not passed
+  a check. The worker's digest covers a seeded unit's wrapper but never the
+  circuit it `source`s, so a bundle marked before the binding was kept can
+  be finished only for a plain grid.
 - **Seeded campaigns** need the `klt` backend: `fleet.seeded` writes a
   control-only wrapper that runs `setseed` before `source`-ing the circuit,
   because the GF180MCU models draw local mismatch at elaboration. A sample
