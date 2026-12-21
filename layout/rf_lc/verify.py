@@ -43,6 +43,7 @@ def _load_generator():
 
 generate = _load_generator()
 from layout.toolchain_pin import KLT, check_klt_capabilities, run_klt  # noqa: E402, F401
+from layout.verify_common import drc_cell  # noqa: E402
 
 DEVICE_CLASSES = {
     "cap_nmos_03v3_b": {"kind": "capacitor", "class": "cap_nmos_03v3_b"},
@@ -71,13 +72,7 @@ def check_determinism(cells_dir: Path) -> str:
 
 
 def check_drc(cells_dir: Path, manifest: dict) -> dict:
-    out = {}
-    for name in manifest["cells"]:
-        rep = run_klt(["drc", str(cells_dir / f"{name}.gds"), "--deck", "gf180mcu", "--top", name])
-        if rep["status"] != "clean" or rep["violation_count"] != 0:
-            raise AssertionError(f"{name} failed DRC: {rep.get('rule_counts')}")
-        out[name] = {"status": "clean", "violations": 0, "rules_checked": len(rep["coverage"]["rules_checked"]), "deck_hash": rep["provenance"]["deck"]["content_hash"]}
-    return out
+    return {name: drc_cell(cells_dir, name) for name in manifest["cells"]}
 
 
 def check_spirals(cells_dir: Path, manifest: dict) -> dict:

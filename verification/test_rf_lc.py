@@ -144,3 +144,44 @@ def test_rf_lc_cells_drc_lvs_and_connectivity():
     assert len(rep["drc"]) == 10 and all(v["violations"] == 0 for v in rep["drc"].values())
     assert len(rep["spirals"]) == 6 and all(v["labels"] == ["inn", "out"] for v in rep["spirals"].values())
     assert len(rep["varcaps"]) == 4 and all(v["status"] == "match" and v["fault_control_g_b_short"] == "mismatch" for v in rep["varcaps"].values())
+
+
+def test_check_drc_runs_each_manifest_cell_through_the_shared_drc_policy():
+    """`check_drc` keeps RF-LC's manifest iteration and caller-chosen cells
+    directory; the `klt drc` command, the rejection conditions and the four
+    report fields are `layout/verify_common.drc_cell`, reached through the
+    shared module's `run_klt` and never RF-LC's own import. `verify.py` needs
+    `klayout.db`, hence the `klt` interpreter; `klt drc` itself is not run."""
+    if shutil.which("klt") is None:
+        pytest.skip("klt binary not on PATH")
+    names = ["spiral_l1", "varcap_nmos033_10f"]
+    deck_hash = "sha256:" + "cd" * 32
+    config = {"root": str(ROOT), "verify": str(LC / "verify.py"), "cells_dir": "/chosen/out/cells", "cells": names, "deck_hash": deck_hash}
+    script = """
+import importlib.util, json, sys
+from pathlib import Path
+cfg = json.loads(sys.argv[1])
+sys.path.insert(0, cfg["root"])
+import layout.verify_common as verify_common
+REPORT = {
+    "status": "clean",
+    "violation_count": 0,
+    "rule_counts": {},
+    "coverage": {"rules_checked": ["met3.space.1", "met3.width.1"]},
+    "provenance": {"deck": {"content_hash": cfg["deck_hash"]}},
+}
+shared, own = [], []
+verify_common.run_klt = lambda args, **kwargs: shared.append(list(args)) or REPORT
+spec = importlib.util.spec_from_file_location("rf_lc_verify", cfg["verify"])
+verify = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(verify)
+verify.run_klt = lambda args, **kwargs: own.append(list(args)) or REPORT
+drc = verify.check_drc(Path(cfg["cells_dir"]), {"cells": dict.fromkeys(cfg["cells"])})
+print(json.dumps({"shared": shared, "own": own, "drc": drc}))
+"""
+    proc = subprocess.run([klt_python(), "-c", script, json.dumps(config)], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"loading rf_lc/verify.py failed:\n{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}"
+    seen = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert seen["own"] == [], "RF-LC ran its own klt drc policy instead of the shared one"
+    assert seen["shared"] == [["drc", f"{config['cells_dir']}/{name}.gds", "--deck", "gf180mcu", "--top", name] for name in names]
+    assert seen["drc"] == {name: {"status": "clean", "violations": 0, "rules_checked": 2, "deck_hash": deck_hash} for name in names}

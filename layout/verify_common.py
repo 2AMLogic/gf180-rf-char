@@ -7,9 +7,12 @@ Each verifier carried a byte-identical copy of these; they live here because a
 per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
-`drc_cell`, `check_determinism` and `manifest_cells` take the family's
-`generate` module as their first argument (each family has its own).
-Verifiers whose helpers differ (`rf_char_mvp`, `rf_lc`, `rf_t`) keep their own.
+`check_determinism` and `manifest_cells` take the family's `generate` module as
+their first argument (each family has its own). `drc_cell` takes the directory
+of standalone cell GDS files instead, so `rf_lc`, which builds into a
+caller-chosen `--out` directory, runs the same DRC policy as `def_arrays` and
+`rf_infra`. Verifiers whose other helpers differ (`rf_char_mvp`, `rf_lc`,
+`rf_t`) keep their own.
 """
 
 from __future__ import annotations
@@ -77,8 +80,8 @@ def write_reference(directory: Path, blocks: dict[str, list[str]], top: str) -> 
     return path
 
 
-def drc_cell(generate, cell: str) -> dict:
-    gds = generate.DEFAULT_OUT / "cells" / f"{cell}.gds"
+def drc_cell(cells_dir: Path, cell: str) -> dict:
+    gds = cells_dir / f"{cell}.gds"
     rep = run_klt(["drc", str(gds), "--deck", "gf180mcu", "--top", cell])
     if rep["status"] != "clean" or rep["violation_count"] != 0:
         raise AssertionError(f"{cell} failed DRC: {rep.get('rule_counts')}")
