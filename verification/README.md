@@ -9,6 +9,11 @@ cocotb testbenches. Recorded results are append-only evidence.
   manifest's top and interface against the RTL and the synthesized netlist, the
   item-1 binding of the exact design inputs, the three `klt --check` gates, and
   the drift controls (a removed source or a changed derived artifact reads `drifted`)
+- `test_ci_toolchain.py` — the CI toolchain's KLayout package contract
+  (`.github/actions/pytest-toolchain`): the pinned Ubuntu package is checked against
+  its SHA-256 before `apt-get install` on the download and the saved-copy path, a
+  saved copy installs with no download, and a copy that fails the pin is neither
+  installed nor saved
 - `test_def_arrays.py` — the `DEF-*` arrays: build determinism, DRC/LVS record, reference members, bench fragments and records
 - `test_rf_char_mvp.py`, `test_rf_infra_benches.py`, `test_harness.py`,
   `test_netlist.py` (the shared `layout/netlist.py` helpers) — pytest
@@ -19,4 +24,7 @@ fast subset, `pytest -q -m "not slow"`, and the nightly run (also `workflow_disp
 runs the full `pytest -q`. Tests that re-run a generator plus `klt drc`/`lvs` for minutes
 carry the `slow` marker (`pytest.ini`). In CI a skipped test fails the job
 (`PYTEST_FAIL_ON_SKIP=1`, `conftest.py`), so a runner without `klt`, the PDK or a
-simulator cannot pass by skipping; `test_ci_gate.py` pins that contract.
+simulator cannot pass by skipping; `test_ci_gate.py` pins that contract. The KLayout
+package the toolchain installs is checked against its SHA-256 before `apt-get install`
+and reused from the cache once verified, so an unreachable `www.klayout.org` stops a
+run only when no verified copy is saved; `test_ci_toolchain.py` pins that contract.
