@@ -584,13 +584,16 @@ def _corners(report: dict) -> list[dict]:
     ]
 
 
-def _m(c: dict, name: str):
+def _m(c: dict, name: str, *, require_valid: bool = False) -> float | None:
     for m in c.get("measurements", []):
         if m.get("name") == name:
             try:
-                return float(m["value"])
+                value = float(m["value"])
             except (TypeError, ValueError, KeyError):
                 return None
+            if require_valid and (m.get("status", "pass") not in ("pass", "fail") or not math.isfinite(value)):
+                return None
+            return value
     return None
 
 
@@ -647,41 +650,45 @@ def startup_grid(req: dict | None = None) -> dict:
 def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     """Onset per PVT point from the `I_bias` sweep, prescaler-sensed onset, and the coverage of the requested grid.
 
-    A unit is a result for this question only with both of its windowed amplitudes numeric
-    (`amp_late`, `ck_pp`); a unit without them, or one the fleet never ran, is missing coverage
-    and never evidence that its point does not start.
+    Each requested bias needs valid early and late tank amplitudes for the growth comparison
+    and a clock amplitude for the prescaler check.
     """
     grid = startup_grid(req)
-    points: dict[tuple, list[tuple[float, dict]]] = {}
+    requested_points = set(grid["points"])
+    requested_biases = set(grid["ibias_a"])
+    amplitudes = ("amp_early", "amp_late", "ck_pp")
+    points: dict[tuple, dict[float, dict]] = {}
     for c in _corners(rep):
-        if _m(c, "amp_late") is None or _m(c, "ck_pp") is None:
-            continue
         i = _ident(c)
         key = (i.get("process"), i.get("vdd"), i.get("temp_c"))
-        points.setdefault(key, []).append((i.get("ibias", float("nan")), c))
+        ib = i.get("ibias")
+        if key not in requested_points or ib not in requested_biases:
+            continue
+        values = {name: _m(c, name, require_valid=True) for name in (*amplitudes, "f_osc", "f_ck")}
+        if any(values[name] is None for name in amplitudes):
+            continue
+        points.setdefault(key, {}).setdefault(ib, values)
     rows = []
     for key, items in sorted(points.items()):
-        items.sort(key=lambda t: t[0])
         onset = sensed = None
-        for ib, c in items:
-            amp = _m(c, "amp_late") or 0.0
-            early = _m(c, "amp_early") or 0.0
+        for ib, values in sorted(items.items()):
+            amp, early = values["amp_late"], values["amp_early"]
             growing = amp > 0.05 and (early <= 0 or amp >= early * 0.98)
             if onset is None and growing:
                 onset = ib
-            f_osc = _m(c, "f_osc") if amp >= 0.05 else None
-            f_ck = _m(c, "f_ck")
-            ck_pp = _m(c, "ck_pp") or 0.0
+            f_osc = values["f_osc"] if amp >= 0.05 else None
+            f_ck = values["f_ck"]
+            ck_pp = values["ck_pp"]
             if sensed is None and f_osc and f_ck and ck_pp > 2.5 and abs(f_ck / f_osc - 0.25) < 0.02:
                 sensed = ib
-        returned = {round(ib, 12) for ib, _ in items if isinstance(ib, float)}
+        top = items[max(items)]
         rows.append(
             {
                 "process": key[0], "vdd": key[1], "temp_c": key[2],
                 "i_onset_a": onset, "i_onset_prescaler_sensed_a": sensed,
-                "ibias_missing_a": [v for v in grid["ibias_a"] if round(v, 12) not in returned],
-                "f_osc_at_top_hz": _m(items[-1][1], "f_osc"),
-                "amp_at_top_v": _m(items[-1][1], "amp_late"),
+                "ibias_missing_a": [v for v in grid["ibias_a"] if v not in items],
+                "f_osc_at_top_hz": top["f_osc"],
+                "amp_at_top_v": top["amp_late"],
             }
         )
     onsets = [p["i_onset_a"] for p in rows if p["i_onset_a"]]

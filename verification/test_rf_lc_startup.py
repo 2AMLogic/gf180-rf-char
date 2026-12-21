@@ -20,6 +20,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "sim" / "benches" / "rf_lc"
 RECORDS = BENCH / "records"
@@ -178,17 +180,52 @@ def test_points_that_never_start_or_are_never_sensed_are_named():
     assert "- Highest observed onset `I_start` = 0.002 A at ff/2.97 V/-40C" in text
 
 
+def test_only_requested_units_contribute_to_coverage_and_onset():
+    rep = _sweep(started=lambda pvt, ib: pvt != NEVER_STARTS and ib >= ONSET_A)
+    expected = run.analyse_startup(rep)
+    rep["corners"].append(_unit(NEVER_STARTS, 0.014, **RUNNING))
+    verdict, lines = _grade(rep)
+    assert verdict == "fail"
+    assert "- No onset within the sweep (never oscillates through `I_bias` = 0.012 A): 1: ss/2.97 V/125C" in lines
+    rep["corners"].extend([
+        _unit(("ss", 3.0, 125), ONSET_A, **RUNNING),
+        _unit(NEVER_STARTS, 0.012, **QUIET),  # a repeated result covers the same unit
+    ])
+    an = run.analyse_startup(rep)
+    assert an["units_returned"] == 360
+    assert an == expected
+
+
+@pytest.mark.parametrize(("early", "status"), [(None, "error"), (0.0, "error"), (float("nan"), "pass")])
+def test_missing_early_amplitude_cannot_turn_decay_into_startup(early, status):
+    rep = _sweep(
+        started=lambda pvt, ib: pvt != NEVER_STARTS and ib >= ONSET_A,
+        returned=lambda pvt, ib: (pvt, ib) != (NEVER_STARTS, 0.012),
+    )
+    top = _unit(NEVER_STARTS, 0.012, **{**RUNNING, "amp_early": 2.0, "amp_late": 1.0})
+    rep["corners"].append(top)
+    assert _grade(rep)[0] == "fail"
+
+    top["status"] = "error"
+    next(m for m in top["measurements"] if m["name"] == "amp_early").update(value=early, status=status)
+    an = run.analyse_startup(rep)
+    assert run._verdict("startup", an)[0] == "fail"
+    assert an["units_returned"] == 359
+    point = next(p for p in an["points"] if _pvt(p) == NEVER_STARTS)
+    assert point["ibias_missing_a"] == [0.012]
+    assert point["i_onset_a"] is None and point["i_onset_prescaler_sensed_a"] is None
+
+
 def test_missing_coverage_is_named_and_is_never_read_as_a_finding():
     # the 12 mA unit of three points: absent, returned without its amplitudes, lost to a shard that never ran
     absent = (("tt", 3.3, 27), 0.012)
     no_amplitudes = (("ff", 2.97, -40), 0.012)
     lost_shard = ("sf", 3.63, 27)
-    rep = _sweep(returned=lambda pvt, ib: (pvt, ib) not in (absent, no_amplitudes, (lost_shard, 0.012)))
-    for c in rep["corners"]:
-        if _is(no_amplitudes[0], no_amplitudes[1], c):
-            c["status"] = "error"
-            for m in c["measurements"]:
-                m["value"], m["status"] = None, "error"
+    rep = _sweep(returned=lambda pvt, ib: (pvt, ib) not in (absent, (lost_shard, 0.012)))
+    unit = next(c for c in rep["corners"] if _is(*no_amplitudes, c))
+    unit["status"] = "error"
+    for m in unit["measurements"]:
+        m["value"], m["status"] = None, "error"
     shard = _unit(lost_shard, 0.012, **RUNNING)
     shard.update(status="not_checked", diagnostics=[{"code": "lost_shard", "severity": "error"}])
     rep["corners"].append(shard)

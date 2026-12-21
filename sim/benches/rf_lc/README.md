@@ -52,9 +52,10 @@ is not used as a parameter.
 
 Units a shard never ran (`lost_shard`, a fleet capacity refusal) are not
 results; the batch is resubmitted or the gap is reported on the PR. The
-`startup` verdict is graded against the requested grid, so such a unit, an
-absent PVT point or a report with no unit at all is listed as missing
-coverage and cannot pass.
+`startup` verdict counts each requested PVT point and bias combination once.
+It uses the early and late tank amplitudes to check for growth and the clock
+amplitude to check prescaler sensing. A missing unit or an unavailable
+amplitude leaves the sweep incomplete and the verdict is `fail`.
 
 ## Reading the records
 
