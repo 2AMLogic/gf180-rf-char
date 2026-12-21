@@ -114,6 +114,7 @@ def test_varactor_charge_form_is_the_integral_of_the_pdk_cv():
 
 # ------------------------------------------------------------------ RF-V CBCM comparison
 SUPERSEDED_FVCTRL = "20261208-045847-33eb236-rfv_fvctrl"
+CORRECTED_FVCTRL = "20261221-195419-20298f2-rfv_fvctrl"
 CBCM_COL = "c_cbcm_charge_avg_analytical_fF_um2"
 
 
@@ -215,6 +216,115 @@ def test_record_supersedes_cites_the_prior_bundle_and_writes_no_copy(tmp_path, m
         assert run.cmd_record("rfv_fvctrl", None, supersedes=bad, note="why") != 0
     assert run.cmd_record("rfv_fvctrl", None, supersedes=SUPERSEDED_FVCTRL) != 0
     assert sorted(p.name for p in records.iterdir()) == before
+
+
+def _corrected_tree(tmp_path, monkeypatch, capsys, bundled: str):
+    """`records/` holding one bundled `rfv_fvctrl` record and a correction that cites its bundle."""
+    run = _load("rf_lc_run", BENCH / "run.py")
+    records = tmp_path / "records"
+    records.mkdir()
+    run.harness_report.bundle_report(records, SUPERSEDED_FVCTRL, json.dumps(_fvctrl_report()).encode(), tmp_path)
+    (records / f"{SUPERSEDED_FVCTRL}.md").write_text(bundled)
+    monkeypatch.setattr(run, "RECORDS", records)
+    monkeypatch.setattr(run, "mint_id", lambda name: CORRECTED_FVCTRL)
+    assert run.cmd_record("rfv_fvctrl", None, supersedes=SUPERSEDED_FVCTRL, note="the earlier column is withdrawn") == 0
+    capsys.readouterr()
+    return run
+
+
+@pytest.mark.parametrize("cites_own_bundle", [False, True])
+def test_summary_grades_a_correction_from_its_cited_bundle_and_marks_the_record_it_withdraws(
+    capsys, tmp_path, monkeypatch, cites_own_bundle
+):
+    bundled = "earlier record\n"
+    if cites_own_bundle:
+        bundled += f"- backend: raw report `{SUPERSEDED_FVCTRL}.report.json.gz`\n"
+    run = _corrected_tree(tmp_path, monkeypatch, capsys, bundled)
+    assert run.cmd_summary() == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"{SUPERSEDED_FVCTRL}: superseded by {CORRECTED_FVCTRL} (pass)",
+        f"{CORRECTED_FVCTRL}: pass",
+    ]
+
+
+def test_summary_keys_its_exit_status_on_active_records_only(capsys, tmp_path, monkeypatch):
+    run = _corrected_tree(tmp_path, monkeypatch, capsys, "earlier record\n")
+    verdicts = {}
+    monkeypatch.setattr(run, "_record_verdict", lambda rid, rep: verdicts[rid])
+    for withdrawn, active, rc in (("fail", "pass", 0), ("pass", "fail", 1), ("fail", "fail", 1), ("pass", "pass", 0)):
+        verdicts[SUPERSEDED_FVCTRL], verdicts[CORRECTED_FVCTRL] = withdrawn, active
+        assert run.cmd_summary() == rc, (withdrawn, active)
+        assert capsys.readouterr().out.splitlines() == [
+            f"{SUPERSEDED_FVCTRL}: superseded by {CORRECTED_FVCTRL} ({withdrawn})",
+            f"{CORRECTED_FVCTRL}: {active}",
+        ], (withdrawn, active)
+
+
+def test_summary_replays_a_failed_correction_when_its_note_quotes_a_passing_report(
+    capsys, tmp_path, monkeypatch
+):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    records = tmp_path / "records"
+    records.mkdir()
+    monkeypatch.setattr(run, "RECORDS", records)
+
+    passing_id = "20261208-045846-33eb236-rfv_fvctrl"
+    report_path = tmp_path / "report.json"
+    report = _fvctrl_report()
+    report_path.write_text(json.dumps(report))
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=passing_id) == 0
+    passing_metadata = "\n".join(
+        line for line in (records / f"{passing_id}.md").read_text().splitlines()
+        if line.startswith(("- units: ", "- backend: "))
+    )
+
+    report["corners"][0]["measurements"][0]["value"] = 0
+    report_path.write_text(json.dumps(report))
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=SUPERSEDED_FVCTRL) == 1
+    monkeypatch.setattr(run, "mint_id", lambda name: CORRECTED_FVCTRL)
+    note = f"Compare with the earlier passing run:\n\n```markdown\n{passing_metadata}\n```"
+    assert run.cmd_record("rfv_fvctrl", supersedes=SUPERSEDED_FVCTRL, note=note) == 1
+    capsys.readouterr()
+
+    rc = run.cmd_summary()
+    assert capsys.readouterr().out.splitlines() == [
+        f"{passing_id}: pass",
+        f"{SUPERSEDED_FVCTRL}: superseded by {CORRECTED_FVCTRL} (fail)",
+        f"{CORRECTED_FVCTRL}: fail",
+    ]
+    assert rc == 1
+
+
+def test_summary_keeps_a_failure_active_when_a_rerender_note_quotes_a_withdrawal(
+    capsys, tmp_path, monkeypatch
+):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    monkeypatch.setattr(run, "RECORDS", tmp_path)
+    report_path = tmp_path / "report.json"
+    report = _fvctrl_report()
+    report["corners"][0]["measurements"][0]["value"] = 0
+    report_path.write_text(json.dumps(report))
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=SUPERSEDED_FVCTRL) == 1
+
+    report_path.write_text(json.dumps(_fvctrl_report()))
+    note = f"Discuss the proposed withdrawal:\n\n```markdown\n- Supersedes `{SUPERSEDED_FVCTRL}`\n```"
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=CORRECTED_FVCTRL, note=note) == 0
+    capsys.readouterr()
+
+    rc = run.cmd_summary()
+    assert capsys.readouterr().out.splitlines() == [
+        f"{SUPERSEDED_FVCTRL}: fail",
+        f"{CORRECTED_FVCTRL}: pass",
+    ]
+    assert rc == 1
+
+
+def test_summary_lists_the_committed_correction_as_the_live_fvctrl_verdict(capsys):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    run.cmd_summary()
+    out = capsys.readouterr().out.splitlines()
+    assert f"{CORRECTED_FVCTRL}: pass" in out
+    assert f"{SUPERSEDED_FVCTRL}: superseded by {CORRECTED_FVCTRL} (pass)" in out
 
 
 def test_record_never_rewrites_an_existing_record_id(tmp_path, monkeypatch):
