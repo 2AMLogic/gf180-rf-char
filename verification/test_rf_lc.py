@@ -4,6 +4,7 @@ and (when `klt` is on PATH) the klt drc / lvs / components verification."""
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
 import json
 import math
@@ -171,6 +172,23 @@ def test_fvctrl_table_compares_the_cbcm_average_over_the_gate_excursion():
     assert verdict == "pass"
     assert cols[CBCM_COL] == ["3.905", "2.796", "1.355"]
     assert cols["c_amp_weighted_fF_um2"] != cols[CBCM_COL]  # the tank-amplitude average is a different observable
+
+
+def test_corrected_fvctrl_record_replays_the_superseded_raw_report():
+    run = _load("rf_lc_run", BENCH / "run.py")
+    text = {p.stem: p.read_text() for p in (BENCH / "records").glob("*-rfv_fvctrl.md")}
+    corrected = next(t for s, t in text.items() if f"Supersedes `{SUPERSEDED_FVCTRL}`" in t)
+    raw = gzip.decompress((BENCH / "records" / f"{SUPERSEDED_FVCTRL}.report.json.gz").read_bytes())
+    _, lines = run._verdict("rfv_fvctrl", run.analyse_rfv_fvctrl(json.loads(raw)))
+    old, replay, new = _table(text[SUPERSEDED_FVCTRL]), _table("\n".join(lines)), _table(corrected)
+    # Every column of the corrected record is what run.py derives from the raw report.
+    assert all(cells == replay[col] for col, cells in new.items())
+    controls = ["vctrl_v", "f_osc_ghz", "amp_se_v", "c_dc_fF_um2", "c_amp_weighted_fF_um2"]
+    assert all(old[c] == replay[c] for c in controls)  # oscillator and tank-amplitude columns are unchanged
+    assert "c_cbcm_charge_avg_fF_um2" in old and CBCM_COL not in old
+    withdrawn = [float(x) for x in old["c_cbcm_charge_avg_fF_um2"]]
+    assert withdrawn[0] < withdrawn[-1] and float(new[CBCM_COL][0]) > float(new[CBCM_COL][-1])
+    assert f"raw report `{SUPERSEDED_FVCTRL}.report.json.gz`" in corrected
 
 
 def test_record_supersedes_cites_the_prior_bundle_and_writes_no_copy(tmp_path, monkeypatch):
