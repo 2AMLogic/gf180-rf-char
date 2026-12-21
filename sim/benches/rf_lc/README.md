@@ -17,6 +17,7 @@ python3 sim/benches/rf_lc/run.py requests            # write every request
 python3 sim/benches/rf_lc/run.py probe startup        # one unit, local backend (debug probe)
 python3 sim/benches/rf_lc/run.py submit startup tank_band ...   # batch fleet, --wait-for-capacity 600
 python3 sim/benches/rf_lc/run.py record startup runs/startup/report.json   # append an evidence record
+python3 sim/benches/rf_lc/run.py record startup --supersedes <id> --note "<why>"   # append a corrected record
 python3 sim/benches/rf_lc/run.py summary              # re-derive every recorded verdict
 ```
 
@@ -46,7 +47,7 @@ is not used as a parameter.
 | `replica_dc` | `Ibias` DC sweep 0.5-12 mA, 5 x 3 x 3 (45) | characterized: `gm_replica(I_bias)` |
 | `mc_gm` | Monte Carlo mismatch, `n = 60`, 2 `I_bias` x 2 switch states x 5 corners | characterized: `sigma(gm_replica/gm_core - 1)`, branch C mismatch |
 | `prescaler_fmax` | 1.0-3.0 GHz x 3 amplitudes x 5 x 3 x 3 (1350) | **fail** if the chain does not toggle to 2.1 GHz at 0.25 V on every PVT point |
-| `rfv_fvctrl` | `V_ctrl` 0-3.3 V (12), `I_bias` = 8 mA, 5 corners x 3 temps (180) | **fail** if a unit does not oscillate; tables the amplitude-weighted vs CBCM charge-average C |
+| `rfv_fvctrl` | `V_ctrl` 0-3.3 V (12), `I_bias` = 8 mA, 5 corners x 3 temps (180) | **fail** if a unit does not oscillate; tables DC, amplitude-weighted and analytical CBCM charge-average C |
 | `rfv_cbcm` | `V_ctrl` 0-3.25 V (14), 5 x 3 x 3 (630) | **fail** if `delta_Vb = pp(V_ctrl)/V_DD` exceeds 1 % |
 
 Units a shard never ran (`lost_shard`, a fleet capacity refusal) are not
@@ -59,3 +60,13 @@ results; the batch is resubmitted or the gap is reported on the PR.
   the bound itself is in question, to a decision-record proposal.
 - `Data provenance: simulated`. The spiral model is DC-only (`R_dc` + Wheeler
   `L`), so `Q_tank` is an upper bound; substrate and skin loss are not modelled.
+- A correction is a new record, never an edit: `record <name> --supersedes <id>
+  --note "<why>"` re-derives the table from the superseded record's own raw
+  report, cites that report and leaves the earlier record in place.
+- In the `rfv_fvctrl` C(V) table, `c_cbcm_charge_avg_analytical_fF_um2` is an
+  analytical comparison, not a simulation: the model charge over the CBCM plate
+  excursion `v(1,2) = -V_ctrl -> V_DD - V_ctrl`, divided by `V_DD`. Raising
+  `V_ctrl` lowers both end-points of that excursion, so the column falls with
+  `V_ctrl`. The simulated CBCM is the `rfv_cbcm` record. The
+  `c_cbcm_charge_avg_fF_um2` column of `20261208-045847-33eb236-rfv_fvctrl`
+  (a sinusoidal mean about `+V_ctrl`, rising with `V_ctrl`) is withdrawn.

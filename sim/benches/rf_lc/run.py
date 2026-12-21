@@ -8,6 +8,7 @@ Every grid here is a `klt sim` request. Standard library only.
     python3 sim/benches/rf_lc/run.py probe startup          # one unit, local backend
     python3 sim/benches/rf_lc/run.py submit startup tank_band   # batch fleet, --wait-for-capacity 600
     python3 sim/benches/rf_lc/run.py record startup <report.json>   # append an evidence record
+    python3 sim/benches/rf_lc/run.py record startup --supersedes <id> --note "<why>"   # append a corrected record
     python3 sim/benches/rf_lc/run.py summary                # re-derive every recorded verdict
 
 What a run checks (spec/structure-map.md item 3 and the `RF-L`/`RF-V` rows):
@@ -33,6 +34,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -906,6 +908,27 @@ def c_amplitude_weighted_fF_um2(v_dc: float, amp: float, n: int = 64) -> float:
     return sum(c_var_fF_um2(v_dc + amp * math.sin(2 * math.pi * k / n)) for k in range(n)) / n
 
 
+def q_var_fV_um2(v: float) -> float:
+    """Model charge density (fF V/um^2) at v = V(gate) - V(bottom): the exact
+    integral of `c_var_fF_um2`, i.e. the charge law `lc_osc_rfv.spice` simulates."""
+    return 1e3 * (CV_A * v + (CV_B / CV_C) * math.log(math.cosh(CV_C * v + CV_D)))
+
+
+def c_charge_avg_fF_um2(v_lo: float, v_hi: float) -> float:
+    """Charge-averaged C(V) density over the plate excursion `v_lo` -> `v_hi`:
+    `(Q(v_hi) - Q(v_lo)) / (v_hi - v_lo)`, in closed form."""
+    return (q_var_fV_um2(v_hi) - q_var_fV_um2(v_lo)) / (v_hi - v_lo)
+
+
+def c_cbcm_charge_avg_fF_um2(vctrl: float, vdd: float) -> float:
+    """Analytical stand-in for the CBCM reading at `V_ctrl` (fF/um^2).
+
+    The CBCM driver swings the gate 0 -> `vdd` while the bottom plate sits at
+    `vctrl`, so v(gate, bottom) runs `-vctrl` -> `vdd - vctrl`: raising the
+    bottom plate lowers both end-points of that window."""
+    return c_charge_avg_fF_um2(-vctrl, vdd - vctrl)
+
+
 def analyse_rfv_fvctrl(rep: dict) -> dict:
     rows = []
     for c in _corners(rep):
@@ -914,7 +937,7 @@ def analyse_rfv_fvctrl(rep: dict) -> dict:
         f = _m(c, "f_osc") if amp >= OSC_MIN_V else None
         v = i.get("vctrl")
         row = {
-            "process": i.get("process"), "temp_c": i.get("temp_c"), "vctrl_v": v,
+            "process": i.get("process"), "temp_c": i.get("temp_c"), "vdd_v": i.get("vdd"), "vctrl_v": v,
             "f_osc_hz": f, "amp_diff_late_v": _m(c, "amp_late"),
             "vctrl_ripple_pp_v": _m(c, "vctrl_pp"),
             "oscillating": amp >= OSC_MIN_V,
@@ -1086,6 +1109,7 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
             v_dc = r.get("vctrl_v")
             amp = (r["amp_diff_late_v"] or 0.0) / 4  # single-ended amplitude = differential pp / 4
             v_g = 2.5 - v_dc  # tank node DC ~2.5 V (simulated vop_avg); v(1,2) = V_g - V_ctrl
+            cbcm = c_cbcm_charge_avg_fF_um2(v_dc, r["vdd_v"]) if v_dc is not None and r.get("vdd_v") else None
             mapping.append(
                 {
                     "vctrl_v": v_dc,
@@ -1093,11 +1117,16 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
                     "amp_se_v": amp,
                     "c_dc_fF_um2": c_var_fF_um2(v_g),
                     "c_amp_weighted_fF_um2": c_amplitude_weighted_fF_um2(v_g, amp) if amp else None,
-                    "c_cbcm_charge_avg_fF_um2": c_amplitude_weighted_fF_um2(v_dc, 1.65, n=256) if v_dc is not None else None,
+                    "c_cbcm_charge_avg_analytical_fF_um2": cbcm,
                 }
             )
-        lines.append("- C(V) of `cap_nmos_03v3_b` around the tank operating point (v(1,2) = 2.5 V - V_ctrl): DC value, amplitude-weighted at the simulated single-ended swing, and the 0-3.3 V charge average the CBCM reads at the same V_ctrl (fF/um^2)")
-        lines += _table(mapping, ["vctrl_v", "f_osc_ghz", "amp_se_v", "c_dc_fF_um2", "c_amp_weighted_fF_um2", "c_cbcm_charge_avg_fF_um2"])
+        lines.append(
+            "- C(V) of `cap_nmos_03v3_b` around the tank operating point (v(1,2) = 2.5 V - V_ctrl): DC value, "
+            "amplitude-weighted at the simulated single-ended swing, and the analytical comparison to the CBCM charge "
+            "average at the same V_ctrl: the model charge over the CBCM plate excursion "
+            "v(1,2) = -V_ctrl -> V_DD - V_ctrl divided by V_DD, for an ideal full-swing gate (fF/um^2)"
+        )
+        lines += _table(mapping, ["vctrl_v", "f_osc_ghz", "amp_se_v", "c_dc_fF_um2", "c_amp_weighted_fF_um2", "c_cbcm_charge_avg_analytical_fF_um2"])
         allfs = [r["f_osc_hz"] for r in rows if r["f_osc_hz"]]
         non = [r for r in rows if not r["oscillating"]]
         lines.append(f"- all corners: {min(allfs) / 1e9:.3f} - {max(allfs) / 1e9:.3f} GHz over {len(allfs)} oscillating units of {len(rows)}; not oscillating at `I_bias` = {IBIAS_NOMINAL_A} A: {len(non)}")
@@ -1130,12 +1159,43 @@ def mint_id(name: str) -> str:
     return f"{stamp}-{sha}-{name}"
 
 
-def cmd_record(name: str, report_path: str, rid: str | None = None, note: str | None = None) -> int:
-    rep = json.loads(Path(report_path).read_text())
+def cmd_record(
+    name: str,
+    report_path: str | None = None,
+    rid: str | None = None,
+    note: str | None = None,
+    supersedes: str | None = None,
+) -> int:
+    """Append one evidence record; `supersedes` derives it from an earlier record's own raw report."""
+    raw_report = None
+    if supersedes:
+        prior, bundle = RECORDS / f"{supersedes}.md", RECORDS / f"{supersedes}.report.json.gz"
+        if not supersedes.endswith(f"-{name}") or not prior.is_file() or not bundle.is_file():
+            print(f"error: --supersedes {supersedes!r} does not name a recorded {name} "
+                  f"with its bundled raw report in {RECORDS}")
+            return 2
+        if not note:
+            print("error: --supersedes needs --note, the reason the earlier record is withdrawn")
+            return 2
+        raw, raw_report = gzip.decompress(bundle.read_bytes()), bundle.name
+    elif report_path:
+        raw = Path(report_path).read_bytes()
+    else:
+        print("error: record needs a raw report path, or --supersedes <record id>")
+        return 2
+    rep = json.loads(raw)
     an = ANALYSERS[name](rep)
     verdict, lines = _verdict(name, an)
+    minted = rid is None
     rid = rid or mint_id(name)
-    digest = harness_report.bundle_report(RECORDS, rid, Path(report_path).read_bytes(), REPO)
+    if minted and (RECORDS / f"{rid}.md").exists():
+        print(f"error: {RECORDS / f'{rid}.md'} exists; append-only evidence is never rewritten")
+        return 2
+    if raw_report:
+        digest = hashlib.sha256(raw).hexdigest()
+    else:
+        digest = harness_report.bundle_report(RECORDS, rid, raw, REPO)
+        raw_report = f"{rid}.report.json.gz"
     units = rep.get("corners", [])
     status_counts: dict[str, int] = {}
     for c in units:
@@ -1146,7 +1206,7 @@ def cmd_record(name: str, report_path: str, rid: str | None = None, note: str | 
     ids = [remote["job_id"]] if remote.get("job_id") else [j.get("job_id") if isinstance(j, dict) else j for j in remote.get("job_ids") or []]
     job_id = ", ".join(str(j) for j in ids if j) or "n/a"
     lines.insert(0, f"- units: {len(units)} ({', '.join(f'{k}={v}' for k, v in sorted(status_counts.items()))}); report status `{rep.get('status')}`, sha256 `{digest[:16]}`")
-    lines.insert(1, f"- backend: `{backend}`; batch job id(s) `{job_id}`; engine {env.get('engine_version', rep.get('engine_version', 'n/a'))}; PDK `{MODELS['pdk']}`; request `requests/{name}.request.json`; raw report `{rid}.report.json.gz`")
+    lines.insert(1, f"- backend: `{backend}`; batch job id(s) `{job_id}`; engine {env.get('engine_version', rep.get('engine_version', 'n/a'))}; PDK `{MODELS['pdk']}`; request `requests/{name}.request.json`; raw report `{raw_report}`")
     body = [
         f"# {name} -- {rid}",
         "",
@@ -1156,7 +1216,8 @@ def cmd_record(name: str, report_path: str, rid: str | None = None, note: str | 
         f"- Question: {next((row.split('|')[2].strip() for row in __doc__.splitlines() if row.startswith(f'| `{name}`')), name)}",
         "- No model-accuracy claim: this checks measurability of the on-die circuit, not that silicon or the PDK models match.",
         "- Spiral model: series `R_dc` + modified-Wheeler `L` from `layout/rf_lc/spirals.py` (DC-only spiral loss; an upper bound on `Q_tank`); substrate/skin loss not modelled.",
-        *([f"- Re-rendered: {note}"] if note else []),
+        *([f"- Supersedes `{supersedes}`: {note}"] if supersedes else []),
+        *([f"- Re-rendered: {note}"] if note and not supersedes else []),
         *lines,
         "",
     ]
@@ -1195,9 +1256,11 @@ def main() -> int:
     p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("record")
     p.add_argument("name", choices=BUILDERS)
-    p.add_argument("report")
-    p.add_argument("--rid", help="re-render an existing, unmerged record id from its unchanged raw report")
-    p.add_argument("--note", help="why the record text was re-rendered")
+    p.add_argument("report", nargs="?", help="a raw klt sim report; omitted with --supersedes")
+    lineage = p.add_mutually_exclusive_group()
+    lineage.add_argument("--rid", help="re-render an existing, unmerged record id from its unchanged raw report")
+    lineage.add_argument("--supersedes", help="append a corrected record from that record's raw report; needs --note")
+    p.add_argument("--note", help="why the record text was re-rendered, or why the superseded record is withdrawn")
     sub.add_parser("summary")
     a = ap.parse_args()
     if a.cmd == "requests":
@@ -1208,7 +1271,7 @@ def main() -> int:
     if a.cmd == "submit":
         return cmd_submit(a.names, a.wait_for_capacity, a.dry_run)
     if a.cmd == "record":
-        return cmd_record(a.name, a.report, a.rid, a.note)
+        return cmd_record(a.name, a.report, a.rid, a.note, a.supersedes)
     return cmd_summary()
 
 
