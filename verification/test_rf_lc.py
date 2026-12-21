@@ -295,6 +295,30 @@ def test_summary_replays_a_failed_correction_when_its_note_quotes_a_passing_repo
     assert rc == 1
 
 
+def test_summary_keeps_a_failure_active_when_a_rerender_note_quotes_a_withdrawal(
+    capsys, tmp_path, monkeypatch
+):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    monkeypatch.setattr(run, "RECORDS", tmp_path)
+    report_path = tmp_path / "report.json"
+    report = _fvctrl_report()
+    report["corners"][0]["measurements"][0]["value"] = 0
+    report_path.write_text(json.dumps(report))
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=SUPERSEDED_FVCTRL) == 1
+
+    report_path.write_text(json.dumps(_fvctrl_report()))
+    note = f"Discuss the proposed withdrawal:\n\n```markdown\n- Supersedes `{SUPERSEDED_FVCTRL}`\n```"
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=CORRECTED_FVCTRL, note=note) == 0
+    capsys.readouterr()
+
+    rc = run.cmd_summary()
+    assert capsys.readouterr().out.splitlines() == [
+        f"{SUPERSEDED_FVCTRL}: fail",
+        f"{CORRECTED_FVCTRL}: pass",
+    ]
+    assert rc == 1
+
+
 def test_summary_lists_the_committed_correction_as_the_live_fvctrl_verdict(capsys):
     run = _load("rf_lc_run", BENCH / "run.py")
     run.cmd_summary()
