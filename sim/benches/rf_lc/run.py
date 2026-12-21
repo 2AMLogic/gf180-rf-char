@@ -1228,17 +1228,40 @@ def cmd_record(
     return 0 if verdict != "fail" else 1
 
 
+_CITED_REPORT = re.compile(r"^- backend: .*raw report `([\w.-]+\.report\.json\.gz)`", re.MULTILINE)
+_SUPERSEDES = re.compile(r"^- Supersedes `([\w.-]+)`", re.MULTILINE)
+
+
+def _raw_report(rec: Path) -> Path | None:
+    """The bundle a record is graded from: the one it cites, which a superseding record
+    leaves with the earlier record instead of copying."""
+    cited = _CITED_REPORT.search(rec.read_text())
+    gz = RECORDS / (cited.group(1) if cited else f"{rec.stem}.report.json.gz")
+    return gz if gz.exists() else None
+
+
+def _record_verdict(rid: str, rep: dict) -> str:
+    """What `run.py` derives today from the raw report a record is graded from."""
+    name = rid.split("-")[-1]
+    return _verdict(name, ANALYSERS[name](rep))[0]
+
+
 def cmd_summary() -> int:
+    """Re-derive every record's verdict from the bundle it cites. A record that a later one
+    supersedes is listed with that successor and never sets the exit status, which is 1
+    only for an active `fail`."""
+    recs = sorted(RECORDS.glob("*.md"))
+    superseded = {m.group(1): rec.stem for rec in recs if (m := _SUPERSEDES.search(rec.read_text()))}
     rc = 0
-    for rec in sorted(RECORDS.glob("*.md")):
-        rid = rec.stem
-        name = rid.split("-")[-1]
-        gz = RECORDS / f"{rid}.report.json.gz"
-        if not gz.exists():
+    for rec in recs:
+        gz = _raw_report(rec)
+        if gz is None:
             continue
-        rep = json.loads(gzip.decompress(gz.read_bytes()))
-        verdict, _ = _verdict(name, ANALYSERS[name](rep))
-        print(f"{rid}: {verdict}")
+        verdict = _record_verdict(rec.stem, json.loads(gzip.decompress(gz.read_bytes())))
+        if rec.stem in superseded:
+            print(f"{rec.stem}: superseded by {superseded[rec.stem]} ({verdict})")
+            continue
+        print(f"{rec.stem}: {verdict}")
         rc |= verdict == "fail"
     return rc
 
