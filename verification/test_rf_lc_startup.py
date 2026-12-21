@@ -315,5 +315,6 @@ def test_summary_rederives_the_corrected_record(capsys):
     corrected = _corrected()
     rc = run.cmd_summary()
     out = capsys.readouterr().out.splitlines()
-    assert f"{corrected.stem}: fail" in out and f"{CAMPAIGN}: fail" in out
+    assert f"{corrected.stem}: fail" in out
+    assert f"{CAMPAIGN}: superseded by {corrected.stem} (fail)" in out
     assert rc == 1

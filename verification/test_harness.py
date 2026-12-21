@@ -13,6 +13,7 @@ import dataclasses
 import json
 import platform
 import shutil
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -194,14 +195,6 @@ def test_every_bench_declares_its_on_die_reference() -> None:
 # ---------------------------------------------------------------------------
 # klt sim transport: decks
 # ---------------------------------------------------------------------------
-def test_error_patterns_of_runner_and_fleet_are_pinned_together() -> None:
-    assert fleet_mod._ERROR_RE.pattern == runner._ERROR_RE.pattern
-    assert fleet_mod._ERROR_RE.match("Error: there aren't any circuits.")
-    assert fleet_mod._ERROR_RE.match("doAnalyses: no such vector")
-    assert fleet_mod._ERROR_RE.match("    Fatal: ...")
-    assert not fleet_mod._ERROR_RE.match("v(vdd) = 3.3")
-
-
 def test_sample_point_keeps_pvt_identity_and_marks_a_control() -> None:
     base = corners_mod.PvtPoint(corners_mod.CORNERS["tt"], 27.0, 3.3)
     sample = fleet_mod.sample_point(base, 3, 1004)
@@ -324,6 +317,119 @@ def test_fleet_units_of_a_plain_grid_is_one_deck_per_point() -> None:
     assert [u.id for u in units] == [p.corner_id for p in points]
     assert len(units) == 45 and all(u.inputs == {} for u in units)
     assert all(str(pdk.path) not in u.deck for u in units)
+
+
+# ---------------------------------------------------------------------------
+# klt sim transport: result grading
+# ---------------------------------------------------------------------------
+def _complete_measurements(tb: tb_mod.Testbench) -> str:
+    """``print`` output carrying every measure the testbench declares."""
+    return "".join(f"m_{name} = 1.0000000000e-12\n" for name in tb.measure)
+
+
+def _grade(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    output: str,
+    returncode: int = 0,
+    entry: dict | None = None,
+) -> tuple[runner.PointResult, runner.PointResult]:
+    """``(local, fleet)``: both backends' verdicts on the same engine output.
+
+    The local verdict is ``runner.run_point`` with ``ngspice -b`` standing in
+    for a process that exited ``returncode`` after printing ``output``; the
+    fleet verdict is ``fleet.results`` on a one-unit collected run whose
+    engine printed the same text and whose unit report carries ``entry``.
+    """
+    tb = _load("bus_leakage")
+    pdk = _pdk()
+    point = corners_mod.PvtPoint(corners_mod.CORNERS["tt"], 27.0, 3.3)
+
+    def ngspice(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(cmd, returncode, stdout=output, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", ngspice)
+    local = runner.run_point(tb, pdk, point, tmp_path / "local")
+    run = fleet_mod.Run(
+        request=tmp_path / "request.json",
+        outdir=tmp_path / "fleet",
+        report_path=tmp_path / "report.json",
+        units=[fleet_mod.Unit(point, f"* {point.corner_id}\n.end\n")],
+    )
+    run.outdir.mkdir(parents=True, exist_ok=True)
+    (run.outdir / "ngspice.out").write_text(output)
+    run.report = {
+        "mode": "decks",
+        "units": [
+            {
+                "id": point.corner_id,
+                "stdout": "ngspice.out",
+                "status": "pass",
+                "exit_code": returncode,
+                **(entry or {}),
+            }
+        ],
+    }
+    (fleet,) = fleet_mod.results(run, tb)
+    return local, fleet
+
+
+def test_first_fatal_diagnostic_is_the_first_matching_line_or_nothing() -> None:
+    warning = "Warning from checkvalid: vector a is not available or has zero length."
+    assert runner.first_fatal_diagnostic(f"{warning}\nm_leak = 1.0\n") == ""
+    assert runner.first_fatal_diagnostic("") == ""
+    unknown = "bogus: no such command available in ngspice"
+    assert runner.first_fatal_diagnostic(f"{unknown}\n") == unknown
+    assert runner.first_fatal_diagnostic("Error: there aren't any circuits.\n") == (
+        "Error: there aren't any circuits."
+    )
+    assert runner.first_fatal_diagnostic("doAnalyses: no such vector\n") == (
+        "doAnalyses: no such vector"
+    )
+    both = "    Fatal: first\nError: second\n"
+    assert runner.first_fatal_diagnostic(both) == "Fatal: first"
+
+
+def test_local_and_fleet_grade_a_point_on_the_same_diagnostics(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    complete = _complete_measurements(_load("bus_leakage"))
+    unknown = "bogus: no such command available in ngspice"
+    warning = "Warning from checkvalid: vector a is not available or has zero length."
+
+    def graded(
+        diagnostics: str, returncode: int = 0
+    ) -> tuple[runner.PointResult, runner.PointResult]:
+        return _grade(
+            monkeypatch, tmp_path, diagnostics + complete, returncode=returncode
+        )
+
+    def verdict(result: runner.PointResult) -> tuple[str, str]:
+        return (result.status, result.message)
+
+    local, fleet = graded(f"{warning}\n")
+    assert verdict(local) == verdict(fleet) == ("ok", "")
+
+    local, fleet = graded(f"{unknown}\n")
+    assert verdict(local) == verdict(fleet) == ("failed", unknown)
+
+    local, fleet = graded("    Fatal: first\nError: second\n")
+    assert verdict(local) == verdict(fleet) == ("failed", "Fatal: first")
+
+    local, fleet = graded(f"{unknown}\n", returncode=1)
+    assert verdict(local) == verdict(fleet) == ("failed", f"ngspice exit 1: {unknown}")
+
+
+def test_a_unit_klt_failed_is_not_ok_where_the_same_output_passes_locally(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    complete = _complete_measurements(_load("bus_leakage"))
+    local, fleet = _grade(monkeypatch, tmp_path, complete, entry={"status": "fail"})
+    assert (local.status, local.message) == ("ok", "")
+    assert (fleet.status, fleet.message) == (
+        "failed",
+        "ngspice exit 0 (klt status fail)",
+    )
 
 
 # ---------------------------------------------------------------------------

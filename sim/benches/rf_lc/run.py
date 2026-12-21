@@ -948,6 +948,27 @@ def c_amplitude_weighted_fF_um2(v_dc: float, amp: float, n: int = 64) -> float:
     return sum(c_var_fF_um2(v_dc + amp * math.sin(2 * math.pi * k / n)) for k in range(n)) / n
 
 
+def q_var_fV_um2(v: float) -> float:
+    """Model charge density (fF V/um^2) at v = V(gate) - V(bottom): the exact
+    integral of `c_var_fF_um2`, i.e. the charge law `lc_osc_rfv.spice` simulates."""
+    return 1e3 * (CV_A * v + (CV_B / CV_C) * math.log(math.cosh(CV_C * v + CV_D)))
+
+
+def c_charge_avg_fF_um2(v_lo: float, v_hi: float) -> float:
+    """Charge-averaged C(V) density over the plate excursion `v_lo` -> `v_hi`:
+    `(Q(v_hi) - Q(v_lo)) / (v_hi - v_lo)`, in closed form."""
+    return (q_var_fV_um2(v_hi) - q_var_fV_um2(v_lo)) / (v_hi - v_lo)
+
+
+def c_cbcm_charge_avg_fF_um2(vctrl: float, vdd: float) -> float:
+    """Analytical stand-in for the CBCM reading at `V_ctrl` (fF/um^2).
+
+    The CBCM driver swings the gate 0 -> `vdd` while the bottom plate sits at
+    `vctrl`, so v(gate, bottom) runs `-vctrl` -> `vdd - vctrl`: raising the
+    bottom plate lowers both end-points of that window."""
+    return c_charge_avg_fF_um2(-vctrl, vdd - vctrl)
+
+
 def analyse_rfv_fvctrl(rep: dict) -> dict:
     rows = []
     for c in _corners(rep):
@@ -956,7 +977,7 @@ def analyse_rfv_fvctrl(rep: dict) -> dict:
         f = _m(c, "f_osc") if amp >= OSC_MIN_V else None
         v = i.get("vctrl")
         row = {
-            "process": i.get("process"), "temp_c": i.get("temp_c"), "vctrl_v": v,
+            "process": i.get("process"), "temp_c": i.get("temp_c"), "vdd_v": i.get("vdd"), "vctrl_v": v,
             "f_osc_hz": f, "amp_diff_late_v": _m(c, "amp_late"),
             "vctrl_ripple_pp_v": _m(c, "vctrl_pp"),
             "oscillating": amp >= OSC_MIN_V,
@@ -1171,6 +1192,7 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
             v_dc = r.get("vctrl_v")
             amp = (r["amp_diff_late_v"] or 0.0) / 4  # single-ended amplitude = differential pp / 4
             v_g = 2.5 - v_dc  # tank node DC ~2.5 V (simulated vop_avg); v(1,2) = V_g - V_ctrl
+            cbcm = c_cbcm_charge_avg_fF_um2(v_dc, r["vdd_v"]) if v_dc is not None and r.get("vdd_v") else None
             mapping.append(
                 {
                     "vctrl_v": v_dc,
@@ -1178,11 +1200,16 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
                     "amp_se_v": amp,
                     "c_dc_fF_um2": c_var_fF_um2(v_g),
                     "c_amp_weighted_fF_um2": c_amplitude_weighted_fF_um2(v_g, amp) if amp else None,
-                    "c_cbcm_charge_avg_fF_um2": c_amplitude_weighted_fF_um2(v_dc, 1.65, n=256) if v_dc is not None else None,
+                    "c_cbcm_charge_avg_analytical_fF_um2": cbcm,
                 }
             )
-        lines.append("- C(V) of `cap_nmos_03v3_b` around the tank operating point (v(1,2) = 2.5 V - V_ctrl): DC value, amplitude-weighted at the simulated single-ended swing, and the 0-3.3 V charge average the CBCM reads at the same V_ctrl (fF/um^2)")
-        lines += _table(mapping, ["vctrl_v", "f_osc_ghz", "amp_se_v", "c_dc_fF_um2", "c_amp_weighted_fF_um2", "c_cbcm_charge_avg_fF_um2"])
+        lines.append(
+            "- C(V) of `cap_nmos_03v3_b` around the tank operating point (v(1,2) = 2.5 V - V_ctrl): DC value, "
+            "amplitude-weighted at the simulated single-ended swing, and the analytical comparison to the CBCM charge "
+            "average at the same V_ctrl: the model charge over the CBCM plate excursion "
+            "v(1,2) = -V_ctrl -> V_DD - V_ctrl divided by V_DD, for an ideal full-swing gate (fF/um^2)"
+        )
+        lines += _table(mapping, ["vctrl_v", "f_osc_ghz", "amp_se_v", "c_dc_fF_um2", "c_amp_weighted_fF_um2", "c_cbcm_charge_avg_analytical_fF_um2"])
         allfs = [r["f_osc_hz"] for r in rows if r["f_osc_hz"]]
         non = [r for r in rows if not r["oscillating"]]
         lines.append(f"- all corners: {min(allfs) / 1e9:.3f} - {max(allfs) / 1e9:.3f} GHz over {len(allfs)} oscillating units of {len(rows)}; not oscillating at `I_bias` = {IBIAS_NOMINAL_A} A: {len(non)}")
@@ -1284,28 +1311,46 @@ def cmd_record(
     return 0 if verdict != "fail" else 1
 
 
-_CITED_REPORT = re.compile(r"raw report `([\w.-]+\.report\.json\.gz)`")
+_CITED_REPORT = re.compile(r"^- backend: .*raw report `([\w.-]+\.report\.json\.gz)`", re.MULTILINE)
+_RECORD_NOTE = re.compile(r"^- (?:Supersedes `([\w.-]+)`|Re-rendered: )", re.MULTILINE)
 
 
 def _raw_report(rec: Path) -> Path | None:
     """The bundle a record is graded from: the one it cites, which a superseding record
     leaves with the earlier record instead of copying."""
-    cited = _CITED_REPORT.search(rec.read_text())
-    gz = RECORDS / (cited.group(1) if cited else f"{rec.stem}.report.json.gz")
+    # cmd_record emits the backend citation after the note, which can quote earlier citations.
+    citations = _CITED_REPORT.findall(rec.read_text())
+    gz = RECORDS / (citations[-1] if citations else f"{rec.stem}.report.json.gz")
     return gz if gz.exists() else None
 
 
+def _record_verdict(rid: str, rep: dict) -> str:
+    """What `run.py` derives today from the raw report a record is graded from."""
+    name = rid.split("-")[-1]
+    return _verdict(name, ANALYSERS[name](rep))[0]
+
+
 def cmd_summary() -> int:
+    """Re-derive every record's verdict from the bundle it cites. A record that a later one
+    supersedes is listed with that successor and never sets the exit status, which is 1
+    only for an active `fail`."""
+    recs = sorted(RECORDS.glob("*.md"))
+    superseded = {}
+    for rec in recs:
+        # The first note header is generated by cmd_record. Its body may quote other headers.
+        note = _RECORD_NOTE.search(rec.read_text())
+        if note and (prior := note.group(1)):
+            superseded[prior] = rec.stem
     rc = 0
-    for rec in sorted(RECORDS.glob("*.md")):
-        rid = rec.stem
-        name = rid.split("-")[-1]
+    for rec in recs:
         gz = _raw_report(rec)
         if gz is None:
             continue
-        rep = json.loads(gzip.decompress(gz.read_bytes()))
-        verdict, _ = _verdict(name, ANALYSERS[name](rep))
-        print(f"{rid}: {verdict}")
+        verdict = _record_verdict(rec.stem, json.loads(gzip.decompress(gz.read_bytes())))
+        if rec.stem in superseded:
+            print(f"{rec.stem}: superseded by {superseded[rec.stem]} ({verdict})")
+            continue
+        print(f"{rec.stem}: {verdict}")
         rc |= verdict == "fail"
     return rc
 

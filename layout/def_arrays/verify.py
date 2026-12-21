@@ -149,7 +149,7 @@ def main() -> int:
     cells = list(manifest_cells(generate))
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         drc = dict(
-            zip(cells, pool.map(lambda c: drc_cell(generate, c), cells), strict=True)
+            zip(cells, pool.map(lambda c: drc_cell(generate.DEFAULT_OUT / "cells", c), cells), strict=True)
         )
         lvs = dict(
             zip(cells, pool.map(lambda c: lvs_cell(c, spice_text), cells), strict=True)
