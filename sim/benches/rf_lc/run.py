@@ -628,10 +628,34 @@ def _mc_sigma(values: list[float]) -> tuple[float, float]:
     return mu, sd
 
 
-def analyse_startup(rep: dict) -> dict:
-    """Onset per PVT point from the `I_bias` sweep; prescaler-sensed onset; `3x` margin."""
+def startup_grid(req: dict | None = None) -> dict:
+    """The requested `startup` sweep: every PVT point and the `I_bias` units swept at each."""
+    c = (req or BUILDERS["startup"]())["corners"]
+    points = [
+        (p["name"], vdd, temp) for p in c["process"] for vdd in c["supply_v"]["vdd"] for temp in c["temperature_c"]
+    ]
+    return {
+        "points": points,
+        "ibias_a": sorted(c["params"]["ibias"]),
+        "units": len(points) * len(c["params"]["ibias"]),
+        "process": [p["name"] for p in c["process"]],
+        "supplies_v": list(c["supply_v"]["vdd"]),
+        "temperatures_c": list(c["temperature_c"]),
+    }
+
+
+def analyse_startup(rep: dict, req: dict | None = None) -> dict:
+    """Onset per PVT point from the `I_bias` sweep, prescaler-sensed onset, and the coverage of the requested grid.
+
+    A unit is a result for this question only with both of its windowed amplitudes numeric
+    (`amp_late`, `ck_pp`); a unit without them, or one the fleet never ran, is missing coverage
+    and never evidence that its point does not start.
+    """
+    grid = startup_grid(req)
     points: dict[tuple, list[tuple[float, dict]]] = {}
     for c in _corners(rep):
+        if _m(c, "amp_late") is None or _m(c, "ck_pp") is None:
+            continue
         i = _ident(c)
         key = (i.get("process"), i.get("vdd"), i.get("temp_c"))
         points.setdefault(key, []).append((i.get("ibias", float("nan")), c))
@@ -650,15 +674,31 @@ def analyse_startup(rep: dict) -> dict:
             ck_pp = _m(c, "ck_pp") or 0.0
             if sensed is None and f_osc and f_ck and ck_pp > 2.5 and abs(f_ck / f_osc - 0.25) < 0.02:
                 sensed = ib
+        returned = {round(ib, 12) for ib, _ in items if isinstance(ib, float)}
         rows.append(
             {
                 "process": key[0], "vdd": key[1], "temp_c": key[2],
                 "i_onset_a": onset, "i_onset_prescaler_sensed_a": sensed,
-                "f_osc_at_imax_hz": _m(items[-1][1], "f_osc"),
-                "amp_at_imax_v": _m(items[-1][1], "amp_late"),
+                "ibias_missing_a": [v for v in grid["ibias_a"] if round(v, 12) not in returned],
+                "f_osc_at_top_hz": _m(items[-1][1], "f_osc"),
+                "amp_at_top_v": _m(items[-1][1], "amp_late"),
             }
         )
-    return {"points": rows}
+    onsets = [p["i_onset_a"] for p in rows if p["i_onset_a"]]
+    highest = max(onsets, default=None)
+    return {
+        "points": rows,
+        "requested": grid,
+        "units_returned": sum(len(items) for items in points.values()),
+        "missing_points": [
+            {"process": k[0], "vdd": k[1], "temp_c": k[2]} for k in sorted(grid["points"]) if k not in points
+        ],
+        "i_onset_highest_a": highest,
+        "i_onset_highest_at": [
+            (p["process"], p["vdd"], p["temp_c"]) for p in rows if p["i_onset_a"] and p["i_onset_a"] == highest
+        ],
+        "i_onset_lowest_a": min(onsets, default=None),
+    }
 
 
 def analyse_l_extract(rep: dict, gm_rep_by_key=None) -> dict:
@@ -980,6 +1020,8 @@ def _fmt(v, nd=4):
         return "n/a"
     if isinstance(v, bool):
         return "yes" if v else "no"
+    if isinstance(v, (list, tuple)):
+        return ", ".join(_fmt(x, nd) for x in v) or "none"
     if isinstance(v, float):
         if math.isnan(v):
             return "nan"
@@ -1002,14 +1044,55 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
     """Pass/fail per the spec-named bound; `characterized` where no bound is named."""
     lines = []
     if name == "startup":
-        pts = an["points"]
-        bad = [p for p in pts if p["i_onset_a"] is None]
-        worst = min((p["i_onset_a"] for p in pts if p["i_onset_a"]), default=None)
-        unsensed = [p for p in pts if p["i_onset_a"] and not p["i_onset_prescaler_sensed_a"]]
-        lines.append(f"- PVT points: {len(pts)}; never oscillating: {len(bad)}; worst-case onset `I_start` = {_fmt(worst)} A (sweep step {IBIAS_SWEEP_A[0]} A)")
-        lines.append(f"- points where the prescaler never senses the oscillation: {len(unsensed)}")
-        lines += _table(pts, ["process", "vdd", "temp_c", "i_onset_a", "i_onset_prescaler_sensed_a", "f_osc_at_imax_hz", "amp_at_imax_v"])
-        return ("pass" if not bad and not unsensed else "fail"), lines
+        pts, missing, grid = an["points"], an["missing_points"], an["requested"]
+        # Only a point with every requested `I_bias` unit back is graded: a gap is coverage, never a finding.
+        partial = [p for p in pts if p["ibias_missing_a"]]
+        graded = [p for p in pts if not p["ibias_missing_a"]]
+        bad = [p for p in graded if p["i_onset_a"] is None]
+        unsensed = [p for p in graded if p["i_onset_a"] and not p["i_onset_prescaler_sensed_a"]]
+        ib = grid["ibias_a"]
+        span = f"{_fmt(ib[0])}-{_fmt(ib[-1])} A" if ib else "n/a"
+        n_pvt, n_partial = len(grid["points"]), len(partial)
+
+        def where(p: dict) -> str:
+            return f"{p['process']}/{p['vdd']:g} V/{p['temp_c']}C"
+
+        def named(ps: list[dict]) -> str:
+            return ", ".join(where(p) for p in ps) or "none"
+
+        def gap(p: dict) -> str:
+            state = "; no onset observed" if p["i_onset_a"] is None else ""
+            return f"{where(p)} (missing {_fmt(p['ibias_missing_a'])} A{state})"
+
+        lines.append(
+            f"- Requested grid: {n_pvt} PVT points ({len(grid['process'])} process x {len(grid['supplies_v'])} supplies"
+            f" x {len(grid['temperatures_c'])} temperatures) x {len(ib)} `I_bias` units ({span})"
+            f" = {grid['units']} units; returned with a result: {an['units_returned']} units on {len(pts)} PVT points;"
+            f" PVT points with no returned unit: {len(missing)};"
+            f" PVT points with an incomplete `I_bias` sweep: {n_partial}"
+        )
+        at = ", ".join(f"{p}/{v:g} V/{t}C" for p, v, t in an["i_onset_highest_at"]) or "n/a"
+        with_onset = sum(p["i_onset_a"] is not None for p in pts)
+        lines.append(
+            f"- Highest observed onset `I_start` = {_fmt(an['i_onset_highest_a'])} A at {at};"
+            f" lowest {_fmt(an['i_onset_lowest_a'])} A (sweep step {IBIAS_SWEEP_A[0]} A);"
+            f" {with_onset} of {n_pvt} requested PVT points with an observed onset"
+        )
+        lines.append(
+            f"- No onset within the sweep (never oscillates through `I_bias` = {_fmt(ib[-1] if ib else None)} A):"
+            f" {len(bad)}: {named(bad)}"
+        )
+        lines.append(
+            f"- Oscillates but the prescaler never senses it within the sweep: {len(unsensed)}: {named(unsensed)}"
+        )
+        lines.append(f"- PVT points with no returned unit (not graded): {len(missing)}: {named(missing)}")
+        gaps = ", ".join(gap(p) for p in partial) or "none"
+        lines.append(f"- PVT points with an incomplete `I_bias` sweep (not graded): {n_partial}: {gaps}")
+        lines.append("- `f_osc_at_top_hz`, `amp_at_top_v`: at the highest returned `I_bias` of the point")
+        cols = ["process", "vdd", "temp_c", "i_onset_a", "i_onset_prescaler_sensed_a", "ibias_missing_a"]
+        lines += _table(pts, [*cols, "f_osc_at_top_hz", "amp_at_top_v"])
+        complete = bool(pts) and not missing and not partial
+        return ("pass" if complete and not bad and not unsensed else "fail"), lines
     if name == "tank_band":
         rows = an["rows"]
         osc = [r for r in rows if r["oscillating"]]
@@ -1201,13 +1284,24 @@ def cmd_record(
     return 0 if verdict != "fail" else 1
 
 
+_CITED_REPORT = re.compile(r"raw report `([\w.-]+\.report\.json\.gz)`")
+
+
+def _raw_report(rec: Path) -> Path | None:
+    """The bundle a record is graded from: the one it cites, which a superseding record
+    leaves with the earlier record instead of copying."""
+    cited = _CITED_REPORT.search(rec.read_text())
+    gz = RECORDS / (cited.group(1) if cited else f"{rec.stem}.report.json.gz")
+    return gz if gz.exists() else None
+
+
 def cmd_summary() -> int:
     rc = 0
     for rec in sorted(RECORDS.glob("*.md")):
         rid = rec.stem
         name = rid.split("-")[-1]
-        gz = RECORDS / f"{rid}.report.json.gz"
-        if not gz.exists():
+        gz = _raw_report(rec)
+        if gz is None:
             continue
         rep = json.loads(gzip.decompress(gz.read_bytes()))
         verdict, _ = _verdict(name, ANALYSERS[name](rep))

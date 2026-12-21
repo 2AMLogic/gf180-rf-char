@@ -17,6 +17,7 @@ python3 sim/benches/rf_lc/run.py requests            # write every request
 python3 sim/benches/rf_lc/run.py probe startup        # one unit, local backend (debug probe)
 python3 sim/benches/rf_lc/run.py submit startup tank_band ...   # batch fleet, --wait-for-capacity 600
 python3 sim/benches/rf_lc/run.py record startup runs/startup/report.json   # append an evidence record
+python3 sim/benches/rf_lc/run.py record startup --supersedes <id> --note "<why>"   # append a corrected record
 python3 sim/benches/rf_lc/run.py summary              # re-derive every recorded verdict
 ```
 
@@ -39,7 +40,7 @@ is not used as a parameter.
 
 | Request | Grid | Verdict |
 |---|---|---|
-| `startup` | `L1`, `I_bias` 1-12 mA (8 points), 5 corners x 3 temps x 3 supplies (360 units) | **fail** if any PVT point never oscillates or the prescaler never senses it |
+| `startup` | `L1`, `I_bias` 1-12 mA (8 points), 5 corners x 3 temps x 3 supplies (360 units) | graded against the requested grid: **fail** if a requested PVT point or `I_bias` unit returned no result, a PVT point never oscillates, or the prescaler never senses it within the sweep; reports the highest observed onset and its corner |
 | `tank_band` | `L1`-`L6` with their tanks, `I_bias` = 8 mA, switch off, 5 x 3 x 3 (270) | **fail** if a unit does not oscillate, the CML `/4` is wrong, or `f_osc` leaves 1.4-2.1 GHz |
 | `l_extract` | `L1`-`L6`, switch off vs on, 5 corners (60) | characterized: `L_ext` vs the Wheeler estimate |
 | `loss_partition` | `L1`, 5 `I_bias`, `k_fb` 0/1, 5 x 3 x 3 (450 AC units) | characterized: `R_p,tank`, partition, `G_neg`, loop gain |
@@ -50,12 +51,18 @@ is not used as a parameter.
 | `rfv_cbcm` | `V_ctrl` 0-3.25 V (14), 5 x 3 x 3 (630) | **fail** if `delta_Vb = pp(V_ctrl)/V_DD` exceeds 1 % |
 
 Units a shard never ran (`lost_shard`, a fleet capacity refusal) are not
-results; the batch is resubmitted or the gap is reported on the PR.
+results; the batch is resubmitted or the gap is reported on the PR. The
+`startup` verdict is graded against the requested grid, so such a unit, an
+absent PVT point or a report with no unit at all is listed as missing
+coverage and cannot pass.
 
 ## Reading the records
 
 - `Verdict` is `pass`, `fail` or `characterized`; a `fail` is a finding about
   the design or the spec bound, never relaxed here: it goes to the PR and, if
-  the bound itself is in question, to a decision-record proposal.
+  the bound itself is in question, to a decision-record proposal. A `fail`
+  can also state that the requested grid did not come back complete
+  (`startup`, `rfv_cbcm`): that is missing coverage, named in the record, not
+  a finding about the design.
 - `Data provenance: simulated`. The spiral model is DC-only (`R_dc` + Wheeler
   `L`), so `Q_tank` is an upper bound; substrate and skin loss are not modelled.
