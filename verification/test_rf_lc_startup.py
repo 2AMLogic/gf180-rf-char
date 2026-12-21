@@ -62,9 +62,16 @@ def _unit(pvt: tuple, ibias: float, **ms) -> dict:
         "supply_v": {"vdd": vdd},
         "temperature_c": temp,
         "params": {"ibias": ibias},
-        "status": "pass",
+        "status": "error" if any(v is None for v in ms.values()) else "pass",
         "measurements": [{"name": k, "value": v, "status": "error" if v is None else "pass"} for k, v in ms.items()],
-        "diagnostics": [],
+        "diagnostics": [
+            {
+                "severity": "error", "code": "measurement",
+                "message": f"[crossings_insufficient_edges] measurement '{k}': "
+                "crossings.period needs at least 2 crossings (got 0)",
+            }
+            for k, v in ms.items() if k in ("f_osc", "f_ck") and v is None
+        ],
     }
 
 
@@ -124,7 +131,7 @@ def test_a_complete_passing_sweep_passes_and_reports_its_highest_onset():
     # every point ties: the corners follow in table order
     assert "- Highest observed onset `I_start` = 0.002 A at ff/2.97 V/-40C, ff/2.97 V/27C, ff/2.97 V/125C" in text
     assert (
-        "tt/3.63 V/27C, tt/3.63 V/125C; lowest 0.002 A (sweep step 0.001 A); 45 of 45 requested PVT points"
+        "tt/3.63 V/27C, tt/3.63 V/125C; lowest 0.002 A; 45 of 45 requested PVT points"
         " with an observed onset"
     ) in text
     assert "- No onset within the sweep (never oscillates through `I_bias` = 0.012 A): 0: none" in text
@@ -157,7 +164,7 @@ def test_only_a_complete_sweep_passes():
     assert "returned with a result: 0 units on 0 PVT points; PVT points with no returned unit: 45" in text
     assert "- PVT points with no returned unit (not graded): 45: ff/2.97 V/-40C, ff/2.97 V/27C" in text
     assert (
-        "- Highest observed onset `I_start` = n/a A at n/a; lowest n/a A (sweep step 0.001 A);"
+        "- Highest observed onset `I_start` = n/a A at n/a; lowest n/a A;"
         " 0 of 45 requested PVT points with an observed onset"
     ) in text
     assert [_grade(r)[0] for r in (full, one_group_gone, all_gone)] == ["pass", "fail", "fail"]
@@ -251,6 +258,65 @@ def test_missing_coverage_is_named_and_is_never_read_as_a_finding():
     assert table == ["| tt | 3.3 | 27 | 0.002 | 0.002 | 0.012 | 1.4400e+09 | 1.5 |"]
 
 
+@pytest.mark.parametrize("name", ["f_osc", "f_ck"])
+@pytest.mark.parametrize("missing", ["omitted", "error", "nonfinite", "negative"])
+def test_missing_frequency_is_incomplete_even_with_sensing_at_a_later_bias(name, missing):
+    pvt = ("tt", 3.3, 27)
+    rep = _sweep()
+    unit = next(c for c in rep["corners"] if _is(pvt, ONSET_A, c))
+    measurement = next(m for m in unit["measurements"] if m["name"] == name)
+    if missing == "omitted":
+        unit["measurements"].remove(measurement)
+    elif missing == "error":
+        measurement.update(value=None, status="error")
+        unit["status"] = "error"
+    elif missing == "nonfinite":
+        measurement["value"] = float("nan")
+    else:
+        measurement["value"] = -1.0
+
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert an["units_returned"] == 359
+    assert point["ibias_missing_a"] == [ONSET_A]
+    assert point["i_onset_prescaler_sensed_a"] == 0.003
+    verdict, lines = run._verdict("startup", an)
+    assert verdict == "fail"
+    assert "- PVT points with an incomplete `I_bias` sweep (not graded): 1: tt/3.3 V/27C (missing 0.002 A)" in lines
+    assert "- Oscillates but the prescaler never senses it within the sweep: 0: none" in lines
+
+
+@pytest.mark.parametrize("name", ["f_osc", "f_ck"])
+@pytest.mark.parametrize("frequency", [None, 0.0])
+def test_a_measured_lack_of_crossings_is_a_result(name, frequency):
+    pvt = ("tt", 3.3, 27)
+    rep = _sweep(returned=lambda point, ib: (point, ib) != (pvt, ONSET_A))
+    rep["corners"].append(_unit(pvt, ONSET_A, **{**RUNNING, name: frequency}))
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert an["units_returned"] == 360
+    assert point["ibias_missing_a"] == []
+    assert point["i_onset_a"] == ONSET_A
+    assert point["i_onset_prescaler_sensed_a"] == 0.003
+    assert run._verdict("startup", an)[0] == "pass"
+
+
+@pytest.mark.parametrize("amplitudes", [{"amp_late": 0.001}, {"ck_pp": 2.5}])
+def test_frequencies_are_not_required_when_amplitudes_rule_out_sensing(amplitudes):
+    pvt = ("tt", 3.3, 27)
+    rep = _sweep(returned=lambda point, ib: (point, ib) != (pvt, ONSET_A))
+    values = {**RUNNING, **amplitudes}
+    for name in ("f_osc", "f_ck"):
+        del values[name]
+    rep["corners"].append(_unit(pvt, ONSET_A, **values))
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert an["units_returned"] == 360
+    assert point["ibias_missing_a"] == []
+    assert point["i_onset_prescaler_sensed_a"] == 0.003
+    assert run._verdict("startup", an)[0] == "pass"
+
+
 def test_a_point_that_never_starts_on_an_incomplete_sweep_is_not_called_unresolved():
     # 10 and 12 mA never came back and nothing below them oscillates: the sweep cannot say the point never starts
     rep = _sweep(
@@ -275,6 +341,26 @@ def _campaign() -> dict:
     return json.loads(gzip.decompress((RECORDS / f"{CAMPAIGN}.report.json.gz").read_bytes()))
 
 
+@pytest.mark.parametrize("name", ["f_osc", "f_ck"])
+def test_missing_campaign_frequencies_do_not_create_a_false_prescaler_finding(name):
+    pvt = ("tt", 3.3, 27)
+    rep = _campaign()
+    for unit in rep["corners"]:
+        if any(_is(pvt, ib, unit) for ib in BIASES_A):
+            unit["measurements"] = [m for m in unit["measurements"] if m["name"] != name]
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert an["units_returned"] == 356
+    assert point["ibias_missing_a"] == [0.006, 0.008, 0.01, 0.012]
+    verdict, lines = run._verdict("startup", an)
+    assert verdict == "fail"
+    assert "- Oscillates but the prescaler never senses it within the sweep: 2: ss/3.3 V/125C, ss/3.63 V/125C" in lines
+    assert (
+        "- PVT points with an incomplete `I_bias` sweep (not graded): 1: tt/3.3 V/27C"
+        " (missing 0.006, 0.008, 0.01, 0.012 A; no onset observed)"
+    ) in lines
+
+
 def test_committed_campaign_replays_to_fail_with_the_highest_onset_and_the_unresolved_point():
     an = run.analyse_startup(_campaign())
     verdict, lines = run._verdict("startup", an)
@@ -289,7 +375,7 @@ def test_committed_campaign_replays_to_fail_with_the_highest_onset_and_the_unres
     text = "\n".join(lines)
     assert (
         "- Highest observed onset `I_start` = 0.012 A at sf/2.97 V/125C, ss/3.3 V/125C, ss/3.63 V/125C;"
-        " lowest 0.003 A (sweep step 0.001 A); 44 of 45 requested PVT points with an observed onset"
+        " lowest 0.003 A; 44 of 45 requested PVT points with an observed onset"
     ) in text
     assert "- No onset within the sweep (never oscillates through `I_bias` = 0.012 A): 1: ss/2.97 V/125C" in text
     assert "- Oscillates but the prescaler never senses it within the sweep: 2: ss/3.3 V/125C, ss/3.63 V/125C" in text

@@ -597,6 +597,21 @@ def _m(c: dict, name: str, *, require_valid: bool = False) -> float | None:
     return None
 
 
+def _crossing_observed(c: dict, name: str, value: float | None) -> bool:
+    """A valid rate, or evidence that the crossing measurement found too few edges."""
+    if value is not None:
+        return value >= 0
+    # klt reports a null/error measurement and a diagnostic naming that measurement.
+    return any(
+        m.get("name") == name and m.get("status") == "error" and "value" in m and m["value"] is None
+        for m in c.get("measurements", [])
+    ) and any(
+        d.get("code") == "measurement"
+        and (d.get("message") or "").startswith(f"[crossings_insufficient_edges] measurement '{name}':")
+        for d in c.get("diagnostics", [])
+    )
+
+
 def _ident(c: dict) -> dict:
     cid = c.get("corner_id", "")
     out = {"corner_id": cid}
@@ -651,12 +666,15 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     """Onset per PVT point from the `I_bias` sweep, prescaler-sensed onset, and the coverage of the requested grid.
 
     Each requested bias needs valid early and late tank amplitudes for the growth comparison
-    and a clock amplitude for the prescaler check.
+    and a clock amplitude for the prescaler check. When both signals have sufficient amplitude,
+    it also needs both crossing observations to grade the divide-by-four ratio.
     """
     grid = startup_grid(req)
     requested_points = set(grid["points"])
     requested_biases = set(grid["ibias_a"])
     amplitudes = ("amp_early", "amp_late", "ck_pp")
+    frequencies = ("f_osc", "f_ck")
+    min_clock_pp = 2.5
     points: dict[tuple, dict[float, dict]] = {}
     for c in _corners(rep):
         i = _ident(c)
@@ -664,22 +682,25 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
         ib = i.get("ibias")
         if key not in requested_points or ib not in requested_biases:
             continue
-        values = {name: _m(c, name, require_valid=True) for name in (*amplitudes, "f_osc", "f_ck")}
+        values = {name: _m(c, name, require_valid=True) for name in (*amplitudes, *frequencies)}
         if any(values[name] is None for name in amplitudes):
             continue
+        if values["amp_late"] >= OSC_MIN_V and values["ck_pp"] > min_clock_pp:
+            if any(not _crossing_observed(c, name, values[name]) for name in frequencies):
+                continue
         points.setdefault(key, {}).setdefault(ib, values)
     rows = []
     for key, items in sorted(points.items()):
         onset = sensed = None
         for ib, values in sorted(items.items()):
             amp, early = values["amp_late"], values["amp_early"]
-            growing = amp > 0.05 and (early <= 0 or amp >= early * 0.98)
+            growing = amp > OSC_MIN_V and (early <= 0 or amp >= early * 0.98)
             if onset is None and growing:
                 onset = ib
-            f_osc = values["f_osc"] if amp >= 0.05 else None
+            f_osc = values["f_osc"] if amp >= OSC_MIN_V else None
             f_ck = values["f_ck"]
             ck_pp = values["ck_pp"]
-            if sensed is None and f_osc and f_ck and ck_pp > 2.5 and abs(f_ck / f_osc - 0.25) < 0.02:
+            if sensed is None and f_osc and f_ck and ck_pp > min_clock_pp and abs(f_ck / f_osc - 0.25) < 0.02:
                 sensed = ib
         top = items[max(items)]
         rows.append(
@@ -1103,7 +1124,7 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         with_onset = sum(p["i_onset_a"] is not None for p in pts)
         lines.append(
             f"- Highest observed onset `I_start` = {_fmt(an['i_onset_highest_a'])} A at {at};"
-            f" lowest {_fmt(an['i_onset_lowest_a'])} A (sweep step {IBIAS_SWEEP_A[0]} A);"
+            f" lowest {_fmt(an['i_onset_lowest_a'])} A;"
             f" {with_onset} of {n_pvt} requested PVT points with an observed onset"
         )
         lines.append(

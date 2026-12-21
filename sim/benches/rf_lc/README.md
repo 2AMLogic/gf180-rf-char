@@ -54,8 +54,11 @@ Units a shard never ran (`lost_shard`, a fleet capacity refusal) are not
 results; the batch is resubmitted or the gap is reported on the PR. The
 `startup` verdict counts each requested PVT point and bias combination once.
 It uses the early and late tank amplitudes to check for growth and the clock
-amplitude to check prescaler sensing. A missing unit or an unavailable
-amplitude leaves the sweep incomplete and the verdict is `fail`.
+amplitude to check prescaler sensing. When both signals have sufficient
+amplitude, the divide-by-four check also requires both frequency observations.
+A crossing measurement that found too few edges is evidence of absent sensing.
+A missing unit or an unavailable required measurement leaves the sweep
+incomplete and the verdict is `fail`.
 
 ## Reading the records
 
