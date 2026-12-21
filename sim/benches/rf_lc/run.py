@@ -1235,8 +1235,9 @@ _SUPERSEDES = re.compile(r"^- Supersedes `([\w.-]+)`", re.MULTILINE)
 def _raw_report(rec: Path) -> Path | None:
     """The bundle a record is graded from: the one it cites, which a superseding record
     leaves with the earlier record instead of copying."""
-    cited = _CITED_REPORT.search(rec.read_text())
-    gz = RECORDS / (cited.group(1) if cited else f"{rec.stem}.report.json.gz")
+    # cmd_record emits the backend citation after the note, which can quote earlier citations.
+    citations = _CITED_REPORT.findall(rec.read_text())
+    gz = RECORDS / (citations[-1] if citations else f"{rec.stem}.report.json.gz")
     return gz if gz.exists() else None
 
 

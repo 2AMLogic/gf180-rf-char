@@ -260,6 +260,41 @@ def test_summary_keys_its_exit_status_on_active_records_only(capsys, tmp_path, m
         ], (withdrawn, active)
 
 
+def test_summary_replays_a_failed_correction_when_its_note_quotes_a_passing_report(
+    capsys, tmp_path, monkeypatch
+):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    records = tmp_path / "records"
+    records.mkdir()
+    monkeypatch.setattr(run, "RECORDS", records)
+
+    passing_id = "20261208-045846-33eb236-rfv_fvctrl"
+    report_path = tmp_path / "report.json"
+    report = _fvctrl_report()
+    report_path.write_text(json.dumps(report))
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=passing_id) == 0
+    passing_metadata = "\n".join(
+        line for line in (records / f"{passing_id}.md").read_text().splitlines()
+        if line.startswith(("- units: ", "- backend: "))
+    )
+
+    report["corners"][0]["measurements"][0]["value"] = 0
+    report_path.write_text(json.dumps(report))
+    assert run.cmd_record("rfv_fvctrl", str(report_path), rid=SUPERSEDED_FVCTRL) == 1
+    monkeypatch.setattr(run, "mint_id", lambda name: CORRECTED_FVCTRL)
+    note = f"Compare with the earlier passing run:\n\n```markdown\n{passing_metadata}\n```"
+    assert run.cmd_record("rfv_fvctrl", supersedes=SUPERSEDED_FVCTRL, note=note) == 1
+    capsys.readouterr()
+
+    rc = run.cmd_summary()
+    assert capsys.readouterr().out.splitlines() == [
+        f"{passing_id}: pass",
+        f"{SUPERSEDED_FVCTRL}: superseded by {CORRECTED_FVCTRL} (fail)",
+        f"{CORRECTED_FVCTRL}: fail",
+    ]
+    assert rc == 1
+
+
 def test_summary_lists_the_committed_correction_as_the_live_fvctrl_verdict(capsys):
     run = _load("rf_lc_run", BENCH / "run.py")
     run.cmd_summary()
