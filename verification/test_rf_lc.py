@@ -111,6 +111,109 @@ def test_varactor_charge_form_is_the_integral_of_the_pdk_cv():
     assert run.c_var_fF_um2(3.3) > 3.98 and run.c_var_fF_um2(-3.3) < 0.93  # model end-points 3.991 / 0.925
 
 
+# ------------------------------------------------------------------ RF-V CBCM comparison
+SUPERSEDED_FVCTRL = "20261208-045847-33eb236-rfv_fvctrl"
+CBCM_COL = "c_cbcm_charge_avg_analytical_fF_um2"
+
+
+def _fvctrl_report(vctrls=(0.0, 1.65, 3.3)) -> dict:
+    """One oscillating tt/27C/3.3 V `rfv_fvctrl` unit per `V_ctrl`."""
+    return {
+        "corners": [
+            {
+                "corner_id": f"tt/vdd=3.300_vsw=3.300V/27C/@cref_on/params:ibias=0.008,l_sp=4e-9,vctrl={v:g}",
+                "process": "tt",
+                "supply_v": {"vdd": 3.3, "vsw": 3.3},
+                "temperature_c": 27,
+                "status": "pass",
+                "measurements": [{"name": "amp_late", "value": 1.5}, {"name": "f_osc", "value": 1.65e9}],
+            }
+            for v in vctrls
+        ]
+    }
+
+
+def _table(text: str) -> dict[str, list[str]]:
+    """Columns of the first Markdown table in `text`, keyed by its header."""
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("|")]
+    return {h: [r[i] for r in rows[2:]] for i, h in enumerate(rows[0])}
+
+
+def test_varactor_charge_density_is_the_integral_of_the_pdk_cv():
+    run = _load("rf_lc_run", BENCH / "run.py")
+    dv = 1e-6
+    for v in (-3.3, -1.65, 0.0, 1.65, 3.3):
+        c = (run.q_var_fV_um2(v + dv) - run.q_var_fV_um2(v - dv)) / (2 * dv)
+        assert abs(c - run.c_var_fF_um2(v)) < 1e-6, v
+
+
+def test_cbcm_charge_average_matches_numerical_integration_over_the_plate_excursion():
+    run = _load("rf_lc_run", BENCH / "run.py")
+    vdd = 3.3
+    for vctrl in (0.0, 0.9, 1.65, 2.4, 3.3):
+        lo, hi = -vctrl, vdd - vctrl  # gate 0 -> V_DD over a bottom plate at V_ctrl
+        n = 4001  # odd: composite Simpson
+        h = (hi - lo) / (n - 1)
+        c = [run.c_var_fF_um2(lo + k * h) for k in range(n)]
+        integral = (c[0] + c[-1] + 4 * sum(c[1:-1:2]) + 2 * sum(c[2:-1:2])) * h / 3
+        assert abs(run.c_cbcm_charge_avg_fF_um2(vctrl, vdd) - integral / (hi - lo)) < 1e-6, vctrl
+    # Raising the bottom plate lowers both gate-to-bottom end-points, so the average falls.
+    sweep = [run.c_cbcm_charge_avg_fF_um2(round(0.3 * i, 3), vdd) for i in range(12)]
+    assert all(a > b for a, b in zip(sweep, sweep[1:], strict=False))
+    biases = [run.c_cbcm_charge_avg_fF_um2(v, vdd) for v in (0.0, 1.65, 3.3)]
+    assert [f"{v:.4g}" for v in biases] == ["3.905", "2.796", "1.355"]
+
+
+def test_fvctrl_table_compares_the_cbcm_average_over_the_gate_excursion():
+    run = _load("rf_lc_run", BENCH / "run.py")
+    verdict, lines = run._verdict("rfv_fvctrl", run.analyse_rfv_fvctrl(_fvctrl_report()))
+    cols = _table("\n".join(lines))
+    assert verdict == "pass"
+    assert cols[CBCM_COL] == ["3.905", "2.796", "1.355"]
+    assert cols["c_amp_weighted_fF_um2"] != cols[CBCM_COL]  # the tank-amplitude average is a different observable
+
+
+def test_record_supersedes_cites_the_prior_bundle_and_writes_no_copy(tmp_path, monkeypatch):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    records = tmp_path / "records"
+    records.mkdir()
+    digest = run.harness_report.bundle_report(
+        records, SUPERSEDED_FVCTRL, json.dumps(_fvctrl_report()).encode(), tmp_path
+    )
+    prior = records / f"{SUPERSEDED_FVCTRL}.md"
+    prior.write_text("earlier record\n")
+    monkeypatch.setattr(run, "RECORDS", records)
+    assert run.cmd_record("rfv_fvctrl", None, supersedes=SUPERSEDED_FVCTRL, note="the earlier column is withdrawn") == 0
+    (written,) = [p for p in records.glob("*-rfv_fvctrl.md") if p != prior]
+    text = written.read_text()
+    assert text.startswith(f"# rfv_fvctrl -- {written.stem}")
+    assert f"Supersedes `{SUPERSEDED_FVCTRL}`" in text and "the earlier column is withdrawn" in text
+    assert f"raw report `{SUPERSEDED_FVCTRL}.report.json.gz`" in text and digest[:16] in text
+    assert prior.read_text() == "earlier record\n"
+    assert [p.name for p in records.glob("*.report.json.gz")] == [f"{SUPERSEDED_FVCTRL}.report.json.gz"]
+    before = sorted(p.name for p in records.iterdir())
+    # An unknown id, another bench's record and a correction without a stated reason write nothing.
+    for bad in ("20990101-000000-abcdef0-rfv_fvctrl", "20261208-051424-f52f077-rfv_cbcm"):
+        assert run.cmd_record("rfv_fvctrl", None, supersedes=bad, note="why") != 0
+    assert run.cmd_record("rfv_fvctrl", None, supersedes=SUPERSEDED_FVCTRL) != 0
+    assert sorted(p.name for p in records.iterdir()) == before
+
+
+def test_record_never_rewrites_an_existing_record_id(tmp_path, monkeypatch):
+    run = _load("rf_lc_run", BENCH / "run.py")
+    records = tmp_path / "records"
+    records.mkdir()
+    taken = records / f"{SUPERSEDED_FVCTRL}.md"
+    taken.write_text("earlier record\n")
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps(_fvctrl_report()))
+    monkeypatch.setattr(run, "RECORDS", records)
+    monkeypatch.setattr(run, "mint_id", lambda name: SUPERSEDED_FVCTRL)
+    assert run.cmd_record("rfv_fvctrl", str(report)) == 2
+    assert taken.read_text() == "earlier record\n"
+    assert [p.name for p in records.iterdir()] == [taken.name]
+
+
 def test_probe_creates_runs_dir_on_a_fresh_tree(tmp_path, monkeypatch):
     run = _load("rf_lc_run", BENCH / "run.py")
     runs, requests = tmp_path / "runs", tmp_path / "requests"
