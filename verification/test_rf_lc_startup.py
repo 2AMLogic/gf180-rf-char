@@ -266,6 +266,12 @@ def _corrected() -> Path:
     return hits[0]
 
 
+def _table(text: str) -> dict[str, list[str]]:
+    """Columns of the Markdown table in `text`, keyed by its header."""
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("|")]
+    return {h: [r[i] for r in rows[2:]] for i, h in enumerate(rows[0])}
+
+
 def test_corrected_record_supersedes_the_campaign_record_from_its_own_raw_report():
     corrected = _corrected()
     text = corrected.read_text()
@@ -282,6 +288,11 @@ def test_corrected_record_supersedes_the_campaign_record_from_its_own_raw_report
     body = text.splitlines()
     start = body.index(lines[0])
     assert body[start : start + len(lines)] == lines
+    # the per-point onset table is the earlier record's, column for column: only the summary was wrong
+    old, new = _table(earlier), _table(text)
+    assert all(new[c] == old[c] for c in ("process", "vdd", "temp_c", "i_onset_a", "i_onset_prescaler_sensed_a"))
+    assert new["f_osc_at_top_hz"] == old["f_osc_at_imax_hz"] and new["amp_at_top_v"] == old["amp_at_imax_v"]
+    assert all(c not in text for c in ("f_osc_at_imax_hz", "amp_at_imax_v"))
 
 
 def test_record_supersedes_renders_the_committed_corrected_record(tmp_path, monkeypatch):
