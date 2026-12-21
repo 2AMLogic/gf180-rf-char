@@ -1684,42 +1684,42 @@ def _m2_to_m3(p: Pen, x: int, y_m1: int, y_m3: int) -> None:
         p.via_stack(x, y_m3, 36, 42, pad=540)
 
 
-def build_inv_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
-    """Build compact 3.3 V CMOS inverter cell (`rf_inv_cell`, `9.0 x 20.0 um`, 2 transistors)."""
-    cname = "rf_inv_cell"
-    existing = ly.cell(cname)
-    w_cell = 9_000
-    vss_y, vdd_y = 2_000, 18_000
-    pins = {
-        "a": (1_200, 9_200),
-        "y": (w_cell - 1_200, 10_400),
-        "vdd": (1_200, vdd_y),
-        "vss": (1_200, vss_y),
-        "size_nm": (w_cell, 20_000),
-    }
-    spice = [
-        f".subckt {cname} a y vdd vss",
-        "Xmp y a vdd vdd pfet_03v3 w=4u l=0.28u",
-        "Xmn y a vss vss nfet_03v3 w=2u l=0.28u",
-        ".ends",
-    ]
-    if existing is not None:
-        return existing, pins, spice
+def _nand2_blk(p: Pen, xl: int, y_out: int) -> tuple[int, int, int]:
+    pc0, pg1, pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
+    nc0, _ng1, _nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
+    p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, 18_000)
+    p.box(L_M1, pc2 - 180, 16_400, pc2 + 180, 18_000)
+    p.box(L_M1, nc0 - 180, 2_000, nc0 + 180, 4_000)
+    p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
+    p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
+    _m2_to_m3(p, pc1, 14_400, y_out)
+    _m2_to_m3(p, nc2, 5_000, y_out)
+    p.route(L_M3, [(pc1, y_out), (nc2, y_out)], 380)
+    return pg1, pg2, nc2
 
-    c = ly.create_cell(cname)
-    p = Pen(ly, c)
-    _init_logic_cell_rails(p, w_cell)
-    ps, pg, pd = _draw_logic_single(p, 2_800, True)
-    ns, ng, nd = _draw_logic_single(p, 2_800, False)
-    p.box(L_M1, ps - 180, 16_400, ps + 180, vdd_y)
-    p.box(L_M1, ns - 180, vss_y, ns + 180, 4_000)
+
+def _nor2_blk(p: Pen, xl: int, y_out: int) -> tuple[int, int, int]:
+    pc0, pg1, _pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
+    nc0, _ng1, nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
+    p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, 18_000)
+    p.box(L_M1, nc0 - 180, 2_000, nc0 + 180, 4_000)
+    p.box(L_M1, nc2 - 180, 2_000, nc2 + 180, 4_000)
+    p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
+    p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
+    _m2_to_m3(p, nc1, 5_000, y_out)
+    _m2_to_m3(p, pc2, 14_400, y_out)
+    p.route(L_M3, [(nc1, y_out), (pc2, y_out)], 380)
+    return pg1, pg2, pc2
+
+
+def _inv_blk(p: Pen, xl: int) -> tuple[int, int]:
+    ps, pg, pd = _draw_logic_single(p, xl, True)
+    ns, _ng, _nd = _draw_logic_single(p, xl, False)
+    p.box(L_M1, ps - 180, 16_400, ps + 180, 18_000)
+    p.box(L_M1, ns - 180, 2_000, ns + 180, 4_000)
     p.box(L_M1, pg - 180, 6_800, pg + 180, 11_600)
     p.box(L_M1, pd - 180, 6_000, pd + 180, 12_400)
-    p.via_stack(pg, 9_200, 34, 42, pad=540)
-    p.route(L_M3, [(1_200, 9_200), (pg, 9_200)], 440)
-    p.via_stack(pd, 10_400, 34, 42, pad=540)
-    p.route(L_M3, [(pd, 10_400), (w_cell - 1_200, 10_400)], 440)
-    return c, pins, spice
+    return pg, pd
 
 
 def build_bank_clk_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
@@ -1785,49 +1785,14 @@ def build_bank_clk_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, in
     p = Pen(ly, c)
     _init_logic_cell_rails(p, w_cell)
 
-    def nand2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
-        pc0, pg1, pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
-        nc0, _ng1, _nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
-        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
-        p.box(L_M1, pc2 - 180, 16_400, pc2 + 180, vdd_y)
-        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
-        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
-        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
-        _m2_to_m3(p, pc1, 14_400, y_out)
-        _m2_to_m3(p, nc2, 5_000, y_out)
-        p.route(L_M3, [(pc1, y_out), (nc2, y_out)], 380)
-        return pg1, pg2, nc2
-
-    def nor2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
-        pc0, pg1, _pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
-        nc0, _ng1, nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
-        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
-        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
-        p.box(L_M1, nc2 - 180, vss_y, nc2 + 180, 4_000)
-        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
-        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
-        _m2_to_m3(p, nc1, 5_000, y_out)
-        _m2_to_m3(p, pc2, 14_400, y_out)
-        p.route(L_M3, [(nc1, y_out), (pc2, y_out)], 380)
-        return pg1, pg2, pc2
-
-    def inv_blk(xl: int) -> tuple[int, int]:
-        ps, pg, pd = _draw_logic_single(p, xl, True)
-        ns, _ng, _nd = _draw_logic_single(p, xl, False)
-        p.box(L_M1, ps - 180, 16_400, ps + 180, vdd_y)
-        p.box(L_M1, ns - 180, vss_y, ns + 180, 4_000)
-        p.box(L_M1, pg - 180, 6_800, pg + 180, 11_600)
-        p.box(L_M1, pd - 180, 6_000, pd + 180, 12_400)
-        return pg, pd
-
     # 7 stages across x = 2_000 .. 41_800 (`pair=4760` + `1240` gap = `6000`; `single=3080` + `1220` gap = `4300`):
-    g_b0, g_b1, out_01 = nand2_blk(2_000, 7_700)       # 2_000..6_760
-    g_b2, g_b3, out_23 = nand2_blk(8_000, 8_850)       # 8_000..12_760
-    g_n1, g_n2, out_en = nor2_blk(14_000, 10_000)      # 14_000..18_760
-    g_p1, g_e1, out_c1 = nand2_blk(20_000, 15_750)     # 20_000..24_760
-    g_i1, out_i1 = inv_blk(26_000)                     # 26_000..29_080
-    g_p2, g_e2, out_c2 = nand2_blk(30_400, 16_800)     # 30_400..35_160 (480 nm below 17_550 VDD M3)
-    g_i2, out_i2 = inv_blk(36_400)                     # 36_400..39_480 (< 44_000!)
+    g_b0, g_b1, out_01 = _nand2_blk(p, 2_000, 7_700)       # 2_000..6_760
+    g_b2, g_b3, out_23 = _nand2_blk(p, 8_000, 8_850)       # 8_000..12_760
+    g_n1, g_n2, out_en = _nor2_blk(p, 14_000, 10_000)      # 14_000..18_760
+    g_p1, g_e1, out_c1 = _nand2_blk(p, 20_000, 15_750)     # 20_000..24_760
+    g_i1, out_i1 = _inv_blk(p, 26_000)                     # 26_000..29_080
+    g_p2, g_e2, out_c2 = _nand2_blk(p, 30_400, 16_800)     # 30_400..35_160 (480 nm below 17_550 VDD M3)
+    g_i2, out_i2 = _inv_blk(p, 36_400)                     # 36_400..39_480 (< 44_000!)
 
     # Inputs b0..b3, phi1, phi2
     for pin_y, gx in ((3_100, g_b0), (4_250, g_b1), (5_400, g_b2), (6_550, g_b3), (13_450, g_p1), (14_600, g_p2)):
@@ -1919,45 +1884,14 @@ def build_cbcm_sel_branch_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[
     p = Pen(ly, c)
     _init_logic_cell_rails(p, w_cell)
 
-    def nand2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
-        pc0, pg1, pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
-        nc0, _ng1, _nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
-        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
-        p.box(L_M1, pc2 - 180, 16_400, pc2 + 180, vdd_y)
-        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
-        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
-        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
-        _m2_to_m3(p, pc1, 14_400, y_out)
-        _m2_to_m3(p, nc2, 5_000, y_out)
-        p.route(L_M3, [(pc1, y_out), (nc2, y_out)], 380)
-        return pg1, pg2, nc2
-
-    def nor2_blk(xl: int, y_out: int) -> tuple[int, int, int]:
-        pc0, pg1, _pc1, pg2, pc2 = _draw_logic_pair(p, xl, True)
-        nc0, _ng1, nc1, _ng2, nc2 = _draw_logic_pair(p, xl, False)
-        p.box(L_M1, pc0 - 180, 16_400, pc0 + 180, vdd_y)
-        p.box(L_M1, nc0 - 180, vss_y, nc0 + 180, 4_000)
-        p.box(L_M1, nc2 - 180, vss_y, nc2 + 180, 4_000)
-        p.box(L_M1, pg1 - 180, 6_800, pg1 + 180, 11_600)
-        p.box(L_M1, pg2 - 180, 6_800, pg2 + 180, 11_600)
-        _m2_to_m3(p, nc1, 5_000, y_out)
-        _m2_to_m3(p, pc2, 14_400, y_out)
-        p.route(L_M3, [(nc1, y_out), (pc2, y_out)], 380)
-        return pg1, pg2, pc2
-
-    g_a0, g_a1, out_01 = nand2_blk(2_000, 7_700)       # 2_000..6_760
-    g_a2, g_a3, out_23 = nand2_blk(8_000, 8_850)       # 8_000..12_760
-    g_n1, g_n2, out_sel = nor2_blk(14_000, 10_000)     # 14_000..18_760
-    g_p1, g_s1, out_pg = nand2_blk(20_000, 12_300)     # 20_000..24_760
-    g_p2, g_s2, out_ngn = nand2_blk(26_000, 16_800)    # 26_000..30_760
+    g_a0, g_a1, out_01 = _nand2_blk(p, 2_000, 7_700)       # 2_000..6_760
+    g_a2, g_a3, out_23 = _nand2_blk(p, 8_000, 8_850)       # 8_000..12_760
+    g_n1, g_n2, out_sel = _nor2_blk(p, 14_000, 10_000)     # 14_000..18_760
+    g_p1, g_s1, out_pg = _nand2_blk(p, 20_000, 12_300)     # 20_000..24_760
+    g_p2, g_s2, out_ngn = _nand2_blk(p, 26_000, 16_800)    # 26_000..30_760
 
     # Stage 6 (`x = 32_000..35_080`): INV(`ng_n -> ng`)
-    ps_i, pg_i, pd_i = _draw_logic_single(p, 32_000, True)
-    ns_i, _ng_i, _nd_i = _draw_logic_single(p, 32_000, False)
-    p.box(L_M1, ps_i - 180, 16_400, ps_i + 180, vdd_y)
-    p.box(L_M1, ns_i - 180, vss_y, ns_i + 180, 4_000)
-    p.box(L_M1, pg_i - 180, 6_800, pg_i + 180, 11_600)
-    p.box(L_M1, pd_i - 180, 6_000, pd_i + 180, 12_400)
+    pg_i, pd_i = _inv_blk(p, 32_000)
 
     # Stage 7 (`x = 36_400..39_740`): Split-gate `L = 540 nm` CBCM pseudo-inverter (`vsup` PMOS source, `drain` common)
     ps_c, pg_c, pd_c = _draw_logic_single(p, 36_400, True, gl=540)
@@ -2047,12 +1981,7 @@ def build_inv4_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]],
     in_ys = (3_100, 4_250, 5_400, 6_550)
     out_ys = (10_000, 11_150, 12_300, 15_750)
     for idx, xl in enumerate((3_000, 12_500, 22_000, 31_500)):
-        ps, pg, pd = _draw_logic_single(p, xl, True)
-        ns, _ng, _nd = _draw_logic_single(p, xl, False)
-        p.box(L_M1, ps - 180, 16_400, ps + 180, vdd_y)
-        p.box(L_M1, ns - 180, vss_y, ns + 180, 4_000)
-        p.box(L_M1, pg - 180, 6_800, pg + 180, 11_600)
-        p.box(L_M1, pd - 180, 6_000, pd + 180, 12_400)
+        pg, pd = _inv_blk(p, xl)
         _m2_to_m3(p, pg, 9_200, in_ys[idx])
         p.route(L_M3, [(1_200, in_ys[idx]), (pg, in_ys[idx])], 380)
         _m2_to_m3(p, pd, 10_000, out_ys[idx])
