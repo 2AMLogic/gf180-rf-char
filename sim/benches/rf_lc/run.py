@@ -668,8 +668,8 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     Each requested bias needs valid early and late tank amplitudes for the growth comparison
     and a clock amplitude for the prescaler check. When both signals have sufficient amplitude,
     it also needs both crossing observations to grade the divide-by-four ratio.
-    A unit short of any of these is missing coverage, but the oscillator onset needs only its
-    two tank amplitudes, so it is observed whatever the prescaler readings are.
+    A unit short of any of these is missing coverage. The observed tank growth,
+    prescaler sensing, and top-of-sweep readings each use their own measurements.
     """
     grid = startup_grid(req)
     requested_points = set(grid["points"])
@@ -677,43 +677,61 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     amplitudes = ("amp_early", "amp_late", "ck_pp")
     frequencies = ("f_osc", "f_ck")
     min_clock_pp = 2.5
-    points: dict[tuple, dict[float, dict]] = {}
-    tanks: dict[tuple, set[float]] = {}  # per PVT point, the biases where the tank is seen oscillating
+    points: dict[tuple, list[tuple[float, dict]]] = {}
     for c in _corners(rep):
         i = _ident(c)
         key = (i.get("process"), i.get("vdd"), i.get("temp_c"))
         ib = i.get("ibias")
-        if key not in requested_points or ib not in requested_biases:
-            continue
-        values = {name: _m(c, name, require_valid=True) for name in (*amplitudes, *frequencies)}
-        early, amp = values["amp_early"], values["amp_late"]
-        if early is not None and amp is not None:
-            growing = amp > OSC_MIN_V and (early <= 0 or amp >= early * 0.98)
-            tanks.setdefault(key, set()).update([ib] if growing else [])
-        if any(values[name] is None for name in amplitudes):
-            continue
-        if values["amp_late"] >= OSC_MIN_V and values["ck_pp"] > min_clock_pp:
-            if any(not _crossing_observed(c, name, values[name]) for name in frequencies):
-                continue
-        points.setdefault(key, {}).setdefault(ib, values)
+        if key in requested_points and ib in requested_biases:
+            points.setdefault(key, []).append((ib, c))
+
     rows = []
-    for key in sorted(points.keys() | tanks.keys()):
-        items = points.get(key, {})
-        onset = min(tanks.get(key, ()), default=None)
-        sensed = None
-        for ib, values in sorted(items.items()):
-            amp = values["amp_late"]
-            f_osc = values["f_osc"] if amp >= OSC_MIN_V else None
-            f_ck = values["f_ck"]
-            ck_pp = values["ck_pp"]
-            if sensed is None and f_osc and f_ck and ck_pp > min_clock_pp and abs(f_ck / f_osc - 0.25) < 0.02:
-                sensed = ib
-        top = items[max(items)] if items else {"f_osc": None, "amp_late": None}
+    units_returned = 0
+    returned_points = set()
+    for key, items in sorted(points.items()):
+        covered = set()
+        onset = sensed = None
+        top_bias = None
+        top = {"f_osc": None, "amp_late": None}
+        for ib, c in sorted(items, key=lambda item: item[0]):
+            values = {name: _m(c, name, require_valid=True) for name in (*amplitudes, *frequencies)}
+            if all(value is None for value in values.values()):
+                continue
+            returned_points.add(key)
+            early, amp, ck_pp = (values[name] for name in amplitudes)
+            f_osc, f_ck = (values[name] for name in frequencies)
+
+            if onset is None and early is not None and amp is not None:
+                if amp > OSC_MIN_V and (early <= 0 or amp >= early * 0.98):
+                    onset = ib
+            can_sense = amp is not None and amp >= OSC_MIN_V and ck_pp is not None and ck_pp > min_clock_pp
+            if sensed is None and can_sense and f_osc is not None and f_ck is not None and f_osc > 0 and f_ck > 0:
+                if abs(f_ck / f_osc - 0.25) < 0.02:
+                    sensed = ib
+
+            if all(values[name] is not None for name in amplitudes) and (
+                not can_sense or all(_crossing_observed(c, name, values[name]) for name in frequencies)
+            ):
+                covered.add(ib)
+
+            # Use the highest bias with a tank reading. At a repeated bias,
+            # prefer a result containing both readings; keep them from the same unit.
+            tank = {"amp_late": amp, "f_osc": f_osc if f_osc is not None and f_osc >= 0 else None}
+            available = sum(value is not None for value in tank.values())
+            if available and (
+                top_bias is None or ib > top_bias or available > sum(value is not None for value in top.values())
+            ):
+                top_bias, top = ib, tank
+
+        if key not in returned_points:
+            continue
+        units_returned += len(covered)
         rows.append(
             {
                 "process": key[0], "vdd": key[1], "temp_c": key[2],
                 "i_onset_a": onset, "i_onset_prescaler_sensed_a": sensed,
-                "ibias_missing_a": [v for v in grid["ibias_a"] if v not in items],
+                "ibias_missing_a": [v for v in grid["ibias_a"] if v not in covered],
+                "ibias_at_top_a": top_bias,
                 "f_osc_at_top_hz": top["f_osc"],
                 "amp_at_top_v": top["amp_late"],
             }
@@ -723,11 +741,11 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     return {
         "points": rows,
         "requested": grid,
-        "units_returned": sum(len(items) for items in points.values()),
+        "units_returned": units_returned,
         "missing_points": [
             {"process": k[0], "vdd": k[1], "temp_c": k[2]}
             for k in sorted(grid["points"])
-            if k not in points and k not in tanks
+            if k not in returned_points
         ],
         "i_onset_highest_a": highest,
         "i_onset_highest_at": [
@@ -1145,9 +1163,12 @@ def _verdict(name: str, an: dict) -> tuple[str, list[str]]:
         lines.append(f"- PVT points with no returned unit (not graded): {len(missing)}: {named(missing)}")
         gaps = ", ".join(gap(p) for p in partial) or "none"
         lines.append(f"- PVT points with an incomplete `I_bias` sweep (not graded): {n_partial}: {gaps}")
-        lines.append("- `f_osc_at_top_hz`, `amp_at_top_v`: at the highest returned `I_bias` of the point")
+        lines.append(
+            "- `ibias_at_top_a`: highest returned `I_bias` with a late tank amplitude or oscillator frequency reading;"
+            " `f_osc_at_top_hz` and `amp_at_top_v` are the available readings at that bias"
+        )
         cols = ["process", "vdd", "temp_c", "i_onset_a", "i_onset_prescaler_sensed_a", "ibias_missing_a"]
-        lines += _table(pts, [*cols, "f_osc_at_top_hz", "amp_at_top_v"])
+        lines += _table(pts, [*cols, "ibias_at_top_a", "f_osc_at_top_hz", "amp_at_top_v"])
         complete = bool(pts) and not missing and not partial
         return ("pass" if complete and not bad and not unsensed else "fail"), lines
     if name == "tank_band":

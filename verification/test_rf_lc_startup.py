@@ -220,7 +220,7 @@ def test_missing_early_amplitude_cannot_turn_decay_into_startup(early, status):
     assert an["units_returned"] == 359
     point = next(p for p in an["points"] if _pvt(p) == NEVER_STARTS)
     assert point["ibias_missing_a"] == [0.012]
-    assert point["i_onset_a"] is None and point["i_onset_prescaler_sensed_a"] is None
+    assert point["i_onset_a"] is None and point["i_onset_prescaler_sensed_a"] == 0.012
 
 
 def test_missing_coverage_is_named_and_is_never_read_as_a_finding():
@@ -255,7 +255,9 @@ def test_missing_coverage_is_named_and_is_never_read_as_a_finding():
     ) in text
     assert "- No onset within the sweep (never oscillates through `I_bias` = 0.012 A): 0: none" in text
     table = [line for line in lines if line.startswith("| tt | 3.3 | 27 ")]
-    assert table == ["| tt | 3.3 | 27 | 0.002 | 0.002 | 0.012 | 1.4400e+09 | 1.5 |"]
+    assert table == ["| tt | 3.3 | 27 | 0.002 | 0.002 | 0.012 | 0.01 | 1.4400e+09 | 1.5 |"]
+    for pvt in (absent[0], no_amplitudes[0], lost_shard):
+        assert by[pvt]["ibias_at_top_a"] == 0.01
 
 
 @pytest.mark.parametrize("name", ["f_osc", "f_ck"])
@@ -303,6 +305,31 @@ def test_oscillator_onset_survives_a_point_with_no_prescaler_readings(name):
     verdict, lines = run._verdict("startup", an)
     assert verdict == "fail"
     assert "- Oscillates but the prescaler never senses it within the sweep: 0: none" in lines
+
+
+def test_prescaler_onset_survives_a_point_with_no_early_amplitudes():
+    pvt = ("tt", 3.3, 27)
+    rep = _sweep()
+    for unit in rep["corners"]:
+        if any(_is(pvt, ib, unit) for ib in BIASES_A):
+            unit["measurements"] = [m for m in unit["measurements"] if m["name"] != "amp_early"]
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert point["i_onset_a"] is None and point["i_onset_prescaler_sensed_a"] == ONSET_A
+    assert point["ibias_missing_a"] == BIASES_A
+    assert an["units_returned"] == 352 and an["missing_points"] == []
+    assert run._verdict("startup", an)[0] == "fail"
+
+
+def test_negative_frequencies_cannot_supply_a_prescaler_onset():
+    pvt = ("tt", 3.3, 27)
+    rep = _sweep(returned=lambda point, ib: (point, ib) != (pvt, ONSET_A))
+    rep["corners"].append(_unit(pvt, ONSET_A, **{**RUNNING, "f_osc": -1.44e9, "f_ck": -3.6e8}))
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert an["units_returned"] == 359 and point["ibias_missing_a"] == [ONSET_A]
+    assert point["i_onset_a"] == ONSET_A and point["i_onset_prescaler_sensed_a"] == 0.003
+    assert run._verdict("startup", an)[0] == "fail"
 
 
 @pytest.mark.parametrize("name", ["f_osc", "f_ck"])
@@ -382,6 +409,35 @@ def test_missing_campaign_frequencies_do_not_create_a_false_prescaler_finding(na
     ) in lines
 
 
+def test_missing_campaign_early_amplitude_keeps_the_prescaler_onset():
+    pvt = ("tt", 3.3, 27)
+    rep = _campaign()
+    unit = next(c for c in rep["corners"] if _is(pvt, 0.006, c))
+    unit["measurements"] = [m for m in unit["measurements"] if m["name"] != "amp_early"]
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert an["units_returned"] == 359
+    assert point["ibias_missing_a"] == [0.006]
+    assert point["i_onset_a"] == 0.008
+    assert point["i_onset_prescaler_sensed_a"] == 0.006
+    assert run._verdict("startup", an)[0] == "fail"
+
+
+@pytest.mark.parametrize("missing", ["amp_early", "ck_pp", "f_ck", "f_osc", "amp_late"])
+def test_incomplete_top_bias_retains_available_tank_readings(missing):
+    pvt = ("tt", 3.3, 27)
+    rep = _sweep()
+    unit = next(c for c in rep["corners"] if _is(pvt, 0.012, c))
+    unit["measurements"] = [m for m in unit["measurements"] if m["name"] != missing]
+    an = run.analyse_startup(rep)
+    point = next(p for p in an["points"] if _pvt(p) == pvt)
+    assert an["units_returned"] == 359 and point["ibias_missing_a"] == [0.012]
+    assert point["ibias_at_top_a"] == 0.012
+    assert point["amp_at_top_v"] == (None if missing == "amp_late" else RUNNING["amp_late"])
+    assert point["f_osc_at_top_hz"] == (None if missing == "f_osc" else RUNNING["f_osc"])
+    assert run._verdict("startup", an)[0] == "fail"
+
+
 def test_missing_campaign_frequency_keeps_the_highest_observed_onset():
     rep = _campaign()
     unit = next(c for c in rep["corners"] if _is(("sf", 2.97, 125), 0.012, c))
@@ -389,6 +445,11 @@ def test_missing_campaign_frequency_keeps_the_highest_observed_onset():
     an = run.analyse_startup(rep)
     assert an["units_returned"] == 359
     assert an["i_onset_highest_a"] == 0.012 and an["i_onset_highest_at"] == HIGHEST_AT
+    point = next(p for p in an["points"] if _pvt(p) == ("sf", 2.97, 125))
+    assert point["ibias_missing_a"] == [0.012]
+    assert point["ibias_at_top_a"] == 0.012
+    assert point["amp_at_top_v"] == pytest.approx(0.577585, rel=1e-6)
+    assert point["f_osc_at_top_hz"] == pytest.approx(1.394785e9, rel=1e-6)
     assert run._verdict("startup", an)[0] == "fail"
 
 
@@ -445,6 +506,7 @@ def test_corrected_record_supersedes_the_campaign_record_from_its_own_raw_report
     # the per-point onset table is the earlier record's, column for column: only the summary was wrong
     old, new = _table(earlier), _table(text)
     assert all(new[c] == old[c] for c in ("process", "vdd", "temp_c", "i_onset_a", "i_onset_prescaler_sensed_a"))
+    assert new["ibias_at_top_a"] == ["0.012"] * 45
     assert new["f_osc_at_top_hz"] == old["f_osc_at_imax_hz"] and new["amp_at_top_v"] == old["amp_at_imax_v"]
     assert all(c not in text for c in ("f_osc_at_imax_hz", "amp_at_imax_v"))
 

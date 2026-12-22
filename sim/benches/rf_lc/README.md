@@ -59,8 +59,11 @@ amplitude, the divide-by-four check also requires both frequency observations.
 A crossing measurement that found too few edges is evidence of absent sensing.
 A missing unit or an unavailable required measurement leaves the sweep
 incomplete and the verdict is `fail`.
-The observed oscillator onset needs only the two tank amplitudes, so a missing
-prescaler reading does not move it.
+The observed oscillator onset uses the two tank amplitudes. The observed
+prescaler onset uses the late tank amplitude, clock amplitude and crossing
+rates independently of the early tank amplitude. The top-of-sweep table
+identifies the highest bias with a late tank amplitude or oscillator frequency
+reading and shows the available readings at that bias.
 
 ## Reading the records
 
