@@ -668,6 +668,8 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     Each requested bias needs valid early and late tank amplitudes for the growth comparison
     and a clock amplitude for the prescaler check. When both signals have sufficient amplitude,
     it also needs both crossing observations to grade the divide-by-four ratio.
+    A unit short of any of these is missing coverage, but the oscillator onset needs only its
+    two tank amplitudes, so it is observed whatever the prescaler readings are.
     """
     grid = startup_grid(req)
     requested_points = set(grid["points"])
@@ -676,6 +678,7 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     frequencies = ("f_osc", "f_ck")
     min_clock_pp = 2.5
     points: dict[tuple, dict[float, dict]] = {}
+    tanks: dict[tuple, set[float]] = {}  # per PVT point, the biases where the tank is seen oscillating
     for c in _corners(rep):
         i = _ident(c)
         key = (i.get("process"), i.get("vdd"), i.get("temp_c"))
@@ -683,6 +686,10 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
         if key not in requested_points or ib not in requested_biases:
             continue
         values = {name: _m(c, name, require_valid=True) for name in (*amplitudes, *frequencies)}
+        early, amp = values["amp_early"], values["amp_late"]
+        if early is not None and amp is not None:
+            growing = amp > OSC_MIN_V and (early <= 0 or amp >= early * 0.98)
+            tanks.setdefault(key, set()).update([ib] if growing else [])
         if any(values[name] is None for name in amplitudes):
             continue
         if values["amp_late"] >= OSC_MIN_V and values["ck_pp"] > min_clock_pp:
@@ -690,19 +697,18 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
                 continue
         points.setdefault(key, {}).setdefault(ib, values)
     rows = []
-    for key, items in sorted(points.items()):
-        onset = sensed = None
+    for key in sorted(points.keys() | tanks.keys()):
+        items = points.get(key, {})
+        onset = min(tanks.get(key, ()), default=None)
+        sensed = None
         for ib, values in sorted(items.items()):
-            amp, early = values["amp_late"], values["amp_early"]
-            growing = amp > OSC_MIN_V and (early <= 0 or amp >= early * 0.98)
-            if onset is None and growing:
-                onset = ib
+            amp = values["amp_late"]
             f_osc = values["f_osc"] if amp >= OSC_MIN_V else None
             f_ck = values["f_ck"]
             ck_pp = values["ck_pp"]
             if sensed is None and f_osc and f_ck and ck_pp > min_clock_pp and abs(f_ck / f_osc - 0.25) < 0.02:
                 sensed = ib
-        top = items[max(items)]
+        top = items[max(items)] if items else {"f_osc": None, "amp_late": None}
         rows.append(
             {
                 "process": key[0], "vdd": key[1], "temp_c": key[2],
@@ -719,7 +725,9 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
         "requested": grid,
         "units_returned": sum(len(items) for items in points.values()),
         "missing_points": [
-            {"process": k[0], "vdd": k[1], "temp_c": k[2]} for k in sorted(grid["points"]) if k not in points
+            {"process": k[0], "vdd": k[1], "temp_c": k[2]}
+            for k in sorted(grid["points"])
+            if k not in points and k not in tanks
         ],
         "i_onset_highest_a": highest,
         "i_onset_highest_at": [
