@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-17T18:13:27Z (snapshot; compare against live labels)_
+_Generated: 2026-12-21T17:00:32Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -44,12 +44,13 @@ Issues currently being built (`loom:building`).
 
 - **#9**: RF-T MOSFET generators and CBCM/gm/ring benches
 - **#11**: RF-M/S/R, RF-TL, RF-SUB generators and benches
+- **#58**: CI flake: KLayout package download timed out before pytest
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#59**: fix(ci): reuse the verified KLayout package from the cache
 
 ## Approved (Awaiting Merge)
 
@@ -63,6 +64,7 @@ Issues carrying `loom:curated`.
 
 - **#9**: RF-T MOSFET generators and CBCM/gm/ring benches *(curated)*
 - **#11**: RF-M/S/R, RF-TL, RF-SUB generators and benches *(curated)*
+- **#58**: CI flake: KLayout package download timed out before pytest *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -80,11 +82,11 @@ _None._
 | Very important | 0 |
 | Important | 1 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 2 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 2 |
+| Curated | 3 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
