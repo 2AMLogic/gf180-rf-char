@@ -45,7 +45,6 @@ sys.path.insert(0, str(ROOT))
 from layout.netlist import simulation_form, subckt_blocks  # noqa: E402
 
 LAYOUT_SPICE = ROOT / "layout" / "def_arrays" / "build" / "def_arrays.spice"
-LAYOUT_MANIFEST = ROOT / "layout" / "def_arrays" / "build" / "manifest.json"
 
 SECTIONS = 16
 REFERENCE = 16

@@ -525,11 +525,6 @@ def cmd_requests(names: list[str]) -> None:
         print(f"{n}: {n_units} units -> requests/{n}.request.json")
 
 
-def _report_path(name: str) -> Path:
-    RUNS.mkdir(parents=True, exist_ok=True)
-    return RUNS / f"{name}.report.json"
-
-
 def cmd_probe(name: str) -> int:
     """One unit on the local backend (a debug probe is allowed on the host)."""
     RUNS.mkdir(parents=True, exist_ok=True)

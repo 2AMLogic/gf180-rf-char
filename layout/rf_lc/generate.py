@@ -77,13 +77,6 @@ def snap_pt(p: tuple[float, float]) -> db.DPoint:
     return db.DPoint(g(p[0]), g(p[1]))
 
 
-def path_region(a: db.DPoint, b: db.DPoint, width: int) -> db.Region:
-    """A rectangle along `a -> b` whose ends are cut at the points themselves
-    (KLayout's default path extends each end by width/2, which leaves acute
-    slivers where two sides meet)."""
-    return db.Region(db.DPath([a, b], width, 0, 0).polygon())
-
-
 def chamfered_rect(a: db.DPoint, b: db.DPoint, width: int, c: int) -> db.Region:
     """Rectangle along `a -> b` whose four corners carry a 45-degree chamfer of
     size `c`, so every corner is a 135-degree one. KLayout's width check is
