@@ -33,6 +33,12 @@ gf180-rf-char addition (issue #8): the shared path every family bench under
   ``evidence.fleet`` -- the ``fleet_measurements`` block of a cryo-char
   ``measurements.manifest.json`` -- and refuses to record a run whose worker
   PDK stamp is not the pinned revision.
+- :func:`reattach` finishes a pending job from inputs that reproduce its
+  submission. The request names decks and staged inputs by path only, so the
+  pending marker keeps :func:`input_digests` of what ``klt sim`` shipped; a
+  recomposition that differs from it is refused before the fleet is asked,
+  and a report whose per-unit ``deck_sha256`` names another deck is refused
+  before anything is recorded (:func:`check_report`).
 
 Nothing here grades an electrical result.
 """
@@ -78,12 +84,20 @@ DEFAULT_WAIT_S = 1800.0
 
 _ACCEPTED = ("valid", "pass", "submitted", "pending")
 
+#: ``klt sim``'s exit code for a deck-list report with a unit that did not pass.
+_EXIT_UNIT_ERRORED = 4
+
 _SEED_RE = re.compile(r"^(?P<base>.+)_mc(?P<seed>\d+)$")
 
 
 class FleetError(RuntimeError):
     """``klt sim`` refused or failed a request, or its report cannot be
     recorded; nothing was recorded."""
+
+
+class ProvenanceMissing(FleetError):
+    """A collected report lacks the worker identity a record needs. The job
+    is over and its report will not grow one, so no record can come of it."""
 
 
 @dataclass
@@ -305,14 +319,96 @@ def check_monte_carlo_params(tb: Testbench) -> str | None:
     return None
 
 
-def request_sha256(run: Run) -> str:
-    """SHA-256 of the request file on disk (what a pending job was submitted from)."""
-    return hashlib.sha256(run.request.read_bytes()).hexdigest()
-
-
 # ---------------------------------------------------------------------------
 # Request
 # ---------------------------------------------------------------------------
+def request_sha256(run: Run) -> str:
+    """SHA-256 of the request file on disk (what a pending job was submitted from).
+
+    The request names decks and staged inputs by path only, so two requests
+    that differ only in those files' bytes digest the same: what a job was
+    shipped is bound by :func:`input_digests`, never by this.
+    """
+    return hashlib.sha256(run.request.read_bytes()).hexdigest()
+
+
+def request_document(
+    units: list[Unit],
+    *,
+    pdk: Pdk,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    max_workers: int = MAX_WORKERS,
+) -> dict:
+    """The ``klt sim`` deck-list request of ``units``, before it is written."""
+    entries = []
+    for unit in units:
+        entry: dict = {"id": unit.id, "deck": f"decks/{unit.id}.spice"}
+        if unit.inputs:
+            entry["inputs"] = [f"decks/{name}" for name in unit.inputs]
+        if unit.timeout_s is not None:
+            entry["timeout_s"] = unit.timeout_s
+        entries.append(entry)
+    return {
+        "engine": "ngspice",
+        "backend": "batch",
+        "models": {"pdk": pdk.variant},
+        "decks": entries,
+        "options": {"timeout_s": timeout_s, "max_workers": max_workers},
+        "batch": {"capacity_wait_s": CAPACITY_WAIT_S},
+    }
+
+
+def request_bytes(request: dict) -> bytes:
+    """A request document exactly as ``write_run`` writes it to disk."""
+    return (json.dumps(request, indent=2) + "\n").encode("utf-8")
+
+
+def document_sha256(request: dict) -> str:
+    """:func:`request_sha256` of a run written from ``request``."""
+    return hashlib.sha256(request_bytes(request)).hexdigest()
+
+
+def _open(directory: Path, units: list[Unit]) -> Run:
+    directory = Path(directory).resolve()
+    return Run(
+        request=directory / "request.json",
+        outdir=directory / "klt-sim",
+        report_path=directory / "report.json",
+        units=units,
+    )
+
+
+def _write_decks(directory: Path, units: list[Unit], *, overwrite: bool) -> None:
+    """Write the decks and staged inputs under ``directory/decks/``; with
+    ``overwrite`` False only the missing ones, so a pending run's own copies
+    are left as its submission wrote them."""
+    decks_dir = directory / "decks"
+    decks_dir.mkdir(parents=True, exist_ok=True)
+    staged: dict[str, bytes] = {}
+    ids: set[str] = set()
+
+    def put(name: str, data: bytes) -> None:
+        if overwrite or not (decks_dir / name).is_file():
+            (decks_dir / name).write_bytes(data)
+
+    for unit in units:
+        if unit.id in ids:
+            raise FleetError(f"two units share the id {unit.id}")
+        if "/" in unit.id or unit.id.startswith("."):
+            raise FleetError(f"unit id {unit.id!r} is not a single path segment")
+        ids.add(unit.id)
+        put(f"{unit.id}.spice", unit.deck.encode("utf-8"))
+        for name, data in unit.inputs.items():
+            if name in staged and staged[name] != data:
+                raise FleetError(
+                    f"units stage different bytes under the same name {name!r}; give each "
+                    "unit's inputs unit-unique names (fleet.seeded does)"
+                )
+            staged[name] = data
+    for name, data in staged.items():
+        put(name, data)
+
+
 def write_run(
     units: list[Unit],
     directory: Path,
@@ -328,70 +424,121 @@ def write_run(
     which ``klt sim`` bounds conservatively as ``timeout_s * units + 120 s``.
     """
     directory = Path(directory).resolve()
-    decks_dir = directory / "decks"
-    decks_dir.mkdir(parents=True, exist_ok=True)
-    staged: dict[str, bytes] = {}
-    ids: set[str] = set()
-    for unit in units:
-        if unit.id in ids:
-            raise FleetError(f"two units share the id {unit.id}")
-        if "/" in unit.id or unit.id.startswith("."):
-            raise FleetError(f"unit id {unit.id!r} is not a single path segment")
-        ids.add(unit.id)
-        (decks_dir / f"{unit.id}.spice").write_text(unit.deck)
-        for name, data in unit.inputs.items():
-            if name in staged and staged[name] != data:
-                raise FleetError(
-                    f"units stage different bytes under the same name {name!r}; give each "
-                    "unit's inputs unit-unique names (fleet.seeded does)"
-                )
-            staged[name] = data
-    for name, data in staged.items():
-        (decks_dir / name).write_bytes(data)
-    entries = []
-    for unit in units:
-        entry: dict = {"id": unit.id, "deck": f"decks/{unit.id}.spice"}
-        if unit.inputs:
-            entry["inputs"] = [f"decks/{name}" for name in unit.inputs]
-        if unit.timeout_s is not None:
-            entry["timeout_s"] = unit.timeout_s
-        entries.append(entry)
-    request: dict = {
-        "engine": "ngspice",
-        "backend": "batch",
-        "models": {"pdk": pdk.variant},
-        "decks": entries,
-        "options": {"timeout_s": timeout_s, "max_workers": max_workers},
-        "batch": {"capacity_wait_s": CAPACITY_WAIT_S},
+    request = request_document(
+        units, pdk=pdk, timeout_s=timeout_s, max_workers=max_workers
+    )
+    _write_decks(directory, units, overwrite=True)
+    (directory / "request.json").write_bytes(request_bytes(request))
+    return _open(directory, units)
+
+
+def read_run(
+    directory: Path, units: list[Unit], *, binding: dict | None = None
+) -> Run:
+    """Re-open a prepared run directory after its report has been collected.
+
+    The report must name the decks in ``units`` (:func:`check_report`), and
+    ``units`` must be the submission's: held against ``binding``
+    (:func:`input_digests` of it), or without one against the worker's digests
+    alone (:func:`check_unbound`).
+    """
+    if binding is not None:
+        check_inputs(units, binding)
+    run = check_report(read_report(_open(directory, units)))
+    if binding is None:
+        check_unbound(run)
+    return run
+
+
+# ---------------------------------------------------------------------------
+# Submitted inputs
+# ---------------------------------------------------------------------------
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _file_digest(path: Path) -> str | None:
+    return _sha256(path.read_bytes()) if path.is_file() else None
+
+
+def unit_digests(unit: Unit) -> dict:
+    """``{"deck": <sha256>, "inputs": {<staged name>: <sha256>}}`` of a unit."""
+    return {
+        "deck": _sha256(unit.deck.encode("utf-8")),
+        "inputs": {name: _sha256(data) for name, data in unit.inputs.items()},
     }
-    request_path = directory / "request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
-    return Run(
-        request=request_path,
-        outdir=directory / "klt-sim",
-        report_path=directory / "report.json",
-        units=units,
-    )
 
 
-def read_run(directory: Path, units: list[Unit]) -> Run:
-    """Re-open a prepared run directory after its report has been collected."""
-    directory = Path(directory).resolve()
-    run = Run(
-        request=directory / "request.json",
-        outdir=directory / "klt-sim",
-        report_path=directory / "report.json",
-        units=units,
-    )
-    return read_report(run)
+def input_digests(run: Run) -> dict[str, dict]:
+    """What a prepared run ships, per unit, as :func:`unit_digests` of the
+    files in its run directory -- the bytes ``klt sim`` stages. The pending
+    marker keeps this, so a later reattachment can tell the submission from a
+    recomposition (:func:`check_inputs`)."""
+    request = json.loads(run.request.read_text())
+
+    def file_digest(rel: str) -> str:
+        return _sha256((run.directory / rel).read_bytes())
+
+    digests: dict[str, dict] = {}
+    for entry in request["decks"]:
+        digests[entry["id"]] = {
+            "deck": file_digest(entry["deck"]),
+            "inputs": {
+                Path(rel).name: file_digest(rel) for rel in entry.get("inputs", [])
+            },
+        }
+    return digests
+
+
+def check_inputs(units: list[Unit], binding: dict[str, dict]) -> None:
+    """Refuse ``units`` that are not, byte for byte, what a pending job was
+    submitted with (:class:`FleetError`; nothing is written).
+
+    ``binding`` is :func:`input_digests` of the submission. The recomposed
+    request can digest the same while a deck or a staged circuit under the
+    same name has changed, so every unit's bytes are held against it.
+    """
+    for unit in units:
+        bound = binding.get(unit.id)
+        if not isinstance(bound, dict) or "deck" not in bound:
+            raise FleetError(
+                f"{unit.id}: the pending job's input binding does not name this unit"
+            )
+        have = unit_digests(unit)
+        bound_inputs = bound.get("inputs") or {}
+        if have["deck"] == bound["deck"] and have["inputs"] == bound_inputs:
+            continue
+        if have["deck"] != bound["deck"]:
+            raise FleetError(
+                f"{unit.id}: the composed deck is not the one the pending job was "
+                f"submitted with (submitted {bound['deck'][:16]}..., recomposed "
+                f"{have['deck'][:16]}...): the testbench, its netlist or the grid changed"
+            )
+        for name in sorted(set(have["inputs"]) | set(bound_inputs)):
+            if have["inputs"].get(name) != bound_inputs.get(name):
+                raise FleetError(
+                    f"{unit.id}: the staged input {name} is not the one the pending job "
+                    f"was submitted with (submitted {str(bound_inputs.get(name, 'none'))[:16]}..., "
+                    f"recomposed {have['inputs'].get(name, 'none')[:16]}...)"
+                )
 
 
 # ---------------------------------------------------------------------------
 # klt sim
 # ---------------------------------------------------------------------------
 def _klt(
-    args: list[str], *, timeout: float | None = None, env: dict | None = None
+    args: list[str],
+    *,
+    timeout: float | None = None,
+    env: dict | None = None,
+    deck_verdict: bool = False,
 ) -> dict:
+    """One ``klt sim`` call's JSON envelope, or :class:`FleetError`.
+
+    With ``deck_verdict`` a deck-list report that ``klt sim`` exits 4 on (a
+    unit did not pass) is an outcome to grade, not a failed call. An error
+    envelope (transport, fleet refusal) still raises, so it can be retried.
+    """
     try:
         proc = subprocess.run(
             [KLT, "sim", *args, "--format", "json"],
@@ -412,6 +559,13 @@ def _klt(
             f"{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
         ) from exc
     status = envelope.get("status")
+    if (
+        deck_verdict
+        and proc.returncode == _EXIT_UNIT_ERRORED
+        and "error" not in envelope
+        and envelope.get("mode") == "decks"
+    ):
+        return envelope
     failed = (
         proc.returncode != 0
         or "error" in envelope
@@ -485,7 +639,11 @@ def wait_for_job(
 
 
 def attach(run: Run, job_id: str, *, timeout: float | None = 3000.0) -> Run:
-    """Collect a submitted job into ``run.outdir`` and read its report."""
+    """Collect a submitted job into ``run.outdir`` and read its report.
+
+    The report must name every unit's deck (:func:`check_report`): a unit the
+    fleet ran from another deck says nothing about this one.
+    """
     _klt(
         [
             str(run.request),
@@ -499,8 +657,9 @@ def attach(run: Run, job_id: str, *, timeout: float | None = 3000.0) -> Run:
             str(run.report_path),
         ],
         timeout=timeout,
+        deck_verdict=True,
     )
-    return read_report(run)
+    return check_report(read_report(run))
 
 
 def run_local(run: Run, pdk: Pdk, *, timeout: float = 900.0) -> Run:
@@ -538,6 +697,115 @@ def read_report(run: Run) -> Run:
     if report.get("mode") != "decks":
         raise FleetError(f"{run.report_path}: not a klt sim deck-list report")
     run.report = report
+    return run
+
+
+def check_report(run: Run) -> Run:
+    """Refuse a collected report that does not tie every unit to the deck it
+    was submitted with (:class:`FleetError`; the report is left on disk).
+
+    The worker reports the SHA-256 of the deck it ran (``deck_sha256``). A
+    unit the report names with another digest was not run as submitted, so
+    its measurements are not evidence about that deck. A unit the report
+    gives no digest for never reached the engine (a job that failed before
+    the deck ran is reported with every unit errored) and :func:`results`
+    grades it failed; it may not pass.
+    """
+    for unit in run.units:
+        entry = run.unit_report(unit.id)
+        ran = entry.get("deck_sha256")
+        if ran is None:
+            if entry.get("status") == "pass":
+                raise FleetError(
+                    f"{unit.id}: the klt sim report grades it pass without naming the deck "
+                    "it ran; its result cannot be tied to the submitted deck"
+                )
+            continue
+        submitted = _sha256(unit.deck.encode("utf-8"))
+        if ran != submitted:
+            raise FleetError(
+                f"{unit.id}: the fleet ran deck {str(ran)[:16]}..., not the submitted "
+                f"{submitted[:16]}...; its result is not evidence about the submitted deck"
+            )
+    return run
+
+
+def check_unbound(run: Run) -> Run:
+    """Refuse a collected run with no submission binding unless the worker's
+    digests tie every file that would be archived to the job.
+
+    They cover a unit's deck but never a staged input it ``source``s, and a
+    unit the report gives no digest for is tied to nothing
+    (:class:`FleetError`).
+    """
+    for unit in run.units:
+        if unit.inputs:
+            raise FleetError(
+                f"{unit.id}: there is no input binding, so its staged inputs cannot be "
+                "tied to the submission"
+            )
+        if run.unit_report(unit.id).get("deck_sha256") is None:
+            raise FleetError(
+                f"{unit.id}: there is no input binding and the klt sim report does not "
+                "name the deck it ran, so it cannot be tied to the submission"
+            )
+    return run
+
+
+def reattach(
+    directory: Path,
+    units: list[Unit],
+    *,
+    job_id: str,
+    request_digest: str | None,
+    binding: dict | None,
+    pdk: Pdk,
+    timeout_s: float,
+) -> Run:
+    """Collect a pending job into its run directory, from inputs that
+    reproduce the submission.
+
+    ``units`` is the grid recomposed from the current checkout,
+    ``request_digest`` the submitted request's :func:`request_sha256` and
+    ``binding`` the :func:`input_digests` its marker kept (``None`` for a
+    bundle marked before that existed). A recomposition that differs from
+    the request, or from the binding, is refused before the fleet is asked;
+    the collected report must then name the submitted decks
+    (:func:`check_report`) -- every one of them when there is no binding
+    (:func:`check_unbound`).
+
+    The run directory is scratch that ``klt sim --attach`` stages from, and
+    may have been deleted. Nothing already in it is overwritten before a
+    check has passed, so a refused reattachment leaves whatever the
+    submission left there for the next attempt. Without a binding the decks
+    are tied to the submission by the worker's own digests alone; those
+    cover a wrapper but never the circuit it ``source``s, so a unit with a
+    staged input cannot be verified and is refused.
+    """
+    run = _open(directory, units)
+    request = request_document(units, pdk=pdk, timeout_s=timeout_s)
+    recomposed = document_sha256(request)
+    if request_digest is None or recomposed != request_digest:
+        raise FleetError(
+            "the recomposed request differs from the one the pending job was submitted "
+            f"from ({request_digest} != {recomposed}): the testbench, its netlist or the "
+            "grid changed"
+        )
+    verified = binding is not None
+    if verified:
+        check_inputs(units, binding)
+    elif any(unit.inputs for unit in units):
+        raise FleetError(
+            "the pending bundle predates the input binding, so its staged inputs cannot "
+            "be tied to the submission"
+        )
+    _write_decks(run.directory, units, overwrite=verified)
+    if request_digest != _file_digest(run.request):
+        run.request.write_bytes(request_bytes(request))
+    attach(run, job_id)
+    if not verified:
+        check_unbound(run)
+        _write_decks(run.directory, units, overwrite=True)
     return run
 
 
@@ -660,13 +928,17 @@ def provenance(run: Run, pdk: Pdk, *, ngspice_min_major: int | None = None) -> d
         if job.get("runner_klt_version"):
             runners.add(str(job["runner_klt_version"]))
     if not job_ids:
-        raise FleetError("report carries no batch job id")
+        raise ProvenanceMissing("report carries no batch job id")
+    if not stamps:
+        raise ProvenanceMissing("report carries no worker PDK stamp")
     if stamps != {pdk.version}:
         raise FleetError(
             f"worker PDK stamp(s) {sorted(stamps)} are not the pinned {pdk.version!r}; "
             "the record would not be comparable with the other records under sim/"
         )
     engine = str(env.get("engine_version") or "")
+    if not engine:
+        raise ProvenanceMissing("report carries no engine version")
     match = re.fullmatch(r"(\d+)(?:\.\d+)*", engine)
     if match is None:
         raise FleetError(f"report carries no engine version (got {engine!r})")
