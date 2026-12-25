@@ -243,8 +243,6 @@ def base_corner_name(name: str) -> str:
 #: later assignment wins).
 MISMATCH_ON = ".param sw_stat_mismatch=1"
 MISMATCH_OFF = ".param sw_stat_mismatch=0"
-GLOBAL_ON = ".param sw_stat_global=1"
-GLOBAL_OFF = ".param sw_stat_global=0"
 
 
 def statistical_switches(tb: Testbench) -> dict[str, str]:
