@@ -83,6 +83,9 @@ DEFAULT_WAIT_S = 1800.0
 
 _ACCEPTED = ("valid", "pass", "submitted", "pending")
 
+#: ``klt sim``'s exit code for a deck-list report with a unit that did not pass.
+_EXIT_UNIT_ERRORED = 4
+
 # Mirrors ``runner._ERROR_RE`` (private there); ``verification/test_harness.py``
 # pins the two patterns together.
 _ERROR_RE = re.compile(
@@ -96,6 +99,11 @@ _SEED_RE = re.compile(r"^(?P<base>.+)_mc(?P<seed>\d+)$")
 class FleetError(RuntimeError):
     """``klt sim`` refused or failed a request, or its report cannot be
     recorded; nothing was recorded."""
+
+
+class ProvenanceMissing(FleetError):
+    """A collected report lacks the worker identity a record needs. The job
+    is over and its report will not grow one, so no record can come of it."""
 
 
 @dataclass
@@ -432,10 +440,22 @@ def write_run(
     return _open(directory, units)
 
 
-def read_run(directory: Path, units: list[Unit]) -> Run:
-    """Re-open a prepared run directory after its report has been collected;
-    the report must name the decks in ``units`` (:func:`check_report`)."""
-    return check_report(read_report(_open(directory, units)))
+def read_run(
+    directory: Path, units: list[Unit], *, binding: dict | None = None
+) -> Run:
+    """Re-open a prepared run directory after its report has been collected.
+
+    The report must name the decks in ``units`` (:func:`check_report`), and
+    ``units`` must be the submission's: held against ``binding``
+    (:func:`input_digests` of it), or without one against the worker's digests
+    alone (:func:`check_unbound`).
+    """
+    if binding is not None:
+        check_inputs(units, binding)
+    run = check_report(read_report(_open(directory, units)))
+    if binding is None:
+        check_unbound(run)
+    return run
 
 
 # ---------------------------------------------------------------------------
@@ -515,8 +535,18 @@ def check_inputs(units: list[Unit], binding: dict[str, dict]) -> None:
 # klt sim
 # ---------------------------------------------------------------------------
 def _klt(
-    args: list[str], *, timeout: float | None = None, env: dict | None = None
+    args: list[str],
+    *,
+    timeout: float | None = None,
+    env: dict | None = None,
+    deck_verdict: bool = False,
 ) -> dict:
+    """One ``klt sim`` call's JSON envelope, or :class:`FleetError`.
+
+    With ``deck_verdict`` a deck-list report that ``klt sim`` exits 4 on (a
+    unit did not pass) is an outcome to grade, not a failed call. An error
+    envelope (transport, fleet refusal) still raises, so it can be retried.
+    """
     try:
         proc = subprocess.run(
             [KLT, "sim", *args, "--format", "json"],
@@ -537,6 +567,13 @@ def _klt(
             f"{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
         ) from exc
     status = envelope.get("status")
+    if (
+        deck_verdict
+        and proc.returncode == _EXIT_UNIT_ERRORED
+        and "error" not in envelope
+        and envelope.get("mode") == "decks"
+    ):
+        return envelope
     failed = (
         proc.returncode != 0
         or "error" in envelope
@@ -628,6 +665,7 @@ def attach(run: Run, job_id: str, *, timeout: float | None = 3000.0) -> Run:
             str(run.report_path),
         ],
         timeout=timeout,
+        deck_verdict=True,
     )
     return check_report(read_report(run))
 
@@ -700,6 +738,28 @@ def check_report(run: Run) -> Run:
     return run
 
 
+def check_unbound(run: Run) -> Run:
+    """Refuse a collected run with no submission binding unless the worker's
+    digests tie every file that would be archived to the job.
+
+    They cover a unit's deck but never a staged input it ``source``s, and a
+    unit the report gives no digest for is tied to nothing
+    (:class:`FleetError`).
+    """
+    for unit in run.units:
+        if unit.inputs:
+            raise FleetError(
+                f"{unit.id}: there is no input binding, so its staged inputs cannot be "
+                "tied to the submission"
+            )
+        if run.unit_report(unit.id).get("deck_sha256") is None:
+            raise FleetError(
+                f"{unit.id}: there is no input binding and the klt sim report does not "
+                "name the deck it ran, so it cannot be tied to the submission"
+            )
+    return run
+
+
 def reattach(
     directory: Path,
     units: list[Unit],
@@ -719,7 +779,8 @@ def reattach(
     bundle marked before that existed). A recomposition that differs from
     the request, or from the binding, is refused before the fleet is asked;
     the collected report must then name the submitted decks
-    (:func:`check_report`).
+    (:func:`check_report`) -- every one of them when there is no binding
+    (:func:`check_unbound`).
 
     The run directory is scratch that ``klt sim --attach`` stages from, and
     may have been deleted. Nothing already in it is overwritten before a
@@ -751,6 +812,7 @@ def reattach(
         run.request.write_bytes(request_bytes(request))
     attach(run, job_id)
     if not verified:
+        check_unbound(run)
         _write_decks(run.directory, units, overwrite=True)
     return run
 
@@ -876,13 +938,17 @@ def provenance(run: Run, pdk: Pdk, *, ngspice_min_major: int | None = None) -> d
         if job.get("runner_klt_version"):
             runners.add(str(job["runner_klt_version"]))
     if not job_ids:
-        raise FleetError("report carries no batch job id")
+        raise ProvenanceMissing("report carries no batch job id")
+    if not stamps:
+        raise ProvenanceMissing("report carries no worker PDK stamp")
     if stamps != {pdk.version}:
         raise FleetError(
             f"worker PDK stamp(s) {sorted(stamps)} are not the pinned {pdk.version!r}; "
             "the record would not be comparable with the other records under sim/"
         )
     engine = str(env.get("engine_version") or "")
+    if not engine:
+        raise ProvenanceMissing("report carries no engine version")
     match = re.fullmatch(r"(\d+)(?:\.\d+)*", engine)
     if match is None:
         raise FleetError(f"report carries no engine version (got {engine!r})")

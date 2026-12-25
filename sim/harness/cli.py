@@ -140,6 +140,7 @@ FLEET_JOB_OVERHEAD_S = 120.0
 
 #: Name of the marker a reserved bundle keeps while its fleet job is pending.
 FLEET_PENDING = "fleet-pending.json"
+FLEET_UNRECORDABLE = "fleet-unrecordable.json"
 
 
 def cmd_list(args: argparse.Namespace) -> int:
@@ -570,6 +571,11 @@ def _fleet_and_record(
             ngspice_min_major=pins.get("ngspice_min_major"),
             wall_seconds=(_dt.datetime.now(_dt.timezone.utc) - started).total_seconds(),
         )
+    except fleet_mod.ProvenanceMissing as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        if job_id:
+            _retire_pending(bundle, run, str(exc))
+        return 1
     except fleet_mod.FleetError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -591,6 +597,27 @@ def _fleet_and_record(
     print(f"raw logs and decks: {bundle}")
     # The exit status is the record's verdict, so the two cannot disagree.
     return 0 if record["status"] in PASSING_STATUSES else 1
+
+
+def _retire_pending(bundle: Path, run: fleet_mod.Run, reason: str) -> None:
+    """The terminal disposition of a job whose report cannot be recorded for
+    want of worker provenance: keep the report and receipt in the bundle (which
+    stays INCOMPLETE) and rename the pending marker, its content intact, so
+    ``--attach`` no longer takes this job for pending."""
+    (bundle / "klt-sim-report.json").write_text(json.dumps(run.report, indent=2) + "\n")
+    receipt = run.directory / "submit-receipt.json"
+    if receipt.is_file():
+        (bundle / "submit-receipt.json").write_bytes(receipt.read_bytes())
+    marker = bundle / FLEET_PENDING
+    if not marker.is_file():
+        return
+    marker.replace(bundle / FLEET_UNRECORDABLE)
+    print(
+        f"No record can be made of this job ({reason}); it is no longer pending. Its report "
+        f"is kept in {bundle}. Run the experiment again, or, if the report was collected "
+        f"incompletely, rename {FLEET_UNRECORDABLE} back to {FLEET_PENDING} and --attach.",
+        file=sys.stderr,
+    )
 
 
 def _finalize_if_recorded(tb, bundle: Path, record_id: str) -> None:
