@@ -3,6 +3,9 @@
 cocotb testbenches. Recorded results are append-only evidence.
 
 - `tb_rf_sel_reg.sv` — the `rf_sel_reg` SPI companion (Icarus)
+- `test_rf_sel_reg_faults.py` — the `rf_sel_reg` negative controls: five faults injected one
+  at a time into a copy of the RTL, each of which `tb_rf_sel_reg.sv` must fail on its own
+  check (the committed RTL is only read)
 - `tb_rf_infra_clocking.sv` — the shared `cbcm_drive` / `freq_counter` RTL against the
   `RF-INFRA` row; run and recorded by `sim/benches/rf_infra/clocking/run.py`
 - `test_signoff.py` — the `rf_sel_reg` T1 signoff baseline (`signoff/`): the
