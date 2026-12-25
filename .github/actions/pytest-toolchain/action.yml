@@ -32,13 +32,35 @@ runs:
       with:
         python-version: '3.12'
 
-    - name: Install KLayout 0.30.12, iverilog, yosys and the ngspice build dependencies
+    - name: Restore the KLayout package
+      id: klayout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/klayout.deb
+        key: klayout-0.30.12-1_amd64-23480767fec91bc9a15e075a9bd6906ba85cd7fdda8b4040dde4ffc95c26a742
+
+    - name: Download the KLayout package
+      if: steps.klayout.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ runner.temp }}
       run: |
         curl -fsSL --retry 3 -A 'Mozilla/5.0' \
           https://www.klayout.org/downloads/Ubuntu-24/klayout_0.30.12-1_amd64.deb \
           -o klayout.deb
+        echo '23480767fec91bc9a15e075a9bd6906ba85cd7fdda8b4040dde4ffc95c26a742  klayout.deb' \
+          | sha256sum -c -
+
+    - name: Save the verified KLayout package
+      if: steps.klayout.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/klayout.deb
+        key: ${{ steps.klayout.outputs.cache-primary-key }}
+
+    - name: Install KLayout 0.30.12, iverilog, yosys and the ngspice build dependencies
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      run: |
         echo '23480767fec91bc9a15e075a9bd6906ba85cd7fdda8b4040dde4ffc95c26a742  klayout.deb' \
           | sha256sum -c -
         sudo apt-get update -qq
