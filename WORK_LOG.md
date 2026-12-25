@@ -10,6 +10,36 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #68**: fix(harness): bind pending fleet jobs to the decks they shipped
+- **PR #81**: refactor: drop six uncalled definitions from the RF-LC, DEF-array and fleet modules
+- **PR #80**: test(rf_sel_reg): make the SPI testbench fail on injected RTL faults
+- **Issue #62** (closed): Preserve submitted deck bytes when reattaching a fleet job
+- **Issue #27** (closed): verification/test_harness.py: 2 tests fail on main — installed PDK is not the revision sim/toolchain.json pins
+- **Issue #79** (closed): Remove six uncalled definitions from the RF-LC, DEF-array and fleet harness modules
+- **Issue #77** (closed): Strengthen the rf_sel_reg testbench: five injected faults currently pass
+
+### 2026-12-22
+
+- **PR #70**: fix(rf_lc): grade the startup verdict against the requested grid
+- **Issue #64** (closed): Grade LC startup across the requested corners and report the largest observed onset current
+
+### 2026-12-21
+
+- **PR #76**: refactor(rf_char_mvp): define gate blocks once, drop unused inverter
+- **PR #74**: fix(rf_lc): summarize corrections and mark the records they withdraw
+- **PR #75**: refactor(sim): drop uncalled RF-T bench analysis and probe helpers
+- **PR #67**: refactor(sim): share the fatal diagnostic scan between backends
+- **PR #66**: fix(rf_lc): average the RF-V CBCM column over the plate excursion
+- **PR #71**: refactor: share drc_cell with rf_lc via an explicit cells directory
+- **Issue #72** (closed): Delete the uncalled inverter builder and define the logic gate blocks once in the MVP layout primitives
+- **Issue #73** (closed): rf_lc summary skips --supersedes records, reporting the withdrawn id as the live verdict
+- **Issue #69** (closed): Remove the uncalled analysis and probe helpers from the RF-T bench module
+- **Issue #61** (closed): Share the first fatal ngspice diagnostic scan between local and fleet runs
+- **Issue #63** (closed): Correct the RF-V charge-average capacitance across the control-voltage sweep
+- **Issue #65** (closed): Share the per-cell DRC policy with the RF-LC verifier
+
 ### 2026-12-17
 
 - **PR #55**: refactor: check RF-T's klt gen requirement through one help probe
