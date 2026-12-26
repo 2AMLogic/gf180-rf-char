@@ -10,8 +10,8 @@ on-die reference its readout needs; a structure without one is cut
 The rest of the row is digital and is not drawn here: on the shared Run 3 die
 `rf-char` taps `gf180-ws-run3`'s `cbcm_drive` and `freq_counter`
 (`spec/0002`), and the `CS_N_RF` SPI slave and local select decoder are
-synthesized. `flow/request-par.json` keeps its `<!-- FILL -->` markers until
-that netlist exists (issue #8).
+synthesized. The [selector flow](../../flow/README.md) places and routes
+`rf_sel_reg` separately from these analog cells.
 
 ## Cells (`layout/rf_infra/build/`)
 

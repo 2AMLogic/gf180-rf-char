@@ -7,14 +7,12 @@ repository-pinned `klt signoff` against the design-evidence tiers it ships.
 ```
 block: rf_sel_reg  kind: digital
 tier: none
-T1: 1/11 items met
+T1: 5/11 items met
 ```
 
-That is the whole result: T1 item 1 (design sources) is bound and reproducible,
-the other ten items are explicitly `unmet`, and **no tier is awarded**. The
-verdict of record is the committed machine-readable report
-[`rf_sel_reg.tier-report.json`](rf_sel_reg.tier-report.json); this file explains
-it, how to reproduce it, and what is still missing.
+The [tier report](rf_sel_reg.tier-report.json) credits design sources (#1),
+layout (#2), curated DRC (#3), gate-level LVS (#4) and structural power
+delivery (#11). **No tier is awarded.** Items 5–10 remain unmet.
 
 ## Scope: the selector alone
 
@@ -51,15 +49,11 @@ bytes of every input:
 | [`flow/synth/rf_sel_reg/rf_sel_reg_synth.v`](../flow/synth/rf_sel_reg/rf_sel_reg_synth.v) | derived gate-level netlist | `c23c20c9…` |
 | [`item1-design-sources.inventory.json`](item1-design-sources.inventory.json) | the inventory that lists the four above | `fb3eabfa…` |
 
-There was no mapped output to identify: nothing synthesized or placed-and-routed
-`rf_sel_reg` before this baseline (only `iverilog` compile checks in
-`layout/rf_char_mvp/verify.py`). So the reproducible **derivation** is committed
-instead, reusing the pinned flow — the same `gf180mcu_fd_sc_mcu9t5v0` library and
-nominal `tt_025C_1v80` corner that `flow/request-par.json` names. The netlist
-maps to 216 cells (50 `dffq_1`, matching the RTL's 8 synchronizer and 42 state
-flops) over 7,535.8 µm², with `structural.has_critical: false` (no latches,
-combinational loops or multiply-driven nets). The mapped output itself — a
-placed-and-routed block — does not exist yet; item 2 stays `unmet`.
+Synthesis maps the selector to the `gf180mcu_fd_sc_mcu9t5v0` library at
+`tt_025C_1v80`. The 216 cells include 50 `dffq_1` (8 synchronizer and 42
+state flops) over 7,535.8 µm². The synthesis report records
+`structural.has_critical: false`. RTL equivalence and STA are outside this
+source check.
 
 The chain is bound by [`item1-design-sources.attest.json`](item1-design-sources.attest.json),
 the artifact-anchored envelope `klt signoff --attest 1` minted over the
@@ -70,94 +64,142 @@ The envelope also records a freshness check that passed: `klt synthesize --check
 re-hashed the RTL and the standard-cell liberty against the report and the
 committed netlist against the report's `netlist_sha256`.
 
-What item 1 does **not** say: the netlist is not equivalent-checked against the
-RTL (`--verify-equivalence` was not requested), it is not timed by STA
-(`sta: null` in the report), and nothing has been through place-and-route.
+## Physical evidence
+
+**#2 Layout.** The [route](../flow/par/rf_sel_reg.par.json) reads the item-1
+netlist and produces the [GDS](../flow/par/rf_sel_reg/rf_sel_reg.gds),
+[DEF](../flow/par/rf_sel_reg/rf_sel_reg.def) and
+[as-built Verilog](../flow/par/rf_sel_reg/rf_sel_reg.v). Its input hash
+identifies the netlist. The [layout attestation](item2-layout.attest.json)
+binds the actual stream bytes (`sha256:8deeb91e…`), checks readability,
+a nonempty top and grid resolution. All three physical reports below
+record that same stream digest.
+
+**#3 DRC.** The [curated gf180mcu deck](../flow/par/rf_sel_reg.drc.json)
+found **0 violations** in 72 checks. It classified 55 other rules as
+inapplicable. Seven drawn layers have no rules (`0/0`, `21/10`, `34/10`,
+`46/10`, `63/63`, `81/10`, `204/10`). The report lists **210 unmodeled
+rules** in `coverage.unmodeled_rules`, including Dualgate and medium-voltage
+exceptions, metal and via spacing variants, slotting and pad rules.
+The two tap-distance checks approximate reach by whole polygons and have
+voltage selection limits. Zero findings cannot establish every-point tap
+reach, metal density or full foundry compliance.
+
+**#4 LVS.** [Gate-level LVS](../flow/par/rf_sel_reg.lvs.json) matches
+the as-built reference with all 19 signal pins anchored and separate
+`power_connectivity.status: "match"` for VDD and VSS. The standard cells
+are pin abstractions. Device bodies and RTL equivalence are outside this
+comparison. The negative control removes the Metal4 path from `spi_mosi`
+to Via3 in a scratch GDS. LVS reports `net.split` and exits 3 while power
+still matches.
+
+**#11 Structural power.** The manifest cites the route, LVS and
+[supply ERC](../flow/par/rf_sel_reg.erc.json) together. OpenROAD reports
+`power.pdn: true`, 150 `gf180mcu_fd_sc_mcu9t5v0__filltie` taps, and VDD
+and VSS special nets. ERC finds one labelled island per supply, checks
+`erc.missing_tie` for both Nwell and substrate, and reports zero findings.
+The [spec](../flow/request-erc.json) covers the Metal1, Metal4 and Metal5
+straps and all intervening levels. It defines substrate as the complement
+of Nwell, disclosed in `checked_by_well_assertion`. With the `gf180mcu`
+deck, `erc_coverage.layers_in_stream_without_declaration` lists `21/10`,
+`63/63` and `204/10`. Shared routing layers have no exclusive supply owner,
+so ERC does not count unlabelled orphan conductors. This connectivity
+check excludes antenna ratios, IR drop and electromigration.
 
 ## Reproduce from a clean checkout
 
-Every command runs from the repository root through the build `layout/toolchain.json`
-pins (`klt_install`), here as a throwaway environment so nothing on the host changes.
-`uvx` puts that environment first on `PATH`, so the freshness command the
-attestation nests (`klt synthesize --check`) resolves to the same pinned build.
+Run from the repository root with GF180MCU-D at the
+[`open_pdks` pin](../sim/toolchain.json) and the
+[layout tool pin](../layout/toolchain.json). The reports use KLayout
+0.30.14 as in CI. The pinned klt flags a version difference from its own
+0.30.13 test environment in the DRC and LVS provenance.
 
 ```bash
-klt() { uvx --from "$(python3 -c "import json; print(json.load(open('layout/toolchain.json'))['klt_install'])")" klt "$@"; }
-klt --version    # klt 0.9.3.dev6665+g7ccd86879437, the build that graded the committed report
+export PDK_ROOT="$HOME/.ciel"
+klt() { uvx --from "$(jq -r .klt_install layout/toolchain.json)" --with klayout==0.30.14 klt "$@"; }
+klt --version    # klt 0.9.3.dev6665+g7ccd86879437
 ```
 
-Derive the netlist (`outputs.dir` is claimed exclusively, so clear it first; the
-report moves into place only on exit 0):
+### Check existing evidence
 
-```bash
-rm -rf flow/synth/rf_sel_reg
-klt synthesize flow/request-synth.json --pdk gf180mcuD --format json \
-  > flow/synth/.rf_sel_reg.synth.json.tmp \
-  && mv flow/synth/.rf_sel_reg.synth.json.tmp flow/synth/rf_sel_reg.synth.json
-```
-
-Mint the item-1 attestation, then render the verdict of record. Minting an
-envelope is an owner's sign-off action, never a step to clear a red gate; its
-`manifest_entry.content_hash` is what `evidence["1"]` in the manifest pins.
-
-```bash
-klt signoff --attest 1 --inventory signoff/item1-design-sources.inventory.json \
-  -o signoff/item1-design-sources.attest.json --format json
-klt signoff --manifest signoff/block-manifest.json -o signoff/rf_sel_reg.tier-report.json --format text
-# exit 3 is the below-T1 verdict of record: T1: 1/11 items met
-```
-
-The three gates each exit `0` with `status: "match"` on an unchanged tree, and
-`pytest verification/test_signoff.py` runs all of them plus the drift controls:
+These checks return `status: "match"` with the pinned build. None needs
+OpenROAD. The CI build (`72edc8f`) also matches the tier report with
+`build_skew: ruleset` and `doc_drift: true`. Its curated deck hash differs,
+so use the layout pin for the individual DRC, LVS and ERC report checks.
 
 ```bash
 klt synthesize flow/request-synth.json --pdk gf180mcuD --check flow/synth/rf_sel_reg.synth.json --format json
 klt signoff --attest 1 --inventory signoff/item1-design-sources.inventory.json \
   --check signoff/item1-design-sources.attest.json --format json
+klt place-and-route flow/request-par.json --pdk gf180mcuD --check flow/par/rf_sel_reg.par.json --format json
+klt signoff --attest 2 --input flow/par/rf_sel_reg/rf_sel_reg.gds \
+  --check signoff/item2-layout.attest.json --format json
+klt drc --check flow/par/rf_sel_reg.drc.json --format json
+klt lvs --check flow/par/rf_sel_reg.lvs.json --format json
+klt erc --check flow/par/rf_sel_reg.erc.json --format json
 klt signoff --manifest signoff/block-manifest.json --check signoff/rf_sel_reg.tier-report.json --format json
 ```
 
-Drift is what the last gate exists to catch: in a scratch checkout, removing
-`rtl/rf_sel_reg.sv` grades `unverifiable_provenance`, and changing the netlist or
-the RTL grades `stale_evidence` — each `drifted` (exit `3`) with `t1_met_count`
-`1 -> 0`, while the same scratch reads `match` before the edit.
+`verification/test_signoff.py` verifies the tier verdict and compares the
+recorded input hashes with the checkout. After a matching scratch run,
+removing the RTL makes item 1 `unverifiable_provenance`. Editing the RTL
+or mapped netlist makes it `stale_evidence`. Changing one GDS timestamp
+byte makes item 2 `stale_evidence` and sets `input_verified: false` on
+items 3, 4 and 11. Those three retain their recorded verdicts. In each
+control the tier check exits 3 (`drifted`) and the met count drops from
+five to four.
 
-Two things about the grader that are easy to trip on:
+### Generate new evidence
 
-- **It grades against the git index, not the working tree.** A member that was
-  never `git add`ed (or is gitignored) reads `unverifiable_provenance`; the
-  pinned build's text does not say that is why (newer builds name `untracked`
-  and hint the remedy). Stage new evidence before grading it.
-- **A newer `klt` verifies this report as `match`** while reporting
-  `build_skew: ruleset` and `doc_drift: true`: the checklist was reworded and
-  the grading code moved upstream, but no evidence moved. Gate on `status`.
+For an RTL change, regenerate synthesis in a disposable checkout with
+Yosys. The output directory must be absent or empty.
+
+```bash
+mv flow/synth/rf_sel_reg "$(mktemp -d)/"
+klt synthesize flow/request-synth.json --pdk gf180mcuD --format json \
+  > flow/synth/.rf_sel_reg.synth.json.tmp \
+  && mv flow/synth/.rf_sel_reg.synth.json.tmp flow/synth/rf_sel_reg.synth.json
+```
+
+Follow the [route and verification recipe](../flow/README.md#reproduce-the-route-and-checks).
+Review the results before minting attestations. Reissue item 1 only when
+its inputs change. The grader requires tracked evidence, so stage all
+new files before rendering.
+
+```bash
+klt signoff --attest 1 --inventory signoff/item1-design-sources.inventory.json \
+  -o signoff/item1-design-sources.attest.json --format json
+klt signoff --attest 2 --input flow/par/rf_sel_reg/rf_sel_reg.gds \
+  -o signoff/item2-layout.attest.json --format json
+```
+
+Update the [manifest](block-manifest.json) with the printed
+`manifest_entry` digests and the physical reports' respective
+`provenance.input.content_hash` values. Render the tier report and repeat
+the checks above. Exit 3 on this render is the expected below-T1 verdict.
+
+```bash
+klt signoff --manifest signoff/block-manifest.json -o signoff/rf_sel_reg.tier-report.json --format text
+```
 
 ## Unresolved checks
 
-Every T1 item other than #1 reads `unmet` in the committed report. Each row is
-what is missing and the command that shows it; the render itself is the
-reproducer for every row (`klt signoff --manifest signoff/block-manifest.json --format text`).
+The six remaining items can be inspected with
+`klt signoff --manifest signoff/block-manifest.json --format text`.
 
 | Item | Report says | Missing | Reproducer |
 |---|---|---|---|
-| #2 Layout | `unmet` / `no_evidence` | No routed GDS: `flow/request-par.json` still carries its 8 `<!-- FILL -->` markers, so no `klt place-and-route` output exists to bind. The netlist it would read now exists at `flow/synth/rf_sel_reg/rf_sel_reg_synth.v`. | `klt place-and-route flow/request-par.json --pdk gf180mcuD --format json` exits 1, `netlist not found: <!-- FILL … -->`, without launching OpenROAD. |
-| #3 DRC clean | `unmet` / `no_evidence` | No layout to check, so no `klt drc` report. | Follows #2: the render prints `reason: no_evidence`. |
-| #4 LVS clean | `unmet` / `no_evidence` | No layout, so no `klt lvs` compare against the netlist. | Follows #2. |
 | #5 Full corner verification vs a ratified spec | `unmet` / `no_evidence` | No `rf_sel_reg` spec row is ratified (the `spec/` records cover the RF structures and name `CS_N_RF` only as a pad), no multi-corner `klt sta`, no `klt functional-verification` report. | `grep -ri rf_sel_reg spec/` finds nothing; `jq .sta flow/synth/rf_sel_reg.synth.json` is `null`. |
 | #6 Statistical claims carry Monte Carlo evidence | `unmet` / `no_evidence` | The digital `not_applicable` outcome needs a ratified spec with no statistical row, bound by content hash; there is no such spec. | Same spec grep as #5. |
-| #7 Post-layout verification | `unmet` / `no_evidence` | No post-route netlist and no SDF to annotate a functional rerun with. | Follows #2. |
-| #8 Characterization report | `unmet` / `no_evidence` | No Fmax / area / power per corner. The synthesis report has one corner's pre-layout area and an ABC delay estimate only. | `jq '.area_um2, .timing.critical_path_ps' flow/synth/rf_sel_reg.synth.json` is a single-corner figure, not a report. |
+| #7 Post-layout verification | `unmet` / `no_evidence` | The as-built netlist exists. An SDF-annotated functional rerun is missing. | The render prints `reason: no_evidence`. |
+| #8 Characterization report | `unmet` / `no_evidence` | The route includes timing estimates but no characterization report with Fmax, area and power per corner. | Inspect `jq '.corners[0]' flow/par/rf_sel_reg.par.json`. |
 | #9 Testbenches shipped | `unmet` / `evidence_not_klt_native` | `verification/tb_rf_sel_reg.sv` is committed and passes under Icarus, but it is disclosed, not attested: `--attest 9` needs a cold-start command and an Icarus pin this repo has not decided (the dispatch workers run 13.0, the CI image Ubuntu 24.04's package). | `iverilog -g2012 -o /tmp/tb.vvp rtl/rf_sel_reg.sv verification/tb_rf_sel_reg.sv && vvp /tmp/tb.vvp` prints `PASS: tb_rf_sel_reg verified`; the row still reads `unmet`. |
 | #10 Repo hygiene | `unmet` / `no_evidence` | No `--attest 10` inventory of README, license and CI workflow. | The render prints `reason: no_evidence`. |
-| #11 Power delivery (structural) | `unmet` / `no_evidence` | Needs the P&R response's `power.pdn`, a `klt erc` supply spec and an LVS `power_connectivity: match`; the PDN geometry is ready in `flow/request-par.json` but has never been routed. | Follows #2. |
 
 Tiers T2–T4 render `tier_not_supported` by construction: they need commercial
 tools, silicon and an external user, none of which this repository can check.
 
 ## Draft-level observations are not validated claims
-
-Bound and validated here: **only** item 1 — the design sources are committed,
-fresh and structurally clean, and the derivation reproduces.
 
 Everything below is a draft-level observation. None of it is bound to a ratified
 spec, none of it is cited by the manifest, and none of it says anything about
@@ -171,5 +213,3 @@ silicon or about the PDK models being right:
   the report's `sta` is `null` and no corner was swept.
 - 216 cells and 7,535.8 µm² are one corner's pre-place-and-route figures, not
   an area or power characterization.
-
-The spec, the tool pins and every existing check are untouched by this baseline.

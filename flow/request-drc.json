@@ -1,0 +1,7 @@
+{
+  "schema": "klt.drc.request/1",
+  "file": "par/rf_sel_reg/rf_sel_reg.gds",
+  "deck": "gf180mcu",
+  "engine": "curated",
+  "top": "rf_sel_reg"
+}
