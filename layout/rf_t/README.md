@@ -66,8 +66,9 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
   rows, deterministic GDS, zeroed timestamps). Uncompressed SHA-256 per bank is
   in `verification.json`.
 - `rf_t_*.spice` — LVS reference netlists; `rf_t_*.json` — cell origins and pins.
-- `verification.json` — the record below. `build/cells/` and `build/pcells/`
-  are regenerable scratch (gitignored).
+- `verification.json` — the record below. `build/cells/` contains regenerable
+  scratch (gitignored). Generation and verification each use a temporary PCell
+  cache so a reused build directory picks up geometry from the running toolchain.
 
 ## Verification record (klt `0.10.1.dev1055`, first run `0.10.1.dev1039`, KLayout 0.30.14, `open_pdks f6eeac7`)
 
@@ -89,12 +90,14 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
   abutting rings satisfy more often). `verify.py` asserts that attribution on
   every run and fails on any category the PCells do not produce.
 
-The record's `toolchain.pinned_commit` is a copy of the default
-`layout/toolchain.json` pin, not the build that ran (issue #85). The 10 V
-cells embed what `klt gen --pdk-pcell` renders, so the record follows the
-`klt` build: RF-T documents its own, `klt_evidence_pins.rf_t` (`72edc8f`, the
-CI install). All 252 cells and the four banks hash identically under it, and
-`verification/test_rf_t.py` checks that on every run.
+The record's `toolchain.pinned_commit` shows the historical default from
+`layout/toolchain.json`. Its `toolchain.klt_version` identifies the build used
+to generate the record (issue #85). The 10 V cells embed what
+`klt gen --pdk-pcell` renders. The RF-T install spec
+(`klt_evidence_pins.rf_t.klt_install`) selects build `72edc8f`, which CI also
+installs. `verification/test_rf_t.py` compares all 252 standalone cell hashes
+with the record. The four family bank hashes were verified separately under
+the same build.
 
 ## Drawn areas (cell bounding boxes, before floorplanning)
 
@@ -121,10 +124,9 @@ The map replaces its proposed areas with post-layout outlines; `rf-t-10v` is
 
 ## Reproduction
 
-Use the documented RF-T build, not whatever `klt` is installed: `verify.py`
-and `verification/test_rf_t.py` refuse any other. A throwaway environment
-keeps it off the host tools; its `python` is the one paired with `klt` and
-carries `klayout.db`:
+`verify.py` and `verification/test_rf_t.py` require a clean build at the RF-T
+install revision. A throwaway environment supplies both the pinned `klt` and
+its Python with `klayout.db`.
 
 ```sh
 RF_T_KLT="$(jq -r .klt_evidence_pins.rf_t.klt_install layout/toolchain.json)"

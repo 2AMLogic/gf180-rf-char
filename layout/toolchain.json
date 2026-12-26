@@ -90,18 +90,17 @@
     "7ccd868 and keep it.",
     "",
     "Field reference, klt_evidence_pins: per-structure klt builds, keyed like the",
-    "`layout/` family (`rf_t`), each with its own klt_install and",
-    "klt_last_verified_commit. A runner passes its key as",
-    "`check_klt_capabilities(evidence=...)` to have the running build held to",
-    "it; the top-level pin is only reported."
+    "`layout/` family (`rf_t`), each with a klt_install spec ending in the pinned",
+    "commit. A runner passes its key as `check_klt_capabilities(evidence=...)`",
+    "to require a clean build at that install revision. The top-level pin is only",
+    "reported."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@7ccd868794371c038f08a74a40a7c06de809e774",
   "klt_required_commands": ["drc", "extract", "lvs", "socket-check"],
   "klt_last_verified_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
   "klt_evidence_pins": {
     "rf_t": {
-      "klt_install": "git+https://github.com/2AMLogic/klayout-tools@72edc8f88db541b65de694557bb4468a6a0fc5e9",
-      "klt_last_verified_commit": "72edc8f88db541b65de694557bb4468a6a0fc5e9"
+      "klt_install": "git+https://github.com/2AMLogic/klayout-tools@72edc8f88db541b65de694557bb4468a6a0fc5e9"
     }
   },
   "klayout_package_min": "0.30"
