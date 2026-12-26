@@ -131,6 +131,10 @@ sim/benches/rf_lc/runs/
 # layout/def_arrays: standalone filled cells are regenerated and DRC/LVS-checked by verify.py
 layout/def_arrays/build/cells/
 
+# layout/rf_char_mvp Slot B: the standalone sub-cell GDS/SPICE scratch under build_slot_b/cells/
+# follows the Slot A build/cells/ rule above (regenerated & DRC-checked by layout/rf_char_mvp/verify.py)
+layout/rf_char_mvp/build_slot_b/cells/
+
 # flow/synth/<top>/ is the committed `klt synthesize` outputs.dir of
 # flow/request-synth.json (issue #50): only the mapped netlist and the commit-safe
 # .ys script are evidence. The rehydrated .run.ys, the engine logs, the stat capture
