@@ -63,10 +63,18 @@ def klt_version() -> str:
 
 
 def check_klt_capabilities(
-    klt_bin: str | Path | None = None, *, extra_required: Sequence[str] = ()
+    klt_bin: str | Path | None = None,
+    *,
+    extra_required: Sequence[str] = (),
+    evidence: str | None = None,
 ) -> dict:
     """Verify every subcommand listed in `layout/toolchain.json`, plus each
-    `extra_required` one a caller invokes, exists in `klt --help`."""
+    `extra_required` one a caller invokes, exists in `klt --help`.
+
+    `evidence` names the caller's `klt_evidence_pins` entry instead of the default
+    pin: the running build must then be the commit that entry records, since the
+    caller's committed record embeds `klt`-generated geometry and reproduces only
+    under that build. The default pin is reported, not enforced."""
     pin = json.loads(PIN_FILE.read_text())
     resolved = str(klt_bin) if klt_bin is not None else KLT
     proc = subprocess.run([resolved, "--help"], capture_output=True, text=True)
@@ -85,11 +93,38 @@ def check_klt_capabilities(
             f"(pinned commands are declared in {PIN_FILE}). "
             f"Install pinned revision via: uv tool install \"{pin['klt_install']}\""
         )
+    pinned = pin["klt_last_verified_commit"]
+    if evidence is not None:
+        pinned = _check_evidence_build(resolved, pin, evidence)
     return {
         "klt_binary": Path(resolved).name,
         "required_commands": pin["klt_required_commands"],
-        "pinned_commit": pin["klt_last_verified_commit"],
+        "pinned_commit": pinned,
     }
+
+
+def _check_evidence_build(resolved: str, pin: dict, evidence: str) -> str:
+    """The commit `klt_evidence_pins[evidence]` records, once `resolved` has
+    reported that very commit (`klt version --format json`)."""
+    build = pin.get("klt_evidence_pins", {}).get(evidence)
+    if build is None:
+        raise RuntimeError(f"{PIN_FILE} declares no klt_evidence_pins.{evidence}")
+    proc = subprocess.run(
+        [resolved, "version", "--format", "json"], capture_output=True, text=True, check=False
+    )
+    try:
+        identity = json.loads(proc.stdout) if proc.returncode == 0 else {}
+    except json.JSONDecodeError:
+        identity = {}
+    want = build["klt_last_verified_commit"]
+    if identity.get("git_commit") != want:
+        raise RuntimeError(
+            f"`{resolved}` is klt {identity.get('version') or 'unknown'} "
+            f"(commit {identity.get('git_commit') or 'unknown'}), not the {evidence} build {want} "
+            f"that {PIN_FILE} pins (klt_evidence_pins.{evidence}) and its record "
+            f"reproduces under. Install via: uv tool install \"{build['klt_install']}\""
+        )
+    return want
 
 
 if __name__ == "__main__":

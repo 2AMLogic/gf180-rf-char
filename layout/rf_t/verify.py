@@ -14,7 +14,9 @@ Verifies, on every one of the 252 generated cells (84 DUTs x {DUT, CBCM, ring}):
      bank when `klayout` and the PDK deck are available.
 
 Writes `build/verification.json`. Run with the Python paired with `klt`
-(`klayout.db` 0.30.x): see `layout/rf_t/README.md`.
+(`klayout.db` 0.30.x) at the RF-T build `layout/toolchain.json` pins
+(`klt_evidence_pins.rf_t`): the LDMOS cells embed what `klt gen` renders, so
+the suite refuses any other build. See `layout/rf_t/README.md`.
 """
 
 from __future__ import annotations
@@ -60,7 +62,7 @@ DEVICE_MAP = {
 
 
 def check_toolchain() -> dict:
-    info = check_klt_capabilities(KLT, extra_required=EXTRA_REQUIRED_COMMANDS)
+    info = check_klt_capabilities(KLT, extra_required=EXTRA_REQUIRED_COMMANDS, evidence="rf_t")
     version = klt_version()
     return {
         **info,

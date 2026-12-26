@@ -89,6 +89,13 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
   abutting rings satisfy more often). `verify.py` asserts that attribution on
   every run and fails on any category the PCells do not produce.
 
+The record's `toolchain.pinned_commit` is a copy of the default
+`layout/toolchain.json` pin, not the build that ran (issue #85). The 10 V
+cells embed what `klt gen --pdk-pcell` renders, so the record follows the
+`klt` build: RF-T documents its own, `klt_evidence_pins.rf_t` (`72edc8f`, the
+CI install). All 252 cells and the four banks hash identically under it, and
+`verification/test_rf_t.py` checks that on every run.
+
 ## Drawn areas (cell bounding boxes, before floorplanning)
 
 | Family | DUT cells | CBCM cells | ring cells | total | map (proposed) |
@@ -114,12 +121,19 @@ The map replaces its proposed areas with post-layout outlines; `rf-t-10v` is
 
 ## Reproduction
 
-Run with the Python paired with `klt` (carries `klayout.db`):
+Use the documented RF-T build, not whatever `klt` is installed: `verify.py`
+and `verification/test_rf_t.py` refuse any other. A throwaway environment
+keeps it off the host tools; its `python` is the one paired with `klt` and
+carries `klayout.db`:
 
 ```sh
-KLT_PY="$(dirname "$(readlink -f "$(command -v klt)")")/python"
-"$KLT_PY" layout/rf_t/generate.py          # banks + standalone cells into build/
-"$KLT_PY" layout/rf_t/verify.py            # everything above, writes build/verification.json
+RF_T_KLT="$(jq -r .klt_evidence_pins.rf_t.klt_install layout/toolchain.json)"
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python "$RF_T_KLT" klayout==0.30.14 pytest
+export PATH="$PWD/.venv/bin:$PATH"
+python layout/rf_t/generate.py     # banks + standalone cells into build/
+python layout/rf_t/verify.py       # everything above, writes build/verification.json
+python -m pytest verification/test_rf_t.py
 ```
 
 `verify.py` needs `klt` (`drc`, `lvs`, `gen`), and `klayout` plus a
