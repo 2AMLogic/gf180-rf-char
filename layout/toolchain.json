@@ -70,10 +70,38 @@
     "bus_isolate and bus_isolate_bank, byte-identical GDS to the build made on",
     "another worker). The same binary's `sim` subcommand (deck-list backend,",
     "--submit-only / --job-status / --attach) carries sim/harness/fleet.py; it",
-    "is not a layout/ command, so it is not listed in klt_required_commands."
+    "is not a layout/ command, so it is not listed in klt_required_commands.",
+    "",
+    "RF-T evidence pin (issue #85, 2026-12-26): the RF-T record",
+    "(layout/rf_t/build/verification.json) reports pinned_commit 7ccd868 beside",
+    "klt_version 0.10.1.dev1055+g9f5820c; it was never made with klt_install, and",
+    "check_klt_capabilities did not compare the two. The 10 V cells place the",
+    "PDK's nfet_10v0_asym / pfet_10v0_asym PCells as `klt gen --pdk-pcell`",
+    "renders them, so their GDS follows the klt build: under 7ccd868 all 72 LDMOS",
+    "cells (dut, cbcm, ring) hash differently from the record and `klt drc` exits",
+    "3 on rft_dut_pfet_10v0_asym_w25_l0p6_nf16, the probe cell. Under 72edc8f, the",
+    "build CI installs (.github/actions/pytest-toolchain/action.yml), all 252",
+    "cells and the four family banks reproduce byte-for-byte, so",
+    "klt_evidence_pins.rf_t names that build. layout/rf_t/verify.py and",
+    "verification/test_rf_t.py refuse any other build instead of reporting a",
+    "pinned_commit the running klt does not have, and a test fails if the CI",
+    "install and this entry diverge. klt_install is unchanged: the rf_char_mvp,",
+    "RF-INFRA and DEF-array records and signoff/ and flow/ were made with",
+    "7ccd868 and keep it.",
+    "",
+    "Field reference, klt_evidence_pins: per-structure klt builds, keyed like the",
+    "`layout/` family (`rf_t`), each with a klt_install spec ending in the pinned",
+    "commit. A runner passes its key as `check_klt_capabilities(evidence=...)`",
+    "to require a clean build at that install revision. The top-level pin is only",
+    "reported."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@7ccd868794371c038f08a74a40a7c06de809e774",
   "klt_required_commands": ["drc", "extract", "lvs", "socket-check"],
   "klt_last_verified_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+  "klt_evidence_pins": {
+    "rf_t": {
+      "klt_install": "git+https://github.com/2AMLogic/klayout-tools@72edc8f88db541b65de694557bb4468a6a0fc5e9"
+    }
+  },
   "klayout_package_min": "0.30"
 }

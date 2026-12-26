@@ -66,8 +66,9 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
   rows, deterministic GDS, zeroed timestamps). Uncompressed SHA-256 per bank is
   in `verification.json`.
 - `rf_t_*.spice` — LVS reference netlists; `rf_t_*.json` — cell origins and pins.
-- `verification.json` — the record below. `build/cells/` and `build/pcells/`
-  are regenerable scratch (gitignored).
+- `verification.json` — the record below. `build/cells/` contains regenerable
+  scratch (gitignored). Generation and verification each use a temporary PCell
+  cache so a reused build directory picks up geometry from the running toolchain.
 
 ## Verification record (klt `0.10.1.dev1055`, first run `0.10.1.dev1039`, KLayout 0.30.14, `open_pdks f6eeac7`)
 
@@ -88,6 +89,15 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
   the first three and 540 `MDN.17` (the guard-ring *guideline* rule, which the
   abutting rings satisfy more often). `verify.py` asserts that attribution on
   every run and fails on any category the PCells do not produce.
+
+The record's `toolchain.pinned_commit` shows the historical default from
+`layout/toolchain.json`. Its `toolchain.klt_version` identifies the build used
+to generate the record (issue #85). The 10 V cells embed what
+`klt gen --pdk-pcell` renders. The RF-T install spec
+(`klt_evidence_pins.rf_t.klt_install`) selects build `72edc8f`, which CI also
+installs. `verification/test_rf_t.py` compares all 252 standalone cell hashes
+with the record. The four family bank hashes were verified separately under
+the same build.
 
 ## Drawn areas (cell bounding boxes, before floorplanning)
 
@@ -114,12 +124,18 @@ The map replaces its proposed areas with post-layout outlines; `rf-t-10v` is
 
 ## Reproduction
 
-Run with the Python paired with `klt` (carries `klayout.db`):
+`verify.py` and `verification/test_rf_t.py` require a clean build at the RF-T
+install revision. A throwaway environment supplies both the pinned `klt` and
+its Python with `klayout.db`.
 
 ```sh
-KLT_PY="$(dirname "$(readlink -f "$(command -v klt)")")/python"
-"$KLT_PY" layout/rf_t/generate.py          # banks + standalone cells into build/
-"$KLT_PY" layout/rf_t/verify.py            # everything above, writes build/verification.json
+RF_T_KLT="$(jq -r .klt_evidence_pins.rf_t.klt_install layout/toolchain.json)"
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python "$RF_T_KLT" klayout==0.30.14 pytest
+export PATH="$PWD/.venv/bin:$PATH"
+python layout/rf_t/generate.py     # banks + standalone cells into build/
+python layout/rf_t/verify.py       # everything above, writes build/verification.json
+python -m pytest verification/test_rf_t.py
 ```
 
 `verify.py` needs `klt` (`drc`, `lvs`, `gen`), and `klayout` plus a

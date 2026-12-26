@@ -13,6 +13,10 @@ cocotb testbenches. Recorded results are append-only evidence.
   Scratch copies exercise source and layout drift and an open on `spi_mosi`.
   These checks run without OpenROAD.
 - `test_def_arrays.py` — the `DEF-*` arrays: build determinism, DRC/LVS record, reference members, bench fragments and records
+- `test_rf_t.py` — the RF-T cells against their record: geometry matrix, every cell's GDS
+  hash, and `klt drc`/`lvs` on a probe cell per family. The LDMOS cells embed `klt gen`
+  output, so these run only under the RF-T build `layout/toolchain.json` pins
+  (`klt_evidence_pins.rf_t`), which a test holds equal to the commit CI installs.
 - `test_rf_char_mvp.py`, `test_rf_infra_benches.py`, `test_harness.py`,
   `test_netlist.py` (the shared `layout/netlist.py` helpers) — pytest
   (`pytest -q` from the repo root)

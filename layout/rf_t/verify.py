@@ -14,7 +14,9 @@ Verifies, on every one of the 252 generated cells (84 DUTs x {DUT, CBCM, ring}):
      bank when `klayout` and the PDK deck are available.
 
 Writes `build/verification.json`. Run with the Python paired with `klt`
-(`klayout.db` 0.30.x): see `layout/rf_t/README.md`.
+(`klayout.db` 0.30.x) at the RF-T build `layout/toolchain.json` pins
+(`klt_evidence_pins.rf_t`): the LDMOS cells embed what `klt gen` renders, so
+the suite refuses any other build. See `layout/rf_t/README.md`.
 """
 
 from __future__ import annotations
@@ -60,7 +62,7 @@ DEVICE_MAP = {
 
 
 def check_toolchain() -> dict:
-    info = check_klt_capabilities(KLT, extra_required=EXTRA_REQUIRED_COMMANDS)
+    info = check_klt_capabilities(KLT, extra_required=EXTRA_REQUIRED_COMMANDS, evidence="rf_t")
     version = klt_version()
     return {
         **info,
@@ -397,28 +399,29 @@ def main() -> None:
     toolchain = check_toolchain()
     build = args.build
     build.mkdir(parents=True, exist_ok=True)
-    cache = build / "pcells"
     manifest = {"generator": "layout/rf_t/generate.py", "families": []}
-    for family in gen.FAMILIES:
-        info = gen.export_family(family, build, cache)
-        manifest["families"].append(
-            {
-                "family": info["cell"],
-                "dut_count": info["dut_count"],
-                "cells": len(info["cells"]),
-                "gds_sha256": info["gds_sha256"],
-            }
+    with tempfile.TemporaryDirectory(prefix="rf-t-pcells-") as td:
+        cache = Path(td)
+        for family in gen.FAMILIES:
+            info = gen.export_family(family, build, cache)
+            manifest["families"].append(
+                {
+                    "family": info["cell"],
+                    "dut_count": info["dut_count"],
+                    "cells": len(info["cells"]),
+                    "gds_sha256": info["gds_sha256"],
+                }
+            )
+        gen.export_standalone_cells(build, cache)
+        (build / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        determinism = check_determinism(cache)
+        cells = check_all_cells(build / "cells")
+        faults = check_fault_controls(build / "cells", cache)
+        native = (
+            {"status": "skipped", "reason": "--skip-native-drc"}
+            if args.skip_native_drc
+            else check_native_open_pdks_klayout_drc(build, cache)
         )
-    gen.export_standalone_cells(build, cache)
-    (build / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    determinism = check_determinism(cache)
-    cells = check_all_cells(build / "cells")
-    faults = check_fault_controls(build / "cells", cache)
-    native = (
-        {"status": "skipped", "reason": "--skip-native-drc"}
-        if args.skip_native_drc
-        else check_native_open_pdks_klayout_drc(build, cache)
-    )
 
     report = {
         "generator": "layout/rf_t/generate.py",

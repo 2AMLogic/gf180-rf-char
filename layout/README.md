@@ -2,7 +2,8 @@
 
 GDS and DRC/LVS reports, one deterministic generator per structure family, each
 cell passing `klt drc` on its own and `klt lvs` where it has devices. `toolchain.json`
-is the `klt` pin every runner checks first (`toolchain_pin.py`). `netlist.py` holds
+is the `klt` pin every runner checks first (`toolchain_pin.py`); `rf_t` holds its own
+build there (`klt_evidence_pins.rf_t`), the one its record reproduces under. `netlist.py` holds
 the netlist readers every `verify.py` and bench `render.py` import: `subckt_blocks`
 (a generator netlist's `.subckt` blocks by name) and `simulation_form` (the `klt lvs`
 marked-resistor card as the PDK subcircuit call ngspice elaborates).

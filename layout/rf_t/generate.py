@@ -38,6 +38,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -329,8 +330,9 @@ def ldmos_pitch(geo: Geometry) -> int:
 def _ldmos_pcell(geo: Geometry, cache_dir: Path) -> db.Layout:
     """One PDK LDMOS PCell (`w = W_f`, `l = L`) through `klt gen --pdk-pcell`.
 
-    `klt gen` is the sanctioned headless PCell path and records the PDK stamp.
-    The returned layout holds the flattened PCell geometry centred on the origin.
+    Callers share a fresh cache within each run because the geometry depends on
+    the running `klt gen` build. The layout holds the flattened PCell centred
+    on the origin.
     """
     klt = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -911,24 +913,25 @@ def main() -> None:
     parser.add_argument("--no-cells", action="store_true", help="skip standalone cell export")
     args = parser.parse_args()
     families = [f for f in FAMILIES if not args.family or f.key in args.family]
-    cache = args.out / "pcells"
     manifest = {"generator": "layout/rf_t/generate.py", "families": []}
-    for family in families:
-        info = export_family(family, args.out, cache)
-        manifest["families"].append(
-            {
-                "family": info["cell"],
-                "dut_count": info["dut_count"],
-                "cells": len(info["cells"]),
-                "gds_sha256": info["gds_sha256"],
-            }
-        )
-        print(
-            f"{info['cell']}: {info['dut_count']} DUTs, {len(info['cells'])} cells, sha256={info['gds_sha256'][:16]}..."
-        )
-    if not args.no_cells:
-        names = export_standalone_cells(args.out, cache)
-        print(f"standalone cells: {len(names)}")
+    with tempfile.TemporaryDirectory(prefix="rf-t-pcells-") as td:
+        cache = Path(td)
+        for family in families:
+            info = export_family(family, args.out, cache)
+            manifest["families"].append(
+                {
+                    "family": info["cell"],
+                    "dut_count": info["dut_count"],
+                    "cells": len(info["cells"]),
+                    "gds_sha256": info["gds_sha256"],
+                }
+            )
+            print(
+                f"{info['cell']}: {info['dut_count']} DUTs, {len(info['cells'])} cells, sha256={info['gds_sha256'][:16]}..."
+            )
+        if not args.no_cells:
+            names = export_standalone_cells(args.out, cache)
+            print(f"standalone cells: {len(names)}")
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
