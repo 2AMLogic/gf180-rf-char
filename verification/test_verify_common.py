@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The one per-cell DRC policy behind `layout/verify_common.py::drc_cell`, which
-the `def_arrays`, `rf_infra` and `rf_lc` verifiers all call: the `klt drc`
-command on the standalone GDS, its two rejection conditions, and the four
-fields a family's evidence records.
+"""The shared policies in `layout/verify_common.py` behind `drc_cell`, which the
+`def_arrays`, `rf_infra` and `rf_lc` verifiers call (the `klt drc` command on
+the standalone GDS, its two rejection conditions, and the four fields a
+family's evidence records), and behind `lvs_request`, which is every family's
+`klt lvs` request: the flat, pin-anchored GF180 fields are shared, and each
+family's device policy is spelled at its call site.
 
-`klt` is not run here: `run_klt` is replaced, so these checks need no toolchain.
+`klt` is not run here: `run_klt` is replaced for the DRC checks, and a request
+is compared as the `json.dumps` bytes `run_klt` writes to `klt` stdin, so key
+order is part of every family's request. The `rf_char_mvp`, `rf_t` and `rf_lc`
+wrappers need `klayout.db`, hence the `klt` interpreter.
 """
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,6 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import layout.verify_common as verify_common  # noqa: I001
+from layout.toolchain_pin import klt_python  # noqa: I001
 
 DECK_HASH = "sha256:" + "ab" * 32
 
@@ -59,3 +68,184 @@ def test_drc_cell_rejects_anything_but_clean_with_zero_violations(
     with pytest.raises(AssertionError) as excinfo:
         verify_common.drc_cell(tmp_path, "def_mim")
     assert str(excinfo.value) == f"def_mim failed DRC: {report['rule_counts']}"
+
+
+# ------------------------------------------------------------------ LVS request
+GDS = Path("/chosen/out/cells/dut.gds")
+SPICE = Path("/chosen/out/cells/reference.spice")
+PINS = ["d", "g", "s", "b"]
+LAYOUT = {
+    "file": str(GDS),
+    "top": "cell",
+    "deck": "gf180mcu",
+    "deck_options": {"metal_top": "11K"},
+    "declared_pins": PINS,
+}
+REFERENCE = {"netlist": str(SPICE), "top": "cell", "form": "subckt-call", "deck": "gf180mcu"}
+UNCOMBINED = {"flatten_layout": True, "flatten_reference": True, "combine_devices": False, "anchor_top_level_pins": True}
+NFET_PFET = {"nfet": ["L", "W"], "pfet": ["L", "W"]}
+RF_T_DEVICE_MAP = {
+    "nfet_06v0": "nfet",
+    "pfet_06v0": "pfet",
+    "nfet_06v0_nvt": "nfet",
+    "nfet_10v0_asym": "nfet",
+    "pfet_10v0_asym": "pfet",
+}
+RF_LC_DEVICE_CLASSES = {
+    "cap_nmos_03v3_b": {"kind": "capacitor", "class": "cap_nmos_03v3_b"},
+    "cap_pmos_03v3_b": {"kind": "capacitor", "class": "cap_pmos_03v3_b"},
+    "cap_nmos_06v0_b": {"kind": "capacitor", "class": "cap_nmos_06v0_b"},
+}
+VARACTOR = {"cap_nmos_03v3_b": RF_LC_DEVICE_CLASSES["cap_nmos_03v3_b"]}
+MVP_CLASSES = {
+    "nfet": ["L", "W"],
+    "nfet__06v0": ["L", "W"],
+    "nfet__06v0_nvt": ["L", "W"],
+    "pfet": ["L", "W"],
+    "pfet__06v0": ["L", "W"],
+    "ppolyf_u": ["L", "W"],
+    "ppolyf_u_1k": ["L", "W"],
+    "rm2": ["L", "W"],
+    "rm3": ["L", "W"],
+    "rm4": ["L", "W"],
+    "tm11k": ["L", "W"],
+    "cap_mim_2f0_m4m5_noshield": ["A", "P"],
+    "cap_nmos_03v3": ["A", "P"],
+    "cap_nmos_06v0": ["A", "P"],
+    "cap_nmos_03v3_b": ["A", "P"],
+    "cap_nmos_06v0_b": ["A", "P"],
+    "cap_pmos_03v3": ["A", "P"],
+}
+SLOT_B_DIODES = {"diode_nd2ps_06v0": ["A", "P"], "diode_pd2nw_06v0": ["A", "P"]}
+
+
+@pytest.mark.parametrize(
+    ("classes", "policy", "expected"),
+    [
+        pytest.param(
+            NFET_PFET,
+            {},
+            {"layout": LAYOUT, "reference": REFERENCE, "options": {**UNCOMBINED, "compare_parameters": NFET_PFET}},
+            id="def-arrays-rf-infra",
+        ),
+        pytest.param(
+            {},
+            {},
+            {"layout": LAYOUT, "reference": REFERENCE, "options": {**UNCOMBINED, "compare_parameters": {}}},
+            id="empty-class-map-is-written",
+        ),
+        pytest.param(
+            None,
+            {"combine_devices": True, "device_map": VARACTOR},
+            {
+                "layout": LAYOUT,
+                "reference": {**REFERENCE, "device_map": VARACTOR},
+                "options": {**UNCOMBINED, "combine_devices": True},
+            },
+            id="rf-lc",
+        ),
+        pytest.param(
+            NFET_PFET,
+            {"compare_mos_flavour": True},
+            {
+                "layout": LAYOUT,
+                "reference": REFERENCE,
+                "options": {**UNCOMBINED, "compare_mos_flavour": True, "compare_parameters": NFET_PFET},
+            },
+            id="rf-char-mvp",
+        ),
+        pytest.param(
+            NFET_PFET,
+            {"compare_mos_flavour": False, "device_map": RF_T_DEVICE_MAP},
+            {
+                "layout": LAYOUT,
+                "reference": {**REFERENCE, "device_map": RF_T_DEVICE_MAP},
+                "options": {**UNCOMBINED, "compare_mos_flavour": False, "compare_parameters": NFET_PFET},
+            },
+            id="rf-t",
+        ),
+        pytest.param(
+            {**NFET_PFET, "rm2": ["L", "W"]},
+            {"combine_devices": True, "compare_mos_flavour": False, "device_map": RF_T_DEVICE_MAP},
+            {
+                "layout": LAYOUT,
+                "reference": {**REFERENCE, "device_map": RF_T_DEVICE_MAP},
+                "options": {
+                    **UNCOMBINED,
+                    "combine_devices": True,
+                    "compare_mos_flavour": False,
+                    "compare_parameters": {**NFET_PFET, "rm2": ["L", "W"]},
+                },
+            },
+            id="rf-t-ldmos-cbcm",
+        ),
+    ],
+)
+def test_lvs_request_serializes_each_family_policy_and_leaves_the_rest_absent(
+    classes: dict[str, list[str]] | None, policy: dict, expected: dict
+) -> None:
+    request = verify_common.lvs_request(GDS, SPICE, "cell", PINS, classes, **policy)
+    assert json.dumps(request) == json.dumps(expected)
+
+
+def _family_requests(verify: str, calls: list[tuple[tuple, dict]]) -> list[str]:
+    """`json.dumps` of each request a wrapping verifier's `lvs_request` returns
+    for `(gds, spice, *args, **kwargs)` in `calls`."""
+    config = {
+        "root": str(ROOT),
+        "verify": verify,
+        "gds": str(GDS),
+        "spice": str(SPICE),
+        "calls": [[list(args), kwargs] for args, kwargs in calls],
+    }
+    script = """
+import importlib.util, json, sys
+from pathlib import Path
+cfg = json.loads(sys.argv[1])
+sys.path.insert(0, cfg["root"])
+spec = importlib.util.spec_from_file_location("family_verify", Path(cfg["root"]) / cfg["verify"])
+verify = importlib.util.module_from_spec(spec)
+sys.modules["family_verify"] = verify
+spec.loader.exec_module(verify)
+gds, spice = Path(cfg["gds"]), Path(cfg["spice"])
+print(json.dumps([json.dumps(verify.lvs_request(gds, spice, *args, **kwargs)) for args, kwargs in cfg["calls"]]))
+"""
+    proc = subprocess.run([klt_python(), "-c", script, json.dumps(config)], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"loading {verify} failed:\n{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}"
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+def test_rf_char_mvp_lvs_request_is_the_shared_request_with_strict_flavour_and_its_classes() -> None:
+    seen = _family_requests("layout/rf_char_mvp/verify.py", [((PINS,), {"is_slot_b": slot_b}) for slot_b in (False, True)])
+    assert seen == [
+        json.dumps(verify_common.lvs_request(GDS, SPICE, "rf_char_block", PINS, classes, compare_mos_flavour=True))
+        for classes in (MVP_CLASSES, {**MVP_CLASSES, **SLOT_B_DIODES})
+    ]
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+def test_rf_t_lvs_request_is_the_shared_request_with_its_device_map_and_flavour_off() -> None:
+    seen = _family_requests(
+        "layout/rf_t/verify.py",
+        [(("rft_dut_x", PINS), {"combine": False}), (("rft_cbcm_x", PINS), {"combine": True})],
+    )
+    assert seen == [
+        json.dumps(
+            verify_common.lvs_request(
+                GDS, SPICE, top, PINS, classes, combine_devices=combine, compare_mos_flavour=False, device_map=RF_T_DEVICE_MAP
+            )
+        )
+        for top, classes, combine in (("rft_dut_x", NFET_PFET, False), ("rft_cbcm_x", {**NFET_PFET, "rm2": ["L", "W"]}, True))
+    ]
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+def test_rf_lc_lvs_request_is_the_shared_request_combined_for_the_chosen_varactor() -> None:
+    seen = _family_requests(
+        "layout/rf_lc/verify.py", [(("varcap_x", ["g", "b", "vss"]), {"model": model}) for model in RF_LC_DEVICE_CLASSES]
+    )
+    assert seen == [
+        json.dumps(verify_common.lvs_request(GDS, SPICE, "varcap_x", ["g", "b", "vss"], combine_devices=True, device_map={model: RF_LC_DEVICE_CLASSES[model]}))
+        for model in RF_LC_DEVICE_CLASSES
+    ]

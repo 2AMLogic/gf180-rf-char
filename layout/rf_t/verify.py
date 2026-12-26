@@ -43,6 +43,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 from layout.rf_t import generate as gen
 from layout.toolchain_pin import KLT, check_klt_capabilities, klt_version, run_klt
+from layout.verify_common import lvs_request as shared_lvs_request
 
 DEFAULT_PDK_GF180D = (
     Path(os.environ["GF180MCUD_PDK"])
@@ -75,33 +76,19 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str], *, combine: b
     params = {"nfet": ["L", "W"], "pfet": ["L", "W"]}
     if "cbcm" in top:
         params["rm2"] = ["L", "W"]
-    return {
-        "layout": {
-            "file": str(gds),
-            "top": top,
-            "deck": "gf180mcu",
-            "deck_options": {"metal_top": "11K"},
-            "declared_pins": pins,
-        },
-        "reference": {
-            "netlist": str(spice),
-            "top": top,
-            "form": "subckt-call",
-            "deck": "gf180mcu",
-            "device_map": DEVICE_MAP,
-        },
-        "options": {
-            "flatten_layout": True,
-            "flatten_reference": True,
-            "combine_devices": combine,
-            "anchor_top_level_pins": True,
-            # compare_mos_flavour is off: it misnames pfet_10v0_asym and drops the
-            # nfet_06v0_nvt flavour (klayout-tools#9394); flavour is enforced here
-            # by the DRC marker-layer rules and by the reference model names.
-            "compare_mos_flavour": False,
-            "compare_parameters": params,
-        },
-    }
+    return shared_lvs_request(
+        gds,
+        spice,
+        top,
+        pins,
+        params,
+        combine_devices=combine,
+        # compare_mos_flavour is off: it misnames pfet_10v0_asym and drops the
+        # nfet_06v0_nvt flavour (klayout-tools#9394); flavour is enforced here
+        # by the DRC marker-layer rules and by the reference model names.
+        compare_mos_flavour=False,
+        device_map=DEVICE_MAP,
+    )
 
 
 def expected_counts(geo: gen.Geometry, kind: str) -> dict[str, int]:

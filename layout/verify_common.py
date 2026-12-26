@@ -7,6 +7,10 @@ Each verifier carried a byte-identical copy of these; they live here because a
 per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
+`lvs_request` is every family's `klt lvs` request (the `rf_char_mvp`, `rf_lc`
+and `rf_t` verifiers wrap it with their own device policy), and `drc_cell`
+also serves `rf_lc`.
+
 `check_determinism` builds into the caller's output directory and compares
 against a temporary second build. `manifest_cells` reads that output directory,
 and `drc_cell` takes the directory of standalone cell GDS files.
@@ -17,17 +21,49 @@ from __future__ import annotations
 import json
 import re
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from layout.toolchain_pin import run_klt
 
 
 def lvs_request(
-    gds: Path, spice: Path, top: str, pins: list[str], classes: dict[str, list[str]]
+    gds: Path,
+    spice: Path,
+    top: str,
+    pins: list[str],
+    classes: dict[str, list[str]] | None = None,
+    *,
+    combine_devices: bool = False,
+    compare_mos_flavour: bool | None = None,
+    device_map: Mapping[str, object] | None = None,
 ) -> dict:
-    """`klt lvs` request in the `layout/rf_char_mvp/verify.py` form; `classes`
-    are the device classes whose L / W are compared (`klt lvs` refuses a class
-    present on neither side, so a cell names only what it draws)."""
+    """`klt lvs` request in the flat, pin-anchored GF180 form every family
+    uses, with that family's device policy left to its call site.
+
+    `classes` are the device classes whose parameters are compared (`klt lvs`
+    refuses a class present on neither side, so a cell names only what it
+    draws). `combine_devices`, `compare_mos_flavour` and `device_map` mirror the
+    `klt lvs` fields they set. A class map, a flavour or a device map that is
+    not given is not written, so a family that omits one keeps it absent."""
+    reference: dict[str, object] = {
+        "netlist": str(spice),
+        "top": top,
+        "form": "subckt-call",
+        "deck": "gf180mcu",
+    }
+    if device_map is not None:
+        reference["device_map"] = device_map
+    options: dict[str, object] = {
+        "flatten_layout": True,
+        "flatten_reference": True,
+        "combine_devices": combine_devices,
+        "anchor_top_level_pins": True,
+    }
+    if compare_mos_flavour is not None:
+        options["compare_mos_flavour"] = compare_mos_flavour
+    if classes is not None:
+        options["compare_parameters"] = classes
     return {
         "layout": {
             "file": str(gds),
@@ -36,19 +72,8 @@ def lvs_request(
             "deck_options": {"metal_top": "11K"},
             "declared_pins": pins,
         },
-        "reference": {
-            "netlist": str(spice),
-            "top": top,
-            "form": "subckt-call",
-            "deck": "gf180mcu",
-        },
-        "options": {
-            "flatten_layout": True,
-            "flatten_reference": True,
-            "combine_devices": False,
-            "anchor_top_level_pins": True,
-            "compare_parameters": classes,
-        },
+        "reference": reference,
+        "options": options,
     }
 
 
