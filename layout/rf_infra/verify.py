@@ -45,7 +45,6 @@ from layout.verify_common import (  # noqa: E402
     closure,
     drc_cell,
     lvs_request,
-    manifest_cells,
     pins_of,
     write_reference,
 )
@@ -180,13 +179,12 @@ def main() -> int:
     capabilities = check_klt_capabilities()
     if args.skip_determinism:
         manifest = generate.build(out_dir)
-        gds_sha = manifest["gds_sha256"]
         deterministic = "skipped (--skip-determinism)"
     else:
-        gds_sha = check_determinism(generate, out_dir)
+        manifest = check_determinism(generate, out_dir)
         deterministic = "two builds hash identically (GDS, SPICE, standalone cells)"
+    cells = list(manifest["cells"])
     spice_text = (out_dir / "rf_infra.spice").read_text()
-    cells = manifest_cells(out_dir)
     cells_dir = out_dir / "cells"
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         drc = dict(
@@ -208,7 +206,7 @@ def main() -> int:
             "pinned_commit": capabilities["pinned_commit"],
             "required_commands": capabilities["required_commands"],
         },
-        "gds_sha256": gds_sha,
+        "gds_sha256": manifest["gds_sha256"],
         "spice_sha256": hashlib.sha256(spice_text.encode()).hexdigest(),
         "deterministic": deterministic,
         "drc": drc,
