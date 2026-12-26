@@ -48,6 +48,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 from layout.rf_char_mvp import generate as mvp
+from layout.rf_char_mvp import primitives as prim
 
 L_COMP = mvp.L_COMP
 L_NWELL = mvp.L_NWELL
@@ -283,7 +284,7 @@ def _draw_dut_standard(p: mvp.Pen, geo: Geometry, *, four_terminal: bool) -> Non
     p.box(L_M1, bus_x0, w + GATE_CONTACT_Y_NM - 320, bus_x1, w + GATE_CONTACT_Y_NM + 320)
 
     for k, x in enumerate(straps):
-        mvp._draw_sd_contacts(p, x, 0, w)
+        prim.draw_sd_contact_col(p, x, 0, w)
         if four_terminal and k % 2 == 1:
             p.box(L_M1, x - 250, 0, x + 250, w + 500)
             p.square(L_M1, x, w + 200, 600)
@@ -299,7 +300,7 @@ def _draw_dut_standard(p: mvp.Pen, geo: Geometry, *, four_terminal: bool) -> Non
     tap_top = w + GATE_END_NM
     p.box(L_COMP, tx0, -2000, tx1, tap_top)
     p.box(tap_impl, tx0 - 160, -2160, tx1 + 160, tap_top + 160)
-    mvp._draw_sd_contacts(p, (tx0 + tx1) // 2, -2000, tap_top)
+    prim.draw_sd_contact_col(p, (tx0 + tx1) // 2, -2000, tap_top)
     p.box(L_M1, tx0 + 150, -2000, tx1 - 150, tap_top)
     if four_terminal:
         p.box(L_M1, tx0 + 150, -1850, -5300, -1350)
@@ -583,7 +584,7 @@ def build_cbcm_cell(
     x_a = max(17_000, 2_000 + half_left - 3_140)  # branch A (DUT), clear of the phase conditioner
     x_b = max(x_a + 12_000, x_a + 3_140 + half_right + 8_000)  # branch B (reference)
     row_w = x_b + 7_200
-    mvp._draw_cmos_rails_and_taps(p, 0, row_w, dualgate=False)
+    prim.draw_cmos_rails_and_taps(p, 0, row_w, dualgate=False)
 
     p1_in, p1_out = mvp._draw_inv_stage(p, 600, 540)
     p2a_in, p2a_out = mvp._draw_inv_stage(p, 5_400, 540)
@@ -685,7 +686,7 @@ def _draw_ring_row(p: mvp.Pen, x0: int, dualgate: bool) -> dict:
     n_ring_inv = 20
     n_buf_inv = 2
     total_w = nand_w + (n_ring_inv + n_buf_inv) * inv_pitch + 1_600
-    mvp._draw_cmos_rails_and_taps(p, x0, x0 + total_w, dualgate=dualgate)
+    prim.draw_cmos_rails_and_taps(p, x0, x0 + total_w, dualgate=dualgate)
     in_fb, in_en, nand_out = mvp._draw_nand2_stage(p, x0 + 400, l_nm)
     prev_out = nand_out
     stage_out = {}

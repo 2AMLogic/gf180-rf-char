@@ -249,6 +249,65 @@ class Pen:
 
 
 # ---------------------------------------------------------------------------
+# Shared CMOS rails, taps and source/drain contact columns
+# ---------------------------------------------------------------------------
+
+
+def draw_cmos_rails_and_taps(
+    p: Pen,
+    x_lo: int,
+    x_hi: int,
+    dualgate: bool,
+    *,
+    nwell_ext: int = 400,
+    dualgate_ext: int = 1_600,
+) -> None:
+    """Draw the `VSS` (`y = 0`) and `VDD` (`y = 12_400`) `Metal1` rails with their tap
+    implants and `220 nm` contacts on a `2 um` pitch between `x_lo` and `x_hi`.
+
+    The `NWell` under the `VDD` rail runs `nwell_ext` past each rail end. With `dualgate`
+    the `Dualgate` rectangle runs `dualgate_ext` past each rail end and spans
+    `-dualgate_ext - 200 .. 13_600 + dualgate_ext` in `y`.
+    """
+    p.box(L_M1, x_lo, -450, x_hi, 450)
+    p.box(L_COMP, x_lo + 400, -270, x_hi - 400, 270)
+    p.box(L_PPLUS, x_lo + 100, -570, x_hi - 100, 570)
+    cx = x_lo + 1_000
+    while cx <= x_hi - 1_000:
+        p.square(L_CONTACT, cx, 0, 220)
+        cx += 2_000
+
+    p.box(L_NWELL, x_lo - nwell_ext, 5_800, x_hi + nwell_ext, 13_600)
+    p.box(L_M1, x_lo, 11_950, x_hi, 12_850)
+    p.box(L_COMP, x_lo + 400, 12_130, x_hi - 400, 12_670)
+    p.box(L_NPLUS, x_lo + 100, 11_830, x_hi - 100, 12_970)
+    cx = x_lo + 1_000
+    while cx <= x_hi - 1_000:
+        p.square(L_CONTACT, cx, 12_400, 220)
+        cx += 2_000
+
+    if dualgate:
+        p.box(
+            L_DUALGATE,
+            x_lo - dualgate_ext,
+            -dualgate_ext - 200,
+            x_hi + dualgate_ext,
+            13_600 + dualgate_ext,
+        )
+
+
+def draw_sd_contact_col(p: Pen, x: int, y_lo: int, y_hi: int) -> None:
+    """Draw a column of `220 nm` source/drain contacts at `x` on a `520 nm` pitch: the first
+    centered `260 nm` above `y_lo` (anchored, not centered like `Pen.contacts_col`), each next
+    one `520 nm` higher, and none whose center would be within `260 nm` of `y_hi`.
+    """
+    cy = y_lo + 260
+    while cy + 260 <= y_hi:
+        p.square(L_CONTACT, x, cy, 220)
+        cy += 520
+
+
+# ---------------------------------------------------------------------------
 # 10 V Asymmetric LDMOS 2-Finger Mirrored Pair Cells (`fd_pr#59` 360 nm drain)
 # ---------------------------------------------------------------------------
 

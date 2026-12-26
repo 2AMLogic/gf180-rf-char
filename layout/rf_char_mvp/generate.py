@@ -91,6 +91,8 @@ from primitives import (  # noqa: E402
     build_inv4_cell,
     build_mux2_cell,
     draw_ant_diode_m3,
+    draw_cmos_rails_and_taps,
+    draw_sd_contact_col,
     insert_region_sorted,
     spice_u,
     um_str,
@@ -350,35 +352,6 @@ def build_rf_mim_bank(layout: db.Layout) -> tuple[db.Cell, dict, list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def _draw_cmos_rails_and_taps(p: Pen, x_lo: int, x_hi: int, dualgate: bool) -> None:
-    p.box(L_M1, x_lo, -450, x_hi, 450)
-    p.box(L_COMP, x_lo + 400, -270, x_hi - 400, 270)
-    p.box(L_PPLUS, x_lo + 100, -570, x_hi - 100, 570)
-    cx = x_lo + 1_000
-    while cx <= x_hi - 1_000:
-        p.square(L_CONTACT, cx, 0, 220)
-        cx += 2_000
-
-    p.box(L_NWELL, x_lo - 400, 5_800, x_hi + 400, 13_600)
-    p.box(L_M1, x_lo, 11_950, x_hi, 12_850)
-    p.box(L_COMP, x_lo + 400, 12_130, x_hi - 400, 12_670)
-    p.box(L_NPLUS, x_lo + 100, 11_830, x_hi - 100, 12_970)
-    cx = x_lo + 1_000
-    while cx <= x_hi - 1_000:
-        p.square(L_CONTACT, cx, 12_400, 220)
-        cx += 2_000
-
-    if dualgate:
-        p.box(L_DUALGATE, x_lo - 1_600, -1_800, x_hi + 1_600, 15_200)
-
-
-def _draw_sd_contacts(p: Pen, x: int, y_lo: int, y_hi: int) -> None:
-    cy = y_lo + 260
-    while cy + 260 <= y_hi:
-        p.square(L_CONTACT, x, cy, 220)
-        cy += 520
-
-
 def _draw_inv_stage(p: Pen, x0: int, l_nm: int) -> tuple[tuple[int, int], tuple[int, int]]:
     p.box(L_COMP, x0 + 700, 1_600, x0 + 3_500, 3_600)
     p.box(L_NPLUS, x0 + 400, 1_300, x0 + 3_800, 3_900)
@@ -393,14 +366,14 @@ def _draw_inv_stage(p: Pen, x0: int, l_nm: int) -> tuple[tuple[int, int], tuple[
     p.square(L_M2, gx, 5_000, 600)
 
     sx = x0 + 1_060
-    _draw_sd_contacts(p, sx, 1_600, 3_600)
+    draw_sd_contact_col(p, sx, 1_600, 3_600)
     p.box(L_M1, sx - 250, 0, sx + 250, 3_600)
-    _draw_sd_contacts(p, sx, 6_600, 10_600)
+    draw_sd_contact_col(p, sx, 6_600, 10_600)
     p.box(L_M1, sx - 250, 6_600, sx + 250, 12_400)
 
     dx = x0 + 3_140
-    _draw_sd_contacts(p, dx, 1_600, 3_600)
-    _draw_sd_contacts(p, dx, 6_600, 10_600)
+    draw_sd_contact_col(p, dx, 1_600, 3_600)
+    draw_sd_contact_col(p, dx, 6_600, 10_600)
     p.box(L_M1, dx - 250, 1_600, dx + 250, 10_600)
     p.square(L_VIA1, dx, 5_000, 260)
     p.square(L_M2, dx, 5_000, 600)
@@ -423,19 +396,19 @@ def _draw_nand2_stage(p: Pen, x0: int, l_nm: int) -> tuple[tuple[int, int], tupl
         p.square(L_M2, gx, gy, 600)
 
     x_left, x_mid, x_right = x0 + 1_100, x0 + 3_300, x0 + 5_500
-    _draw_sd_contacts(p, x_left, 1_600, 3_600)
+    draw_sd_contact_col(p, x_left, 1_600, 3_600)
     p.box(L_M1, x_left - 250, 0, x_left + 250, 3_600)
-    _draw_sd_contacts(p, x_mid, 1_600, 3_600)
+    draw_sd_contact_col(p, x_mid, 1_600, 3_600)
     p.box(L_M1, x_mid - 250, 1_600, x_mid + 250, 3_600)
-    _draw_sd_contacts(p, x_right, 1_600, 3_600)
+    draw_sd_contact_col(p, x_right, 1_600, 3_600)
 
-    _draw_sd_contacts(p, x_mid, 6_600, 10_600)
+    draw_sd_contact_col(p, x_mid, 6_600, 10_600)
     p.box(L_M1, x_mid - 250, 6_600, x_mid + 250, 12_400)
-    _draw_sd_contacts(p, x_left, 6_600, 10_600)
+    draw_sd_contact_col(p, x_left, 6_600, 10_600)
     p.box(L_M1, x_left - 250, 6_600, x_left + 250, 10_600)
     p.square(L_VIA1, x_left, 8_600, 260)
     p.square(L_M2, x_left, 8_600, 600)
-    _draw_sd_contacts(p, x_right, 6_600, 10_600)
+    draw_sd_contact_col(p, x_right, 6_600, 10_600)
     p.box(L_M1, x_right - 250, 1_600, x_right + 250, 10_600)
     p.square(L_VIA1, x_right, 8_600, 260)
     p.square(L_M2, x_right, 8_600, 600)
@@ -460,7 +433,7 @@ def build_ro21_cell(layout: db.Layout, volt: str) -> tuple[db.Cell, dict, list[s
     n_ring_inv = 20
     n_buf_inv = 2
     total_w = nand_w + (n_ring_inv + n_buf_inv) * inv_pitch + 1_600
-    _draw_cmos_rails_and_taps(p, 0, total_w, dualgate=dualgate)
+    draw_cmos_rails_and_taps(p, 0, total_w, dualgate=dualgate)
 
     in_fb, in_en, nand_out = _draw_nand2_stage(p, 400, l_nm)
     prev_out = nand_out
@@ -539,16 +512,16 @@ def _draw_cbcm_branch(p: Pen, x0: int, l_nm: int = 540) -> dict[str, tuple[int, 
         p.square(L_M2, gx, gy, 600)
 
     sx = x0 + 1_060
-    _draw_sd_contacts(p, sx, 1_600, 3_600)
+    draw_sd_contact_col(p, sx, 1_600, 3_600)
     p.box(L_M1, sx - 250, 0, sx + 250, 3_600)
-    _draw_sd_contacts(p, sx, 6_800, 10_800)
+    draw_sd_contact_col(p, sx, 6_800, 10_800)
     p.box(L_M1, sx - 250, 6_800, sx + 250, 10_800)
     p.square(L_VIA1, sx, 8_800, 260)
     p.square(L_M2, sx, 8_800, 600)
 
     dx = x0 + 3_140
-    _draw_sd_contacts(p, dx, 1_600, 3_600)
-    _draw_sd_contacts(p, dx, 6_800, 10_800)
+    draw_sd_contact_col(p, dx, 1_600, 3_600)
+    draw_sd_contact_col(p, dx, 6_800, 10_800)
     p.box(L_M1, dx - 250, 1_600, dx + 250, 10_800)
     p.square(L_VIA1, dx, 5_100, 260)
     p.square(L_M2, dx, 5_100, 600)
@@ -561,7 +534,7 @@ def build_cbcm_pair_cell(layout: db.Layout, with_mim_dut: bool) -> tuple[db.Cell
     ox, oy = 6_000, 6_000
     p = Pen(layout, cell, (ox, oy))
 
-    _draw_cmos_rails_and_taps(p, 0, 34_000, dualgate=False)
+    draw_cmos_rails_and_taps(p, 0, 34_000, dualgate=False)
     p1_in, p1_out = _draw_inv_stage(p, 600, 540)
     p2a_in, p2a_out = _draw_inv_stage(p, 5_400, 540)
     p2b_in, p2b_out = _draw_inv_stage(p, 10_200, 540)
