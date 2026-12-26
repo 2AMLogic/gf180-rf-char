@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Physical verification of the `RF-INFRA` analog cells (`layout/rf_infra/`).
 
-Verifies, and records in `build/verification.json`:
+Verifies, and records in `verification.json` under `--out` (default: `build/`):
   1. Byte-for-byte deterministic GDS and SPICE generation (two builds agree).
   2. `klt drc --deck gf180mcu` == 0 violations on every standalone cell
      (`cbcm_blank_pair`, `bus_isolate`, `bus_isolate_bank`), each with its
@@ -54,8 +54,8 @@ from layout.verify_common import (  # noqa: E402
 WORKERS = 2
 
 
-def lvs_cell(cell: str, spice_text: str) -> dict:
-    gds = generate.DEFAULT_OUT / "cells" / f"{cell}.gds"
+def lvs_cell(cells_dir: Path, cell: str, spice_text: str) -> dict:
+    gds = cells_dir / f"{cell}.gds"
     blocks = subckt_blocks(spice_text)
     pins = pins_of(blocks[cell])
     with tempfile.TemporaryDirectory() as td:
@@ -165,27 +165,39 @@ def fault_control(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--out",
+        type=Path,
+        default=generate.DEFAULT_OUT,
+        help="directory for generated layouts, netlists and the verification report",
+    )
+    parser.add_argument(
         "--skip-determinism",
         action="store_true",
         help="build once instead of twice (quick re-checks)",
     )
     args = parser.parse_args()
+    out_dir = args.out.resolve()
     capabilities = check_klt_capabilities()
     if args.skip_determinism:
-        manifest = generate.build(generate.DEFAULT_OUT)
+        manifest = generate.build(out_dir)
         gds_sha = manifest["gds_sha256"]
         deterministic = "skipped (--skip-determinism)"
     else:
-        gds_sha = check_determinism(generate)
+        gds_sha = check_determinism(generate, out_dir)
         deterministic = "two builds hash identically (GDS, SPICE, standalone cells)"
-    spice_text = (generate.DEFAULT_OUT / "rf_infra.spice").read_text()
-    cells = list(manifest_cells(generate))
+    spice_text = (out_dir / "rf_infra.spice").read_text()
+    cells = manifest_cells(out_dir)
+    cells_dir = out_dir / "cells"
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         drc = dict(
-            zip(cells, pool.map(lambda c: drc_cell(generate.DEFAULT_OUT / "cells", c), cells), strict=True)
+            zip(cells, pool.map(lambda c: drc_cell(cells_dir, c), cells), strict=True)
         )
         lvs = dict(
-            zip(cells, pool.map(lambda c: lvs_cell(c, spice_text), cells), strict=True)
+            zip(
+                cells,
+                pool.map(lambda c: lvs_cell(cells_dir, c, spice_text), cells),
+                strict=True,
+            )
         )
     report = {
         "family": "rf-infra",
@@ -203,7 +215,7 @@ def main() -> int:
         "lvs": lvs,
         "cells": cells,
     }
-    out = generate.DEFAULT_OUT / "verification.json"
+    out = out_dir / "verification.json"
     out.write_text(json.dumps(report, indent=2) + "\n")
     print(f"{out}: {len(cells)} cells, DRC clean, LVS match, 3 fault controls mismatch")
     return 0
