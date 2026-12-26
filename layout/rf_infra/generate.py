@@ -42,6 +42,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "layout" / "rf_char_mvp"))
 from layout.rf_char_mvp import generate as mvp  # noqa: E402
+from layout.rf_char_mvp import primitives as prim  # noqa: E402
 
 DEFAULT_OUT = HERE / "build"
 TOP = "rf_infra"
@@ -117,8 +118,8 @@ def _draw_tgate(p: mvp.Pen, x0: int) -> dict[str, tuple[int, int]]:
         p.square(L_M2, g_x, gy, 600)
 
     for x in (s_x, d_x):
-        mvp._draw_sd_contacts(p, x, n_lo, n_hi)
-        mvp._draw_sd_contacts(p, x, p_lo, p_hi)
+        prim.draw_sd_contact_col(p, x, n_lo, n_hi)
+        prim.draw_sd_contact_col(p, x, p_lo, p_hi)
         p.box(L_M1, x - 250, n_lo, x + 250, p_hi)
         p.square(L_VIA1, x, 5_100, 260)
         p.square(L_M2, x, 5_100, 600)
@@ -147,7 +148,7 @@ def build_bus_isolate_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str]]
     p = mvp.Pen(layout, cell, (ox, oy))
     x0 = 2_000
     pts = _draw_tgate(p, x0)
-    mvp._draw_cmos_rails_and_taps(p, -800, x0 + 4_800, dualgate=False)
+    prim.draw_cmos_rails_and_taps(p, -800, x0 + 4_800, dualgate=False)
 
     # Pad side leaves north, bus side south; enables leave west.
     p.route(L_M2, [pts["pad"], (pts["pad"][0], 16_000)], STRAP_W)
@@ -192,7 +193,7 @@ def build_bus_isolate_bank_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[
     p = mvp.Pen(layout, cell, (ox, oy))
     lines = BANK["lines"]
     xs = [BANK["x_first"] + i * LEAF["pitch"] for i in range(len(lines))]
-    mvp._draw_cmos_rails_and_taps(p, -800, xs[-1] + 4_800, dualgate=False)
+    prim.draw_cmos_rails_and_taps(p, -800, xs[-1] + 4_800, dualgate=False)
 
     pads, duts, en_n, en_p = [], [], [], []
     for x0 in xs:

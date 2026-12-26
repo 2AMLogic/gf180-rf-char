@@ -22,7 +22,6 @@ from primitives import (
     L_COMP,
     L_CONTACT,
     L_DNWELL,
-    L_DUALGATE,
     L_LVPWELL,
     L_M1,
     L_M2,
@@ -39,8 +38,10 @@ from primitives import (
     build_bank_clk_cell,
     build_div32_cell,
     build_inv4_cell,
+    draw_cmos_rails_and_taps,
     draw_mos_array,
     draw_option_b_mim,
+    draw_sd_contact_col,
     draw_unsalicided_resistor,
     mos_spice_cards,
     snap5,
@@ -66,35 +67,6 @@ RF_TL_SPECS: tuple[tuple[str, int, tuple[int, int], str, int, int, int, bool], .
 # ---------------------------------------------------------------------------
 
 
-def _draw_ro_rails(p: Pen, x_lo: int, x_hi: int, dualgate: bool) -> None:
-    p.box(L_M1, x_lo, -450, x_hi, 450)
-    p.box(L_COMP, x_lo + 400, -270, x_hi - 400, 270)
-    p.box(L_PPLUS, x_lo + 100, -570, x_hi - 100, 570)
-    cx = x_lo + 1_000
-    while cx <= x_hi - 1_000:
-        p.square(L_CONTACT, cx, 0, 220)
-        cx += 2_000
-
-    p.box(L_NWELL, x_lo - 600, 5_800, x_hi + 600, 13_600)
-    p.box(L_M1, x_lo, 11_950, x_hi, 12_850)
-    p.box(L_COMP, x_lo + 400, 12_130, x_hi - 400, 12_670)
-    p.box(L_NPLUS, x_lo + 100, 11_830, x_hi - 100, 12_970)
-    cx = x_lo + 1_000
-    while cx <= x_hi - 1_000:
-        p.square(L_CONTACT, cx, 12_400, 220)
-        cx += 2_000
-
-    if dualgate:
-        p.box(L_DUALGATE, x_lo - 1_800, -2_000, x_hi + 1_800, 15_400)
-
-
-def _draw_sd_col(p: Pen, x: int, y_lo: int, y_hi: int) -> None:
-    cy = y_lo + 260
-    while cy + 260 <= y_hi:
-        p.square(L_CONTACT, x, cy, 220)
-        cy += 520
-
-
 def _draw_poly_contact_pad(p: Pen, gx: int, gy: int) -> None:
     """PL.5a-clean Poly2 contact pad (`420 x 420 nm` around `220 nm` contact -> 100 nm >= 70 nm enc)."""
     p.box(L_POLY2, gx - 210, gy - 210, gx + 210, gy + 210)
@@ -115,14 +87,14 @@ def _draw_ro_inv(p: Pen, x0: int, l_nm: int, poly_ext: int) -> tuple[tuple[int, 
     _draw_poly_contact_pad(p, gx, 5_000)
 
     sx = x0 + 1_060
-    _draw_sd_col(p, sx, 1_600, 3_600)
+    draw_sd_contact_col(p, sx, 1_600, 3_600)
     p.box(L_M1, sx - 240, 0, sx + 240, 3_600)
-    _draw_sd_col(p, sx, 6_600, 10_600)
+    draw_sd_contact_col(p, sx, 6_600, 10_600)
     p.box(L_M1, sx - 240, 6_600, sx + 240, 12_400)
 
     dx = x0 + 3_140
-    _draw_sd_col(p, dx, 1_600, 3_600)
-    _draw_sd_col(p, dx, 6_600, 10_600)
+    draw_sd_contact_col(p, dx, 1_600, 3_600)
+    draw_sd_contact_col(p, dx, 6_600, 10_600)
     p.box(L_M1, dx - 240, 1_600, dx + 240, 10_600)
     p.square(L_VIA1, dx, 5_000, 260)
     p.square(L_M2, dx, 5_000, 600)
@@ -146,14 +118,14 @@ def _draw_ro_k1_driver_inv(
     _draw_poly_contact_pad(p, gx, 5_000)
 
     sx = x0 + 1_060
-    _draw_sd_col(p, sx, 1_600, 3_600)
+    draw_sd_contact_col(p, sx, 1_600, 3_600)
     p.box(L_M1, sx - 240, 0, sx + 240, 3_600)
-    _draw_sd_col(p, sx, 6_600, 10_600)
+    draw_sd_contact_col(p, sx, 6_600, 10_600)
     p.box(L_M1, sx - 240, 6_600, sx + 240, 12_400)
 
     for dcol in (x0 + 3_300, x0 + 5_100, x0 + 6_900, x0 + 8_700):
-        _draw_sd_col(p, dcol, 1_600, 3_600)
-        _draw_sd_col(p, dcol, 6_600, 10_600)
+        draw_sd_contact_col(p, dcol, 1_600, 3_600)
+        draw_sd_contact_col(p, dcol, 6_600, 10_600)
     p.box(L_M1, x0 + 3_060, 1_600, x0 + 8_940, 3_600)
     p.box(L_M1, x0 + 3_060, 6_600, x0 + 8_940, 10_600)
     p.box(L_M1, x0 + 8_460, 1_600, x0 + 8_940, 10_600)
@@ -187,21 +159,21 @@ def _draw_ro_nand2(
     _draw_poly_contact_pad(p, gb, 5_500)
 
     x_left, x_mid, x_right = x0 + 1_100, x0 + 3_300, x0 + 5_500
-    _draw_sd_col(p, x_left, 1_600, 3_600)
+    draw_sd_contact_col(p, x_left, 1_600, 3_600)
     p.box(L_M1, x_left - 240, 0, x_left + 240, 3_600)
-    _draw_sd_col(p, x_mid, 1_600, 3_600)
+    draw_sd_contact_col(p, x_mid, 1_600, 3_600)
     p.box(L_M1, x_mid - 240, 1_600, x_mid + 240, 3_600)
-    _draw_sd_col(p, x_right, 1_600, 3_600)
+    draw_sd_contact_col(p, x_right, 1_600, 3_600)
 
-    _draw_sd_col(p, x_mid, 6_600, 10_600)
+    draw_sd_contact_col(p, x_mid, 6_600, 10_600)
     p.box(L_M1, x_mid - 240, 6_600, x_mid + 240, 12_400)
 
-    _draw_sd_col(p, x_left, 6_600, 10_600)
+    draw_sd_contact_col(p, x_left, 6_600, 10_600)
     p.box(L_M1, x_left - 240, 6_600, x_left + 240, 10_600)
     p.square(L_VIA1, x_left, 8_600, 260)
     p.square(L_M2, x_left, 8_600, 600)
 
-    _draw_sd_col(p, x_right, 6_600, 10_600)
+    draw_sd_contact_col(p, x_right, 6_600, 10_600)
     p.box(L_M1, x_right - 240, 1_600, x_right + 240, 10_600)
     p.square(L_VIA1, x_right, 8_600, 260)
     p.square(L_M2, x_right, 8_600, 600)
@@ -264,7 +236,7 @@ def build_k1_ro21_cell(ly: db.Layout, volt: str = "3v3") -> tuple[db.Cell, dict[
 
     c = ly.create_cell(cname)
     p = Pen(ly, c, (ox, oy))
-    _draw_ro_rails(p, 0, total_w, dualgate=dualgate)
+    draw_cmos_rails_and_taps(p, 0, total_w, dualgate=dualgate, nwell_ext=600, dualgate_ext=1_800)
 
     in_fb, in_en, nand_out = _draw_ro_nand2(p, 400, l_nm, poly_ext)
     k1_in, k1_out, _k1_tap = _draw_ro_k1_driver_inv(p, 400 + nand_w, l_nm, poly_ext)
