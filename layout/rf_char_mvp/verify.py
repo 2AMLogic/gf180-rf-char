@@ -54,6 +54,7 @@ from layout.toolchain_pin import (  # noqa: E402, I001
     klt_version,
     run_klt,
 )
+from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402, I001
 from primitives import L_COMP_DUMMY, L_IND_MK, L_M3_LBL, insert_region_sorted  # noqa: E402, I001
 import primitives as prim_mod  # noqa: E402, I001
 import rf_lc  # noqa: E402, I001
@@ -82,12 +83,6 @@ def lvs_request(
     *,
     is_slot_b: bool = False,
 ) -> dict:
-    reference: dict[str, object] = {
-        "netlist": str(spice),
-        "top": generate.MACRO,
-        "form": "subckt-call",
-        "deck": "gf180mcu",
-    }
     cmp_params = {
         "nfet": ["L", "W"],
         "nfet__06v0": ["L", "W"],
@@ -110,24 +105,9 @@ def lvs_request(
     if is_slot_b:
         cmp_params["diode_nd2ps_06v0"] = ["A", "P"]
         cmp_params["diode_pd2nw_06v0"] = ["A", "P"]
-    return {
-        "layout": {
-            "file": str(gds),
-            "top": generate.MACRO,
-            "deck": "gf180mcu",
-            "deck_options": {"metal_top": "11K"},
-            "declared_pins": pins,
-        },
-        "reference": reference,
-        "options": {
-            "flatten_layout": True,
-            "flatten_reference": True,
-            "combine_devices": False,
-            "anchor_top_level_pins": True,
-            "compare_mos_flavour": True,
-            "compare_parameters": cmp_params,
-        },
-    }
+    return shared_lvs_request(
+        gds, spice, generate.MACRO, pins, cmp_params, compare_mos_flavour=True
+    )
 
 
 def check_determinism(build_dir: Path, *, variant: str = "slot_a") -> str:
