@@ -143,10 +143,10 @@ def main() -> int:
         gds_sha = manifest["gds_sha256"]
         deterministic = "skipped (--skip-determinism)"
     else:
-        gds_sha = check_determinism(generate)
+        gds_sha = check_determinism(generate, generate.DEFAULT_OUT)
         deterministic = "two builds hash identically (GDS, SPICE, standalone cells)"
     spice_text = (generate.DEFAULT_OUT / "def_arrays.spice").read_text()
-    cells = list(manifest_cells(generate))
+    cells = manifest_cells(generate.DEFAULT_OUT)
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         drc = dict(
             zip(cells, pool.map(lambda c: drc_cell(generate.DEFAULT_OUT / "cells", c), cells), strict=True)

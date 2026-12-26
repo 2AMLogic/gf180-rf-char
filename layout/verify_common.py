@@ -7,12 +7,9 @@ Each verifier carried a byte-identical copy of these; they live here because a
 per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
-`check_determinism` and `manifest_cells` take the family's `generate` module as
-their first argument (each family has its own). `drc_cell` takes the directory
-of standalone cell GDS files instead, so `rf_lc`, which builds into a
-caller-chosen `--out` directory, runs the same DRC policy as `def_arrays` and
-`rf_infra`. Verifiers whose other helpers differ (`rf_char_mvp`, `rf_lc`,
-`rf_t`) keep their own.
+`check_determinism` builds into the caller's output directory and compares
+against a temporary second build. `manifest_cells` reads that output directory,
+and `drc_cell` takes the directory of standalone cell GDS files.
 """
 
 from __future__ import annotations
@@ -93,8 +90,8 @@ def drc_cell(cells_dir: Path, cell: str) -> dict:
     }
 
 
-def check_determinism(generate) -> str:
-    first = generate.build(generate.DEFAULT_OUT)
+def check_determinism(generate, out_dir: Path) -> str:
+    first = generate.build(out_dir)
     with tempfile.TemporaryDirectory() as td:
         second = generate.build(Path(td))
     for key in ("gds_sha256", "spice_sha256"):
@@ -111,6 +108,6 @@ def check_determinism(generate) -> str:
     return first["gds_sha256"]
 
 
-def manifest_cells(generate) -> list[str]:
-    manifest = json.loads((generate.DEFAULT_OUT / "manifest.json").read_text())
+def manifest_cells(out_dir: Path) -> list[str]:
+    manifest = json.loads((out_dir / "manifest.json").read_text())
     return list(manifest["cells"])
