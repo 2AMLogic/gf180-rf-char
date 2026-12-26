@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shared helpers for the `layout/<family>/verify.py` verifiers that follow the
 `def_arrays` / `rf_infra` pattern (`lvs_request`, `pins_of`, `closure`,
-`write_reference`, `drc_cell`, `check_determinism`, `manifest_cells`).
+`write_reference`, `drc_cell`, `check_determinism`).
 
 Each verifier carried a byte-identical copy of these; they live here because a
 per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
@@ -12,13 +12,12 @@ and `rf_t` verifiers wrap it with their own device policy), and `drc_cell`
 also serves `rf_lc`.
 
 `check_determinism` builds into the caller's output directory and compares
-against a temporary second build. `manifest_cells` reads that output directory,
-and `drc_cell` takes the directory of standalone cell GDS files.
+against a temporary second build, returning the first build's manifest, and
+`drc_cell` takes the directory of standalone cell GDS files.
 """
 
 from __future__ import annotations
 
-import json
 import re
 import tempfile
 from collections.abc import Mapping
@@ -115,7 +114,10 @@ def drc_cell(cells_dir: Path, cell: str) -> dict:
     }
 
 
-def check_determinism(generate, out_dir: Path) -> str:
+def check_determinism(generate, out_dir: Path) -> dict:
+    """Build `generate` twice -- into `out_dir`, then into a temporary second
+    directory -- and return the first build's manifest once the two agree on
+    every hash, so a verifier's GDS hash and cell list come from one build."""
     first = generate.build(out_dir)
     with tempfile.TemporaryDirectory() as td:
         second = generate.build(Path(td))
@@ -130,9 +132,4 @@ def check_determinism(generate, out_dir: Path) -> str:
             != second["cells"][cell]["standalone_gds_sha256"]
         ):
             raise AssertionError(f"Non-deterministic standalone GDS for {cell}")
-    return first["gds_sha256"]
-
-
-def manifest_cells(out_dir: Path) -> list[str]:
-    manifest = json.loads((out_dir / "manifest.json").read_text())
-    return list(manifest["cells"])
+    return first

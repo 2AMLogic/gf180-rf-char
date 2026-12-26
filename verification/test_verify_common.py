@@ -2,14 +2,17 @@
 """The shared policies in `layout/verify_common.py` behind `drc_cell`, which the
 `def_arrays`, `rf_infra` and `rf_lc` verifiers call (the `klt drc` command on
 the standalone GDS, its two rejection conditions, and the four fields a
-family's evidence records), and behind `lvs_request`, which is every family's
-`klt lvs` request: the flat, pin-anchored GF180 fields are shared, and each
-family's device policy is spelled at its call site.
+family's evidence records), behind `check_determinism`, which hands the
+`def_arrays` and `rf_infra` verifiers the manifest their report is written
+from, and behind `lvs_request`, which is every family's `klt lvs` request: the
+flat, pin-anchored GF180 fields are shared, and each family's device policy is
+spelled at its call site.
 
-`klt` is not run here: `run_klt` is replaced for the DRC checks, and a request
-is compared as the `json.dumps` bytes `run_klt` writes to `klt` stdin, so key
-order is part of every family's request. The `rf_char_mvp`, `rf_t` and `rf_lc`
-wrappers need `klayout.db`, hence the `klt` interpreter.
+`klt` is not run here: `run_klt` is replaced for the DRC checks, a stand-in
+generator stands in for a family's `build`, and a request is compared as the
+`json.dumps` bytes `run_klt` writes to `klt` stdin, so key order is part of
+every family's request. The `rf_char_mvp`, `rf_t` and `rf_lc` wrappers need
+`klayout.db`, hence the `klt` interpreter.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import json
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -68,6 +72,63 @@ def test_drc_cell_rejects_anything_but_clean_with_zero_violations(
     with pytest.raises(AssertionError) as excinfo:
         verify_common.drc_cell(tmp_path, "def_mim")
     assert str(excinfo.value) == f"def_mim failed DRC: {report['rule_counts']}"
+
+
+# ------------------------------------------------------------ Determinism check
+class _Generator:
+    """A stand-in family generator: `build` records its output directory,
+    writes and returns a manifest, and lets `edit` change every build after
+    the first."""
+
+    def __init__(self, edit: Callable[[dict], object] | None = None) -> None:
+        self.dirs: list[Path] = []
+        self.edit = edit
+
+    def build(self, out_dir: Path) -> dict:
+        self.dirs.append(out_dir)
+        manifest = {
+            "gds_sha256": "1" * 64,
+            "spice_sha256": "2" * 64,
+            "cells": {
+                "def_mc_m1": {"standalone_gds_sha256": "3" * 64},
+                "def_go_03v3": {"standalone_gds_sha256": "4" * 64},
+            },
+        }
+        if len(self.dirs) > 1 and self.edit is not None:
+            self.edit(manifest)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "manifest.json").write_text(json.dumps(manifest))
+        return manifest
+
+
+def test_check_determinism_keeps_the_first_build_and_returns_its_manifest(tmp_path: Path) -> None:
+    out_dir = tmp_path / "chosen"
+    generate = _Generator()
+    manifest = verify_common.check_determinism(generate, out_dir)
+    assert generate.dirs[0] == out_dir
+    assert json.loads((out_dir / "manifest.json").read_text()) == manifest
+    assert generate.dirs[1] != out_dir and not generate.dirs[1].exists()
+    assert list(manifest["cells"]) == ["def_mc_m1", "def_go_03v3"]
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        pytest.param(lambda m: m.__setitem__("gds_sha256", "f" * 64), "output: gds_sha256", id="gds"),
+        pytest.param(lambda m: m.__setitem__("spice_sha256", "f" * 64), "output: spice_sha256", id="spice"),
+        pytest.param(
+            lambda m: m["cells"]["def_go_03v3"].__setitem__("standalone_gds_sha256", "f" * 64),
+            "standalone GDS for def_go_03v3",
+            id="standalone-cell",
+        ),
+    ],
+)
+def test_check_determinism_rejects_a_second_build_that_differs(
+    tmp_path: Path, edit: Callable[[dict], object], message: str
+) -> None:
+    with pytest.raises(AssertionError) as excinfo:
+        verify_common.check_determinism(_Generator(edit), tmp_path / "chosen")
+    assert message in str(excinfo.value)
 
 
 # ------------------------------------------------------------------ LVS request
