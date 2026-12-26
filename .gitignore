@@ -140,3 +140,9 @@ flow/synth/*/*
 !flow/synth/*/synth_*.ys
 # the rehydrated .run.ys embeds host paths; keep it ignored despite synth_*.ys
 flow/synth/*/*.run.ys
+
+# Keep only the routed GDS, DEF and matching gate-level netlist from OpenROAD.
+flow/par/rf_sel_reg/*
+!flow/par/rf_sel_reg/rf_sel_reg.gds
+!flow/par/rf_sel_reg/rf_sel_reg.def
+!flow/par/rf_sel_reg/rf_sel_reg.v
