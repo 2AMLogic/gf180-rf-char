@@ -1,0 +1,73 @@
+* Frozen netlist snapshot for record 20261208-012003-bff1a21
+* sha256     : 198e49d3adeded83328832d7fa6a819ff16a13cd37938f69dca741885c295f53
+* This is a verbatim copy taken at record time. Do not edit.
+* CBCM blank-vs-blank mismatch floor for the rf_cap_res families: two
+* identical no-DUT CBCM branches (same pseudo-inverter sizing, phase
+* conditioner and Kelvin lead as the RF-M/RF-S/RF-R DUT branches) clocked from
+* the same phases.
+*
+* What it settles: the 3-sigma local-mismatch part of the additive CBCM
+* qualification floor, Delta_C_floor = |Delta C_route,sys| + 3 sigma_mismatch +
+* I_leak,err/(V_DD*f_CBCM), at the pinned 6.25 MHz ceiling. Each deck is one
+* seed with global process variation off and local mismatch on; the measured
+* dc_err = (I_A - I_B)/(V_DD*f) is the capacitance error a perfectly matched
+* layout pair of these branches would show. It is never evidence about silicon.
+*
+* On-die reference: the pair itself is the RF-INFRA reference that qualifies
+* every CBCM reading on the die; here it is the reference for the DUT branches
+* of the rf_m, rf_s and rf_r benches, which use the same cell.
+*
+* sw_stat_mismatch is assigned here, after design.ngspice, so it wins over the
+* PDK default (0). The campaign runner supplies the seed (klt_decks.seeded_deck).
+.param t_clk=40n
+.param eff_div=2
+.param eff_dead=1
+.param t_high='(eff_div-eff_dead)*t_clk'
+.param t_dead='eff_dead*t_clk'
+.param t_per='2*eff_div*t_clk'
+.param n_set=6
+.param n_win=8
+.param tr=0.5n
+.param t0='n_set*t_per'
+.param t1='(n_set+n_win)*t_per'
+.param t_ramp=1u
+
+.param sw_stat_global=0
+.param sw_stat_mismatch=1
+
+Vvdd vdd 0 vdd_val
+Vvss vss 0 0
+
+* Parameter carriers: ngspice .param values are invisible to control-block
+* expressions, so they are read back as node voltages of ideal sources.
+Vcar_vdd vddc 0 vdd_val
+Vcar_nwin nwin 0 {n_win}
+Vcar_rstart rstart 0 0.9u
+Vcar_rstop rstop 0 {1.5u+t_ramp}
+Vcar_tper tper 0 {t_per}
+Vcar_tstart tstart 0 {t0}
+Vcar_tstop tstop 0 {t1}
+
+* cbcm_drive timing at the pinned ceiling (DIV=2, DEAD=1): PHI1, DEAD1, PHI2,
+* DEAD2, each eff_high or eff_dead CLK cycles; period 2*eff_div*t_clk = 160 ns.
+Vphi1 phi1 0 PULSE(0 vdd_val t_dead tr tr t_high t_per)
+Vphi2 phi2 0 PULSE(0 vdd_val '2*t_dead+t_high' tr tr t_high t_per)
+Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u
+
+* Branch a and branch b: identical blank (no-DUT) branches
+Vfa_a fa_a 0 vdd_val
+Xkelvin_a fa_a sa_a rm2 r_length=2u r_width=0.4u
+Xmp_a dut_a phi1_n sa_a vdd pfet_03v3 w=4u l=0.54u
+Xmn_a dut_a phi2_b vss vss nfet_03v3 w=2u l=0.54u
+
+
+Vfa_b fa_b 0 vdd_val
+Xkelvin_b fa_b sa_b rm2 r_length=2u r_width=0.4u
+Xmp_b dut_b phi1_n sa_b vdd pfet_03v3 w=4u l=0.54u
+Xmn_b dut_b phi2_b vss vss nfet_03v3 w=2u l=0.54u
+

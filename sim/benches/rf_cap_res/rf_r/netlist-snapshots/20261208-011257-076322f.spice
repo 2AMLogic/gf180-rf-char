@@ -1,0 +1,195 @@
+* Frozen netlist snapshot for record 20261208-011257-076322f
+* sha256     : 01099a57630abecddf826c6bb18fc1a5e6e06343b1b348e38d57d73b8b082a7f
+* This is a verbatim copy taken at record time. Do not edit.
+* RF-R bench: the five unsalicided resistor types as CBCM parasitic-
+* capacitance DUTs (both resistor terminals tied to the CBCM test node) against
+* one matched no-DUT reference branch, plus a 4-terminal DC Kelvin copy and a
+* slow-ramp quasi-static copy of each resistor.
+*
+* What it settles: is the on-die RF-R readout measurable, i.e. does the CBCM
+* difference return each resistor's charge-averaged parasitic capacitance
+* C_eff(0 -> V_DD) = Q(V_DD)/V_DD at the pinned 6.25 MHz ceiling, how it compares
+* with the quasi-static charge of the same device, and whether the Kelvin
+* resistance separates from its 1 um heads. It is never evidence that silicon
+* or the PDK models match.
+*
+* On-die reference: the no-DUT branch b is branch A with the DUT omitted.
+* Quasi-static reference: a slow 0 -> V_DD ramp into an isolated copy.
+*
+* Scaled W x L targets ~1 kohm including the model's rt1/rt2 1 um heads
+* (sm141064.ngspice). nplus_u sits in p-substrate (third node VSS); pplus_u
+* sits in an n-well tied to V_nw = V_DD so p+/n-well stays reverse-biased over
+* the 0 -> V_DD swing. Kelvin copy: 100 uA forced through the terminals, voltage
+* sensed after the terminals, so r_kelvin = V/I includes both heads.
+.param t_clk=40n
+.param eff_div=2
+.param eff_dead=1
+.param t_high='(eff_div-eff_dead)*t_clk'
+.param t_dead='eff_dead*t_clk'
+.param t_per='2*eff_div*t_clk'
+.param n_set=6
+.param n_win=8
+.param tr=0.5n
+.param t0='n_set*t_per'
+.param t1='(n_set+n_win)*t_per'
+.param t_ramp=1u
+
+Vvdd vdd 0 vdd_val
+Vvss vss 0 0
+Vhold_p hold_p 0 0
+Vhold_n hold_n 0 vdd_val
+
+* Parameter carriers: ngspice .param values are invisible to control-block
+* expressions, so they are read back as node voltages of ideal sources.
+Vcar_vdd vddc 0 vdd_val
+Vcar_nwin nwin 0 {n_win}
+Vcar_rstart rstart 0 0.9u
+Vcar_rstop rstop 0 {1.5u+t_ramp}
+Vcar_tper tper 0 {t_per}
+Vcar_tstart tstart 0 {t0}
+Vcar_tstop tstop 0 {t1}
+Vcar_iforce iforce 0 100u
+
+* cbcm_drive timing at the pinned ceiling (DIV=2, DEAD=1): PHI1, DEAD1, PHI2,
+* DEAD2, each eff_high or eff_dead CLK cycles; period 2*eff_div*t_clk = 160 ns.
+Vphi1 phi1 0 PULSE(0 vdd_val t_dead tr tr t_high t_per)
+Vphi2 phi2 0 PULSE(0 vdd_val '2*t_dead+t_high' tr tr t_high t_per)
+Xmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u
+Xmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u
+
+* Branch b: matched no-DUT reference
+Vfa_b fa_b 0 vdd_val
+Xkelvin_b fa_b sa_b rm2 r_length=2u r_width=0.4u
+Xmp_b dut_b phi1_n sa_b vdd pfet_03v3 w=4u l=0.54u
+Xmn_b dut_b phi2_b vss vss nfet_03v3 w=2u l=0.54u
+
+
+* Branch npolyf: npolyf_u 20 x 60 um, both terminals on the CBCM node
+Vfa_npolyf fa_npolyf 0 vdd_val
+Xkelvin_npolyf fa_npolyf sa_npolyf rm2 r_length=2u r_width=0.4u
+Xmp_npolyf dut_npolyf phi1_n sa_npolyf vdd pfet_03v3 w=4u l=0.54u
+Xmn_npolyf dut_npolyf phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_npolyf dut_npolyf dut_npolyf vss npolyf_u r_length=60u r_width=20u
+
+
+* Branch ppolyf: ppolyf_u 20 x 56 um, both terminals on the CBCM node
+Vfa_ppolyf fa_ppolyf 0 vdd_val
+Xkelvin_ppolyf fa_ppolyf sa_ppolyf rm2 r_length=2u r_width=0.4u
+Xmp_ppolyf dut_ppolyf phi1_n sa_ppolyf vdd pfet_03v3 w=4u l=0.54u
+Xmn_ppolyf dut_ppolyf phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_ppolyf dut_ppolyf dut_ppolyf vss ppolyf_u r_length=56u r_width=20u
+
+
+* Branch ppolyf1k: ppolyf_u_1k 35 x 35 um, both terminals on the CBCM node
+Vfa_ppolyf1k fa_ppolyf1k 0 vdd_val
+Xkelvin_ppolyf1k fa_ppolyf1k sa_ppolyf1k rm2 r_length=2u r_width=0.4u
+Xmp_ppolyf1k dut_ppolyf1k phi1_n sa_ppolyf1k vdd pfet_03v3 w=4u l=0.54u
+Xmn_ppolyf1k dut_ppolyf1k phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_ppolyf1k dut_ppolyf1k dut_ppolyf1k vss ppolyf_u_1k r_length=35u r_width=35u
+
+
+* Branch nplusu: nplus_u 6 x 95 um, both terminals on the CBCM node
+Vfa_nplusu fa_nplusu 0 vdd_val
+Xkelvin_nplusu fa_nplusu sa_nplusu rm2 r_length=2u r_width=0.4u
+Xmp_nplusu dut_nplusu phi1_n sa_nplusu vdd pfet_03v3 w=4u l=0.54u
+Xmn_nplusu dut_nplusu phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_nplusu dut_nplusu dut_nplusu vss nplus_u r_length=95u r_width=6u
+
+
+* Branch pplusu: pplus_u 8 x 43 um, both terminals on the CBCM node
+Vfa_pplusu fa_pplusu 0 vdd_val
+Xkelvin_pplusu fa_pplusu sa_pplusu rm2 r_length=2u r_width=0.4u
+Xmp_pplusu dut_pplusu phi1_n sa_pplusu vdd pfet_03v3 w=4u l=0.54u
+Xmn_pplusu dut_pplusu phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Xr_pplusu dut_pplusu dut_pplusu vdd pplus_u r_length=43u r_width=8u
+
+
+* Held-level copies (static gates, no clock): settled DUT levels; Vsen_h_* senses
+* the DUT's own DC current at V_DD (the I_leak,err term), apart from switch leakage.
+Vfa_h_npolyf fa_h_npolyf 0 vdd_val
+Xkelvin_h_npolyf fa_h_npolyf sa_h_npolyf rm2 r_length=2u r_width=0.4u
+Xmp_h_npolyf dut_h_npolyf hold_p sa_h_npolyf vdd pfet_03v3 w=4u l=0.54u
+Xmn_h_npolyf dut_h_npolyf hold_p vss vss nfet_03v3 w=2u l=0.54u
+Vsen_h_npolyf sen_h_npolyf 0 0
+Xr_h_npolyf dut_h_npolyf dut_h_npolyf sen_h_npolyf npolyf_u r_length=60u r_width=20u
+Vfa_l_npolyf fa_l_npolyf 0 vdd_val
+Xmp_l_npolyf dut_l_npolyf hold_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_l_npolyf dut_l_npolyf hold_n vss vss nfet_03v3 w=2u l=0.54u
+Vfa_h_ppolyf fa_h_ppolyf 0 vdd_val
+Xkelvin_h_ppolyf fa_h_ppolyf sa_h_ppolyf rm2 r_length=2u r_width=0.4u
+Xmp_h_ppolyf dut_h_ppolyf hold_p sa_h_ppolyf vdd pfet_03v3 w=4u l=0.54u
+Xmn_h_ppolyf dut_h_ppolyf hold_p vss vss nfet_03v3 w=2u l=0.54u
+Vsen_h_ppolyf sen_h_ppolyf 0 0
+Xr_h_ppolyf dut_h_ppolyf dut_h_ppolyf sen_h_ppolyf ppolyf_u r_length=56u r_width=20u
+Vfa_l_ppolyf fa_l_ppolyf 0 vdd_val
+Xmp_l_ppolyf dut_l_ppolyf hold_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_l_ppolyf dut_l_ppolyf hold_n vss vss nfet_03v3 w=2u l=0.54u
+Vfa_h_ppolyf1k fa_h_ppolyf1k 0 vdd_val
+Xkelvin_h_ppolyf1k fa_h_ppolyf1k sa_h_ppolyf1k rm2 r_length=2u r_width=0.4u
+Xmp_h_ppolyf1k dut_h_ppolyf1k hold_p sa_h_ppolyf1k vdd pfet_03v3 w=4u l=0.54u
+Xmn_h_ppolyf1k dut_h_ppolyf1k hold_p vss vss nfet_03v3 w=2u l=0.54u
+Vsen_h_ppolyf1k sen_h_ppolyf1k 0 0
+Xr_h_ppolyf1k dut_h_ppolyf1k dut_h_ppolyf1k sen_h_ppolyf1k ppolyf_u_1k r_length=35u r_width=35u
+Vfa_l_ppolyf1k fa_l_ppolyf1k 0 vdd_val
+Xmp_l_ppolyf1k dut_l_ppolyf1k hold_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_l_ppolyf1k dut_l_ppolyf1k hold_n vss vss nfet_03v3 w=2u l=0.54u
+Vfa_h_nplusu fa_h_nplusu 0 vdd_val
+Xkelvin_h_nplusu fa_h_nplusu sa_h_nplusu rm2 r_length=2u r_width=0.4u
+Xmp_h_nplusu dut_h_nplusu hold_p sa_h_nplusu vdd pfet_03v3 w=4u l=0.54u
+Xmn_h_nplusu dut_h_nplusu hold_p vss vss nfet_03v3 w=2u l=0.54u
+Vsen_h_nplusu sen_h_nplusu 0 0
+Xr_h_nplusu dut_h_nplusu dut_h_nplusu sen_h_nplusu nplus_u r_length=95u r_width=6u
+Vfa_l_nplusu fa_l_nplusu 0 vdd_val
+Xmp_l_nplusu dut_l_nplusu hold_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_l_nplusu dut_l_nplusu hold_n vss vss nfet_03v3 w=2u l=0.54u
+Vfa_h_pplusu fa_h_pplusu 0 vdd_val
+Xkelvin_h_pplusu fa_h_pplusu sa_h_pplusu rm2 r_length=2u r_width=0.4u
+Xmp_h_pplusu dut_h_pplusu hold_p sa_h_pplusu vdd pfet_03v3 w=4u l=0.54u
+Xmn_h_pplusu dut_h_pplusu hold_p vss vss nfet_03v3 w=2u l=0.54u
+Vsen_h_pplusu sen_h_pplusu 0 vdd_val
+Xr_h_pplusu dut_h_pplusu dut_h_pplusu sen_h_pplusu pplus_u r_length=43u r_width=8u
+Vfa_l_pplusu fa_l_pplusu 0 vdd_val
+Xmp_l_pplusu dut_l_pplusu hold_n vdd vdd pfet_03v3 w=4u l=0.54u
+Xmn_l_pplusu dut_l_pplusu hold_n vss vss nfet_03v3 w=2u l=0.54u
+
+* Quasi-static copies: 0 -> V_DD ramp in t_ramp after a 1 us flat start.
+Vramp_npolyf ramp_npolyf 0 PWL(0 0 1u 0 '1u+t_ramp' vdd_val '1.5u+t_ramp' vdd_val)
+Xqs_npolyf ramp_npolyf ramp_npolyf vss npolyf_u r_length=60u r_width=20u
+
+
+Vramp_ppolyf ramp_ppolyf 0 PWL(0 0 1u 0 '1u+t_ramp' vdd_val '1.5u+t_ramp' vdd_val)
+Xqs_ppolyf ramp_ppolyf ramp_ppolyf vss ppolyf_u r_length=56u r_width=20u
+
+
+Vramp_ppolyf1k ramp_ppolyf1k 0 PWL(0 0 1u 0 '1u+t_ramp' vdd_val '1.5u+t_ramp' vdd_val)
+Xqs_ppolyf1k ramp_ppolyf1k ramp_ppolyf1k vss ppolyf_u_1k r_length=35u r_width=35u
+
+
+Vramp_nplusu ramp_nplusu 0 PWL(0 0 1u 0 '1u+t_ramp' vdd_val '1.5u+t_ramp' vdd_val)
+Xqs_nplusu ramp_nplusu ramp_nplusu vss nplus_u r_length=95u r_width=6u
+
+
+Vramp_pplusu ramp_pplusu 0 PWL(0 0 1u 0 '1u+t_ramp' vdd_val '1.5u+t_ramp' vdd_val)
+Xqs_pplusu ramp_pplusu ramp_pplusu vdd pplus_u r_length=43u r_width=8u
+
+
+* 4-terminal DC Kelvin copies: 100 uA forced, voltage sensed at the terminals.
+Ik_npolyf 0 k1_npolyf dc 100u
+Vk_npolyf k2_npolyf 0 0
+Xk_npolyf k1_npolyf k2_npolyf vss npolyf_u r_length=60u r_width=20u
+Ik_ppolyf 0 k1_ppolyf dc 100u
+Vk_ppolyf k2_ppolyf 0 0
+Xk_ppolyf k1_ppolyf k2_ppolyf vss ppolyf_u r_length=56u r_width=20u
+Ik_ppolyf1k 0 k1_ppolyf1k dc 100u
+Vk_ppolyf1k k2_ppolyf1k 0 0
+Xk_ppolyf1k k1_ppolyf1k k2_ppolyf1k vss ppolyf_u_1k r_length=35u r_width=35u
+Ik_nplusu 0 k1_nplusu dc 100u
+Vk_nplusu k2_nplusu 0 0
+Xk_nplusu k1_nplusu k2_nplusu vss nplus_u r_length=95u r_width=6u
+Ik_pplusu 0 k1_pplusu dc 100u
+Vk_pplusu k2_pplusu 0 0
+Xk_pplusu k1_pplusu k2_pplusu vdd pplus_u r_length=43u r_width=8u
