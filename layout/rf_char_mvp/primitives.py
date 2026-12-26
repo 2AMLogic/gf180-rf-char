@@ -1242,113 +1242,32 @@ def build_div2_stage_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, 
 
     c = ly.create_cell(cname)
     p = Pen(ly, c)
-
-    # Nwell across PMOS upper half [y = 10_600 .. 19_400]
-    p.box(L_NWELL, 400, 10_600, w_cell - 400, 19_400)
-    # VDD M1+M3 rail + N+ tap at y = 18_000; VSS M1+M3 rail + P+ tap at y = 2_000
-    p.box(L_COMP, 1_000, 17_700, w_cell - 1_000, 18_300)
-    p.box(L_NPLUS, 800, 17_500, w_cell - 800, 18_500)
-    p.contacts_row(1_200, w_cell - 1_200, vdd_y, pitch=1_200)
-    p.box(L_M1, 800, 17_550, w_cell - 800, 18_450)
-    p.box(L_M3, 800, 17_550, w_cell - 800, 18_450)
-    p.via_stack(1_200, vdd_y, 34, 42)
-    p.via_stack(w_cell - 1_400, vdd_y, 34, 42)
-
-    p.box(L_COMP, 1_000, 1_700, w_cell - 1_000, 2_300)
-    p.box(L_PPLUS, 800, 1_500, w_cell - 800, 2_500)
-    p.contacts_row(1_200, w_cell - 1_200, vss_y, pitch=1_200)
-    p.box(L_M1, 800, 1_550, w_cell - 800, 2_450)
-    p.box(L_M3, 800, 1_550, w_cell - 800, 2_450)
-    p.via_stack(1_200, vss_y, 34, 42)
-    p.via_stack(w_cell - 1_400, vss_y, 34, 42)
+    _init_logic_cell_rails(p, w_cell, vss_y, vdd_y, right_via_inset=1_400)
 
     # Helper to draw an isolated 1-finger or 2-finger series island at x_left
     # PMOS bottom anchored at y = 12_400 (pg_y = 11_600); NMOS centered around y = 5_000
     pm_base_y0 = 12_400
-    sd = 1_400
-    gl = 280
+    nm_mid_y = 5_000
 
     def pmos_1(xl: int, w_nm: int) -> tuple[int, int, int, int]:
-        py0, py1 = pm_base_y0, pm_base_y0 + w_nm
-        p.box(L_COMP, xl, py0, xl + 2 * sd + gl, py1)
-        p.box(L_PPLUS, xl - 200, py0 - 240, xl + 2 * sd + gl + 200, py1 + 240)
-        gx = xl + sd
-        p.box(L_POLY2, gx, py0 - 1_100, gx + gl, py1 + 300)
-        sx, dx = xl + sd // 2, xl + sd + gl + sd // 2
-        p.contacts_col(sx, py0 + 200, py1 - 200)
-        p.contacts_col(dx, py0 + 200, py1 - 200)
-        p.box(L_M1, sx - 180, py0, sx + 180, py1)
-        p.box(L_M1, dx - 180, py0, dx + 180, py1)
-        g_cx = gx + gl // 2
-        p.box(L_POLY2, g_cx - 260, py0 - 1_100, g_cx + 260, py0 - 500)
-        p.square(L_CONTACT, g_cx, py0 - 800, 220)
-        p.box(L_M1, g_cx - 240, py0 - 1_040, g_cx + 240, py0 - 560)
-        return sx, g_cx, dx, py1
+        y1 = pm_base_y0 + w_nm
+        s, g, d = _draw_logic_single(p, xl, True, y_span=(pm_base_y0, y1))
+        return s, g, d, y1
 
     def pmos_2(xl: int, w_nm: int) -> tuple[int, int, int, int, int]:
-        py0, py1 = pm_base_y0, pm_base_y0 + w_nm
-        w2 = 3 * sd + 2 * gl
-        p.box(L_COMP, xl, py0, xl + w2, py1)
-        p.box(L_PPLUS, xl - 200, py0 - 240, xl + w2 + 200, py1 + 240)
-        g1x = xl + sd
-        g2x = xl + 2 * sd + gl
-        p.box(L_POLY2, g1x, py0 - 1_100, g1x + gl, py1 + 300)
-        p.box(L_POLY2, g2x, py0 - 1_100, g2x + gl, py1 + 300)
-        sx = xl + sd // 2
-        mx = xl + sd + gl + sd // 2
-        dx = xl + 2 * sd + 2 * gl + sd // 2
-        for cx in (sx, mx, dx):
-            p.contacts_col(cx, py0 + 200, py1 - 200)
-            p.box(L_M1, cx - 180, py0, cx + 180, py1)
-        gc1 = g1x + gl // 2
-        gc2 = g2x + gl // 2
-        for gcx in (gc1, gc2):
-            p.box(L_POLY2, gcx - 260, py0 - 1_100, gcx + 260, py0 - 500)
-            p.square(L_CONTACT, gcx, py0 - 800, 220)
-            p.box(L_M1, gcx - 240, py0 - 1_040, gcx + 240, py0 - 560)
-        return sx, gc1, gc2, dx, py1
+        y1 = pm_base_y0 + w_nm
+        s, g1, _c1, g2, d = _draw_logic_pair(p, xl, True, y_span=(pm_base_y0, y1))
+        return s, g1, g2, d, y1
 
     def nmos_1(xl: int, w_nm: int) -> tuple[int, int, int, int, int]:
-        ny0, ny1 = 5_000 - w_nm // 2, 5_000 + w_nm // 2
-        ngy = ny1 + 800
-        p.box(L_COMP, xl, ny0, xl + 2 * sd + gl, ny1)
-        p.box(L_NPLUS, xl - 200, ny0 - 240, xl + 2 * sd + gl + 200, ny1 + 240)
-        gx = xl + sd
-        p.box(L_POLY2, gx, ny0 - 300, gx + gl, ny1 + 1_100)
-        sx, dx = xl + sd // 2, xl + sd + gl + sd // 2
-        p.contacts_col(sx, ny0 + 200, ny1 - 200)
-        p.contacts_col(dx, ny0 + 200, ny1 - 200)
-        p.box(L_M1, sx - 180, ny0, sx + 180, ny1)
-        p.box(L_M1, dx - 180, ny0, dx + 180, ny1)
-        g_cx = gx + gl // 2
-        p.box(L_POLY2, g_cx - 260, ny1 + 500, g_cx + 260, ny1 + 1_100)
-        p.square(L_CONTACT, g_cx, ngy, 220)
-        p.box(L_M1, g_cx - 240, ny1 + 560, g_cx + 240, ny1 + 1_040)
-        return sx, g_cx, dx, ny0, ngy
+        y0, y1 = nm_mid_y - w_nm // 2, nm_mid_y + w_nm // 2
+        s, g, d = _draw_logic_single(p, xl, False, y_span=(y0, y1))
+        return s, g, d, y0, y1 + 800
 
     def nmos_2(xl: int, w_nm: int) -> tuple[int, int, int, int, int, int]:
-        ny0, ny1 = 5_000 - w_nm // 2, 5_000 + w_nm // 2
-        ngy = ny1 + 800
-        w2 = 3 * sd + 2 * gl
-        p.box(L_COMP, xl, ny0, xl + w2, ny1)
-        p.box(L_NPLUS, xl - 200, ny0 - 240, xl + w2 + 200, ny1 + 240)
-        g1x = xl + sd
-        g2x = xl + 2 * sd + gl
-        p.box(L_POLY2, g1x, ny0 - 300, g1x + gl, ny1 + 1_100)
-        p.box(L_POLY2, g2x, ny0 - 300, g2x + gl, ny1 + 1_100)
-        sx = xl + sd // 2
-        mx = xl + sd + gl + sd // 2
-        dx = xl + 2 * sd + 2 * gl + sd // 2
-        for cx in (sx, mx, dx):
-            p.contacts_col(cx, ny0 + 200, ny1 - 200)
-            p.box(L_M1, cx - 180, ny0, cx + 180, ny1)
-        gc1 = g1x + gl // 2
-        gc2 = g2x + gl // 2
-        for gcx in (gc1, gc2):
-            p.box(L_POLY2, gcx - 260, ny1 + 500, gcx + 260, ny1 + 1_100)
-            p.square(L_CONTACT, gcx, ngy, 220)
-            p.box(L_M1, gcx - 240, ny1 + 560, gcx + 240, ny1 + 1_040)
-        return sx, gc1, gc2, dx, ny0, ngy
+        y0, y1 = nm_mid_y - w_nm // 2, nm_mid_y + w_nm // 2
+        s, g1, _c1, g2, d = _draw_logic_pair(p, xl, False, y_span=(y0, y1))
+        return s, g1, g2, d, y0, y1 + 800
 
     pg_y = pm_base_y0 - 800  # 11_600
 
@@ -1661,7 +1580,14 @@ def build_mux2_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]],
     return c, pins, spice
 
 
-def _init_logic_cell_rails(p: Pen, w_cell: int, vss_y: int = 2_000, vdd_y: int = 18_000) -> None:
+def _init_logic_cell_rails(
+    p: Pen,
+    w_cell: int,
+    vss_y: int = 2_000,
+    vdd_y: int = 18_000,
+    *,
+    right_via_inset: int = 1_200,
+) -> None:
     """Draw standard 20 um-tall 3.3 V CMOS Nwell + VDD/VSS M1/M3 rails."""
     p.box(L_NWELL, 400, 10_600, w_cell - 400, 19_400)
 
@@ -1671,7 +1597,7 @@ def _init_logic_cell_rails(p: Pen, w_cell: int, vss_y: int = 2_000, vdd_y: int =
     p.box(L_M1, 800, 17_550, w_cell - 800, 18_450)
     p.box(L_M3, 800, 17_550, w_cell - 800, 18_450)
     p.via_stack(1_200, vdd_y, 34, 42)
-    p.via_stack(w_cell - 1_200, vdd_y, 34, 42)
+    p.via_stack(w_cell - right_via_inset, vdd_y, 34, 42)
 
     p.box(L_COMP, 1_000, 1_700, w_cell - 1_000, 2_300)
     p.box(L_PPLUS, 800, 1_500, w_cell - 800, 2_500)
@@ -1679,15 +1605,18 @@ def _init_logic_cell_rails(p: Pen, w_cell: int, vss_y: int = 2_000, vdd_y: int =
     p.box(L_M1, 800, 1_550, w_cell - 800, 2_450)
     p.box(L_M3, 800, 1_550, w_cell - 800, 2_450)
     p.via_stack(1_200, vss_y, 34, 42)
-    p.via_stack(w_cell - 1_200, vss_y, 34, 42)
+    p.via_stack(w_cell - right_via_inset, vss_y, 34, 42)
 
 
-def _draw_logic_pair(p: Pen, xl: int, is_p: bool, gl: int = 280) -> tuple[int, int, int, int, int]:
-    pm_y0, pm_y1 = 12_400, 16_400
-    nm_y0, nm_y1 = 4_000, 6_000
-    pg_y, ng_y = pm_y0 - 800, nm_y1 + 800
+def _draw_logic_pair(
+    p: Pen,
+    xl: int,
+    is_p: bool,
+    gl: int = 280,
+    y_span: tuple[int, int] | None = None,
+) -> tuple[int, int, int, int, int]:
+    y0, y1 = y_span if y_span is not None else ((12_400, 16_400) if is_p else (4_000, 6_000))
     sd = 1_400
-    y0, y1 = (pm_y0, pm_y1) if is_p else (nm_y0, nm_y1)
     imp = L_PPLUS if is_p else L_NPLUS
     w2 = 3 * sd + 2 * gl
     p.box(L_COMP, xl, y0, xl + w2, y1)
@@ -1701,7 +1630,7 @@ def _draw_logic_pair(p: Pen, xl: int, is_p: bool, gl: int = 280) -> tuple[int, i
         p.contacts_col(cx, y0 + 200, y1 - 200)
         p.box(L_M1, cx - 180, y0, cx + 180, y1)
     gc1, gc2 = g1x + gl // 2, g2x + gl // 2
-    gy = pg_y if is_p else ng_y
+    gy = y0 - 800 if is_p else y1 + 800
     for gcx in (gc1, gc2):
         p.box(L_POLY2, gcx - 260, gy - 300, gcx + 260, gy + 300)
         p.square(L_CONTACT, gcx, gy, 220)
@@ -1709,12 +1638,15 @@ def _draw_logic_pair(p: Pen, xl: int, is_p: bool, gl: int = 280) -> tuple[int, i
     return c0, gc1, c1, gc2, c2
 
 
-def _draw_logic_single(p: Pen, xl: int, is_p: bool, gl: int = 280) -> tuple[int, int, int]:
-    pm_y0, pm_y1 = 12_400, 16_400
-    nm_y0, nm_y1 = 4_000, 6_000
-    pg_y, ng_y = pm_y0 - 800, nm_y1 + 800
+def _draw_logic_single(
+    p: Pen,
+    xl: int,
+    is_p: bool,
+    gl: int = 280,
+    y_span: tuple[int, int] | None = None,
+) -> tuple[int, int, int]:
+    y0, y1 = y_span if y_span is not None else ((12_400, 16_400) if is_p else (4_000, 6_000))
     sd = 1_400
-    y0, y1 = (pm_y0, pm_y1) if is_p else (nm_y0, nm_y1)
     imp = L_PPLUS if is_p else L_NPLUS
     w1 = 2 * sd + gl
     p.box(L_COMP, xl, y0, xl + w1, y1)
@@ -1727,7 +1659,7 @@ def _draw_logic_single(p: Pen, xl: int, is_p: bool, gl: int = 280) -> tuple[int,
         p.contacts_col(cx, y0 + 200, y1 - 200)
         p.box(L_M1, cx - 180, y0, cx + 180, y1)
     gc = gx + gl // 2
-    gy = pg_y if is_p else ng_y
+    gy = y0 - 800 if is_p else y1 + 800
     p.box(L_POLY2, gc - 260, gy - 300, gc + 260, gy + 300)
     p.square(L_CONTACT, gc, gy, 220)
     p.box(L_M1, gc - 240, gy - 240, gc + 240, gy + 240)
