@@ -13,7 +13,28 @@ report of record is `flow/synth/rf_sel_reg.synth.json`;
 `klt synthesize flow/request-synth.json --pdk gf180mcuD --check flow/synth/rf_sel_reg.synth.json`
 re-hashes the RTL, the liberty and the netlist against it with no Yosys run.
 That chain is what [`signoff/`](../signoff/README.md) binds as T1 item 1 for
-`rf_sel_reg`. Re-run it after an RTL edit, then re-attest and re-render.
+`rf_sel_reg`. After an RTL edit, repeat synthesis, routing and physical checks
+before updating the attestations and tier report.
+
+## Place and route (`request-par.json`)
+
+OpenROAD reads [the mapped netlist](synth/rf_sel_reg/rf_sel_reg_synth.v)
+and constrains `clk` to 40 ns. The square floorplan uses the 9-track site.
+
+| Setting | Choice | Reason |
+|---|---|---|
+| Core utilization | 35% | Leave room for tap columns, clock buffers and signal routes around the straps. |
+| Core margin | 6 µm | Reserve more than one 5.04 µm row height for pin access at the boundary. |
+| Horizontal IO | Metal3 | Follow the tech LEF's horizontal tracks above local Metal2 wiring. |
+| Vertical IO | Metal4 | Use the next vertical layer for north/south access below the Metal5 straps. |
+
+The starter's 100 µm tap pitch left 362 diffusion-to-tap violations. Its
+0.128 µm Metal3 split cuts added 1,590 grid and via-width violations.
+The request now sets a 14 µm tap distance for the 15 µm reach rules and
+uses unsplit vias on the Metal2–Metal4 tracks. The strap dimensions are
+unchanged. The [curated DRC report](par/rf_sel_reg.drc.json) measures the
+result on the GDS. See [signoff coverage](../signoff/README.md#physical-evidence)
+for limits on that result.
 
 ## Structural power delivery (T1 item 11)
 
@@ -46,14 +67,49 @@ The three gates, and where each is read:
    `"kind": "supply"` over every strap layer, reporting one electrical
    island per supply and zero `missing_tie`.
 
-`request-par.json` in this directory is a starter request carrying this
-PDK's default PDN strap geometry in its `power` block (`power_net`/
-`ground_net` plus `straps[]`, layers listed bottom-to-top) — gate 1
-above. Fill in the `<!-- FILL: ... -->` markers (netlist path, top-level
-module, floorplan utilization, IO layers, clock constraints) to place-and-route
-the synthesized netlist — `flow/synth/rf_sel_reg/rf_sel_reg_synth.v`, top
-`rf_sel_reg`, clock port `clk` at 40 ns, once the floorplan values are chosen.
-The `power` block itself needs no per-block edits. Gates 2
-and 3 still need their own requests — a `klt lvs` request with
-`reference.form: "gate-level-verilog"` and `options.power_connectivity`,
-and a `klt erc` supply spec — once there is a routed layout to check.
+[`request-lvs.json`](request-lvs.json) extracts the GDS inline with standard
+cells abstracted and compares it to the same route's [as-built Verilog](par/rf_sel_reg/rf_sel_reg.v).
+It uses the GDS port labels. Recovering internal DEF names anchored only
+10 of 19 signal pins and missed an open on `spi_mosi`. With port labels all
+19 anchor and the same cut produces `net.split`. The power check explicitly
+maps VDD and VSS to their expected nets.
+
+[`request-erc.json`](request-erc.json) follows Poly2 through Metal5 and the
+intervening cuts. For VDD it checks N+ diffusion inside Nwell. For VSS it
+checks P+ diffusion in the substrate, defined as the complement of Nwell.
+Both taps must reach Metal1 through a drawn contact.
+
+## Reproduce the route and checks
+
+Run from the repo root in a disposable checkout with the
+[pinned klt and GF180MCU-D](../signoff/README.md#reproduce-from-a-clean-checkout).
+Only the first step needs OpenROAD (recorded build `26Q3-1510-g6cb3f2b704`).
+The output directory must be absent or empty. Save the previous route first.
+The committed DEF trims trailing spaces on OpenROAD's `RECT` lines. Tcl,
+databases, intermediate DEFs and logs stay local. A second run reproduced
+the GDS, normalized DEF, Verilog and three physical reports byte for byte.
+The P&R report's `engine_logs` contains per-run paths and invocation IDs.
+
+```bash
+backup=$(mktemp -d)
+mv flow/par/rf_sel_reg "$backup/"
+klt place-and-route flow/request-par.json --pdk gf180mcuD --threads 1 --format json > flow/par/rf_sel_reg.par.json
+sed -i.bak 's/ *$//' flow/par/rf_sel_reg/rf_sel_reg.def
+mv flow/par/rf_sel_reg/rf_sel_reg.def.bak "$backup/"
+```
+
+To regenerate the physical reports from the committed GDS, start here.
+A findings-only ERC run
+exits 4 because antenna ratios are unchecked. Inspect `erc_status`, the
+island counts and the checked tie classes before accepting the report.
+
+```bash
+klt drc flow/request-drc.json --format json > flow/par/rf_sel_reg.drc.json
+klt lvs flow/request-lvs.json --format json > flow/par/rf_sel_reg.lvs.json
+klt erc flow/par/rf_sel_reg/rf_sel_reg.gds flow/request-erc.json --top rf_sel_reg \
+  --deck gf180mcu --findings-only --compact --format json > flow/par/rf_sel_reg.erc.json || test "$?" -eq 4
+```
+
+After a new route, follow the [attestation and grading steps](../signoff/README.md#generate-new-evidence).
+Run `python -m pytest -q verification/test_signoff.py` with klt on `PATH`
+to exercise the committed record and negative controls.

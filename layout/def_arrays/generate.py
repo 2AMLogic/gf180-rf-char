@@ -221,7 +221,7 @@ class Bank:
         members_x = [x_first + k * self.member_pitch() for k in range(SECTIONS + 1)]
         per = self.leaves_per_member()
         x_last = members_x[-1] + (per - 1) * LEAF_PITCH
-        mvp._draw_cmos_rails_and_taps(p, -2_000, x_last + 4_800 + 1_000, dualgate=False)
+        prim.draw_cmos_rails_and_taps(p, -2_000, x_last + 4_800 + 1_000, dualgate=False)
 
         # Rails: `vss` / `vdd` pins at the west, as in `bus_isolate`.
         p.box(L_M1, -2_500, -450, 0, 450)

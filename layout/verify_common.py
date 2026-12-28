@@ -1,33 +1,68 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shared helpers for the `layout/<family>/verify.py` verifiers that follow the
 `def_arrays` / `rf_infra` pattern (`lvs_request`, `pins_of`, `closure`,
-`write_reference`, `drc_cell`, `check_determinism`, `manifest_cells`).
+`write_reference`, `drc_cell`, `check_determinism`).
 
 Each verifier carried a byte-identical copy of these; they live here because a
 per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
-`drc_cell`, `check_determinism` and `manifest_cells` take the family's
-`generate` module as their first argument (each family has its own).
-Verifiers whose helpers differ (`rf_char_mvp`, `rf_lc`, `rf_t`) keep their own.
+`lvs_request` is every family's `klt lvs` request (the `rf_char_mvp`, `rf_lc`
+and `rf_t` verifiers wrap it with their own device policy), and `drc_cell`
+also serves `rf_lc`.
+
+`check_determinism` builds into the caller's output directory and compares
+against a temporary second build, returning the first build's manifest, and
+`drc_cell` takes the directory of standalone cell GDS files.
 """
 
 from __future__ import annotations
 
-import json
 import re
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from layout.toolchain_pin import run_klt
 
 
 def lvs_request(
-    gds: Path, spice: Path, top: str, pins: list[str], classes: dict[str, list[str]]
+    gds: Path,
+    spice: Path,
+    top: str,
+    pins: list[str],
+    classes: dict[str, list[str]] | None = None,
+    *,
+    combine_devices: bool = False,
+    compare_mos_flavour: bool | None = None,
+    device_map: Mapping[str, object] | None = None,
 ) -> dict:
-    """`klt lvs` request in the `layout/rf_char_mvp/verify.py` form; `classes`
-    are the device classes whose L / W are compared (`klt lvs` refuses a class
-    present on neither side, so a cell names only what it draws)."""
+    """`klt lvs` request in the flat, pin-anchored GF180 form every family
+    uses, with that family's device policy left to its call site.
+
+    `classes` are the device classes whose parameters are compared (`klt lvs`
+    refuses a class present on neither side, so a cell names only what it
+    draws). `combine_devices`, `compare_mos_flavour` and `device_map` mirror the
+    `klt lvs` fields they set. A class map, a flavour or a device map that is
+    not given is not written, so a family that omits one keeps it absent."""
+    reference: dict[str, object] = {
+        "netlist": str(spice),
+        "top": top,
+        "form": "subckt-call",
+        "deck": "gf180mcu",
+    }
+    if device_map is not None:
+        reference["device_map"] = device_map
+    options: dict[str, object] = {
+        "flatten_layout": True,
+        "flatten_reference": True,
+        "combine_devices": combine_devices,
+        "anchor_top_level_pins": True,
+    }
+    if compare_mos_flavour is not None:
+        options["compare_mos_flavour"] = compare_mos_flavour
+    if classes is not None:
+        options["compare_parameters"] = classes
     return {
         "layout": {
             "file": str(gds),
@@ -36,19 +71,8 @@ def lvs_request(
             "deck_options": {"metal_top": "11K"},
             "declared_pins": pins,
         },
-        "reference": {
-            "netlist": str(spice),
-            "top": top,
-            "form": "subckt-call",
-            "deck": "gf180mcu",
-        },
-        "options": {
-            "flatten_layout": True,
-            "flatten_reference": True,
-            "combine_devices": False,
-            "anchor_top_level_pins": True,
-            "compare_parameters": classes,
-        },
+        "reference": reference,
+        "options": options,
     }
 
 
@@ -77,8 +101,8 @@ def write_reference(directory: Path, blocks: dict[str, list[str]], top: str) -> 
     return path
 
 
-def drc_cell(generate, cell: str) -> dict:
-    gds = generate.DEFAULT_OUT / "cells" / f"{cell}.gds"
+def drc_cell(cells_dir: Path, cell: str) -> dict:
+    gds = cells_dir / f"{cell}.gds"
     rep = run_klt(["drc", str(gds), "--deck", "gf180mcu", "--top", cell])
     if rep["status"] != "clean" or rep["violation_count"] != 0:
         raise AssertionError(f"{cell} failed DRC: {rep.get('rule_counts')}")
@@ -90,8 +114,11 @@ def drc_cell(generate, cell: str) -> dict:
     }
 
 
-def check_determinism(generate) -> str:
-    first = generate.build(generate.DEFAULT_OUT)
+def check_determinism(generate, out_dir: Path) -> dict:
+    """Build `generate` twice -- into `out_dir`, then into a temporary second
+    directory -- and return the first build's manifest once the two agree on
+    every hash, so a verifier's GDS hash and cell list come from one build."""
+    first = generate.build(out_dir)
     with tempfile.TemporaryDirectory() as td:
         second = generate.build(Path(td))
     for key in ("gds_sha256", "spice_sha256"):
@@ -105,9 +132,4 @@ def check_determinism(generate) -> str:
             != second["cells"][cell]["standalone_gds_sha256"]
         ):
             raise AssertionError(f"Non-deterministic standalone GDS for {cell}")
-    return first["gds_sha256"]
-
-
-def manifest_cells(generate) -> list[str]:
-    manifest = json.loads((generate.DEFAULT_OUT / "manifest.json").read_text())
-    return list(manifest["cells"])
+    return first

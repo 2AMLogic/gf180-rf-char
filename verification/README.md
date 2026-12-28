@@ -3,13 +3,20 @@
 cocotb testbenches. Recorded results are append-only evidence.
 
 - `tb_rf_sel_reg.sv` — the `rf_sel_reg` SPI companion (Icarus)
+- `test_rf_sel_reg_faults.py` — the `rf_sel_reg` negative controls: five faults injected one
+  at a time into a copy of the RTL, each of which `tb_rf_sel_reg.sv` must fail on its own
+  check (the committed RTL is only read)
 - `tb_rf_infra_clocking.sv` — the shared `cbcm_drive` / `freq_counter` RTL against the
   `RF-INFRA` row; run and recorded by `sim/benches/rf_infra/clocking/run.py`
-- `test_signoff.py` — the `rf_sel_reg` T1 signoff baseline (`signoff/`): the
-  manifest's top and interface against the RTL and the synthesized netlist, the
-  item-1 binding of the exact design inputs, the three `klt --check` gates, and
-  the drift controls (a removed source or a changed derived artifact reads `drifted`)
+- `test_signoff.py` checks the [selector tier report](../signoff/README.md),
+  RTL interface, synthesis inputs, routed GDS, DRC, LVS and supply evidence.
+  Scratch copies exercise source and layout drift and an open on `spi_mosi`.
+  These checks run without OpenROAD.
 - `test_def_arrays.py` — the `DEF-*` arrays: build determinism, DRC/LVS record, reference members, bench fragments and records
+- `test_rf_t.py` — the RF-T cells against their record: geometry matrix, every cell's GDS
+  hash, and `klt drc`/`lvs` on a probe cell per family. The LDMOS cells embed `klt gen`
+  output, so these run only under the RF-T build `layout/toolchain.json` pins
+  (`klt_evidence_pins.rf_t`), which a test holds equal to the commit CI installs.
 - `test_rf_char_mvp.py`, `test_rf_infra_benches.py`, `test_harness.py`,
   `test_netlist.py` (the shared `layout/netlist.py` helpers) — pytest
   (`pytest -q` from the repo root)

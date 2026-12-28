@@ -109,6 +109,9 @@ python3 ../sim/benches/rf_infra/clocking/run.py --check
 A `--point` probe is one unit and runs on the local `ngspice` through
 `klt sim`; a recorded run is never a probe. If a fleet job outlives
 `--fleet-wait-s`, the reserved bundle keeps `fleet-pending.json` and
-`run … --backend klt --attach` finishes it. A testbench or fragment edit
-makes the latest record's manifest / netlist SHA-256 stale; run the bench
-again with `--supersedes` rather than editing a record.
+`run … --backend klt --attach` finishes it — from the same inputs: the
+marker binds the job to the decks it shipped, so `--attach` refuses a
+testbench or fragment that no longer recomposes them and leaves the bundle
+pending. A testbench or fragment edit makes the latest record's manifest /
+netlist SHA-256 stale; run the bench again with `--supersedes` rather than
+editing a record.

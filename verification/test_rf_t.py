@@ -3,13 +3,19 @@
 
 The full 252-cell physical verification (`layout/rf_t/verify.py`, ~8 min) is
 recorded in `layout/rf_t/build/verification.json`; these tests re-derive the
-geometry matrix from the spec table and re-verify one cell per family and kind
-against that committed record.
+geometry matrix from the spec table, check every cell's GDS against that record
+and re-verify one cell per family and kind with `klt drc` / `klt lvs`.
+
+The LDMOS cells embed what `klt gen --pdk-pcell` renders, so the record
+reproduces only under the RF-T build `layout/toolchain.json` pins
+(`klt_evidence_pins.rf_t`). The `klt` checks refuse any other build, and the
+CI install is held to the same commit.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -20,7 +26,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from layout.toolchain_pin import klt_python  # noqa: I001
+from layout.toolchain_pin import KLT, check_klt_capabilities, klt_python, sha256_hex  # noqa: I001
 RECORD = ROOT / "layout" / "rf_t" / "build" / "verification.json"
 
 
@@ -94,6 +100,41 @@ print("probe ok")
 """
 
 
+LEGACY_CACHE_PROBE = r"""
+import json, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from unittest.mock import patch
+from layout.rf_t import generate as g
+from layout.rf_t import verify as v
+
+work = Path(sys.argv[2])
+record = json.loads(Path(sys.argv[3]).read_text())
+geo = next(geo for geo in g.all_geometries() if geo.tag == "pfet_10v0_asym_w25_l0p6_nf16")
+run = subprocess.run
+
+# Simulate an older klt that draws different geometry for the same PCell key.
+def old_klt(args, **kwargs):
+    args = list(args)
+    args[args.index("--params") + 1] = json.dumps({"w": 5.0, "l": geo.l_um})
+    return run(args, **kwargs)
+
+with patch.object(subprocess, "run", old_klt):
+    g._ldmos_pcell(geo, work / "pcells")
+
+# Switch to the real pinned build, verifying the three affected cells.
+g.FAMILIES = (geo.family,)
+g.all_geometries = lambda: [geo]
+v.check_fault_controls = lambda *_: {}
+sys.argv = ["verify.py", "--build", str(work), "--skip-native-drc"]
+v.main()
+result = json.loads((work / "verification.json").read_text())
+assert result["cells"]["clean"] == 3
+for key, cell in result["cells"]["by_cell"].items():
+    assert cell["gds_sha256"] == record["cells"]["by_cell"][key]["gds_sha256"], key
+"""
+
+
 TOOLCHAIN_PROBE = r"""
 import json, subprocess, sys
 sys.path.insert(0, sys.argv[1])
@@ -101,14 +142,16 @@ from layout import toolchain_pin
 from layout.rf_t import verify
 
 case = sys.argv[2]
-pinned = json.loads(toolchain_pin.PIN_FILE.read_text())["klt_required_commands"]
+pin = json.loads(toolchain_pin.PIN_FILE.read_text())
+rf_t_commit = pin["klt_evidence_pins"]["rf_t"]["klt_install"].rsplit("@", 1)[-1]
+pinned = pin["klt_required_commands"]
 listed = {
     "ok": [*pinned, "gen", "gen-compose"],
     "gen_missing": [*pinned, "gen-compose"],
     "pinned_missing": [c for c in pinned if c != pinned[-1]] + ["gen"],
     "help_fails": [*pinned, "gen"],
     "pinned_only": pinned,
-}[case]
+}.get(case, [*pinned, "gen"])
 calls = []
 
 
@@ -121,6 +164,14 @@ def fake_run(cmd, **_kwargs):
         return subprocess.CompletedProcess(
             cmd, 0, stdout="positional arguments:\n  <command>\n" + rows
         )
+    if cmd[1:] == ["version", "--format", "json"]:
+        if case == "build_unknown":
+            return subprocess.CompletedProcess(cmd, 2, stdout="")
+        commit = "f" * 40 if case == "build_mismatch" else rf_t_commit
+        identity = {"version": "0.0.probe", "git_commit": commit}
+        if case != "build_cleanliness_unknown":
+            identity["dirty"] = case == "build_dirty"
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(identity))
     return subprocess.CompletedProcess(cmd, 0, stdout="klt 0.0.probe\n")
 
 
@@ -136,6 +187,7 @@ if case == "pinned_only":
                 "klt", extra_required=verify.EXTRA_REQUIRED_COMMANDS
             ),
         ),
+        ("shared_rf_t", lambda: toolchain_pin.check_klt_capabilities("klt", evidence="rf_t")),
     ]
 outcome = {}
 for name, check in checks:
@@ -145,15 +197,19 @@ for name, check in checks:
     except RuntimeError as exc:
         outcome[name] = {"error": str(exc)}
     outcome[name]["help_calls"] = sum(cmd[1:] == ["--help"] for cmd in calls)
+    outcome[name]["version_calls"] = sum(cmd[1:] == ["version", "--format", "json"] for cmd in calls)
 print(json.dumps(outcome))
 """
 
 PIN = json.loads((ROOT / "layout" / "toolchain.json").read_text())
-CAPABILITIES = {
+RF_T_INSTALL = PIN["klt_evidence_pins"]["rf_t"]["klt_install"]
+RF_T_COMMIT = RF_T_INSTALL.rsplit("@", 1)[-1]
+LAYOUT_CAPABILITIES = {
     "klt_binary": "klt",
     "required_commands": PIN["klt_required_commands"],
     "pinned_commit": PIN["klt_last_verified_commit"],
 }
+RF_T_CAPABILITIES = {**LAYOUT_CAPABILITIES, "pinned_commit": RF_T_COMMIT}
 
 
 def toolchain_outcomes(case: str) -> dict:
@@ -167,28 +223,35 @@ def toolchain_outcomes(case: str) -> dict:
     return json.loads(proc.stdout)
 
 
-def single_probe_error(outcomes: dict, name: str = "toolchain") -> str:
-    """The error the `name` check raised after exactly one `klt --help` probe."""
+def single_probe_error(outcomes: dict, name: str = "toolchain", *, version_calls: int = 0) -> str:
+    """The error the `name` check raised after exactly one `klt --help` probe and
+    `version_calls` `klt version` probes."""
     outcome = outcomes[name]
     assert outcome["help_calls"] == 1, outcome
+    assert outcome["version_calls"] == version_calls, outcome
     assert "error" in outcome, f"{name} passed: {outcome}"
     return outcome["error"]
 
 
+def require_rf_t_build() -> None:
+    check_klt_capabilities(KLT, extra_required=("gen",), evidence="rf_t")
+
+
 def test_rf_t_toolchain_check_probes_help_once_and_keeps_the_report() -> None:
     report = {
-        **CAPABILITIES,
+        **RF_T_CAPABILITIES,
         "extra_required_commands": ["gen"],
         "klt_version": "klt 0.0.probe",
     }
     outcome = toolchain_outcomes("ok")
-    assert outcome == {"toolchain": {"report": report, "help_calls": 1}}
+    assert outcome == {"toolchain": {"report": report, "help_calls": 1, "version_calls": 1}}
     assert list(outcome["toolchain"]["report"]) == list(report)
 
 
 def test_rf_t_toolchain_check_names_a_missing_gen_beside_gen_compose() -> None:
     error = single_probe_error(toolchain_outcomes("gen_missing"))
     assert "`klt` is missing required subcommands ['gen']" in error
+    assert f'uv tool install "{RF_T_INSTALL}"' in error
 
 
 def test_rf_t_toolchain_check_names_a_missing_pinned_command() -> None:
@@ -200,13 +263,58 @@ def test_rf_t_toolchain_check_names_a_missing_pinned_command() -> None:
 def test_rf_t_toolchain_check_fails_when_help_fails() -> None:
     error = single_probe_error(toolchain_outcomes("help_fails"))
     assert error.startswith("Unable to run `klt --help` (exit 2)")
+    assert f'uv tool install "{RF_T_INSTALL}"' in error
+
+
+def test_rf_t_toolchain_check_refuses_a_build_other_than_the_rf_t_pin() -> None:
+    error = single_probe_error(toolchain_outcomes("build_mismatch"), version_calls=1)
+    assert f"`klt` reports klt 0.0.probe (commit {'f' * 40}, dirty=False)" in error
+    assert f"(klt_evidence_pins.rf_t) requires a clean build at {RF_T_COMMIT}" in error
+    assert f'uv tool install "{RF_T_INSTALL}"' in error
+    unknown = single_probe_error(toolchain_outcomes("build_unknown"), version_calls=1)
+    assert "`klt` reports klt unknown (commit unknown, dirty=None)" in unknown
+
+
+@pytest.mark.parametrize(("case", "dirty"), [("build_dirty", True), ("build_cleanliness_unknown", None)])
+def test_rf_t_toolchain_check_requires_a_clean_build_at_the_pin(case: str, dirty: bool | None) -> None:
+    error = single_probe_error(toolchain_outcomes(case), version_calls=1)
+    assert f"(commit {RF_T_COMMIT}, dirty={dirty!r})" in error
+    assert f"requires a clean build at {RF_T_COMMIT}" in error
 
 
 def test_shared_capability_check_needs_only_the_pinned_commands() -> None:
     outcomes = toolchain_outcomes("pinned_only")
-    assert outcomes["shared"] == {"report": CAPABILITIES, "help_calls": 1}
+    assert outcomes["shared"] == {
+        "report": LAYOUT_CAPABILITIES,
+        "help_calls": 1,
+        "version_calls": 0,
+    }
     error = single_probe_error(outcomes, "shared_extra")
     assert "`klt` is missing required subcommands ['gen']" in error
+    assert f'uv tool install "{PIN["klt_install"]}"' in error
+    assert outcomes["shared_rf_t"] == {
+        "report": RF_T_CAPABILITIES,
+        "help_calls": 1,
+        "version_calls": 1,
+    }
+
+
+def _ci_klt_commit() -> str:
+    """The klt commit CI installs: the toolchain action's `klt-commit` default."""
+    action = (ROOT / ".github" / "actions" / "pytest-toolchain" / "action.yml").read_text()
+    block = re.search(r"^  klt-commit:\n((?:    [^\n]*\n)+)", action, re.MULTILINE)
+    default = re.search(r"^    default: ([0-9a-f]{40})$", block.group(1) if block else "", re.MULTILINE)
+    assert default, "action.yml must default klt-commit to a full klayout-tools commit"
+    return default.group(1)
+
+
+def test_ci_installs_the_documented_rf_t_build() -> None:
+    """CI checks RF-T under its one `klt` install, so that commit and the RF-T pin
+    may not drift apart: that drift is how the default pin stopped reproducing
+    the record without any check noticing."""
+    assert RF_T_INSTALL == f"git+https://github.com/2AMLogic/klayout-tools@{_ci_klt_commit()}"
+    for workflow in (ROOT / ".github" / "workflows").glob("*.yml"):
+        assert "klt-commit" not in workflow.read_text(), f"{workflow.name} overrides klt-commit"
 
 
 def test_rf_t_geometry_matrix_matches_spec() -> None:
@@ -220,6 +328,42 @@ def test_rf_t_geometry_matrix_matches_spec() -> None:
 
 
 @pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+def test_rf_t_all_cells_match_the_committed_record(tmp_path: Path) -> None:
+    """Compare the complete set of generated standalone GDS files with the record."""
+    if not RECORD.is_file():
+        pytest.skip("layout/rf_t/build/verification.json not present")
+    record = json.loads(RECORD.read_text())
+    expected = {key: cell["gds_sha256"] for key, cell in record["cells"]["by_cell"].items()}
+    assert len(expected) == 252
+    require_rf_t_build()
+    proc = subprocess.run(
+        [klt_python(), str(ROOT / "layout" / "rf_t" / "generate.py"), "--out", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}"
+    generated = {
+        f"{gds.stem.split('_', 2)[1]}:{gds.stem}": sha256_hex(gds.read_bytes())
+        for gds in (tmp_path / "cells").glob("*.gds")
+    }
+    assert generated == expected
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+def test_rf_t_verifier_rebuilds_pcells_after_switching_klt(tmp_path: Path) -> None:
+    if not RECORD.is_file():
+        pytest.skip("layout/rf_t/build/verification.json not present")
+    proc = subprocess.run(
+        [klt_python(), "-c", LEGACY_CACHE_PROBE, str(ROOT), str(tmp_path), str(RECORD)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}"
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
 def test_rf_t_probe_cells_drc_lvs_match_committed_record() -> None:
     if not RECORD.is_file():
         pytest.skip("layout/rf_t/build/verification.json not present")
@@ -228,6 +372,7 @@ def test_rf_t_probe_cells_drc_lvs_match_committed_record() -> None:
     assert record["cells"]["clean"] == 252
     assert set(record["fault_controls"].values()) == {"mismatch"}
     assert record["native_open_pdks_klayout_drc"]["status"] in ("clean", "pcell_baseline")
+    require_rf_t_build()
     with tempfile.TemporaryDirectory() as td:
         proc = subprocess.run(
             [klt_python(), "-c", CELL_PROBE, str(ROOT), td, str(RECORD)],
