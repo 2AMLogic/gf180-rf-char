@@ -237,6 +237,18 @@ def parse_measurements(text: str) -> dict[str, float]:
     return found
 
 
+def first_fatal_diagnostic(text: str) -> str:
+    """The first fatal/error diagnostic line in ngspice output, stripped.
+
+    The empty string when there is none. :func:`run_point` (local) and
+    ``fleet.results`` (batch fleet) both grade a point on this one scan.
+    """
+    for line in text.splitlines():
+        if _ERROR_RE.match(line):
+            return line.strip()
+    return ""
+
+
 def _timeout_stream(data) -> str:
     """Normalize a TimeoutExpired stream (bytes, str or None) to text."""
     if data is None:
@@ -326,9 +338,7 @@ def run_point(
 
     measurements = parse_measurements(output)
     missing = [name for name in tb.measure if name not in measurements]
-    first_error = next(
-        (line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), ""
-    )
+    first_error = first_fatal_diagnostic(output)
     bad_exit = returncode not in ACCEPTED_EXIT_CODES
     # float() accepts overflow such as "1e999" -> inf; a nonfinite measurement
     # is never a result. Kept in `measurements` (and the raw log) for debugging.

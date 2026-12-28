@@ -43,6 +43,8 @@ def _load_generator():
 
 generate = _load_generator()
 from layout.toolchain_pin import KLT, check_klt_capabilities, run_klt  # noqa: E402, F401
+from layout.verify_common import drc_cell  # noqa: E402
+from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402
 
 DEVICE_CLASSES = {
     "cap_nmos_03v3_b": {"kind": "capacitor", "class": "cap_nmos_03v3_b"},
@@ -71,13 +73,7 @@ def check_determinism(cells_dir: Path) -> str:
 
 
 def check_drc(cells_dir: Path, manifest: dict) -> dict:
-    out = {}
-    for name in manifest["cells"]:
-        rep = run_klt(["drc", str(cells_dir / f"{name}.gds"), "--deck", "gf180mcu", "--top", name])
-        if rep["status"] != "clean" or rep["violation_count"] != 0:
-            raise AssertionError(f"{name} failed DRC: {rep.get('rule_counts')}")
-        out[name] = {"status": "clean", "violations": 0, "rules_checked": len(rep["coverage"]["rules_checked"]), "deck_hash": rep["provenance"]["deck"]["content_hash"]}
-    return out
+    return {name: drc_cell(cells_dir, name) for name in manifest["cells"]}
 
 
 def check_spirals(cells_dir: Path, manifest: dict) -> dict:
@@ -107,11 +103,9 @@ def check_spirals(cells_dir: Path, manifest: dict) -> dict:
 
 
 def lvs_request(gds: Path, spice: Path, top: str, pins: list[str], model: str) -> dict:
-    return {
-        "layout": {"file": str(gds), "top": top, "deck": "gf180mcu", "deck_options": {"metal_top": "11K"}, "declared_pins": pins},
-        "reference": {"netlist": str(spice), "top": top, "form": "subckt-call", "deck": "gf180mcu", "device_map": {model: DEVICE_CLASSES[model]}},
-        "options": {"flatten_layout": True, "flatten_reference": True, "combine_devices": True, "anchor_top_level_pins": True},
-    }
+    return shared_lvs_request(
+        gds, spice, top, pins, combine_devices=True, device_map={model: DEVICE_CLASSES[model]}
+    )
 
 
 def check_varcaps(cells_dir: Path, manifest: dict) -> dict:

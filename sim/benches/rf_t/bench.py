@@ -23,8 +23,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import math
-import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -117,11 +115,6 @@ GEOMETRIES: dict[str, tuple[tuple[float, float, int], ...]] = {
 
 def _num(value: float) -> str:
     return f"{value:g}".replace(".", "p")
-
-
-def geometry_tag(w: float, l: float, nf: int) -> str:
-    text = f"{l:.3f}".rstrip("0").rstrip(".").replace(".", "p")
-    return f"w{w:g}_l{text}_nf{nf}"
 
 
 # ---------------------------------------------------------------------------
@@ -282,17 +275,6 @@ def geometry_of(model: str, wf_m: float, l_m: float, m: int) -> tuple[float, flo
     """(W_f um, L um, nf) of a `corners.params` point."""
     f = fingers(model)
     return wf_m * 1e6 / f, l_m * 1e6, m * f
-
-
-def probe_request(bench: str, model: str) -> dict:
-    """A single-unit local variant (tt, 27 C, first geometry) for a debug probe."""
-    req = build_request(bench, model, corners=False, monte_carlo=False)
-    req["backend"] = "local"
-    req.pop("batch", None)
-    if "params" in req["corners"]:
-        req["corners"]["params"] = {k: v[:1] for k, v in req["corners"]["params"].items()}
-    req.pop("analysis_overrides", None)
-    return req
 
 
 def cbcm_measurements() -> list[dict]:
@@ -578,82 +560,5 @@ def plans() -> dict[str, tuple[str, str, bool, bool]]:
 # ---------------------------------------------------------------------------
 # Reduction
 # ---------------------------------------------------------------------------
-def _corner_key(corner: dict) -> tuple:
-    p = corner.get("params") or {}
-    return (
-        corner.get("process") or "typical",
-        corner.get("temperature_c"),
-        round((corner.get("supply_v") or {}).get("vdd", VDD), 3),
-        p.get("wf"),
-        p.get("l"),
-        p.get("m"),
-        corner.get("variant"),
-    )
-
-
-def measurements_by_point(report: dict) -> dict[tuple, dict[str, float]]:
-    out: dict[tuple, dict[str, float]] = {}
-    for corner in report.get("corners", []):
-        if corner.get("status") not in ("pass", "fail"):
-            continue
-        vals = {
-            m["name"]: m["value"]
-            for m in corner.get("measurements", [])
-            if m.get("value") is not None
-        }
-        key = _corner_key(corner) + ((corner.get("monte_carlo") or {}).get("sample_index"),)
-        out[key] = vals
-    return out
-
-
-def mc_sigma(report: dict, name: str) -> dict | None:
-    """Mismatch statistics of measurement `name` (pooled over the request's points)."""
-    samples = []
-    for corner in report.get("corners", []):
-        for m in corner.get("measurements", []):
-            if m["name"] == name and m.get("value") is not None:
-                samples.append(m["value"])
-    if len(samples) < 8:
-        return None
-    mean = statistics.fmean(samples)
-    sigma = statistics.stdev(samples)
-    return {"n": len(samples), "mean": mean, "sigma": sigma, "sigma_3": 3 * sigma}
-
-
-def summarize(values: list[float]) -> dict:
-    if not values:
-        return {"n": 0}
-    lo, hi = min(values), max(values)
-    mean = statistics.fmean(values)
-    return {
-        "n": len(values),
-        "min": lo,
-        "max": hi,
-        "mean": mean,
-        "spread_pct": (hi - lo) / abs(mean) * 100.0 if mean else None,
-    }
-
-
-def format_si(value: float | None, unit: str) -> str:
-    if value is None or (isinstance(value, float) and not math.isfinite(value)):
-        return "n/a"
-    prefixes = {
-        (1e-15): "f",
-        (1e-12): "p",
-        (1e-9): "n",
-        (1e-6): "u",
-        (1e-3): "m",
-        (1): "",
-        (1e3): "k",
-        (1e6): "M",
-        (1e9): "G",
-    }
-    a = abs(value) or 1
-    for scale, prefix in sorted(prefixes.items()):
-        if a < scale * 1000 or scale == 1e9:
-            return f"{value / scale:.4g} {prefix}{unit}"
-    return f"{value:g} {unit}"
-
-
 def started_utc() -> str:
     return dt.datetime.now(dt.UTC).isoformat()
