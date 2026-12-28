@@ -10,6 +10,25 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #98**: refactor(rf_char_mvp): draw the TSPC /2 stage with the shared logic-cell helpers
+- **PR #96**: refactor: hand the verifiers the first build's manifest from check_determinism
+- **PR #93**: refactor: build every verifier's LVS request with the shared lvs_request
+- **PR #92**: refactor(layout): share the CMOS rail and S/D contact drawing
+- **PR #88**: chore(layout): untrack the generated Slot B sub-cell files in build_slot_b/cells
+- **PR #89**: fix(layout): isolate RF-INFRA verification outputs during tests
+- **PR #86**: fix(layout): pin the RF-T klt build and hold CI and the verifiers to it
+- **PR #84**: feat(flow): route rf_sel_reg and bind layout and power evidence
+- **Issue #95** (closed): Draw the TSPC /2 divider stage with the shared logic-cell helpers
+- **Issue #94** (closed): Reuse the first build manifest in DEF-array and RF-INFRA verification
+- **Issue #91** (closed): Reuse the GF180 LVS request builder in the MVP, RF-T and RF-LC verifiers
+- **Issue #90** (closed): Share CMOS rail and contact drawing across the RF layout generators
+- **Issue #83** (closed): Untrack the generated Slot B sub-cell files in layout/rf_char_mvp/build_slot_b/cells
+- **Issue #87** (closed): test(rf_infra): running the suite rewrites the committed verification record
+- **Issue #85** (closed): RF-T probe test fails under the layout klt pin but passes under the CI pin
+- **Issue #78** (closed): Place and route rf_sel_reg and bind T1 items 2, 3, 4 and 11
+
 ### 2026-12-25
 
 - **PR #68**: fix(harness): bind pending fleet jobs to the decks they shipped
