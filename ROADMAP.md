@@ -7,13 +7,17 @@ driving toward one deliverable, the v1 structure list ratified in
 `RF-INFRA`, and the `DEF-*` defect arrays, each instrumented on die with its
 matched on-die reference so a packaged die is measured with digital and DC
 signals only (no probe station). Done means every structure has a generator
-that is `klt drc` clean and `klt lvs` matched, a bench record showing its
-readout is measurable, and a macro delivered under
+that is `klt drc` clean and `klt lvs` matched, a bench record reporting the
+range its readout qualifies, and a macro delivered under
 [`spec/0001` R6](spec/0001-rf-structure-list.md); after silicon, per-die raw
 sweeps and 95% Poisson upper bounds are published under
-[`measurements/`](measurements/README.md).
+[`measurements/`](measurements/README.md). Per
+[`spec/0001` R1](spec/0001-rf-structure-list.md), DUTs it declares
+expected-unqualifiable (below the CBCM or `K = 1` ring floor) or bias-limited
+stay in scope and are reported as unresolved or bias-limited, never as measured
+values.
 
-Status as of 2026-12-21, `main` @ `c7224c0`. This file orders the work. It is
+Status as of 2026-12-28, `main` @ `a6d8684`. This file orders the work. It is
 not evidence and not specification: the specification is [`spec/`](spec/README.md),
 the evidence of record is the committed reports under `layout/*/build*/`,
 `sim/benches/*/` and [`signoff/`](signoff/README.md), and `WORK_PLAN.md` is a
@@ -38,9 +42,10 @@ Done and evidenced on `main`:
   (#10) and the `DEF-*` arrays (#12; 13 arrays × 16 sections).
 - **Benches with append-only records** ([`sim/`](sim/README.md)): `rf_infra`,
   `rf_t` (first campaign), `rf_lc`, `def_arrays`.
-- **Selection register `rf_sel_reg`**: RTL, Icarus testbench, synthesis, and a
-  T1 signoff baseline that awards no tier, `T1: 1/11 items met`
-  ([`signoff/README.md`](signoff/README.md), #50).
+- **Selection register `rf_sel_reg`**: RTL, Icarus testbench, synthesis,
+  place-and-route, curated DRC, gate-level LVS and supply ERC. T1 signoff
+  credits items 1-4 and 11, `T1: 5/11 items met`, and awards no tier
+  ([`signoff/README.md`](signoff/README.md)).
 - **CI**: a fast pytest subset per PR and the full suite nightly (#47).
 
 Not done:
@@ -71,6 +76,10 @@ Not done:
   cap/resistor part is PR #14, parked (below). `sim/benches/rf_tl/` and
   `sim/benches/rf_sub/` have not been started, and #11 allows landing them as
   separate PRs.
+- **`rf_sel_reg` T1 items 5-10**: corner verification against a ratified spec
+  row, statistical evidence, post-layout functional rerun, characterization
+  report, testbench attestation and repo hygiene, as itemised in
+  [`signoff/README.md`](signoff/README.md#unresolved-checks).
 
 ## Next
 
@@ -85,9 +94,6 @@ Not done:
 
 - A later record citing the #3 simulations, so the estimates `0001` leaves
   proposed can become ratified bounds (`0001` preamble).
-- `rf_sel_reg` T1 items 2-11: place-and-route (`flow/request-par.json` still
-  carries `<!-- FILL -->` markers), DRC/LVS, a ratified spec row, STA and an
-  Icarus pin, as itemised in [`signoff/README.md`](signoff/README.md).
 - Post-silicon: the per-die dataset `0001` R6 specifies, under `measurements/`.
 - Readouts DR-0001 defers "beyond the 83-pin socket": 4-wire Kelvin for
   `RF-TL` and three `RF-R` flavors, and per-device switched `gm,sat`.
@@ -101,9 +107,6 @@ Not done:
   findings need a fresh campaign, not review fixes.
 - **PR #14** (`rf_cap_res`, #11): kept parked by operator ruling (2026-12-19)
   pending the split under Next.
-- **#27** two `verification/test_harness.py` tests fail on dispatch workers
-  whose installed PDK is not the revision `sim/toolchain.json` pins. The pin
-  stays; waiting on the worker-image fix tracked in `2AMLogic/2am#9581`.
 - **Final experiment selection and die count `N`** belong to
   `gf180-ws-run3#6`, and the frame, pad table, routing and precheck to
   `gf180-ws-run3#2` (`0001` R6 and "Not decided here").
@@ -121,8 +124,8 @@ which gives the reason for each:
 - Any structure that needs another project's custom cells, until that project
   supplies the layouts.
 - The both-side gate-contact split, the `RF-T-10V` `C_gd` / `C_gs` split,
-  `05v0` and `*_dss` FETs, BJTs and diodes, salicided and high-R poly
-  resistors, the stacked-metal line and 5-site replication.
+  `05v0` and `*_dss` FETs, BJTs and diodes, salicided (`_s`) and `2k`/`3k`
+  high-R poly resistors, the stacked-metal line and 5-site replication.
 
 Also ruled out by [CLAUDE.md](CLAUDE.md): any claim of model accuracy from a
 simulation, a structure without its on-die reference, relaxing a ratified row
@@ -135,4 +138,4 @@ without a decision record.
 2. Should DR-0001 and DR-0002 now go through ratification, and for DR-0002 which `L4` option (a, b or c) is intended? Both are `Status: proposed` while the layouts they describe are merged.
 3. For PR #24, which release route is intended, the swing-bias correction or the matched-branch reference attach, and is that work this repository should start now? No open issue tracks either.
 4. What should the README status block say: which `Design stage` token, and which committed area (v2 or Slot B) as `Area (measured, post-layout)`?
-5. Once #3 closes, what comes first: taking `rf_sel_reg` past T1 item 1, the rated-bias (`> 3.3 V`) follow-on that `0001` says needs its own decision record, or measurement preparation for packaged dies?
+5. Once #3 closes, what comes first: finishing `rf_sel_reg` T1 items 5-10, the rated-bias (`> 3.3 V`) follow-on that `0001` says needs its own decision record, or measurement preparation for packaged dies?
