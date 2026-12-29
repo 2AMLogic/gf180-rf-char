@@ -20,7 +20,8 @@ does not meet `sim/toolchain.json`, and exits `1` when the recorded grid does
 not pass. For single-point bring-up, `run-local` prints the backend reported
 by `klt sim`, the measurements and each failed limit. A failed check exits
 `1` even when ngspice completes. Batch records identify their worker and job
-from the collected report.
+from the collected report. Repeating `record` for the same accepted job and
+request returns the existing record and its electrical verdict.
 
 **No evidence records yet.** The 45-point grids have not run: the batch fleet
 refused every submit on 2026-12-29 (`batch_no_capacity`,
@@ -53,7 +54,10 @@ consideration. [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias
 Each supply shift uses its own loaded aggressor buffer. The bench checks its
 peak-to-peak output voltage relative to the buffer's local return over the
 current averaging window. The assumed minimum swing is 80% of that point's
-supply. The `detector` bench uses the baseline victim only.
+supply. Each victim and its aggressor-off twin must also draw at least
+1 µA on their respective readout buses over that window. This is a bench
+assumption for an active readout. An active pair can report zero coupling.
+The `detector` bench uses the baseline victim only.
 
 Assumed values (not PDK data) are the `.param` lines at the top of each netlist:
 injection capacitor, bus resistance and voltage, rail and common-return

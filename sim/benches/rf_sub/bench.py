@@ -26,13 +26,11 @@ if str(SIM_DIR) not in sys.path:
 
 from benches import klt_decks as kd  # noqa: E402
 from harness import cli, fleet, testbench, toolchain  # noqa: E402
-from harness.corners import PvtPoint, build_grid, resolve_corners  # noqa: E402
+from harness.corners import PvtPoint, build_grid, resolve_corners, supply_points  # noqa: E402
 
 REPO_ROOT = SIM_DIR.parent
 EXPERIMENTS = ("detector", "supply")
 
-TEMPERATURES_C = (-40.0, 27.0, 125.0)
-SUPPLIES_V = (2.97, 3.3, 3.63)
 TIMEOUT_S = 70.0
 
 
@@ -45,7 +43,9 @@ def plan(experiment: str, point: tuple[str, float, float] | None = None):
         points = [PvtPoint(resolve_corners([point[0]])[0], point[1], point[2])]
     else:
         points = build_grid(
-            resolve_corners(tb.corners), list(TEMPERATURES_C), list(SUPPLIES_V)
+            resolve_corners(tb.corners),
+            tb.temperatures_c,
+            supply_points(tb.nominal_supply_v, tb.supply_tolerance),
         )
     return tb, pdk, [kd.Unit(p, fleet.portable_deck(tb, pdk, p)) for p in points]
 
@@ -67,7 +67,7 @@ def record(run, tb, pdk, points) -> int:
     )
     tb = replace(tb, evidence=replace(tb.evidence, fleet=identity))
     out = kd.record(run, tb, pdk, points, repo_root=REPO_ROOT)
-    print(f"wrote record {out['record_id']}: {out['status']}")
+    print(f"record {out['record_id']}: {out['status']}")
     return 0 if out["status"] == "pass" else 1
 
 
@@ -81,12 +81,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
     args = parser.parse_args(argv)
+    if args.point is not None and args.action != "run-local":
+        parser.error("--point is only supported by run-local")
     point = None
     if args.action == "run-local":
-        if not args.point:
+        try:
+            name, temp, vdd = (args.point or "").split(":")
+            point = (name, float(temp), float(vdd))
+        except ValueError:
             parser.error("run-local needs --point corner:temp_c:vdd")
-        name, temp, vdd = args.point.split(":")
-        point = (name, float(temp), float(vdd))
     try:
         build = HERE / args.experiment / "_build"
         root = build / "fleet"

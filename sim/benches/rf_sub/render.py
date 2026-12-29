@@ -38,6 +38,9 @@ CAL_CHECK_TONES = (3, 4)
 #: Minimum peak-to-peak swing as a fraction of the applied supply. A bench
 #: assumption for accepting a loaded aggressor as active during the readout.
 MIN_DRIVE_SWING_FRAC = 0.8
+#: Minimum average bus current for each enabled victim, including its
+#: aggressor-off twin. Use the same operating-current floor as the detector.
+MIN_VICTIM_CURRENT_A = 1e-6
 
 #: Averaging window: 100 ns holds whole periods of every tone; the detector
 #: nodes settle in about 1 ns and the rails in a few ns.
@@ -292,7 +295,7 @@ def detector_manifest(tags: list[str]) -> dict:
         ]
     for f in FREQS_MHZ:
         measure[f"i0_{f}"] = current(f"d{f}_0")
-        checks[f"i0_{f}"] = {"min": 1e-6}
+        checks[f"i0_{f}"] = {"min": MIN_VICTIM_CURRENT_A}
         for k in range(1, len(INJECT_V)):
             tag = f"d{f}_{k}"
             measure[f"amp_{f}_{k}"] = amplitude(f"v(vc_{tag})")
@@ -357,6 +360,10 @@ def supply_manifest(tags: list[str]) -> dict:
             on, off = f"s{f}_{key}_on", f"s{f}_{key}_off"
             gnd = f"v(vss_{on})" if route == "shr" else f"v(gnd_{on})"
             measure[f"sup_di_{key}_{f}"] = f"{current(on)} - {current(off)}"
+            for state, tag in (("on", on), ("off", off)):
+                bus_current = f"victim_i_{state}_{key}_{f}"
+                measure[bus_current] = current(tag)
+                checks[bus_current] = {"min": MIN_VICTIM_CURRENT_A}
             measure[f"sup_vgs_amp_{key}_{f}"] = amplitude(f"v(vc_{on})-{gnd}")
             measure[f"rail_amp_{key}_{f}"] = amplitude(f"v(vss_{on})")
             # Each shift has its own loaded buffer. Measure its output against
@@ -379,7 +386,9 @@ def supply_manifest(tags: list[str]) -> dict:
         "The DC detector shift caused by supply/return coupling alone, for the "
         "assumed rail and well impedances, is evaluated at every PVT point with the "
         f"loaded aggressor output swinging at least {MIN_DRIVE_SWING_FRAC:.0%} of the point's V_DD. "
-        "The baseline and as-built isolated victim shifts are reported without a current limit. "
+        f"Each victim and its aggressor-off reference must draw at least "
+        f"{MIN_VICTIM_CURRENT_A * 1e6:g} µA on their selected readout buses. "
+        "The current difference has no minimum. "
         "The as-built victim ties its LVPWELL to the return and its deep n-well to decoupled V_DD. Qualification "
         "of the ratified RF-SUB well bias remains open under proposed DR-0004. "
         "Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
@@ -400,6 +409,7 @@ def supply_manifest(tags: list[str]) -> dict:
         "sup_di_<route>_<f> is detector current with the aggressor buffer switching minus static, with no substrate path (shr: shared return, sep: separated returns sharing a bond).",
         "sup_di_<route>_iso_<f> is the shift for the as-built isolated victim. well_amp_<route>_<f> is half the peak-to-peak ripple on its deep n-well bias (shr: the aggressor's rail, sep: its own feed).",
         f"drive_swing_frac_<route>[_iso]_<f> is the loaded buffer output swing (peak-to-peak relative to its local return) divided by the applied V_DD. The {MIN_DRIVE_SWING_FRAC:g} minimum is a bench assumption.",
+        f"victim_i_<on|off>_<route>[_iso]_<f> is the average bus current of the selected victim with the aggressor switching or static. The {MIN_VICTIM_CURRENT_A * 1e6:g} µA floor on each bus is a bench assumption for an active readout.",
         "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
         "The rail values are assumptions; a different package or PDN changes the result.",
     ]
