@@ -47,6 +47,11 @@ def plan(experiment: str, point: tuple[str, float, float] | None = None):
     """The testbench and its units. Corners are the harness's own selection, so
     `python3 -m harness.cli run` composes the same models."""
     tb = testbench.load(HERE / experiment)
+    if tb.evidence.monte_carlo is not None:
+        raise ValueError(
+            "RF-SUB plans one deck per PVT point. Use harness.cli run --backend klt "
+            "for evidence.monte_carlo campaigns."
+        )
     pdk = kd.resolve_pdk()
     if point:
         [corner] = with_families(resolve_corners([point[0]]), tb.model_families)
@@ -86,7 +91,7 @@ def record(run, tb, pdk, points, subset_reason: str = "") -> int:
         run, tb, pdk, points, repo_root=REPO_ROOT, subset_reason=subset_reason.strip()
     )
     print(f"record {out['record_id']}: {out['status']}")
-    return 0 if out["status"] == "pass" else 1
+    return 0 if out["status"] in cli.PASSING_STATUSES else 1
 
 
 def main(argv: list[str] | None = None) -> int:

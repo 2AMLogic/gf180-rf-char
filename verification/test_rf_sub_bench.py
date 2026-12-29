@@ -71,6 +71,9 @@ def test_every_supply_copy_has_its_aggressor_off_twin() -> None:
     for copy in on:
         freq, route_victim = copy[1:].split("_", 1)
         assert f"drive_swing_frac_{route_victim}_{freq}" in tb.checks
+        contact = f"contact_min_v_{route_victim}_{freq}"
+        assert tb.measure[contact] == f"vecmin(v(ag_{copy}_on)-v(vss_{copy}_on))"
+        assert tb.checks[contact]["min"] > 0
         for state in ("on", "off"):
             key = f"victim_i_{state}_{route_victim}_{freq}"
             assert f"q_{copy}_{state}" in tb.measure[key]
@@ -188,6 +191,33 @@ def test_disabled_supply_copy_fails_its_own_swing_check(
     assert "drive_swing_frac_sep_iso_200 min=" in failures[0]
 
 
+def test_forward_biased_contact_fails_despite_full_buffer_swing(
+    local_bench_dir: Path, monkeypatch, capsys
+) -> None:
+    monkeypatch.setattr(render, "FREQS_MHZ", (500,))
+    files = render.render("supply")
+    for state in ("on", "off"):
+        tag = f"s500_shr_{state}"
+        resistor = f"Xrag_{tag} ag_{tag} vdd_{tag} "
+        assert resistor in files["rf_sub.spice"]
+        files["rf_sub.spice"] = files["rf_sub.spice"].replace(
+            resistor, f"Xrag_{tag} ag_{tag} vss_{tag} "
+        )
+    dest = local_bench_dir / "supply" / "testbench"
+    dest.mkdir(parents=True)
+    for name, contents in files.items():
+        (dest / name).write_text(contents)
+
+    assert bench.main(["run-local", "supply", "--point", "tt:27:3.3"]) == 1
+    failures = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("FAIL:")
+    ]
+    assert len(failures) == 1
+    assert "contact_min_v_shr_500 min=" in failures[0]
+
+
 @pytest.mark.parametrize("state", ("on", "off"))
 def test_disabled_supply_victim_fails_its_own_bus_current_check(
     local_bench_dir: Path, monkeypatch, capsys, state: str
@@ -297,7 +327,12 @@ def test_record_checks_the_worker_and_reports_a_failed_grid(
 
 
 def _stub_fleet(
-    tmp_path: Path, monkeypatch, ratio: float, **manifest_overrides
+    tmp_path: Path,
+    monkeypatch,
+    ratio: float,
+    *,
+    evidence: dict | None = None,
+    **manifest_overrides,
 ) -> tuple[Path, str, list]:
     """A one-measurement detector bench whose fleet is a stub answering `ratio`.
     Returns the experiment directory, the check's name and the klt calls."""
@@ -312,6 +347,8 @@ def _stub_fleet(
         analyses=["op"], measure={key: str(ratio)}, checks={key: manifest["checks"][key]}
     )
     manifest.update(manifest_overrides)
+    if evidence:
+        manifest["evidence"].update(evidence)
     (dest / "tb.json").write_text(json.dumps(manifest))
 
     pinned = toolchain.load_pins(SIM)["pdk_version"]
@@ -391,6 +428,49 @@ def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
     assert bench.main(["submit", "detector"]) == bench.main(["attach", "detector"]) == 0
     assert bench.main(["record", "detector"]) == status
     assert len(list((experiment / "records").glob("*.md"))) == 2
+
+
+def test_family_runner_rejects_seeded_campaign_before_submit_or_record(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    campaign = {
+        "n": 4,
+        "controls": 2,
+        "seed": 1,
+        "vary": "mismatch",
+        "convention": "four mismatch samples and two controls",
+    }
+    experiment, _, calls = _stub_fleet(
+        tmp_path,
+        monkeypatch,
+        1.0,
+        temperatures_c=[27],
+        supply_tolerance=0,
+        corners=["tt"],
+        evidence={"monte_carlo": campaign},
+    )
+    for action in ("submit", "record"):
+        assert bench.main([action, "detector", "--subset-reason", "bring-up"]) == 2
+        assert "evidence.monte_carlo" in capsys.readouterr().err
+    assert not calls
+    assert not (experiment / "records").exists()
+
+
+def test_successful_characterization_returns_zero(tmp_path: Path, monkeypatch) -> None:
+    experiment, _, _ = _stub_fleet(
+        tmp_path,
+        monkeypatch,
+        1.0,
+        temperatures_c=[27],
+        supply_tolerance=0,
+        corners=["tt"],
+        evidence={"record_kind": "characterization", "data_provenance": "simulated"},
+    )
+    assert bench.main(["submit", "detector", "--subset-reason", "bring-up"]) == 0
+    assert bench.main(["attach", "detector"]) == 0
+    assert bench.main(["record", "detector"]) == 0
+    [record] = (experiment / "records").glob("*.md")
+    assert "**Status**: characterized" in record.read_text()
 
 
 def test_subset_matrix_needs_a_justification_that_the_record_keeps(

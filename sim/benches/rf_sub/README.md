@@ -26,6 +26,10 @@ mandated PVT matrix is refused at `submit` and `record` unless
 `--subset-reason` justifies it; the reason given at `submit` is kept with the job
 and written into the record.
 
+The family runner accepts one deck per PVT point. For manifests declaring
+`evidence.monte_carlo`, use the shared harness with `run --backend klt` to
+plan seeded samples and controls.
+
 **No evidence records yet.** The 45-point grids have not run: the batch fleet
 refused every submit on 2026-12-29 (`batch_no_capacity`,
 `batch_concurrency_cap`). The claims in each `tb.json` are untested over PVT.
@@ -57,7 +61,9 @@ consideration. [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias
 Each supply shift uses its own loaded aggressor buffer. The bench checks its
 peak-to-peak output voltage relative to the buffer's local return over the
 current averaging window. The assumed minimum swing is 80% of that point's
-supply. Each victim and its aggressor-off twin must also draw at least
+supply. Each driven contact must stay above its own aggressor return over
+that window. The bench records the minimum difference and applies a 1 µV
+floor to exclude zero bias. Each victim and its aggressor-off twin must also draw at least
 1 µA on their respective readout buses over that window. This is a bench
 assumption for an active readout. An active pair can report zero coupling.
 The `detector` bench uses the baseline victim only.

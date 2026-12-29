@@ -373,6 +373,11 @@ def supply_manifest(tags: list[str]) -> dict:
             swing = f"drive_swing_frac_{key}_{f}"
             measure[swing] = f"(vecmax({drive})-vecmin({drive}))/v(vdd)[0]"
             checks[swing] = {"min": MIN_DRIVE_SWING_FRAC}
+            # The contact diode's anode follows the aggressor return even
+            # when the victim has a separate return. Check every sampled step.
+            contact = f"contact_min_v_{key}_{f}"
+            measure[contact] = f"vecmin(v(ag_{on})-v(vss_{on}))"
+            checks[contact] = {"min": 1e-6}  # inclusive limit, require positive bias
             if victim:
                 bias = f"v(vdd_{on})" if route == "shr" else f"v(vw_{on})"
                 measure[f"well_amp_{route}_{f}"] = amplitude(f"{bias}-{gnd}")
@@ -387,6 +392,7 @@ def supply_manifest(tags: list[str]) -> dict:
         "The DC detector shift caused by supply/return coupling alone, for the "
         "assumed rail and well impedances, is evaluated at every PVT point with the "
         f"loaded aggressor output swinging at least {MIN_DRIVE_SWING_FRAC:.0%} of the point's V_DD. "
+        "Each driven aggressor contact must remain reverse-biased throughout the averaging window. "
         f"Each victim and its aggressor-off reference must draw at least "
         f"{MIN_VICTIM_CURRENT_A * 1e6:g} µA on their selected readout buses. "
         "The current difference has no minimum. "
@@ -409,6 +415,7 @@ def supply_manifest(tags: list[str]) -> dict:
     m["evidence"]["notes"] = [
         "sup_di_<route>_<f> is detector current with the aggressor buffer switching minus static, with no substrate path (shr: shared return, sep: separated returns sharing a bond).",
         "sup_di_<route>_iso_<f> is the shift for the as-built isolated victim. well_amp_<route>_<f> is half the peak-to-peak ripple on its deep n-well bias (shr: the aggressor's rail, sep: its own feed).",
+        "contact_min_v_<route>[_iso]_<f> is the minimum driven contact voltage relative to the aggressor's local return. The inclusive 1 µV floor excludes zero bias.",
         f"drive_swing_frac_<route>[_iso]_<f> is the loaded buffer output swing (peak-to-peak relative to its local return) divided by the applied V_DD. The {MIN_DRIVE_SWING_FRAC:g} minimum is a bench assumption.",
         f"victim_i_<on|off>_<route>[_iso]_<f> is the average bus current of the selected victim with the aggressor switching or static. The {MIN_VICTIM_CURRENT_A * 1e6:g} µA floor on each bus is a bench assumption for an active readout.",
         "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
