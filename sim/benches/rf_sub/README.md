@@ -13,8 +13,17 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `supply` | How large is the DC shift from supply/return current alone, with no substrate path? | aggressor-off copy on identical rails |
 
 Testbenches are written by `render.py`; runs go through `bench.py`
-(`klt sim` batch fleet, `--wait-for-capacity 600`). Evidence records are under
-`<bench>/records/`.
+(`klt sim` batch fleet, `--wait-for-capacity 600`).
+
+**No evidence records yet.** The 45-point grids have not run: the batch fleet
+refused every submit on 2026-12-29 (`batch_no_capacity`,
+`batch_concurrency_cap`). The claims in each `tb.json` are untested over PVT.
+To record them:
+
+```sh
+python3 sim/benches/rf_sub/bench.py submit detector   # then status, attach, record
+python3 sim/benches/rf_sub/bench.py submit supply
+```
 
 ## Circuit
 
@@ -38,3 +47,23 @@ solver. At `20 ps` Gear the shared-return shift at `500 MHz` read `113 nA`;
 trapezoidal setting reads `12 nA` (single local corner, `tt` `27 °C` `3.3 V`).
 Treat `supply` shifts as resolved to about `±5 nA`. This convergence check was
 not repeated at other corners.
+
+## Single-corner bring-up (not evidence)
+
+One local debug corner (`tt`, `27 °C`, `3.3 V`), for orientation only:
+
+| Quantity | 100 MHz | 200 MHz | 500 MHz |
+|---|---|---|---|
+| Smallest injected tone at the gate (mV) | 1.5 | 2.7 | 4.3 |
+| Bus current shift for that tone (nA) | 1.7 | 5.5 | 14 |
+| Calibrator level at the gate (V) | 0.96 | 0.87 | 0.67 |
+| Calibrator bus current shift (µA) | 103 | 172 | 212 |
+| Supply-only shift, shared return (nA) | 2 | 5 | 12 |
+
+The detector's baseline current is `31.6 µA`.
+
+**Open design point.** The calibrator puts `0.7–1 V` on the detector gate, far
+above the tones the transfer sweep covers (up to about `150 mV`), and moves the
+bus current by several times its baseline. A gain calibration at that level
+says little about the small-signal response. Sizing the injection down belongs
+with the `rf_sub` cell.
