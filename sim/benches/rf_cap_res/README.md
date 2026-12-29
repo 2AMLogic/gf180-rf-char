@@ -12,6 +12,7 @@ check measurability, never model accuracy.
 | `rf_m` | `cap_mim_2f0_m4m5_noshield` `10×10` and `25×25 µm` | one matched no-DUT branch | [PASS](rf_m/records/20261207-235416-cf74021.md) |
 | `rf_s` | `cap_nmos_03v3` / `cap_nmos_06v0` `10×10` and `25×25 µm`, bottom plates on the `V_b` MIM bank | no-DUT branch per oxide, an ideal-bias copy of the largest DUT | [PASS](rf_s/records/20261207-235821-9952f70.md) |
 | `rf_r` | `npolyf_u`, `ppolyf_u`, `ppolyf_u_1k`, `nplus_u`, `pplus_u` 8×43 µm (~1 kΩ each) | no-DUT branch; 100 µA 4-terminal Kelvin copy | [PASS](rf_r/records/20261208-011257-076322f.md); supersedes the [FAIL](rf_r/records/20261207-234853-952bf2b.md) at `pplus_u` 6×32 µm, whose head fraction was read at `tnom` |
+| `rf_r_heads` | the five resistors' 100 µA Kelvin copies under `res_statistical` | the Kelvin bus short (on die) | [FAIL](rf_r_heads/records/20261229-032020-067d1b4.md) |
 | `cbcm_floor` | the blank-vs-blank CBCM pair every family is read against | itself | [PASS](cbcm_floor/records/20261208-012003-bff1a21.md) |
 
 The restated charge-averaged values, the two results that the ratified rows do
@@ -80,7 +81,7 @@ python3 sim/benches/rf_cap_res/bench.py attach rf_m       # collect into _build/
 python3 sim/benches/rf_cap_res/bench.py record rf_m       # append the evidence record
 python3 sim/benches/rf_cap_res/bench.py run-local rf_m --point tt:27:3.3   # one-unit probe only
 python3 sim/benches/rf_cap_res/bench.py submit rf_s --corners tt_mosss_mimff,ff_mosss_mimff,ss_mosss_mimff   # RF-S cross-corner, 27 units
-python3 sim/benches/rf_cap_res/bench.py submit rf_r_heads   # RF-R head share over res_statistical (no record yet)
+python3 sim/benches/rf_cap_res/bench.py submit rf_r_heads   # RF-R head share over res_statistical
 ```
 
 `submit` freezes digests of the manifest, netlist, decks and staged files;
@@ -110,7 +111,8 @@ an earlier one by citing it, never by editing it.
 | `RF-S` `δ_Vb`, tied MOSCAP/MIM skews | `0.82%` maximum (`nmos03_25x25`). Ripple agrees with the charge count within 3%, with readout shortfall `≤ 0.97%`. One local probe at `moscap_ss` × `mimcap_ff` (MOS `ss`, 125 °C, 3.63 V, [log](rf_s/probes/20261229-ss_mosss_mimff_125c_3.63v.log)) reads `0.988%`; the `≤ 1%` ripple bound is unresolved over the rest of that cross-corner. |
 | `RF-R` `C̄` | `106`, `99`, `108 fF` (poly `C_sub`); `426 fF`, `243 fF` (`C_eff`, junction law cited in 0004) |
 | `RF-R` `R` Kelvin | `934`, `988`, `1004`, `943`, `1017 Ω`; heads `0.43–1.24%` typical |
-| `RF-R` `pplus_u` heads, deterministic resistor corners | `0.76–1.90%` at `8×43 µm` (previously `2.53%` at `6×32 µm`, `ff`, `−40 °C`). The `< 2%` bound holds on this grid. Resistor process spread remains unresolved because the grid excludes `res_statistical` (0004, decision C). |
+| `RF-R` `pplus_u` heads, deterministic resistor corners | `0.76–1.90%` at `8×43 µm` (previously `2.53%` at `6×32 µm`, `ff`, `−40 °C`). The `< 2%` bound holds on this grid. |
+| `RF-R` `pplus_u` heads, `res_statistical` (256 draws each at −40 and 27 °C, 3.30 V) | **FAIL**: `≥ 2%` in 6 of 256 draws at −40 °C (maximum `2.12%`); none at 27 °C (maximum `1.75%`) ([record](rf_r_heads/records/20261229-032020-067d1b4.md), 0004 decision C). |
 | CBCM `3σ_mismatch` | `8–42 aF` per corner, 128 seeds; mismatch-off controls agree to `0 aF` |
 | DUT-vs-reference injection offset | `+0.5 … +5.3 fF` systematic at tt/27 °C (`cbc_err` `−2.8% … +4.4%` over PVT). The smallest DUT is `RF-R` `ppolyf_u` at `98.9 fF` |
 

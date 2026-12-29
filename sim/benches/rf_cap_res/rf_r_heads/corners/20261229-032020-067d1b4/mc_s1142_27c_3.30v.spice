@@ -1,0 +1,54 @@
+* seeded wrapper (sim/benches/klt_decks.py), seed 1142
+* the circuit is sourced after setseed, so model mismatch follows this seed
+
+.control
+setseed 1142
+source mc_s1142_27c_3.30v.dut.cir
+set numdgt=10
+set noaskquit
+set num_threads=1
+  op
+  let rk_npolyf = v(k1_npolyf)/i(vk_npolyf)
+  set r_npolyf = $&rk_npolyf
+  let rh_npolyf = 1 - (v(xk_npolyf.11) - v(xk_npolyf.21))/v(k1_npolyf)
+  set head_npolyf = $&rh_npolyf
+  let rk_ppolyf = v(k1_ppolyf)/i(vk_ppolyf)
+  set r_ppolyf = $&rk_ppolyf
+  let rh_ppolyf = 1 - (v(xk_ppolyf.11) - v(xk_ppolyf.21))/v(k1_ppolyf)
+  set head_ppolyf = $&rh_ppolyf
+  let rk_ppolyf1k = v(k1_ppolyf1k)/i(vk_ppolyf1k)
+  set r_ppolyf1k = $&rk_ppolyf1k
+  let rh_ppolyf1k = 1 - (v(xk_ppolyf1k.11) - v(xk_ppolyf1k.21))/v(k1_ppolyf1k)
+  set head_ppolyf1k = $&rh_ppolyf1k
+  let rk_nplusu = v(k1_nplusu)/i(vk_nplusu)
+  set r_nplusu = $&rk_nplusu
+  let rh_nplusu = 1 - (v(xk_nplusu.11) - v(xk_nplusu.21))/v(k1_nplusu)
+  set head_nplusu = $&rh_nplusu
+  let rk_pplusu = v(k1_pplusu)/i(vk_pplusu)
+  set r_pplusu = $&rk_pplusu
+  let rh_pplusu = 1 - (v(xk_pplusu.11) - v(xk_pplusu.21))/v(k1_pplusu)
+  set head_pplusu = $&rh_pplusu
+  let m_vdd = v(vddc)[0]
+  let m_r_kelvin_npolyf = $r_npolyf
+  let m_head_frac_npolyf = $head_npolyf
+  let m_r_kelvin_ppolyf = $r_ppolyf
+  let m_head_frac_ppolyf = $head_ppolyf
+  let m_r_kelvin_ppolyf1k = $r_ppolyf1k
+  let m_head_frac_ppolyf1k = $head_ppolyf1k
+  let m_r_kelvin_nplusu = $r_nplusu
+  let m_head_frac_nplusu = $head_nplusu
+  let m_r_kelvin_pplusu = $r_pplusu
+  let m_head_frac_pplusu = $head_pplusu
+  print m_vdd
+  print m_r_kelvin_npolyf
+  print m_head_frac_npolyf
+  print m_r_kelvin_ppolyf
+  print m_head_frac_ppolyf
+  print m_r_kelvin_ppolyf1k
+  print m_head_frac_ppolyf1k
+  print m_r_kelvin_nplusu
+  print m_head_frac_nplusu
+  print m_r_kelvin_pplusu
+  print m_head_frac_pplusu
+.endc
+.end
