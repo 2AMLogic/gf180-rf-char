@@ -89,7 +89,7 @@ def test_every_supply_copy_has_its_aggressor_off_twin() -> None:
 def test_supply_record_states_its_solver_sensitivity() -> None:
     # Notes reach the evidence record; the README does not.
     notes = " ".join(testbench.load(BENCH_DIR / "supply").evidence.notes)
-    for stated in ("13.56 nA", "12.58 nA", "5 ps trapezoidal", "2 ps Gear"):
+    for stated in ("14.55 nA", "13.37 nA", "5 ps trapezoidal", "2 ps Gear"):
         assert stated in notes
     assert "other corners are open" in notes
 

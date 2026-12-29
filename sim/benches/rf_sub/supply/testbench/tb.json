@@ -353,8 +353,9 @@
       "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
       "The aggressor is a clock-driven four-finger buffer loaded by the contact and its coupling capacitor. The macro ring, divider and pair decoders are omitted. The shifts apply only to this buffer, load and rail network.",
       "The rail values are assumptions; a different package or PDN changes the result.",
+      "The calibrator divider's drive is held static low here. The current it draws when driven is not in these shifts.",
       "below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed 10 nA readout resolution and 0 above it. 0 does not mean the simulated value is numerically converged.",
-      "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting (reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-6) differed by up to 13.56 nA in sup_di (500 MHz baseline, shared return; 12.58 nA for the isolated victim there), more than the readout resolution. Read sup_di and below_res within that spread. It was compared at this one corner only; the other corners are open."
+      "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting (reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-6) differed by up to 14.55 nA in sup_di (500 MHz baseline, shared return; 13.37 nA for the isolated victim there), more than the readout resolution. Read sup_di and below_res within that spread. It was compared at this one corner only; the other corners are open."
     ],
     "question": "How large is the RF-SUB detector's DC shift from supply/return coupling alone while the aggressor switches?",
     "on_die_reference": "aggressor-off baseline (same detector and rails, buffer input static)"
