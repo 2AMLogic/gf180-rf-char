@@ -32,7 +32,8 @@ plan seeded samples and controls.
 
 **No evidence records yet.** The 45-point grids have not run: the batch fleet
 refused every submit on 2026-12-29 (`batch_no_capacity`,
-`batch_concurrency_cap`). The claims in each `tb.json` are untested over PVT.
+`batch_concurrency_cap`), including the attempts made after the calibrator
+divider was added. The claims in each `tb.json` are untested over PVT.
 To record them:
 
 ```sh
