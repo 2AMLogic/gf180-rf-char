@@ -339,11 +339,12 @@
       "drive_swing_frac_<route>[_iso]_<f> is the loaded buffer output swing (peak-to-peak relative to its local return) divided by the applied V_DD. The 0.8 minimum is a bench assumption.",
       "victim_i_<on|off>_<route>[_iso]_<f> is the average bus current of the selected victim with the aggressor switching or static. The 1 \u00b5A floor on each bus is a bench assumption for an active readout.",
       "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
+      "The aggressor is a clock-driven four-finger buffer loaded by the contact and its coupling capacitor. The macro ring, divider and pair decoders are omitted. The shifts apply only to this buffer, load and rail network.",
       "The rail values are assumptions; a different package or PDN changes the result."
     ],
     "question": "How large is the RF-SUB detector's DC shift from supply/return coupling alone while the aggressor switches?",
     "on_die_reference": "aggressor-off baseline (same detector and rails, buffer input static)"
   },
   "description": "RF-SUB: DC shift of the victim detector from the aggressor's supply/return current alone (no substrate path), shared and separated returns, baseline and as-built isolated victims.",
-  "claim": "The DC detector shift caused by supply/return coupling alone, for the assumed rail and well impedances, is evaluated at every PVT point with the loaded aggressor output swinging at least 80% of the point's V_DD. Each driven aggressor contact must remain reverse-biased throughout the averaging window. Each victim and its aggressor-off reference must draw at least 1 \u00b5A on their selected readout buses. The current difference has no minimum. The as-built victim ties its LVPWELL to the return and its deep n-well to decoupled V_DD. Qualification of the ratified RF-SUB well bias remains open under proposed DR-0004. Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
+  "claim": "The DC detector shift caused by supply/return coupling alone, for the simulated buffer and load and the assumed rail and well impedances, is evaluated at every PVT point with the loaded aggressor output swinging at least 80% of the point's V_DD. Each driven aggressor contact must remain reverse-biased throughout the averaging window. Each victim and its aggressor-off reference must draw at least 1 \u00b5A on their selected readout buses. The current difference has no minimum. The as-built victim ties its LVPWELL to the return and its deep n-well to decoupled V_DD. Qualification of the ratified RF-SUB well bias remains open under proposed DR-0004. Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
 }

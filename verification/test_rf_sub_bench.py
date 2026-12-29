@@ -13,6 +13,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
+from itertools import product
 from pathlib import Path
 from threading import Barrier
 from types import SimpleNamespace
@@ -84,7 +85,7 @@ def test_every_supply_copy_has_its_aggressor_off_twin() -> None:
 def test_isolated_supply_evidence_identifies_the_as_built_ties() -> None:
     tb = testbench.load(BENCH_DIR / "supply")
     fragment = tb.captured_netlist().decode()
-    assert "Rpw pw gnd {r_pw}" in fragment
+    assert "Rpw pw victim_return {r_pw}" in fragment
     assert "Rdnw vwell dnw {r_dnw}" in fragment
     bias = tb.evidence.extra["Isolated victim bias"]
     assert (
@@ -152,11 +153,43 @@ def test_shared_harness_corner_selection_loads_every_model(
     """`harness.cli run` takes its corners from the manifest; an `op` of the
     whole netlist fails unless those sections define every device (diodes too)."""
     tb = testbench.load(BENCH_DIR / experiment)
-    tb = replace(tb, analyses=("op",), measure={"rail": "v(vdd)"}, checks={})
+    analyses = ("listing e", "op") if experiment == "supply" else ("op",)
+    tb = replace(tb, analyses=analyses, measure={"rail": "v(vdd)"}, checks={})
     corners = with_families(resolve_corners(tb.corners), tb.model_families)
     point = PvtPoint(corners[0], 27.0, 3.3)
     result = runner.run_point(tb, local_pdk, point, tmp_path, timeout_s=600)
     assert result.status == "ok", result.message
+    if experiment == "supply":
+        assert result.log_path is not None
+        _check_expanded_victim_returns(result.log_path.read_text())
+
+
+def _check_expanded_victim_returns(log: str) -> None:
+    """ngspice aliases a formal pin named gnd to node 0 even inside a subcircuit."""
+    devices = {}
+    for line in log.splitlines():
+        if match := re.match(r"\s*\d+\s*:\s+([mdrc]\.xs\S+)\s+(.+)", line):
+            devices[match[1]] = match[2].split()
+
+    for freq, route, victim, state in product(
+        render.FREQS_MHZ, ("shr", "sep"), ("", "_iso"), ("on", "off")
+    ):
+        tag = f"s{freq}_{route}{victim}_{state}"
+        inst = f"x{tag}"
+        ret = f"vss_{tag}" if route == "shr" else f"gnd_{tag}"
+        for finger in (0, 1):
+            detector = devices[f"m.{inst}.xmdet{finger}.m0"]
+            assert detector[2:4] == [ret, ret], tag
+            assert devices[f"m.{inst}.xmcal{finger}.m0"][3] == ret, tag
+            assert devices[f"m.{inst}.xmsel{finger}.m0"][3] == ret, tag
+        assert devices[f"c.{inst}.xrvb.c1"][1] == ret, tag
+        if victim:
+            bias = f"vdd_{tag}" if route == "shr" else f"vw_{tag}"
+            assert devices[f"r.{inst}.rpw"][:2] == [f"{inst}.pw", ret]
+            assert devices[f"r.{inst}.rdnw"][:2] == [bias, f"{inst}.dnw"]
+            assert devices[f"d.{inst}.ddnw"][:2] == [ret, f"{inst}.dnw"]
+        else:
+            assert devices[f"d.{inst}.dn"][0] == ret, tag
 
 
 @pytest.fixture

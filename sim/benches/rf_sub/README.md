@@ -58,8 +58,19 @@ to decoupled `V_DD`. Qualification of that bias remains open. The proposed
 decision record documents the DC operating points and the row change under
 consideration. [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
 
-Each supply shift uses its own loaded aggressor buffer. The bench checks its
-peak-to-peak output voltage relative to the buffer's local return over the
+Both victim subcircuits use the formal pin `victim_return` because ngspice
+maps `gnd` to global node `0` even inside a subcircuit. The detector sources,
+transistor bodies, bias resistor and bus filter follow the same local return.
+The shared route uses the aggressor's `vss_*` node. The separated route uses
+`gnd_*` through its own rail impedance to the common bond.
+
+Each supply shift uses its own four-finger buffer driven by an ideal clock.
+The load is the AC coupling capacitor, biased contact and local rail network.
+The macro's ring stages, divider and pair decoders can change the switching
+current on those rails. The shifts below apply only to the simulated buffer and
+load. A bound for the macro requires the full switching path.
+
+The bench checks the buffer's peak-to-peak output voltage relative to its local return over the
 current averaging window. The assumed minimum swing is 80% of that point's
 supply. Each driven contact must stay above its own aggressor return over
 that window. The bench records the minimum difference and applies a 1 µV
@@ -75,12 +86,12 @@ difference.
 
 ## Solver settings
 
-`supply` differences two ringing waveforms, and its result depends on the
-solver. At `tt`, `27 °C`, `3.3 V`, the largest difference across all twelve
-shifts between the committed `5 ps` trapezoidal setting and `2 ps` Gear
-with `reltol=1e-6` was `4.36 nA`. It occurred on the shared-return baseline
-at `500 MHz` (`14.11 nA` and `18.47 nA` respectively). Allow about `5 nA`
-for solver sensitivity at this point. Its magnitude at other corners is open.
+`supply` subtracts two ringing waveforms. At `tt`, `27 °C`, `3.3 V` both
+solvers passed the supply checks in ngspice 47 with the pinned PDK. The largest
+absolute difference across the twelve shifts was `13.56 nA` on the shared
+baseline at `500 MHz`. The isolated victim on that rail differed by
+`12.58 nA`. Both differences exceed the assumed `10 nA` readout resolution.
+Solver sensitivity at other corners remains open.
 
 ## Single-corner bring-up (not evidence)
 
@@ -92,14 +103,26 @@ One local debug corner (`tt`, `27 °C`, `3.3 V`), for orientation only:
 | Bus current shift for that tone (nA) | 1.7 | 5.5 | 14 |
 | Calibrator level at the gate (V) | 0.96 | 0.87 | 0.67 |
 | Calibrator bus current shift (µA) | 103 | 172 | 212 |
-| Supply-only shift, shared return, baseline (nA) | 2 | 5 | 14 |
 
 The detector's baseline current is `31.6 µA`.
 
-At this point all twelve loaded outputs passed the swing check
+The `supply` bench averages the difference between switching and static bus
+currents from 20 to 60 ns. Each cell gives the signed shift in nA with the
+committed 5 ps trapezoidal setting (`reltol=1e-4`) followed by the 2 ps Gear
+repeat (`reltol=1e-6`).
+
+| Victim and return | 100 MHz | 200 MHz | 500 MHz |
+|---|---:|---:|---:|
+| Baseline, shared | +18.15 / +20.00 | +45.79 / +44.79 | +287.07 / +300.63 |
+| Baseline, separated | −3.91 / −3.70 | −7.78 / −7.50 | −15.36 / −14.53 |
+| As-built isolated, shared | −8.06 / −6.66 | −6.65 / −8.18 | +116.00 / +128.58 |
+| As-built isolated, separated | −3.09 / −2.88 | −5.95 / −5.52 | −6.10 / −5.36 |
+
+At 500 MHz the separated baseline exceeds the assumed 10 nA readout
+resolution in magnitude under both solvers. All twelve loaded outputs passed the swing check
 (1.08–1.12 times the applied supply peak-to-peak, including ringing).
-The full `supply` deck took 32 s of local engine time against the 70 s
-fleet-unit budget.
+The committed deck took 40.1 s of local engine time against the 70 s fleet-unit
+budget at this corner.
 
 ## Calibration qualification
 

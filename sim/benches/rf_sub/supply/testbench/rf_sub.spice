@@ -35,35 +35,36 @@ Vcar_tstart tstart 0 {20n}
 
 
 * Victim: 10x10 um n+ contact, gate bias resistor, calibration MIM + pass switch,
-* square-law nfet, series select switch. gnd is the detector's own return.
-.subckt victim vc bus adrv cal_en psel vbias gnd
-Dn gnd vc diode_nd2ps_03v3 area=100p pj=40u
-Xrvb vc vbias gnd ppolyf_u_1k r_length=8u r_width=2u
+* square-law nfet, series select switch. ngspice aliases gnd to node 0, so
+* use victim_return for the detector's local return.
+.subckt victim vc bus adrv cal_en psel vbias victim_return
+Dn victim_return vc diode_nd2ps_03v3 area=100p pj=40u
+Xrvb vc vbias victim_return ppolyf_u_1k r_length=8u r_width=2u
 Xccal vc cmid cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Xmcal0 cmid cal_en adrv gnd nfet_03v3 w=2u l=0.28u
-Xmcal1 cmid cal_en adrv gnd nfet_03v3 w=2u l=0.28u
-Xmdet0 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
-Xmdet1 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
-Xmsel0 bus psel mid gnd nfet_03v3 w=4u l=0.28u
-Xmsel1 bus psel mid gnd nfet_03v3 w=4u l=0.28u
+Xmcal0 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
+Xmcal1 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
+Xmdet0 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
+Xmdet1 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
+Xmsel0 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
+Xmsel1 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
 .ends victim
 
 * As-built isolated victim (DR-0004): the LVPWELL pocket is tied to the
 * victim return. Only the deep n-well uses the decoupled bias rail vwell.
-.subckt victim_iso vc bus adrv cal_en psel vbias vwell gnd
-Rpw pw gnd {r_pw}
+.subckt victim_iso vc bus adrv cal_en psel vbias vwell victim_return
+Rpw pw victim_return {r_pw}
 Rdnw vwell dnw {r_dnw}
 Dpw pw dnw diode_pw2dw area=206.72p pj=57.6u
-Ddnw gnd dnw diode_dw2ps area=448.8p pj=84.8u
+Ddnw victim_return dnw diode_dw2ps area=448.8p pj=84.8u
 Dn pw vc diode_nd2ps_03v3 area=100p pj=40u
-Xrvb vc vbias gnd ppolyf_u_1k r_length=8u r_width=2u
+Xrvb vc vbias victim_return ppolyf_u_1k r_length=8u r_width=2u
 Xccal vc cmid cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Xmcal0 cmid cal_en adrv gnd nfet_03v3 w=2u l=0.28u
-Xmcal1 cmid cal_en adrv gnd nfet_03v3 w=2u l=0.28u
-Xmdet0 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
-Xmdet1 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
-Xmsel0 bus psel mid gnd nfet_03v3 w=4u l=0.28u
-Xmsel1 bus psel mid gnd nfet_03v3 w=4u l=0.28u
+Xmcal0 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
+Xmcal1 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
+Xmdet0 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
+Xmdet1 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
+Xmsel0 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
+Xmsel1 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
 .ends victim_iso
 
 Vclk100 clk100 0 PULSE(0 vdd_val 1n 0.2n 0.2n 4.8n 10n)

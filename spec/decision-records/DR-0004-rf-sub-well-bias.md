@@ -19,7 +19,7 @@ Both runs used the 100 MHz separated-return, aggressor-off copy.
 
 | Pocket tie | Detector gate (V) | Detector bus current (µA) |
 |---|---:|---:|
-| Victim return (`Rpw pw gnd`) | 0.700 | 31.6 |
+| Victim return (`Rpw pw victim_return`) | 0.700 | 31.6 |
 | Decoupled supply (`Rpw pw vwell`) | 2.471 | 1,690 |
 
 Raising the pocket bias forward-biases the pocket-to-contact junction at the

@@ -46,11 +46,8 @@ MIN_VICTIM_CURRENT_A = 1e-6
 #: nodes settle in about 1 ns and the rails in a few ns.
 T_SETTLE_NS = 20
 T_STOP_NS = {"detector": 120, "supply": 60}
-#: Step ceiling and integration method. The supply experiment's shifts are small
-#: differences between ringing waveforms: at 20 ps Gear they were solver error
-#: (113 nA in the original 500 MHz shared-return baseline). On the full deck,
-#: 5 ps trapezoidal and 2 ps / reltol 1e-6 Gear differ by at most 4.36 nA
-#: across the twelve shifts at tt, 27 C, 3.3 V.
+#: Step ceiling and integration method. The supply experiment differences two
+#: ringing waveforms. See README.md for the nominal comparison with 2 ps Gear.
 SOLVER = {"detector": ("20p", "gear"), "supply": ("5p", "trap")}
 
 HEADER = """\
@@ -93,22 +90,23 @@ Vcar_tstart tstart 0 {%(settle)sn}
 
 #: Calibrator, square-law detector and select switch, the same in both victims.
 READOUT = """\
-Xrvb vc vbias gnd ppolyf_u_1k r_length=8u r_width=2u
+Xrvb vc vbias victim_return ppolyf_u_1k r_length=8u r_width=2u
 Xccal vc cmid cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Xmcal0 cmid cal_en adrv gnd nfet_03v3 w=2u l=0.28u
-Xmcal1 cmid cal_en adrv gnd nfet_03v3 w=2u l=0.28u
-Xmdet0 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
-Xmdet1 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
-Xmsel0 bus psel mid gnd nfet_03v3 w=4u l=0.28u
-Xmsel1 bus psel mid gnd nfet_03v3 w=4u l=0.28u
+Xmcal0 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
+Xmcal1 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
+Xmdet0 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
+Xmdet1 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
+Xmsel0 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
+Xmsel1 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
 """
 
 VICTIM = (
     """\
 * Victim: 10x10 um n+ contact, gate bias resistor, calibration MIM + pass switch,
-* square-law nfet, series select switch. gnd is the detector's own return.
-.subckt victim vc bus adrv cal_en psel vbias gnd
-Dn gnd vc diode_nd2ps_03v3 area=100p pj=40u
+* square-law nfet, series select switch. ngspice aliases gnd to node 0, so
+* use victim_return for the detector's local return.
+.subckt victim vc bus adrv cal_en psel vbias victim_return
+Dn victim_return vc diode_nd2ps_03v3 area=100p pj=40u
 """
     + READOUT
     + ".ends victim\n"
@@ -120,11 +118,11 @@ VICTIM_ISO = (
     """\
 * As-built isolated victim (DR-0004): the LVPWELL pocket is tied to the
 * victim return. Only the deep n-well uses the decoupled bias rail vwell.
-.subckt victim_iso vc bus adrv cal_en psel vbias vwell gnd
-Rpw pw gnd {r_pw}
+.subckt victim_iso vc bus adrv cal_en psel vbias vwell victim_return
+Rpw pw victim_return {r_pw}
 Rdnw vwell dnw {r_dnw}
 Dpw pw dnw diode_pw2dw area=206.72p pj=57.6u
-Ddnw gnd dnw diode_dw2ps area=448.8p pj=84.8u
+Ddnw victim_return dnw diode_dw2ps area=448.8p pj=84.8u
 Dn pw vc diode_nd2ps_03v3 area=100p pj=40u
 """
     + READOUT
@@ -145,14 +143,18 @@ def buffer_cards(tag: str, vin: str, out: str, vdd: str, vss: str) -> list[str]:
 
 
 def copy_cards(
-    tag: str, adrv: str, cal: str, gnd: str = "0", vwell: str | None = None
+    tag: str, adrv: str, cal: str, victim_return: str = "0", vwell: str | None = None
 ) -> list[str]:
     """One detector copy; `vwell` selects the isolated victim and its bias rail."""
-    cell = f"vbias {vwell} {gnd} victim_iso" if vwell else f"vbias {gnd} victim"
+    cell = (
+        f"vbias {vwell} {victim_return} victim_iso"
+        if vwell
+        else f"vbias {victim_return} victim"
+    )
     return [
         f"Vbus_{tag} src_{tag} 0 {{v_bus}}",
         f"Rbus_{tag} src_{tag} bus_{tag} {{r_bus}}",
-        f"Xcflt_{tag} bus_{tag} {gnd} cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
+        f"Xcflt_{tag} bus_{tag} {victim_return} cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
         f"X{tag} vc_{tag} bus_{tag} {adrv} {cal} psel {cell}",
     ]
 
@@ -217,10 +219,10 @@ def supply_netlist() -> tuple[str, list[str]]:
                     f"Xrag_{tag} ag_{tag} {vdd} {vss} ppolyf_u_1k r_length=8u r_width=2u",
                     f"Dag_{tag} {vss} ag_{tag} diode_nd2ps_03v3 area=100p pj=40u",
                 ]
-                gnd = vss if route == "shr" else f"gnd_{tag}"
+                victim_return = vss if route == "shr" else f"gnd_{tag}"
                 if route == "sep":
                     lines += [
-                        f"Lgnd_{tag} {gnd} lg_{tag} {{l_rail}}",
+                        f"Lgnd_{tag} {victim_return} lg_{tag} {{l_rail}}",
                         f"Rgnd_{tag} lg_{tag} {com} {{r_rail}}",
                     ]
                 vwell = None
@@ -231,9 +233,9 @@ def supply_netlist() -> tuple[str, list[str]]:
                         lines += [
                             f"Lvw_{tag} vdd lw_{tag} {{l_rail}}",
                             f"Rvw_{tag} lw_{tag} {vwell} {{r_rail}}",
-                            f"Xcvw_{tag} {vwell} {gnd} cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
+                            f"Xcvw_{tag} {vwell} {victim_return} cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
                         ]
-                lines += copy_cards(tag, "low", "caloff", gnd, vwell)
+                lines += copy_cards(tag, "low", "caloff", victim_return, vwell)
     return "\n".join(lines) + "\n", tags
 
 
@@ -359,13 +361,13 @@ def supply_manifest(tags: list[str]) -> dict:
         for route, victim in itertools.product(("shr", "sep"), ("", "_iso")):
             key = f"{route}{victim}"
             on, off = f"s{f}_{key}_on", f"s{f}_{key}_off"
-            gnd = f"v(vss_{on})" if route == "shr" else f"v(gnd_{on})"
+            victim_return = f"v(vss_{on})" if route == "shr" else f"v(gnd_{on})"
             measure[f"sup_di_{key}_{f}"] = f"{current(on)} - {current(off)}"
             for state, tag in (("on", on), ("off", off)):
                 bus_current = f"victim_i_{state}_{key}_{f}"
                 measure[bus_current] = current(tag)
                 checks[bus_current] = {"min": MIN_VICTIM_CURRENT_A}
-            measure[f"sup_vgs_amp_{key}_{f}"] = amplitude(f"v(vc_{on})-{gnd}")
+            measure[f"sup_vgs_amp_{key}_{f}"] = amplitude(f"v(vc_{on})-{victim_return}")
             measure[f"rail_amp_{key}_{f}"] = amplitude(f"v(vss_{on})")
             # Each shift has its own loaded buffer. Measure its output against
             # its local return over the same window used for the current shift.
@@ -380,7 +382,7 @@ def supply_manifest(tags: list[str]) -> dict:
             checks[contact] = {"min": 1e-6}  # inclusive limit, require positive bias
             if victim:
                 bias = f"v(vdd_{on})" if route == "shr" else f"v(vw_{on})"
-                measure[f"well_amp_{route}_{f}"] = amplitude(f"{bias}-{gnd}")
+                measure[f"well_amp_{route}_{f}"] = amplitude(f"{bias}-{victim_return}")
         # Retain the shared baseline's rail-bounce check.
         checks[f"rail_amp_shr_{f}"] = {"min": 1e-3}
     m["description"] = (
@@ -390,7 +392,8 @@ def supply_manifest(tags: list[str]) -> dict:
     )
     m["claim"] = (
         "The DC detector shift caused by supply/return coupling alone, for the "
-        "assumed rail and well impedances, is evaluated at every PVT point with the "
+        "simulated buffer and load and the assumed rail and well impedances, "
+        "is evaluated at every PVT point with the "
         f"loaded aggressor output swinging at least {MIN_DRIVE_SWING_FRAC:.0%} of the point's V_DD. "
         "Each driven aggressor contact must remain reverse-biased throughout the averaging window. "
         f"Each victim and its aggressor-off reference must draw at least "
@@ -419,6 +422,11 @@ def supply_manifest(tags: list[str]) -> dict:
         f"drive_swing_frac_<route>[_iso]_<f> is the loaded buffer output swing (peak-to-peak relative to its local return) divided by the applied V_DD. The {MIN_DRIVE_SWING_FRAC:g} minimum is a bench assumption.",
         f"victim_i_<on|off>_<route>[_iso]_<f> is the average bus current of the selected victim with the aggressor switching or static. The {MIN_VICTIM_CURRENT_A * 1e6:g} µA floor on each bus is a bench assumption for an active readout.",
         "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
+        (
+            "The aggressor is a clock-driven four-finger buffer loaded by the contact "
+            "and its coupling capacitor. The macro ring, divider and pair decoders are "
+            "omitted. The shifts apply only to this buffer, load and rail network."
+        ),
         "The rail values are assumptions; a different package or PDN changes the result.",
     ]
     return m
