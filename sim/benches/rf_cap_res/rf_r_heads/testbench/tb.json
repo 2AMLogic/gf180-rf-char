@@ -1,0 +1,84 @@
+{
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "name": "rf_r_head_share_res_statistical",
+  "netlist": "rf_r_heads.spice",
+  "description": "RF-R: model head share of each 4-terminal Kelvin resistor under the PDK res_statistical global spread.",
+  "claim": "The head share of every RF-R resistor stays strictly below 2% over the PDK res_statistical global resistor spread at -40 and 27 C (256 seeded draws each). Simulation only; no claim about silicon or PDK model accuracy.",
+  "temperatures_c": [
+    -40,
+    27
+  ],
+  "analyses": [
+    "op",
+    "let rk_npolyf = v(k1_npolyf)/i(vk_npolyf)",
+    "set r_npolyf = $&rk_npolyf",
+    "let rh_npolyf = 1 - (v(xk_npolyf.11) - v(xk_npolyf.21))/v(k1_npolyf)",
+    "set head_npolyf = $&rh_npolyf",
+    "let rk_ppolyf = v(k1_ppolyf)/i(vk_ppolyf)",
+    "set r_ppolyf = $&rk_ppolyf",
+    "let rh_ppolyf = 1 - (v(xk_ppolyf.11) - v(xk_ppolyf.21))/v(k1_ppolyf)",
+    "set head_ppolyf = $&rh_ppolyf",
+    "let rk_ppolyf1k = v(k1_ppolyf1k)/i(vk_ppolyf1k)",
+    "set r_ppolyf1k = $&rk_ppolyf1k",
+    "let rh_ppolyf1k = 1 - (v(xk_ppolyf1k.11) - v(xk_ppolyf1k.21))/v(k1_ppolyf1k)",
+    "set head_ppolyf1k = $&rh_ppolyf1k",
+    "let rk_nplusu = v(k1_nplusu)/i(vk_nplusu)",
+    "set r_nplusu = $&rk_nplusu",
+    "let rh_nplusu = 1 - (v(xk_nplusu.11) - v(xk_nplusu.21))/v(k1_nplusu)",
+    "set head_nplusu = $&rh_nplusu",
+    "let rk_pplusu = v(k1_pplusu)/i(vk_pplusu)",
+    "set r_pplusu = $&rk_pplusu",
+    "let rh_pplusu = 1 - (v(xk_pplusu.11) - v(xk_pplusu.21))/v(k1_pplusu)",
+    "set head_pplusu = $&rh_pplusu"
+  ],
+  "measure": {
+    "vdd": "v(vddc)[0]",
+    "r_kelvin_npolyf": "$r_npolyf",
+    "head_frac_npolyf": "$head_npolyf",
+    "r_kelvin_ppolyf": "$r_ppolyf",
+    "head_frac_ppolyf": "$head_ppolyf",
+    "r_kelvin_ppolyf1k": "$r_ppolyf1k",
+    "head_frac_ppolyf1k": "$head_ppolyf1k",
+    "r_kelvin_nplusu": "$r_nplusu",
+    "head_frac_nplusu": "$head_nplusu",
+    "r_kelvin_pplusu": "$r_pplusu",
+    "head_frac_pplusu": "$head_pplusu"
+  },
+  "checks": {
+    "head_frac_npolyf": {
+      "max_exclusive": 0.02
+    },
+    "head_frac_ppolyf": {
+      "max_exclusive": 0.02
+    },
+    "head_frac_ppolyf1k": {
+      "max_exclusive": 0.02
+    },
+    "head_frac_nplusu": {
+      "max_exclusive": 0.02
+    },
+    "head_frac_pplusu": {
+      "max_exclusive": 0.02
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "structure_id": "RF-R",
+    "question": "Do the RF-R heads stay below 2% of the Kelvin resistance over resistor process spread?",
+    "on_die_reference": "matched no-DUT CBCM branch (branch b) and the Kelvin bus short; cross-checked in simulation by an isolated slow-ramp quasi-static copy and a static held-level copy of each DUT",
+    "claim_scope": "measurability",
+    "monte_carlo": {
+      "n": 256,
+      "controls": 1,
+      "seed": 1001,
+      "vary": "process",
+      "measurement": "head_frac_pplusu",
+      "convention": "256 seeded res_statistical draws at each of -40 and 27 C, 3.3 V, seeds 1001..1256 (setseed before the circuit is sourced; sw_stat_global=1, sw_stat_mismatch=0, res_mc_skew=3 PDK default), plus 1 spread-off control per temperature"
+    },
+    "notes": [
+      "head_frac_* is 1 - V(body)/V(total) from the model's internal body nodes."
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+* rf_r_lvs: flat LVS reference, same elements as rf_r_lvs.spice
+.subckt rf_r_lvs phi1 phi2 vdd vss f_0 s_0 f_1 s_1 f_2 s_2 r_ppolyf_b r_ppolyf1k_b short_a short_b
+Mmp_p1 phi1_n phi1 vdd vdd pfet_03v3 w=4u l=0.54u
+Mmn_p1 phi1_n phi1 vss vss nfet_03v3 w=2u l=0.54u
+Mmp_p2a phi2_n phi2 vdd vdd pfet_03v3 w=4u l=0.54u
+Mmn_p2a phi2_n phi2 vss vss nfet_03v3 w=2u l=0.54u
+Mmp_p2b phi2_b phi2_n vdd vdd pfet_03v3 w=4u l=0.54u
+Mmn_p2b phi2_b phi2_n vss vss nfet_03v3 w=2u l=0.54u
+Rrkelvin_0 f_0 s_0 rm2 l=2u w=0.4u
+Mmp_0 dut_0 phi1_n s_0 vdd pfet_03v3 w=4u l=0.54u
+Mmn_0 dut_0 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Rr_ppolyf dut_0 r_ppolyf_b vss ppolyf_u l=56u w=20u
+Rrkelvin_1 f_1 s_1 rm2 l=2u w=0.4u
+Mmp_1 dut_1 phi1_n s_1 vdd pfet_03v3 w=4u l=0.54u
+Mmn_1 dut_1 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Rr_ppolyf1k dut_1 r_ppolyf1k_b vss ppolyf_u_1k l=35u w=35u
+Rrkelvin_2 f_2 s_2 rm2 l=2u w=0.4u
+Mmp_2 dut_2 phi1_n s_2 vdd pfet_03v3 w=4u l=0.54u
+Mmn_2 dut_2 phi2_b vss vss nfet_03v3 w=2u l=0.54u
+Rrshort short_a short_b rm2 l=2u w=0.4u
+.ends

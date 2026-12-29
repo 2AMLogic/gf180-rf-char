@@ -123,8 +123,9 @@ stderr and exits 1. A recorded run still writes its error record first.
   Numeric fields are validated when the manifest loads, with errors naming
   the field: `nominal_supply_v` must be a finite number > 0;
   `supply_tolerance` a finite fraction with 0 <= tol < 1; `temperatures_c` a
-  non-empty array of finite numbers; every `checks` limit (`min`, `max`,
-  `*_spread_pct`, `*_spread_pct_by_axis` values) a finite number. Booleans,
+  non-empty array of finite numbers. Every `checks` limit (`min`, `max`,
+  `max_exclusive`, `*_spread_pct`, `*_spread_pct_by_axis` values) must be
+  finite. Equality passes `max` and fails `max_exclusive`. Booleans,
   strings, `NaN` and `Infinity` are rejected. A measurement that parses to a
   nonfinite value (e.g. `1e999`) fails its simulation point; the log is kept.
   A `tb.json` that declares the same key twice — at the top level, in a

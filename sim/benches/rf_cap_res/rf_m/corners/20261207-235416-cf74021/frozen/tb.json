@@ -1,0 +1,147 @@
+{
+  "name": "rf_m_cbcm",
+  "netlist": "rf_m.spice",
+  "description": "RF-M: 10x10 and 25x25 um option-B MIM DUTs on matched CBCM pseudo-inverter branches against one no-DUT reference branch at the pinned 6.25 MHz cbcm_drive ceiling, each with an isolated slow-ramp quasi-static copy and a static held-level copy.",
+  "claim": "The RF-M on-die readout is measurable in simulation: at every PVT point the CBCM difference (I_DUT - I_REF)/(V_DD*f) of both MIM DUTs tracks the quasi-static charge Q(V_DD)/V_DD of the same device within 3%, the DUT node swings rail to rail, and DC leakage is negligible against the signal. Simulation of measurability only; no claim about silicon or PDK model accuracy.",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "analyses": [
+    "op",
+    "set tper = $&v(tper)",
+    "set nwin = $&v(nwin)",
+    "set tstart = $&v(tstart)",
+    "set tstop = $&v(tstop)",
+    "set rstart = $&v(rstart)",
+    "set rstop = $&v(rstop)",
+    "set ileak_mim10 = $&i(vfa_mim10)",
+    "set vhi_mim10 = $&v(dut_h_mim10)",
+    "set ileakdut_mim10 = $&i(vsen_h_mim10)",
+    "set vlo_mim10 = $&v(dut_l_mim10)",
+    "set ileak_mim25 = $&i(vfa_mim25)",
+    "set vhi_mim25 = $&v(dut_h_mim25)",
+    "set ileakdut_mim25 = $&i(vsen_h_mim25)",
+    "set vlo_mim25 = $&v(dut_l_mim25)",
+    "set ileak_b = $&i(vfa_b)",
+    "tran 5n $rstop $rstart 5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_rmim10 = i(vramp_mim10)",
+    "let q_rmim10 = mean(0.5*(i_rmim10[1,n-1]+i_rmim10[0,n-2])*dt)*length(dt)",
+    "set qr_mim10 = $&q_rmim10",
+    "let i_rmim25 = i(vramp_mim25)",
+    "let q_rmim25 = mean(0.5*(i_rmim25[1,n-1]+i_rmim25[0,n-2])*dt)*length(dt)",
+    "set qr_mim25 = $&q_rmim25",
+    "tran 0.1n $tstop $tstart 0.5n",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let i_mim10 = i(vfa_mim10)",
+    "let q_mim10 = mean(0.5*(i_mim10[1,n-1]+i_mim10[0,n-2])*dt)*length(dt)",
+    "let i_mim25 = i(vfa_mim25)",
+    "let q_mim25 = mean(0.5*(i_mim25[1,n-1]+i_mim25[0,n-2])*dt)*length(dt)",
+    "let i_b = i(vfa_b)",
+    "let q_b = mean(0.5*(i_b[1,n-1]+i_b[0,n-2])*dt)*length(dt)",
+    "let twin = time[n-1] - time[0]"
+  ],
+  "measure": {
+    "vdd": "v(vddc)[0]",
+    "win_cycles": "twin/$tper",
+    "i_b": "-q_b/twin",
+    "i_mim10": "-q_mim10/twin",
+    "cbar_mim10": "(m_i_mim10 - m_i_b)*twin/($nwin*m_vdd)",
+    "cqs_mim10": "-$qr_mim10/m_vdd",
+    "cbc_err_mim10": "m_cbar_mim10/m_cqs_mim10 - 1",
+    "swing_hi_mim10": "$vhi_mim10/m_vdd",
+    "swing_lo_mim10": "$vlo_mim10/m_vdd",
+    "ileak_idle_mim10": "$ileak_mim10",
+    "ileak_dut_mim10": "$ileakdut_mim10",
+    "i_mim25": "-q_mim25/twin",
+    "cbar_mim25": "(m_i_mim25 - m_i_b)*twin/($nwin*m_vdd)",
+    "cqs_mim25": "-$qr_mim25/m_vdd",
+    "cbc_err_mim25": "m_cbar_mim25/m_cqs_mim25 - 1",
+    "swing_hi_mim25": "$vhi_mim25/m_vdd",
+    "swing_lo_mim25": "$vlo_mim25/m_vdd",
+    "ileak_idle_mim25": "$ileak_mim25",
+    "ileak_dut_mim25": "$ileakdut_mim25",
+    "ileak_idle_b": "$ileak_b"
+  },
+  "options": [
+    "reltol=1e-4",
+    "method=gear"
+  ],
+  "checks": {
+    "win_cycles": {
+      "min": 7.98,
+      "max": 8.02
+    },
+    "cbc_err_mim10": {
+      "min": -0.03,
+      "max": 0.03
+    },
+    "swing_hi_mim10": {
+      "min": 0.99
+    },
+    "swing_lo_mim10": {
+      "max": 0.01
+    },
+    "cbar_mim10": {
+      "min": 1.78e-13,
+      "max": 2.41e-13
+    },
+    "cqs_mim10": {
+      "min": 1.78e-13,
+      "max": 2.41e-13
+    },
+    "ileak_dut_mim10": {
+      "max": 1e-09
+    },
+    "i_mim10": {
+      "min": 3.2e-06
+    },
+    "cbc_err_mim25": {
+      "min": -0.03,
+      "max": 0.03
+    },
+    "swing_hi_mim25": {
+      "min": 0.99
+    },
+    "swing_lo_mim25": {
+      "max": 0.01
+    },
+    "cbar_mim25": {
+      "min": 1.08e-12,
+      "max": 1.47e-12
+    },
+    "cqs_mim25": {
+      "min": 1.08e-12,
+      "max": 1.47e-12
+    },
+    "ileak_dut_mim25": {
+      "max": 1e-09
+    },
+    "i_mim25": {
+      "min": 2e-05
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "extra": {
+      "Structure": "RF-M (rf-cap): cap_mim_2f0_m4m5_noshield 10x10 um and 25x25 um",
+      "On-die reference": "matched no-DUT CBCM branch (branch b); cross-checked in simulation by an isolated slow-ramp quasi-static copy and a static held-level copy of each DUT",
+      "CBCM timing": "cbcm_drive DIV=2 DEAD=1 from the 25 MHz CLK: f_CBCM = 6.25 MHz, 40 ns phases, 40 ns dead times",
+      "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
+    },
+    "notes": [
+      "cbar_* is the CBCM reading (I_DUT - I_REF)/(V_DD*f); cqs_* is Q(V_DD)/V_DD from a 1 us 0 -> V_DD ramp into an isolated copy; cbc_err_* = cbar/cqs - 1.",
+      "ileak_idle_* is the branch supply current with both switches off; ileak_dut_* is the DUT's own DC current with the DUT held at V_DD (sense source in its bottom-plate leg), the I_leak,err term of Delta_C_floor.",
+      "Without post-layout extraction the DUT branch carries no routing capacitance, so cbc_err_* is the schematic-level switch charge-injection offset only; |delta C_route,sys| is a layout term this bench cannot see.",
+      "cbar_* and cqs_* limits are the model charge 1.99e-3 F/m^2 x area + 2.383e-10 F/m x perimeter (208.5 fF and 1267.6 fF) times the PDK MIM corner factors (ss x1.1, ff x0.9) with 5% margin; they are bench sanity bounds, not spec bounds.",
+      "Measured on die as DC currents on the guarded force/sense bus; simulation checks measurability, never silicon or model accuracy."
+    ]
+  }
+}

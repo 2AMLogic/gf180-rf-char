@@ -1,0 +1,28 @@
+* Frozen netlist snapshot for record 20261229-032020-067d1b4
+* sha256     : 0ae630575e01c178308b3485fd700daac8ced32cbff10d9c06a1d0c4ccd4cb1b
+* This is a verbatim copy taken at record time. Do not edit.
+* RF-R head share over the PDK res_statistical global spread: the DC Kelvin
+* copies of ../../rf_r/testbench/rf_r.spice and nothing else. Measurability
+* only; never evidence that silicon or the PDK models match.
+* Assigned after design.ngspice, so these win over its defaults (res_mc_skew=3
+* is left at the PDK default).
+.param sw_stat_global=1
+.param sw_stat_mismatch=0
+Vvdd vdd 0 vdd_val
+Vcar_vdd vddc 0 vdd_val
+* 4-terminal DC Kelvin copies: 100 uA forced, voltage sensed at the terminals.
+Ik_npolyf 0 k1_npolyf dc 100u
+Vk_npolyf k2_npolyf 0 0
+Xk_npolyf k1_npolyf k2_npolyf vss npolyf_u r_length=60u r_width=20u
+Ik_ppolyf 0 k1_ppolyf dc 100u
+Vk_ppolyf k2_ppolyf 0 0
+Xk_ppolyf k1_ppolyf k2_ppolyf vss ppolyf_u r_length=56u r_width=20u
+Ik_ppolyf1k 0 k1_ppolyf1k dc 100u
+Vk_ppolyf1k k2_ppolyf1k 0 0
+Xk_ppolyf1k k1_ppolyf1k k2_ppolyf1k vss ppolyf_u_1k r_length=35u r_width=35u
+Ik_nplusu 0 k1_nplusu dc 100u
+Vk_nplusu k2_nplusu 0 0
+Xk_nplusu k1_nplusu k2_nplusu vss nplus_u r_length=95u r_width=6u
+Ik_pplusu 0 k1_pplusu dc 100u
+Vk_pplusu k2_pplusu 0 0
+Xk_pplusu k1_pplusu k2_pplusu vdd pplus_u r_length=43u r_width=8u
