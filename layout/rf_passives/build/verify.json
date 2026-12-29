@@ -1,14 +1,20 @@
 {
   "gds_sha256": {
+    "rf_cap": "e354ed7ff0516532f05faeeb496c7d862336b46df4b10e96ab58223903def1f8",
     "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
     "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06"
   },
   "deterministic": true,
   "cob": {
     "layer_37_0_shapes": 0,
-    "files_checked": 2
+    "files_checked": 3
   },
   "drc": {
+    "rf_cap": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 80
+    },
     "rf_r": {
       "status": "clean",
       "violations": 0,
@@ -20,7 +26,59 @@
       "rules_checked": 59
     }
   },
+  "lead_match": {
+    "branches": 9,
+    "m2_nm2": 16620400,
+    "m3_nm2": 63784000
+  },
   "klt_lvs": {
+    "rf_cap": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 35,
+          "reference": 35,
+          "matched": 35
+        },
+        "devices": {
+          "layout": 305,
+          "reference": 305,
+          "matched": 305
+        },
+        "pins": {
+          "layout": 23,
+          "reference": 23,
+          "matched": 23
+        }
+      },
+      "per_class": {
+        "CAP_MIM_2F0_M4M5_NOSHIELD": {
+          "layout": 202,
+          "reference": 202
+        },
+        "CAP_NMOS_03V3": {
+          "layout": 35,
+          "reference": 35
+        },
+        "CAP_NMOS_06V0": {
+          "layout": 35,
+          "reference": 35
+        },
+        "NFET": {
+          "layout": 12,
+          "reference": 12
+        },
+        "PFET": {
+          "layout": 12,
+          "reference": 12
+        },
+        "RM2": {
+          "layout": 9,
+          "reference": 9
+        }
+      }
+    },
     "rf_r": {
       "status": "match",
       "error_count": 0,
@@ -120,7 +178,17 @@
       }
     }
   },
+  "klt_lvs_parameter_control": "mismatch",
   "native_lvs": {
+    "rf_cap": {
+      "status": "match",
+      "deck": "gf180mcu.lvs",
+      "fault_controls": {
+        "dut_lead_short": "mismatch",
+        "dut_lead_open": "mismatch",
+        "vb_to_vss_short": "mismatch"
+      }
+    },
     "rf_r": {
       "status": "match",
       "deck": "gf180mcu.lvs",

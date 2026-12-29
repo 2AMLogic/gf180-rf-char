@@ -53,8 +53,15 @@ def run_klt(
     return json.loads(proc.stdout)
 
 
+#: Capacitor classes whose area and perimeter `klt lvs` is asked to compare (it
+#: does not by default, and refuses a class present on neither side).
+CAP_CLASSES = ("cap_mim_2f0_m4m5_noshield", "cap_nmos_03v3", "cap_nmos_06v0")
+
+
 def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
-    return {
+    text = spice.read_text()
+    caps = {c: ["A", "P"] for c in CAP_CLASSES if f" {c} " in text}
+    request = {
         "layout": {
             "file": str(gds),
             "top": top,
@@ -92,6 +99,9 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
             "anchor_top_level_pins": True,
         },
     }
+    if caps:
+        request["options"]["compare_parameters"] = caps
+    return request
 
 
 def pins_of(spice: Path, top: str) -> list[str]:
@@ -156,6 +166,38 @@ def check_drc(build_dir: Path, names: list[str]) -> dict:
     return results
 
 
+def check_lead_match(build_dir: Path, manifest: dict) -> dict:
+    """`rf_cap`: the drawn drain-to-landing lead of every CBCM branch, DUT or no-DUT
+    reference, has the same Metal2 area and the same Metal3 area, measured from the
+    GDS (the merged polygons at the branch drain, its channel and its landing), so
+    the DUT-minus-reference charge carries no systematic route-length difference."""
+    ly = db.Layout()
+    ly.read(str(build_dir / "cells" / "rf_cap.gds"))
+    top = ly.cell("rf_cap")
+    metals = {
+        m: db.Region(top.shapes(ly.layer(layer, 0))).merged()
+        for m, layer in (("m2", 36), ("m3", 42))
+    }
+
+    def area_at(metal: str, xy: list[int]) -> int:
+        probe = db.Region(db.Box(xy[0] - 1, xy[1] - 1, xy[0] + 1, xy[1] + 1))
+        hit = metals[metal].interacting(probe)
+        assert hit.count() == 1, f"no {metal} lead at {xy}"
+        return hit.area()
+
+    areas = {}
+    for tag, d in manifest["cells"]["rf_cap"]["duts"].items():
+        drain, landing = d["drain_nm"], d["landing_nm"]
+        areas[tag] = {
+            "m2_nm2": area_at("m2", drain) + area_at("m2", landing),
+            "m3_nm2": area_at("m3", [drain[0], d["channel_y_nm"]]),
+        }
+    distinct = {tuple(a.values()) for a in areas.values()}
+    if len(distinct) != 1:
+        raise AssertionError(f"rf_cap leads are not matched: {areas}")
+    return {"branches": len(areas), **next(iter(areas.values()))}
+
+
 #: Foundry LVS runset shipped with the PDK (open_pdks gf180mcuD).
 NATIVE_LVS_DECK = Path(
     os.environ.get("GF180MCUD_PDK", Path.home() / ".ciel" / "gf180mcuD")
@@ -197,6 +239,30 @@ def check_klt_lvs(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
             c: {"layout": l, "reference": r} for c, (l, r) in sorted(per_class.items())
         },
     }
+
+
+def check_klt_parameter_control(build_dir: Path) -> str:
+    """`rf_cap`: one DUT drawn 10 um wide declared 11 um must turn `klt lvs` into a
+    mismatch, so the capacitor area comparison cannot drop out unnoticed."""
+    text = (build_dir / "rf_cap.spice").read_text()
+    card = "Xc_mim10 dut_0 vss cap_mim_2f0_m4m5_noshield c_width=10u"
+    assert card in text, card
+    with tempfile.TemporaryDirectory() as td:
+        wrong = Path(td) / "wrong.spice"
+        wrong.write_text(text.replace(card, card.replace("=10u", "=11u")))
+        rep = run_klt(
+            ["lvs", "-"],
+            request=lvs_request(
+                build_dir / "cells" / "rf_cap.gds",
+                wrong,
+                "rf_cap",
+                pins_of(wrong, "rf_cap"),
+            ),
+            codes=(0, 3),
+        )
+    if rep["status"] != "mismatch":
+        raise AssertionError(f"klt lvs accepted a wrong MIM width: {rep['status']}")
+    return rep["status"]
 
 
 def _native_lvs(gds: Path, schematic: Path, top: str) -> bool:
@@ -252,38 +318,26 @@ def check_native_lvs(build_dir: Path, names: list[str], manifest: dict) -> dict:
         schematic = build_dir / f"{cname}.lvs.spice"
         if not _native_lvs(gds, schematic, cname):
             raise AssertionError(f"native LVS: {cname} does not match its reference")
-        info = manifest["cells"][cname]
-        first = next(iter(info["duts"]))
-        (ax, ay), (bx, _by) = (
-            info["duts"][first]["pins_nm"]["a"],
-            info["duts"][first]["pins_nm"]["b"],
-        )
         controls = {}
         with tempfile.TemporaryDirectory() as td:
-            ly = db.Layout()
-            ly.read(str(gds))
-            ly.cell(cname).shapes(ly.layer(34, 0)).insert(
-                db.Box(min(ax, bx), ay - 300, max(ax, bx), ay + 300)
-            )
-            short = Path(td) / "short.gds"
-            ly.write(str(short))
-            controls["dut_terminal_short"] = (
-                "mismatch" if not _native_lvs(short, schematic, cname) else "MATCH"
-            )
-            ly = db.Layout()
-            ly.read(str(gds))
-            dx, dy = info["duts"][first]["pins_nm"]["a"]
-            shapes = ly.cell(cname).shapes(ly.layer(36, 0))
-            cut = db.Region(shapes) - db.Region(
-                db.Box(dx - 800, dy + 1_500, dx + 800, dy + 2_100)
-            )
-            shapes.clear()
-            shapes.insert(cut)
-            open_gds = Path(td) / "open.gds"
-            ly.write(str(open_gds))
-            controls["dut_lead_open"] = (
-                "mismatch" if not _native_lvs(open_gds, schematic, cname) else "MATCH"
-            )
+            faults = manifest["cells"][cname]["fault_controls"]
+            for fault, (op, layer, *box) in faults.items():
+                ly = db.Layout()
+                ly.read(str(gds))
+                shapes = ly.cell(cname).shapes(ly.layer(layer, 0))
+                if op == "add":
+                    shapes.insert(db.Box(*box))
+                else:
+                    cut = db.Region(shapes) - db.Region(db.Box(*box))
+                    shapes.clear()
+                    shapes.insert(cut)
+                faulted = Path(td) / f"{fault}.gds"
+                ly.write(str(faulted))
+                controls[fault] = (
+                    "mismatch"
+                    if not _native_lvs(faulted, schematic, cname)
+                    else "MATCH"
+                )
         if set(controls.values()) != {"mismatch"}:
             raise AssertionError(
                 f"native LVS fault controls escaped for {cname}: {controls}"
@@ -308,6 +362,7 @@ def main() -> int:
         "deterministic": True,
         "cob": check_cob_passivation_free(build_dir),
         "drc": check_drc(build_dir, names),
+        "lead_match": check_lead_match(build_dir, manifest),
         "klt_lvs": {
             c: check_klt_lvs(
                 build_dir / "cells" / f"{c}.gds",
@@ -317,6 +372,7 @@ def main() -> int:
             )
             for c in names
         },
+        "klt_lvs_parameter_control": check_klt_parameter_control(build_dir),
         "native_lvs": check_native_lvs(build_dir, names, manifest),
     }
     (build_dir / "verify.json").write_text(json.dumps(report, indent=2) + "\n")

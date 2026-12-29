@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Deterministic KLayout generator for the gf180-rf-char passive families (`GF180MCU-D`).
 
-Builds the RF-R resistor family (`rf_r`) of the ratified `spec/structure-map.md`:
-each DUT on its matched CBCM pseudo-inverter branch, the no-DUT reference
-branch it is read against, and the Kelvin bus short reference. Drawing helpers
-are the `layout/rf_char_mvp/generate.py` ones (Pen, CBCM branch, phase
-conditioner, density fill); this module adds the MOSCAP, poly-resistor and
-diffusion-resistor primitives and assembles the cells.
+Builds the RF-R resistor family (`rf_r`) and the RF-M + RF-S capacitor families
+(`rf_cap`) of the ratified `spec/structure-map.md`: each DUT on its own CBCM
+pseudo-inverter branch beside the no-DUT reference branch it is read against.
+Drawing helpers are the `layout/rf_char_mvp` ones (Pen, CBCM branch, phase
+conditioner, density fill, MOSCAP array, option-B MIM and segmented MIM bank);
+this module adds the poly-resistor and diffusion-resistor primitives and
+assembles the cells.
 
     python3 layout/rf_passives/generate.py [--out layout/rf_passives/build]
 
@@ -15,8 +16,7 @@ cell netlists under `build/`, and `build/manifest.json`. `verify.py` runs
 `klt drc` and `klt lvs` on them.
 
 Geometry (nm): a MOSCAP of gate area `n x n um` is n fingers of width n um and
-length 1.0 um (`DF.1c`) between two source/drain straps, tied on Metal1 at
-the right, with the gates joined by a field-poly strap at the left. A resistor
+length 1.0 um (`DF.1c`). A resistor
 is its body under RES_MK (and SAB for poly) plus the model's 1 um `rt1`/`rt2`
 heads at both ends.
 """
@@ -38,7 +38,6 @@ if str(ROOT) not in sys.path:
 from layout.rf_char_mvp.generate import (  # noqa: E402
     L_BORDER,
     L_CONTACT,
-    L_DUALGATE,
     L_M1,
     L_M2,
     L_M3,
@@ -53,12 +52,17 @@ from layout.rf_char_mvp.generate import (  # noqa: E402
     spice_u,
     write_deterministic_gds,
 )
-from layout.rf_char_mvp.primitives import draw_cmos_rails_and_taps  # noqa: E402
+from layout.rf_char_mvp.primitives import (  # noqa: E402
+    build_mim_decap_bank_cell,
+    draw_cmos_rails_and_taps,
+    draw_moscap_array,
+    draw_option_b_mim,
+    moscap_spice_cards,
+)
 
 DEFAULT_OUT = HERE / "build"
 
 L_COMP = (22, 0)
-L_MOS_CAP_MK = (166, 5)
 L_RES_MK = (110, 5)
 L_SAB = (49, 0)
 L_RESISTOR = (62, 0)
@@ -99,60 +103,7 @@ def contact_grid(
 
 
 # ---------------------------------------------------------------------------
-# 1. MOSCAP primitive (cap_nmos_03v3 / cap_nmos_06v0)
-# ---------------------------------------------------------------------------
-def moscap_height(fingers: int) -> int:
-    return 2 * 900 + fingers * 1_000 + (fingers - 1) * 500
-
-
-def draw_moscap(
-    p: Pen, x0: int, y_top: int, width: int, fingers: int, *, dualgate: bool = False
-) -> dict:
-    """One multi-finger MOSCAP with its top edge at `y_top`: `fingers` poly gates of
-    width `width` and length 1.0 um over one active strip, a source/drain strap at
-    each end tied on Metal1 at the right, the gates joined by a field-poly strap at
-    the left that carries the gate contact below the active.
-
-    Returns Metal1 landings `gate`, `plate`, a p-substrate tap landing `sub` on the
-    right of the plate column, and the extent `bbox`.
-    """
-    l_nm, gap, sd_h, ext, strap_w = 1_000, 500, 900, 400, 600
-    x1 = x0 + width
-    y0 = y_top - moscap_height(fingers)
-    xs = x0 - ext - strap_w
-    p.box(L_COMP, x0, y0, x1, y_top)
-    p.box(L_NPLUS, x0 - 160, y0 - 160, x1 + 160, y_top + 160)
-    p.box(L_POLY2, xs, y0 + sd_h, xs + strap_w, y_top - sd_h)
-    for i in range(fingers):
-        y = y0 + sd_h + i * (l_nm + gap)
-        p.box(L_POLY2, xs, y, x1, y + l_nm)
-    for ya, yb in ((y0, y0 + sd_h), (y_top - sd_h, y_top)):
-        contact_grid(p, x0, x1, ya, yb)
-        p.box(L_M1, x0 + 200, ya + 150, x1 + 1_100, yb - 150)
-    p.box(L_M1, x1 + 500, y0 + 150, x1 + 1_100, y_top - 150)
-    # gate contact on the field-poly strap, below the active
-    p.box(L_POLY2, xs, y0 - 300, xs + strap_w, y0 + sd_h)
-    p.square(L_CONTACT, xs + strap_w // 2, y0 - 100, 220)
-    p.square(L_M1, xs + strap_w // 2, y0 - 100, 700)
-    p.box(L_MOS_CAP_MK, x0, y0, x1, y_top)
-    # p+ substrate tap right of the plate column
-    tx = x1 + 2_300
-    p.box(L_COMP, tx, y0, tx + 1_200, y_top)
-    p.box(L_PPLUS, tx - 160, y0 - 160, tx + 1_360, y_top + 160)
-    contact_grid(p, tx, tx + 1_200, y0, y_top)
-    p.box(L_M1, tx + 150, y0 + 150, tx + 1_050, y_top - 150)
-    if dualgate:
-        p.box(L_DUALGATE, xs - 1_000, y0 - 1_300, tx + 2_100, y_top + 1_000)
-    return {
-        "gate": (xs + strap_w // 2, y0 - 100),
-        "plate": (x1 + 800, (y0 + y_top) // 2),
-        "sub": (tx + 600, y0 + 1_200),
-        "bbox": (xs - 1_000, y0 - 1_300, tx + 2_100, y_top + 1_000),
-    }
-
-
-# ---------------------------------------------------------------------------
-# 2. Resistor primitives
+# 1. Resistor primitives
 # ---------------------------------------------------------------------------
 HEAD = 1_000
 
@@ -235,7 +186,7 @@ def draw_diff_resistor(p: Pen, x0: int, y0: int, w: int, l: int, kind: str) -> d
 
 
 # ---------------------------------------------------------------------------
-# 3. CBCM row: phase conditioner + N pseudo-inverter branches with Kelvin taps
+# 2. CBCM row: phase conditioner + N pseudo-inverter branches with Kelvin taps
 # ---------------------------------------------------------------------------
 class CbcmRow:
     """The MVP `cbcm_pair` instrumentation, generalized to any number of branches."""
@@ -364,9 +315,11 @@ class CbcmRow:
 
 
 # ---------------------------------------------------------------------------
-# 4. Netlists: the same elements as subckt calls (klt) and as M/R cards (foundry deck)
+# 3. Netlists: the same elements as subckt calls (klt) and as M/R cards (foundry deck)
 # ---------------------------------------------------------------------------
 MOS_MODELS = ("nfet_03v3", "pfet_03v3")
+MOSCAP_MODELS = ("cap_nmos_03v3", "cap_nmos_06v0")
+MIM_MODEL = "cap_mim_2f0_m4m5_noshield"
 
 
 def subckt_netlist(
@@ -382,8 +335,8 @@ def subckt_netlist(
 
 
 def flat_lvs_netlist(top: str, pins: list[str], elements: list[tuple]) -> list[str]:
-    """Reference for the foundry `gf180mcu.lvs` runset: a flat circuit of `M` and `R`
-    cards (its reader takes resistors as `R` elements carrying the PDK model name)."""
+    """Reference for the foundry `gf180mcu.lvs` runset: a flat circuit of `M`, `R` and
+    `C` cards (its reader takes passives as `R`/`C` elements carrying the PDK model name)."""
     lines = [
         f"* {top}: flat LVS reference, same elements as {top}.spice",
         f".subckt {top} {' '.join(pins)}",
@@ -391,6 +344,12 @@ def flat_lvs_netlist(top: str, pins: list[str], elements: list[tuple]) -> list[s
     for name, model, nets, params in elements:
         if model in MOS_MODELS:
             card, params = "M", params
+        elif model in MOSCAP_MODELS:
+            card, params = "C", {"W": params["c_width"], "L": params["c_length"]}
+        elif model == MIM_MODEL:
+            # the runset's name for the model, plates listed bottom then top
+            card, model, nets = "C", "cap_mim_2f0fF", nets[::-1]
+            params = {"W": params["c_width"], "L": params["c_length"]}
         else:  # every resistor model takes l/w here (rm2 included)
             card, params = "R", {"l": params["r_length"], "w": params["r_width"]}
         lines.append(
@@ -400,7 +359,7 @@ def flat_lvs_netlist(top: str, pins: list[str], elements: list[tuple]) -> list[s
 
 
 # ---------------------------------------------------------------------------
-# 5. RF-R cell
+# 4. RF-R cell
 # ---------------------------------------------------------------------------
 #: `rf_r_lvs`: the same cell with only the `ppolyf_u` resistors (the classes `klt`'s
 #: gf180mcu deck declared before 2AMLogic/klayout-tools#9403 was fixed); kept as a
@@ -525,8 +484,284 @@ def build_rf_r_cell(
         "pins_nm": {k: (v[0] + 8_000, v[1] + 8_000) for k, v in pins.items()},
         "elements": len(row.elements),
     }
+    first = info["duts"][next(iter(info["duts"]))]["pins_nm"]
+    (ax, ay), (bx, _by) = first["a"], first["b"]
+    info["fault_controls"] = {
+        "dut_terminal_short": ("add", 34, min(ax, bx), ay - 300, max(ax, bx), ay + 300),
+        "dut_lead_open": ("cut", 36, ax - 800, ay + 1_500, ax + 800, ay + 2_100),
+    }
     return (
         row.cell,
+        info,
+        subckt_netlist(name, pins_list, row.elements, notes),
+        flat_lvs_netlist(name, pins_list, row.elements),
+    )
+
+
+# ---------------------------------------------------------------------------
+# 5. RF-CAP cell (RF-M + RF-S + the V_b MIM bank)
+# ---------------------------------------------------------------------------
+#: CBCM branches in order: tag -> (family, model, side um or None for a no-DUT
+#: reference). One reference for the MIM pair and one per MOSCAP oxide.
+RF_CAP_BRANCHES = {
+    "mim10": ("mim", MIM_MODEL, 10),
+    "mim25": ("mim", MIM_MODEL, 25),
+    "ref_mim": ("mim", MIM_MODEL, None),
+    "mos03_10": ("mos", "cap_nmos_03v3", 10),
+    "mos03_25": ("mos", "cap_nmos_03v3", 25),
+    "ref_mos03": ("mos", "cap_nmos_03v3", None),
+    "mos06_10": ("mos", "cap_nmos_06v0", 10),
+    "mos06_25": ("mos", "cap_nmos_06v0", 25),
+    "ref_mos06": ("mos", "cap_nmos_06v0", None),
+}
+
+#: x origin of each DUT (MIM: FuseTop left edge; MOSCAP: active left edge) or, for a
+#: reference, x of its open landing. Every landing x clears every branch drain x.
+RF_CAP_X = {
+    "mim10": 18_000,
+    "mim25": 38_000,
+    "ref_mim": 72_000,
+    "mos03_10": 84_000,
+    "mos03_25": 112_000,
+    "ref_mos03": 162_000,
+    "mos06_10": 172_000,
+    "mos06_25": 200_000,
+    "ref_mos06": 250_000,
+}
+
+LEAD_W = 400
+LEAD_Y_TOP = 1_000  # first lead channel (Metal3), below the CBCM row
+LEAD_Y_PITCH = 2_500
+LAND_Y = -26_000  # every DUT terminal and reference landing sits on this line
+SPUR_MIN = 500
+VB_Y = -62_000
+VSS_Y = -66_000
+MIM_DECAP_COLS, MIM_DECAP_ROWS, MIM_DECAP_UNIT = 20, 10, 25_000
+
+
+def build_rf_cap_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str], list[str]]:
+    """RF-M + RF-S: two option-B MIM and four inversion-mode MOSCAP DUTs, each from
+    the drain node of its CBCM branch; MIM to VSS, MOSCAP to the swept-bias node `vb`,
+    which carries the 20 x 10 (250 pF) segmented MIM bank to VSS. Three no-DUT
+    reference branches (MIM, 3.3 V, 6.0 V).
+
+    Branch-to-DUT leads are length-matched: all nine land on one y, so the Metal2 run
+    is the same for each, and every Metal3 channel carries a dead-end spur that brings
+    it to the same length. A reference draws the DUT's landing with the DUT omitted.
+
+    Returns the cell, its info, the subckt-call netlist and the flat M/R/C netlist."""
+    name = "rf_cap"
+    n = len(RF_CAP_BRANCHES)
+    pins_list = ["phi1", "phi2", "vdd", "vss", "vb"] + [
+        f"{t}_{k}" for k in range(n) for t in ("f", "s")
+    ]
+    row = CbcmRow(layout, name, n)
+    cell = row.cell
+    q = Pen(layout, cell)  # cell coordinates; the row's own pen is offset
+    ox, oy = row.p.offset
+    drains = [(br["drain"][0] + ox, br["drain"][1] + oy) for br in row.branches]
+
+    # 1. DUTs (and the reference landings), all terminals on LAND_Y
+    lands: list[int] = []
+    vss_taps: list[tuple[int, int]] = []
+    vb_taps: list[tuple[int, int]] = []
+    dut_cards: dict[str, list[tuple]] = {}
+    duts: dict[str, dict] = {}
+    for k, (tag, (family, model, side)) in enumerate(RF_CAP_BRANCHES.items()):
+        x = RF_CAP_X[tag]
+        node = f"dut_{k}"
+        dut_cards[tag] = []
+        if family == "mim":
+            w = None if side is None else side * 1_000
+            if w is None:
+                lx = x
+                # the DUT's top-plate tab and via stack, with the plate omitted
+                q.box((81, 0), lx - 600, LAND_Y - 3_600, lx + 600, LAND_Y + 600)
+                q.via_stack(lx, LAND_Y, 42, 81, pad=900)
+            else:
+                m = draw_option_b_mim(q, x, LAND_Y - 3_200 - w, w, w)
+                lx = m["top_m3"][0]
+                assert m["top_m3"][1] == LAND_Y
+                vss_taps.append(m["bot_m3"])
+                dut_cards[tag].append(
+                    (
+                        f"c_{tag}",
+                        model,
+                        (node, "vss"),
+                        {"c_width": u(w), "c_length": u(w)},
+                    )
+                )
+        else:
+            if side is None:
+                lx = x
+                q.via_stack(lx, LAND_Y, 34, 42)  # the DUT's gate landing
+            else:
+                w = side * 1_000
+                # gate contact bar centre sits 0.8 um above the active
+                m = draw_moscap_array(
+                    layout, cell, x, LAND_Y - 800 - w, model, w, 1_000, side
+                )
+                lx = m["A"][0]
+                assert m["A"][1] == LAND_Y, m["A"]
+                vb_taps.append(m["B"])
+                vss_taps.append(m["VSS"])
+                for card in moscap_spice_cards(tag, node, "vb", model, w, 1_000, side):
+                    f = card.split()
+                    dut_cards[tag].append(
+                        (
+                            f[0][1:],
+                            model,
+                            (f[1], f[2]),
+                            dict(p.split("=") for p in f[4:]),
+                        )
+                    )
+        lands.append(lx)
+
+    # 2. matched leads: drain -> Metal2 down -> Metal3 channel -> Metal2 down -> landing
+    span = max(abs(lx - d[0]) for lx, d in zip(lands, drains)) + SPUR_MIN
+    lead_nm = []
+    channels = []
+    for k, ((dx, dy), lx) in enumerate(zip(drains, lands)):
+        yc = LEAD_Y_TOP - k * LEAD_Y_PITCH
+        spur = span - abs(lx - dx)
+        east = max(dx, lx)  # the spur runs on east of the lead, under the DUTs
+        q.route(L_M2, [(dx, dy), (dx, yc)], LEAD_W)
+        q.via_stack(dx, yc, 36, 42, pad=600)
+        q.route(L_M3, [(min(dx, lx), yc), (east, yc), (east + spur, yc)], LEAD_W)
+        q.via_stack(lx, yc, 36, 42, pad=600)
+        q.route(L_M2, [(lx, yc), (lx, LAND_Y)], LEAD_W)
+        # 620 nm: covers the MOSCAP primitive's own gate pad, so all nine are equal
+        q.via_stack(lx, LAND_Y, 36, 42, pad=620)
+        channels.append(yc)
+        lead_nm.append({"m2": dy - LAND_Y, "m3": abs(lx - dx) + spur})
+
+    for k, tag in enumerate(RF_CAP_BRANCHES):
+        row.branch(k, None)
+        row.elements.extend(dut_cards[tag])
+        family, model, side = RF_CAP_BRANCHES[tag]
+        duts[tag] = {
+            "branch": k,
+            "model": model,
+            "side_um": side,
+            "reference": next(
+                t
+                for t, (_f, m, s) in RF_CAP_BRANCHES.items()
+                if m == model and s is None
+            ),
+            "drain_nm": drains[k],
+            "channel_y_nm": channels[k],
+            "landing_nm": (lands[k], LAND_Y),
+            "lead_nm": lead_nm[k],
+        }
+
+    def drop(pt: tuple[int, int], y: int) -> None:
+        q.via_stack(*pt, 36, 42, pad=600)
+        q.route(L_M2, [pt, (pt[0], y)], LEAD_W)
+        q.via_stack(pt[0], y, 36, 42, pad=600)
+
+    # 3. the V_b decoupling bank
+    bank, bank_pins, _sp = build_mim_decap_bank_cell(
+        layout, "rf_cap_decap_250pf", MIM_DECAP_COLS, MIM_DECAP_ROWS, MIM_DECAP_UNIT
+    )
+    bank_x = 10_000
+    bank_y = VSS_Y - 10_000 - bank.bbox().top
+    cell.insert(db.CellInstArray(bank.cell_index(), db.Trans(bank_x, bank_y)))
+    bias = (bank_x + bank_pins["bias_node"][0], bank_y + bank_pins["bias_node"][1])
+    spine_x = bank_x + bank_pins["vss"][0]
+    spine_top = (
+        bank_y + bank_pins["vss"][1] + (MIM_DECAP_ROWS - 1) * (MIM_DECAP_UNIT + 5_000)
+    )
+
+    # 4. V_b and VSS trunks (Metal3, between the DUTs and the bank), reached on Metal2
+    for pt in vb_taps:
+        drop(pt, VB_Y)
+    for pt in vss_taps:
+        drop(pt, VSS_Y)
+    vb_pin = (bias[0] - 3_000, VB_Y)
+    q.route(L_M3, [vb_pin, (max(p[0] for p in vb_taps), VB_Y)], 800)
+    drop((bias[0], VB_Y), bias[1])
+    row_vss = (row.vss[0] + ox, row.vss[1] + oy)
+    vss_x = min(row_vss[0], *lands) - 4_000
+    q.route(L_M3, [(vss_x, VSS_Y), (spine_x, VSS_Y), (spine_x, spine_top)], 800)
+    # row VSS to the trunk on Metal4, west of every lead
+    q.route(L_M3, [row_vss, (vss_x, row_vss[1])], 800)
+    q.via_stack(vss_x, row_vss[1], 42, 46, pad=700)
+    q.route((46, 0), [(vss_x, row_vss[1]), (vss_x, VSS_Y)], 600)
+    q.via_stack(vss_x, VSS_Y, 42, 46, pad=700)
+
+    # 5. pins
+    pins: dict[str, tuple[int, int]] = {}
+    for k, tap in enumerate(row.taps):
+        for t in ("f", "s"):
+            row.p.via_stack(*tap[t], 36, 42, pad=640)
+            pins[f"{t}_{k}"] = row.pin(f"{t}_{k}", tap[t])
+    row.p.via_stack(*row.vss, 34, 42, pad=700)
+    row.p.via_stack(*row.vdd, 34, 42, pad=700)
+    for pname, xy in (
+        ("vss", row.vss),
+        ("vdd", row.vdd),
+        ("phi1", row.phi1),
+        ("phi2", row.phi2),
+        ("vb", (vb_pin[0] - ox, vb_pin[1] - oy)),
+    ):
+        pins[pname] = row.pin(pname, xy)
+    row.elements.extend(
+        (
+            f"c_dec{i}",
+            MIM_MODEL,
+            ("vb", "vss"),
+            {"c_width": u(MIM_DECAP_UNIT), "c_length": u(MIM_DECAP_UNIT)},
+        )
+        for i in range(MIM_DECAP_COLS * MIM_DECAP_ROWS)
+    )
+    assert sorted(pins) == sorted(pins_list), (sorted(pins), sorted(pins_list))
+
+    notes = [
+        f"* {name}: VDD-powered phase conditioner (pmos_gate = ~phi1, nmos_gate = phi2)",
+        "* branches 2, 5, 8 are the no-DUT references (MIM, 3.3 V MOSCAP, 6.0 V MOSCAP)",
+        "* c_dec*: the 250 pF V_b decoupling bank",
+    ]
+    mid = (channels[0] + channels[1]) // 2
+    info = {
+        "cell": name,
+        "duts": duts,
+        "decap": {
+            "units": MIM_DECAP_COLS * MIM_DECAP_ROWS,
+            "unit_um": MIM_DECAP_UNIT // 1_000,
+            "footprint_um": [bank.bbox().width() / 1000, bank.bbox().height() / 1000],
+        },
+        "pins_nm": {k: (v[0] + ox, v[1] + oy) for k, v in pins.items()},
+        "elements": len(row.elements),
+        # fault controls for the foundry LVS run: (add|cut, layer, x0, y0, x1, y1)
+        "fault_controls": {
+            "dut_lead_short": (
+                "add",
+                42,
+                drains[1][0] - 200,  # both channels run under this x
+                channels[1],
+                drains[1][0] + 200,
+                channels[0],
+            ),
+            "dut_lead_open": (
+                "cut",
+                36,
+                drains[0][0] - 500,
+                mid + 3_500,
+                drains[0][0] + 500,
+                mid + 4_100,
+            ),
+            "vb_to_vss_short": (
+                "add",
+                42,
+                vb_pin[0],
+                VSS_Y,
+                vb_pin[0] + 600,
+                VB_Y,
+            ),
+        },
+    }
+    return (
+        cell,
         info,
         subckt_netlist(name, pins_list, row.elements, notes),
         flat_lvs_netlist(name, pins_list, row.elements),
@@ -537,6 +772,7 @@ def build_rf_r_cell(
 # 6. Standalone export
 # ---------------------------------------------------------------------------
 BUILDERS = {
+    "rf_cap": build_rf_cap_cell,
     "rf_r": build_rf_r_cell,
     "rf_r_lvs": lambda layout: build_rf_r_cell(layout, RF_R_KLT_DUTS),
 }
