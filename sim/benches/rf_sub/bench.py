@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -24,41 +25,50 @@ if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
 from benches import klt_decks as kd  # noqa: E402
-from harness import fleet, testbench  # noqa: E402
-from harness.corners import Corner, PvtPoint, build_grid  # noqa: E402
+from harness import fleet, testbench, toolchain  # noqa: E402
+from harness.corners import PvtPoint, build_grid, resolve_corners  # noqa: E402
 
 REPO_ROOT = SIM_DIR.parent
 EXPERIMENTS = ("detector", "supply")
 
-#: GF180MCU-D sections per process corner: MOS, n+/psub diode, resistor, MIM.
-#: fs/sf have no diode/resistor/MIM sections in the PDK and take typical.
-SECTIONS: dict[str, tuple[str, ...]] = {
-    "tt": ("typical", "diode_typical", "res_typical", "mimcap_typical"),
-    "ff": ("ff", "diode_ff", "res_ff", "mimcap_ff"),
-    "ss": ("ss", "diode_ss", "res_ss", "mimcap_ss"),
-    "fs": ("fs", "diode_typical", "res_typical", "mimcap_typical"),
-    "sf": ("sf", "diode_typical", "res_typical", "mimcap_typical"),
-}
 TEMPERATURES_C = (-40.0, 27.0, 125.0)
 SUPPLIES_V = (2.97, 3.3, 3.63)
 TIMEOUT_S = 70.0
 
 
-def corner(name: str) -> Corner:
-    return Corner(name, SECTIONS[name], f"GF180MCU-D {', '.join(SECTIONS[name])}")
-
-
 def plan(experiment: str, point: tuple[str, float, float] | None = None):
+    """The testbench and its units. Corners are the harness's own selection, so
+    `python3 -m harness.cli run` composes the same models."""
     tb = testbench.load(HERE / experiment)
     pdk = kd.resolve_pdk()
-    points = (
-        [PvtPoint(corner(point[0]), point[1], point[2])]
-        if point
-        else build_grid(
-            [corner(n) for n in SECTIONS], list(TEMPERATURES_C), list(SUPPLIES_V)
+    if point:
+        points = [PvtPoint(resolve_corners([point[0]])[0], point[1], point[2])]
+    else:
+        points = build_grid(
+            resolve_corners(tb.corners), list(TEMPERATURES_C), list(SUPPLIES_V)
         )
-    )
     return tb, pdk, [kd.Unit(p, fleet.portable_deck(tb, pdk, p)) for p in points]
+
+
+def record(run, tb, pdk, points) -> int:
+    """Append the evidence record; nonzero when the recorded grid did not pass.
+
+    The worker's PDK stamp and engine are checked against the pins before an
+    evidence record is reserved.
+    """
+    fleet.read_report(run)
+    pins = toolchain.load_pins(SIM_DIR)
+    if pdk.version != pins.get("pdk_version", pdk.version):
+        raise fleet.FleetError(
+            f"local PDK {pdk.version!r} is not the pinned {pins['pdk_version']!r}"
+        )
+    identity = fleet.provenance(
+        run, pdk, ngspice_min_major=pins.get("ngspice_min_major")
+    )
+    tb = replace(tb, evidence=replace(tb.evidence, fleet=identity))
+    out = kd.record(run, tb, pdk, points, repo_root=REPO_ROOT)
+    print(f"wrote record {out['record_id']}: {out['status']}")
+    return 0 if out["status"] == "pass" else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -104,11 +114,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"{run.report['passed']} passed, {run.report['errored']} errored"
                 )
             else:
-                fleet.read_report(run)
-                out = kd.record(
-                    run, tb, pdk, [u.point for u in units], repo_root=REPO_ROOT
-                )
-                print(f"wrote record {out['record_id']}: {out['status']}")
+                return record(run, tb, pdk, [u.point for u in units])
     except (fleet.FleetError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

@@ -12,13 +12,16 @@
 * (xd*_0, xc*_off, xs*_off) and the switched calibrator (cal_en).
 *
 * Assumptions, not PDK data: c_inj (the injection path), r_bus, l_rail/r_rail
-* (aggressor rail), l_com/r_com (impedance the two returns still share).
+* (aggressor rail), l_com/r_com (impedance the two returns still share),
+* r_pw/r_dnw (access to the isolated victim's LVPWELL and deep n-well).
 .param c_inj=20f
 .param r_bus=100
 .param l_rail=2n
 .param r_rail=1
 .param l_com=0.1n
 .param r_com=0.1
+.param r_pw=50
+.param r_dnw=10
 .param v_bias=0.7
 .param v_bus=1.2
 
@@ -29,6 +32,7 @@ Vcalon calon 0 {vdd_val}
 Vcaloff caloff 0 0
 Vlow low 0 0
 Vcar_tstart tstart 0 {20n}
+
 
 * Victim: 10x10 um n+ contact, gate bias resistor, calibration MIM + pass switch,
 * square-law nfet, series select switch. gnd is the detector's own return.

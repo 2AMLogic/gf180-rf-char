@@ -57,7 +57,49 @@
     "let i_t = i(vbus_c500_on)",
     "let q_c500_on = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
     "let i_t = i(vbus_c500_off)",
-    "let q_c500_off = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)"
+    "let q_c500_off = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let v2_t = (v(vc_d100_0)-v(vbias))^2",
+    "let ms_d100_0 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d100_1)-v(vbias))^2",
+    "let ms_d100_1 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d100_2)-v(vbias))^2",
+    "let ms_d100_2 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d100_3)-v(vbias))^2",
+    "let ms_d100_3 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d100_4)-v(vbias))^2",
+    "let ms_d100_4 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_c100_on)-v(vbias))^2",
+    "let ms_c100_on = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_c100_off)-v(vbias))^2",
+    "let ms_c100_off = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d200_0)-v(vbias))^2",
+    "let ms_d200_0 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d200_1)-v(vbias))^2",
+    "let ms_d200_1 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d200_2)-v(vbias))^2",
+    "let ms_d200_2 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d200_3)-v(vbias))^2",
+    "let ms_d200_3 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d200_4)-v(vbias))^2",
+    "let ms_d200_4 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_c200_on)-v(vbias))^2",
+    "let ms_c200_on = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_c200_off)-v(vbias))^2",
+    "let ms_c200_off = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d500_0)-v(vbias))^2",
+    "let ms_d500_0 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d500_1)-v(vbias))^2",
+    "let ms_d500_1 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d500_2)-v(vbias))^2",
+    "let ms_d500_2 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d500_3)-v(vbias))^2",
+    "let ms_d500_3 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_d500_4)-v(vbias))^2",
+    "let ms_d500_4 = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_c500_on)-v(vbias))^2",
+    "let ms_c500_on = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+    "let v2_t = (v(vc_c500_off)-v(vbias))^2",
+    "let ms_c500_off = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin"
   ],
   "measure": {
     "window_s": "twin",
@@ -73,6 +115,15 @@
     "cal_amp_100": "(vecmax(v(vc_c100_on))-vecmin(v(vc_c100_on)))/2",
     "cal_di_100": "(-q_c100_on/twin) - (-q_d100_0/twin)",
     "cal_off_di_100": "(-q_c100_off/twin) - (-q_d100_0/twin)",
+    "cal_gain_100": "((-q_c100_on/twin) - (-q_d100_0/twin))/(ms_c100_on - ms_d100_0)",
+    "gain_100_1": "((-q_d100_1/twin) - (-q_d100_0/twin))/(ms_d100_1 - ms_d100_0)",
+    "cal_ratio_100_1": "(((-q_c100_on/twin) - (-q_d100_0/twin))/(ms_c100_on - ms_d100_0))/(((-q_d100_1/twin) - (-q_d100_0/twin))/(ms_d100_1 - ms_d100_0))",
+    "gain_100_2": "((-q_d100_2/twin) - (-q_d100_0/twin))/(ms_d100_2 - ms_d100_0)",
+    "cal_ratio_100_2": "(((-q_c100_on/twin) - (-q_d100_0/twin))/(ms_c100_on - ms_d100_0))/(((-q_d100_2/twin) - (-q_d100_0/twin))/(ms_d100_2 - ms_d100_0))",
+    "gain_100_3": "((-q_d100_3/twin) - (-q_d100_0/twin))/(ms_d100_3 - ms_d100_0)",
+    "cal_ratio_100_3": "(((-q_c100_on/twin) - (-q_d100_0/twin))/(ms_c100_on - ms_d100_0))/(((-q_d100_3/twin) - (-q_d100_0/twin))/(ms_d100_3 - ms_d100_0))",
+    "gain_100_4": "((-q_d100_4/twin) - (-q_d100_0/twin))/(ms_d100_4 - ms_d100_0)",
+    "cal_ratio_100_4": "(((-q_c100_on/twin) - (-q_d100_0/twin))/(ms_c100_on - ms_d100_0))/(((-q_d100_4/twin) - (-q_d100_0/twin))/(ms_d100_4 - ms_d100_0))",
     "i0_200": "(-q_d200_0/twin)",
     "amp_200_1": "(vecmax(v(vc_d200_1))-vecmin(v(vc_d200_1)))/2",
     "di_200_1": "(-q_d200_1/twin) - (-q_d200_0/twin)",
@@ -85,6 +136,15 @@
     "cal_amp_200": "(vecmax(v(vc_c200_on))-vecmin(v(vc_c200_on)))/2",
     "cal_di_200": "(-q_c200_on/twin) - (-q_d200_0/twin)",
     "cal_off_di_200": "(-q_c200_off/twin) - (-q_d200_0/twin)",
+    "cal_gain_200": "((-q_c200_on/twin) - (-q_d200_0/twin))/(ms_c200_on - ms_d200_0)",
+    "gain_200_1": "((-q_d200_1/twin) - (-q_d200_0/twin))/(ms_d200_1 - ms_d200_0)",
+    "cal_ratio_200_1": "(((-q_c200_on/twin) - (-q_d200_0/twin))/(ms_c200_on - ms_d200_0))/(((-q_d200_1/twin) - (-q_d200_0/twin))/(ms_d200_1 - ms_d200_0))",
+    "gain_200_2": "((-q_d200_2/twin) - (-q_d200_0/twin))/(ms_d200_2 - ms_d200_0)",
+    "cal_ratio_200_2": "(((-q_c200_on/twin) - (-q_d200_0/twin))/(ms_c200_on - ms_d200_0))/(((-q_d200_2/twin) - (-q_d200_0/twin))/(ms_d200_2 - ms_d200_0))",
+    "gain_200_3": "((-q_d200_3/twin) - (-q_d200_0/twin))/(ms_d200_3 - ms_d200_0)",
+    "cal_ratio_200_3": "(((-q_c200_on/twin) - (-q_d200_0/twin))/(ms_c200_on - ms_d200_0))/(((-q_d200_3/twin) - (-q_d200_0/twin))/(ms_d200_3 - ms_d200_0))",
+    "gain_200_4": "((-q_d200_4/twin) - (-q_d200_0/twin))/(ms_d200_4 - ms_d200_0)",
+    "cal_ratio_200_4": "(((-q_c200_on/twin) - (-q_d200_0/twin))/(ms_c200_on - ms_d200_0))/(((-q_d200_4/twin) - (-q_d200_0/twin))/(ms_d200_4 - ms_d200_0))",
     "i0_500": "(-q_d500_0/twin)",
     "amp_500_1": "(vecmax(v(vc_d500_1))-vecmin(v(vc_d500_1)))/2",
     "di_500_1": "(-q_d500_1/twin) - (-q_d500_0/twin)",
@@ -96,7 +156,16 @@
     "di_500_4": "(-q_d500_4/twin) - (-q_d500_0/twin)",
     "cal_amp_500": "(vecmax(v(vc_c500_on))-vecmin(v(vc_c500_on)))/2",
     "cal_di_500": "(-q_c500_on/twin) - (-q_d500_0/twin)",
-    "cal_off_di_500": "(-q_c500_off/twin) - (-q_d500_0/twin)"
+    "cal_off_di_500": "(-q_c500_off/twin) - (-q_d500_0/twin)",
+    "cal_gain_500": "((-q_c500_on/twin) - (-q_d500_0/twin))/(ms_c500_on - ms_d500_0)",
+    "gain_500_1": "((-q_d500_1/twin) - (-q_d500_0/twin))/(ms_d500_1 - ms_d500_0)",
+    "cal_ratio_500_1": "(((-q_c500_on/twin) - (-q_d500_0/twin))/(ms_c500_on - ms_d500_0))/(((-q_d500_1/twin) - (-q_d500_0/twin))/(ms_d500_1 - ms_d500_0))",
+    "gain_500_2": "((-q_d500_2/twin) - (-q_d500_0/twin))/(ms_d500_2 - ms_d500_0)",
+    "cal_ratio_500_2": "(((-q_c500_on/twin) - (-q_d500_0/twin))/(ms_c500_on - ms_d500_0))/(((-q_d500_2/twin) - (-q_d500_0/twin))/(ms_d500_2 - ms_d500_0))",
+    "gain_500_3": "((-q_d500_3/twin) - (-q_d500_0/twin))/(ms_d500_3 - ms_d500_0)",
+    "cal_ratio_500_3": "(((-q_c500_on/twin) - (-q_d500_0/twin))/(ms_c500_on - ms_d500_0))/(((-q_d500_3/twin) - (-q_d500_0/twin))/(ms_d500_3 - ms_d500_0))",
+    "gain_500_4": "((-q_d500_4/twin) - (-q_d500_0/twin))/(ms_d500_4 - ms_d500_0)",
+    "cal_ratio_500_4": "(((-q_c500_on/twin) - (-q_d500_0/twin))/(ms_c500_on - ms_d500_0))/(((-q_d500_4/twin) - (-q_d500_0/twin))/(ms_d500_4 - ms_d500_0))"
   },
   "options": [
     "reltol=1e-5",
@@ -113,6 +182,14 @@
     "di_100_4": {
       "min": 1e-07
     },
+    "cal_ratio_100_3": {
+      "min": 0.9,
+      "max": 1.1
+    },
+    "cal_ratio_100_4": {
+      "min": 0.9,
+      "max": 1.1
+    },
     "cal_di_100": {
       "min": 1e-07
     },
@@ -125,6 +202,14 @@
     },
     "di_200_4": {
       "min": 1e-07
+    },
+    "cal_ratio_200_3": {
+      "min": 0.9,
+      "max": 1.1
+    },
+    "cal_ratio_200_4": {
+      "min": 0.9,
+      "max": 1.1
     },
     "cal_di_200": {
       "min": 1e-07
@@ -139,6 +224,14 @@
     "di_500_4": {
       "min": 1e-07
     },
+    "cal_ratio_500_3": {
+      "min": 0.9,
+      "max": 1.1
+    },
+    "cal_ratio_500_4": {
+      "min": 0.9,
+      "max": 1.1
+    },
     "cal_di_500": {
       "min": 1e-07
     },
@@ -152,11 +245,12 @@
     "structure_id": "RF-SUB",
     "claim_scope": "measurability",
     "extra": {
-      "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
+      "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
       "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
     },
     "notes": [
       "di_<f>_<k> is the bus current with tone k minus the aggressor-off copy; amp_<f>_<k> is the tone's measured peak amplitude at the victim gate.",
+      "gain_<f>_<k> and cal_gain_<f> are bus current shift per mean-square gate voltage about the bias (A/V^2); cal_ratio_<f>_<k> is calibrator over transfer. The calibrator recovers the gain only for tones whose ratio is within 10 % of 1; if the checked ratios fail, the gain is unresolved.",
       "cal_amp_<f> is the calibrator's level at the victim gate with cal_en high; cal_off_di_<f> is its feedthrough with cal_en low.",
       "The calibration copies are driven by an ideal 3.3 V square wave; the decoder and buffer chain ahead of it are not modelled.",
       "No post-layout parasitics: the rf_sub cell is not drawn yet."
@@ -165,5 +259,5 @@
     "on_die_reference": "aggressor-off baseline (same detector, no tone) and the switched capacitive calibrator (cal_en)"
   },
   "description": "RF-SUB: victim square-law detector, its aggressor-off baseline copy and switched capacitive calibrator at 100/200/500 MHz.",
-  "claim": "The RF-SUB detector responds measurably in simulation: at every PVT point the largest injected tone and the enabled calibrator move the DC bus current by at least ten times the assumed 10 nA difference resolution, and the disabled calibrator moves it by less than that resolution. Simulation of measurability only; no substrate-transfer, silicon or PDK-accuracy claim."
+  "claim": "The RF-SUB detector responds measurably in simulation: at every PVT point the largest injected tone and the enabled calibrator move the DC bus current by at least ten times the assumed 10 nA difference resolution, the disabled calibrator moves it by less than that resolution, and the calibrator's gain per mean-square gate volt is within 10 % of the gain of the two largest transfer tones at the same frequency. Where that last condition fails the detector gain is unresolved. Simulation of measurability only; no substrate-transfer, silicon or PDK-accuracy claim."
 }

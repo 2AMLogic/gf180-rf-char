@@ -12,6 +12,7 @@ stale.
 
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 
@@ -26,6 +27,13 @@ FREQS_MHZ = (100, 200, 500)
 INJECT_V = (0.0, 0.03, 0.1, 0.3, 1.0)
 #: Assumed DC readout resolution of a current *difference* on the bus (A).
 I_RES_A = 1e-8
+
+#: A calibrator gain within this fraction of the transfer-sweep gain counts as
+#: recovering it (an assumed acceptance band, not a spec bound).
+CAL_GAIN_TOL = 0.1
+#: Transfer tones (indices into INJECT_V) the calibrator gain is held to: the
+#: two largest, whose current shifts are well above the readout resolution.
+CAL_CHECK_TONES = (3, 4)
 
 #: Averaging window: 100 ns holds whole periods of every tone; the detector
 #: nodes settle in about 1 ns and the rails in a few ns.
@@ -53,13 +61,16 @@ HEADER = """\
 * (xd*_0, xc*_off, xs*_off) and the switched calibrator (cal_en).
 *
 * Assumptions, not PDK data: c_inj (the injection path), r_bus, l_rail/r_rail
-* (aggressor rail), l_com/r_com (impedance the two returns still share).
+* (aggressor rail), l_com/r_com (impedance the two returns still share),
+* r_pw/r_dnw (access to the isolated victim's LVPWELL and deep n-well).
 .param c_inj=20f
 .param r_bus=100
 .param l_rail=2n
 .param r_rail=1
 .param l_com=0.1n
 .param r_com=0.1
+.param r_pw=50
+.param r_dnw=10
 .param v_bias=0.7
 .param v_bus=1.2
 
@@ -71,10 +82,10 @@ Vcaloff caloff 0 0
 Vlow low 0 0
 Vcar_tstart tstart 0 {%(settle)sn}
 
-* Victim: 10x10 um n+ contact, gate bias resistor, calibration MIM + pass switch,
-* square-law nfet, series select switch. gnd is the detector's own return.
-.subckt victim vc bus adrv cal_en psel vbias gnd
-Dn gnd vc diode_nd2ps_03v3 area=100p pj=40u
+""" % {"settle": T_SETTLE_NS}
+
+#: Calibrator, square-law detector and select switch, the same in both victims.
+READOUT = """\
 Xrvb vc vbias gnd ppolyf_u_1k r_length=8u r_width=2u
 Xccal vc cmid cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
 Xmcal0 cmid cal_en adrv gnd nfet_03v3 w=2u l=0.28u
@@ -83,8 +94,36 @@ Xmdet0 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
 Xmdet1 mid vc gnd gnd nfet_03v3 w=4u l=0.28u
 Xmsel0 bus psel mid gnd nfet_03v3 w=4u l=0.28u
 Xmsel1 bus psel mid gnd nfet_03v3 w=4u l=0.28u
-.ends victim
-""" % {"settle": T_SETTLE_NS}
+"""
+
+VICTIM = (
+    """\
+* Victim: 10x10 um n+ contact, gate bias resistor, calibration MIM + pass switch,
+* square-law nfet, series select switch. gnd is the detector's own return.
+.subckt victim vc bus adrv cal_en psel vbias gnd
+Dn gnd vc diode_nd2ps_03v3 area=100p pj=40u
+"""
+    + READOUT
+    + ".ends victim\n"
+)
+
+#: Junction areas follow the isolated contact drawn in
+#: layout/rf_char_mvp/rf_tl_sub.py: LVPWELL 15.2 x 13.6 um, DNWELL 22 x 20.4 um.
+VICTIM_ISO = (
+    """\
+* Isolated victim: the same contact inside an LVPWELL pocket (p+ tie to the
+* return) in a deep n-well held by the decoupled bias rail vwell. Supply noise
+* on vwell reaches the contact through the well junctions.
+.subckt victim_iso vc bus adrv cal_en psel vbias vwell gnd
+Rpw pw gnd {r_pw}
+Rdnw vwell dnw {r_dnw}
+Dpw pw dnw diode_pw2dw area=206.72p pj=57.6u
+Ddnw gnd dnw diode_dw2ps area=448.8p pj=84.8u
+Dn pw vc diode_nd2ps_03v3 area=100p pj=40u
+"""
+    + READOUT
+    + ".ends victim_iso\n"
+)
 
 
 def buffer_cards(tag: str, vin: str, out: str, vdd: str, vss: str) -> list[str]:
@@ -99,12 +138,16 @@ def buffer_cards(tag: str, vin: str, out: str, vdd: str, vss: str) -> list[str]:
     ]
 
 
-def copy_cards(tag: str, adrv: str, cal: str, gnd: str = "0") -> list[str]:
+def copy_cards(
+    tag: str, adrv: str, cal: str, gnd: str = "0", vwell: str | None = None
+) -> list[str]:
+    """One detector copy; `vwell` selects the isolated victim and its bias rail."""
+    cell = f"vbias {vwell} {gnd} victim_iso" if vwell else f"vbias {gnd} victim"
     return [
         f"Vbus_{tag} src_{tag} 0 {{v_bus}}",
         f"Rbus_{tag} src_{tag} bus_{tag} {{r_bus}}",
         f"Xcflt_{tag} bus_{tag} {gnd} cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
-        f"X{tag} vc_{tag} bus_{tag} {adrv} {cal} psel vbias {gnd} victim",
+        f"X{tag} vc_{tag} bus_{tag} {adrv} {cal} psel {cell}",
     ]
 
 
@@ -116,7 +159,7 @@ def clocks() -> list[str]:
 
 
 def detector_netlist() -> tuple[str, list[str]]:
-    lines = [HEADER, *clocks()]
+    lines = [HEADER, VICTIM, *clocks()]
     tags: list[str] = []
     for f in FREQS_MHZ:
         lines.append(f"* {f} MHz: detector transfer (injected tone)")
@@ -138,18 +181,21 @@ def detector_netlist() -> tuple[str, list[str]]:
 
 
 def supply_netlist() -> tuple[str, list[str]]:
-    lines = [HEADER, *clocks()]
+    lines = [HEADER, VICTIM, VICTIM_ISO, *clocks()]
     tags: list[str] = []
     for f in FREQS_MHZ:
         lines.append(
             f"* {f} MHz: supply/return coupling only (no substrate path). shr: the"
         )
         lines.append(
-            "* detector return is the aggressor's rail; sep: its own return, common bond"
+            "* detector return is the aggressor's rail; sep: its own return, common bond."
         )
-        for route in ("shr", "sep"):
+        lines.append(
+            "* iso: isolated victim; its well bias is the aggressor's vdd (shr) or its own feed (sep)"
+        )
+        for route, victim in itertools.product(("shr", "sep"), ("", "_iso")):
             for state, vin in (("on", f"clk{f}"), ("off", "low")):
-                tag = f"s{f}_{route}_{state}"
+                tag = f"s{f}_{route}{victim}_{state}"
                 tags.append(tag)
                 vdd, vss, com = f"vdd_{tag}", f"vss_{tag}", f"com_{tag}"
                 lines += [
@@ -171,7 +217,17 @@ def supply_netlist() -> tuple[str, list[str]]:
                         f"Lgnd_{tag} {gnd} lg_{tag} {{l_rail}}",
                         f"Rgnd_{tag} lg_{tag} {com} {{r_rail}}",
                     ]
-                lines += copy_cards(tag, "low", "caloff", gnd)
+                vwell = None
+                if victim:
+                    vwell = vdd
+                    if route == "sep":
+                        vwell = f"vw_{tag}"
+                        lines += [
+                            f"Lvw_{tag} vdd lw_{tag} {{l_rail}}",
+                            f"Rvw_{tag} lw_{tag} {vwell} {{r_rail}}",
+                            f"Xcvw_{tag} {vwell} {gnd} cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
+                        ]
+                lines += copy_cards(tag, "low", "caloff", gnd, vwell)
     return "\n".join(lines) + "\n", tags
 
 
@@ -207,7 +263,7 @@ def base_manifest(experiment: str, tags: list[str], reltol: str) -> dict:
             "structure_id": "RF-SUB",
             "claim_scope": "measurability",
             "extra": {
-                "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
+                "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
                 "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py",
             },
             "notes": [],
@@ -226,6 +282,12 @@ def amplitude(node: str) -> str:
 def detector_manifest(tags: list[str]) -> dict:
     m = base_manifest("detector", tags, "1e-5")
     measure, checks = m["measure"], m["checks"]
+    # mean-square gate drive about the bias: the quantity a square-law gain divides
+    for tag in tags:
+        m["analyses"] += [
+            f"let v2_t = (v(vc_{tag})-v(vbias))^2",
+            f"let ms_{tag} = mean(0.5*(v2_t[1,n-1]+v2_t[0,n-2])*dt)*length(dt)/twin",
+        ]
     for f in FREQS_MHZ:
         measure[f"i0_{f}"] = current(f"d{f}_0")
         checks[f"i0_{f}"] = {"min": 1e-6}
@@ -238,6 +300,17 @@ def detector_manifest(tags: list[str]) -> dict:
         measure[f"cal_amp_{f}"] = amplitude(f"v(vc_c{f}_on)")
         measure[f"cal_di_{f}"] = f"{current(f'c{f}_on')} - {current(f'd{f}_0')}"
         measure[f"cal_off_di_{f}"] = f"{current(f'c{f}_off')} - {current(f'd{f}_0')}"
+        cal_gain = f"({measure[f'cal_di_{f}']})/(ms_c{f}_on - ms_d{f}_0)"
+        measure[f"cal_gain_{f}"] = cal_gain
+        for k in range(1, len(INJECT_V)):
+            gain = f"({measure[f'di_{f}_{k}']})/(ms_d{f}_{k} - ms_d{f}_0)"
+            measure[f"gain_{f}_{k}"] = gain
+            measure[f"cal_ratio_{f}_{k}"] = f"({cal_gain})/({gain})"
+        for k in CAL_CHECK_TONES:
+            checks[f"cal_ratio_{f}_{k}"] = {
+                "min": 1 - CAL_GAIN_TOL,
+                "max": 1 + CAL_GAIN_TOL,
+            }
         checks[f"cal_di_{f}"] = {"min": 10 * I_RES_A}
         # feedthrough with the calibrator off stays below the resolution
         checks[f"cal_off_di_{f}"] = {"min": -I_RES_A, "max": I_RES_A}
@@ -248,8 +321,11 @@ def detector_manifest(tags: list[str]) -> dict:
     m["claim"] = (
         "The RF-SUB detector responds measurably in simulation: at every PVT point "
         "the largest injected tone and the enabled calibrator move the DC bus current "
-        "by at least ten times the assumed 10 nA difference resolution, and the "
-        "disabled calibrator moves it by less than that resolution. Simulation of "
+        "by at least ten times the assumed 10 nA difference resolution, the "
+        "disabled calibrator moves it by less than that resolution, and the "
+        "calibrator's gain per mean-square gate volt is within 10 % of the gain of "
+        "the two largest transfer tones at the same frequency. Where that last "
+        "condition fails the detector gain is unresolved. Simulation of "
         "measurability only; no substrate-transfer, silicon or PDK-accuracy claim."
     )
     m["evidence"]["question"] = (
@@ -262,6 +338,7 @@ def detector_manifest(tags: list[str]) -> dict:
     )
     m["evidence"]["notes"] = [
         "di_<f>_<k> is the bus current with tone k minus the aggressor-off copy; amp_<f>_<k> is the tone's measured peak amplitude at the victim gate.",
+        "gain_<f>_<k> and cal_gain_<f> are bus current shift per mean-square gate voltage about the bias (A/V^2); cal_ratio_<f>_<k> is calibrator over transfer. The calibrator recovers the gain only for tones whose ratio is within 10 % of 1; if the checked ratios fail, the gain is unresolved.",
         "cal_amp_<f> is the calibrator's level at the victim gate with cal_en high; cal_off_di_<f> is its feedthrough with cal_en low.",
         "The calibration copies are driven by an ideal 3.3 V square wave; the decoder and buffer chain ahead of it are not modelled.",
         "No post-layout parasitics: the rf_sub cell is not drawn yet.",
@@ -273,22 +350,27 @@ def supply_manifest(tags: list[str]) -> dict:
     m = base_manifest("supply", tags, "1e-4")
     measure, checks = m["measure"], m["checks"]
     for f in FREQS_MHZ:
-        for route in ("shr", "sep"):
-            on, off = f"s{f}_{route}_on", f"s{f}_{route}_off"
+        for route, victim in itertools.product(("shr", "sep"), ("", "_iso")):
+            key = f"{route}{victim}"
+            on, off = f"s{f}_{key}_on", f"s{f}_{key}_off"
             gnd = f"v(vss_{on})" if route == "shr" else f"v(gnd_{on})"
-            measure[f"sup_di_{route}_{f}"] = f"{current(on)} - {current(off)}"
-            measure[f"sup_vgs_amp_{route}_{f}"] = amplitude(f"v(vc_{on})-{gnd}")
-            measure[f"rail_amp_{route}_{f}"] = amplitude(f"v(vss_{on})")
+            measure[f"sup_di_{key}_{f}"] = f"{current(on)} - {current(off)}"
+            measure[f"sup_vgs_amp_{key}_{f}"] = amplitude(f"v(vc_{on})-{gnd}")
+            measure[f"rail_amp_{key}_{f}"] = amplitude(f"v(vss_{on})")
+            if victim:
+                bias = f"v(vdd_{on})" if route == "shr" else f"v(vw_{on})"
+                measure[f"well_amp_{route}_{f}"] = amplitude(f"{bias}-{gnd}")
         # the aggressor really switches: its rail bounces in the "on" copy
         checks[f"rail_amp_shr_{f}"] = {"min": 1e-3}
     m["description"] = (
         "RF-SUB: DC shift of the victim detector from the aggressor's supply/return "
-        "current alone (no substrate path), shared and separated returns."
+        "current alone (no substrate path), shared and separated returns, baseline "
+        "and isolated (well-biased) victims."
     )
     m["claim"] = (
         "The DC detector shift caused by supply/return coupling alone, for the "
-        "assumed rail impedances, is evaluated at every PVT point with the aggressor "
-        "buffer switching. It is reported, not bounded by a limit. Simulation only; "
+        "assumed rail and well impedances, is evaluated at every PVT point with the "
+        "aggressor buffer switching, for the baseline and the isolated victim. It is reported, not bounded by a limit. Simulation only; "
         "no substrate-transfer, silicon or PDK-accuracy claim."
     )
     m["evidence"]["question"] = (
@@ -299,6 +381,7 @@ def supply_manifest(tags: list[str]) -> dict:
         "aggressor-off baseline (same detector and rails, buffer input static)"
     )
     m["evidence"]["notes"] = [
+        "sup_di_<route>_iso_<f> is the same for the isolated victim, whose deep n-well is held by the decoupled V_DD (shr: the aggressor's rail; sep: its own feed); well_amp_<route>_<f> is half the peak-to-peak ripple on that bias.",
         "sup_di_<route>_<f> is detector current with the aggressor buffer switching minus static, with no substrate path (shr: shared return, sep: separated returns sharing a bond).",
         "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
         "The rail values are assumptions; a different package or PDN changes the result.",

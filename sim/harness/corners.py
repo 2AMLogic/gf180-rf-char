@@ -51,9 +51,9 @@ DEFAULT_NOMINAL_SUPPLY_V: float = 3.3  # gf180-rf-char V_DD (spec/0001: 3.3 V ra
 #: generated deck (see runner.compose_deck). The generic core sweeps only
 #: "mos" by default; a block adds families (and per-corner sections for them)
 #: as it needs them. gf180-rf-char's DUTs mix MOS, unsalicided resistors,
-#: option-B MIM and MOSCAPs, so a GF180MCU-D corner carries one section per
+#: option-B MIM, MOSCAPs and junction diodes, so a GF180MCU-D corner carries one section per
 #: family below, in this order (see :data:`CORNERS`).
-FAMILIES: tuple[str, ...] = ("mos", "resistor", "mim", "moscap")
+FAMILIES: tuple[str, ...] = ("mos", "resistor", "mim", "moscap", "diode")
 
 
 @dataclass(frozen=True)
@@ -73,37 +73,37 @@ class Corner:
 #:
 #: GF180MCU-D (``sm141064.ngspice``, the one PDK-specific edit this repo
 #: needs): the nominal MOS section is ``typical`` -- there is no ``tt`` -- and
-#: a mixed-signal corner is a *bundle*: the resistor, MIM and MOSCAP families
+#: a mixed-signal corner is a *bundle*: the resistor, MIM, MOSCAP and diode families
 #: live in their own sections of the same library, so every corner lists the
 #: MOS section first and then the passive sections its DUTs may use. Only
 #: ``nfet_03v3`` / ``pfet_03v3`` are skewed in ``ff`` / ``ss`` / ``fs`` /
-#: ``sf``; the PDK ships no ``fs`` / ``sf`` passive sections, so those two
+#: ``sf``; the PDK ships no ``fs`` / ``sf`` passive or diode sections, so those two
 #: corners carry the typical ones. ``sabotage`` pins every corner to
 #: ``CORNERS["tt"]``'s bundle, which is therefore all-typical.
 CORNERS: dict[str, Corner] = {
     "tt": Corner(
         "tt",
-        ("typical", "res_typical", "mimcap_typical", "moscap_typical"),
-        "typical NMOS / typical PMOS, typical resistors, MIM and MOSCAPs",
+        ("typical", "res_typical", "mimcap_typical", "moscap_typical", "diode_typical"),
+        "typical NMOS / typical PMOS, typical resistors, MIM, MOSCAPs and diodes",
     ),
     "ff": Corner(
         "ff",
-        ("ff", "res_ff", "mimcap_ff", "moscap_ff"),
+        ("ff", "res_ff", "mimcap_ff", "moscap_ff", "diode_ff"),
         "fast NMOS / fast PMOS, fast resistors, MIM and MOSCAPs",
     ),
     "ss": Corner(
         "ss",
-        ("ss", "res_ss", "mimcap_ss", "moscap_ss"),
+        ("ss", "res_ss", "mimcap_ss", "moscap_ss", "diode_ss"),
         "slow NMOS / slow PMOS, slow resistors, MIM and MOSCAPs",
     ),
     "fs": Corner(
         "fs",
-        ("fs", "res_typical", "mimcap_typical", "moscap_typical"),
+        ("fs", "res_typical", "mimcap_typical", "moscap_typical", "diode_typical"),
         "fast NMOS / slow PMOS, typical resistors, MIM and MOSCAPs",
     ),
     "sf": Corner(
         "sf",
-        ("sf", "res_typical", "mimcap_typical", "moscap_typical"),
+        ("sf", "res_typical", "mimcap_typical", "moscap_typical", "diode_typical"),
         "slow NMOS / fast PMOS, typical resistors, MIM and MOSCAPs",
     ),
 }
