@@ -10,14 +10,17 @@ capacitor and results are stated against the amplitude at the detector gate.
 | Bench | Question | On-die reference, as bench |
 |---|---|---|
 | `detector` | What tone at the victim gate moves the DC bus current measurably, and what does the calibrator inject? | aggressor-off baseline copy; switched capacitive calibrator (`cal_en`) |
-| `supply` | How large is the DC shift from supply/return current alone, with no substrate path, for the baseline and the isolated victim? | aggressor-off copy on identical rails |
+| `supply` | How large is the DC shift from supply/return current alone for the baseline and as-built isolated victim? | aggressor-off copy on identical rails |
 
 Testbenches are written by `render.py`; runs go through `bench.py`
 (`klt sim` batch fleet, `--wait-for-capacity 600`). Corners come from the
 shared harness selection, so `python3 -m harness.cli run benches/rf_sub/<bench>`
 composes the same models. `record` refuses a worker whose PDK stamp or engine
 does not meet `sim/toolchain.json`, and exits `1` when the recorded grid does
-not pass.
+not pass. For single-point bring-up, `run-local` prints the backend reported
+by `klt sim`, the measurements and each failed limit. A failed check exits
+`1` even when ngspice completes. Batch records identify their worker and job
+from the collected report.
 
 **No evidence records yet.** The 45-point grids have not run: the batch fleet
 refused every submit on 2026-12-29 (`batch_no_capacity`,
@@ -38,12 +41,19 @@ a series select switch. It follows the sub bay in
 `layout/rf_char_mvp/rf_tl_sub.py`; the `rf_sub` cell under
 `layout/rf_passives/` is not drawn yet, so there are no post-layout parasitics.
 
-`supply` also carries the isolated victim: its contact sits in an `LVPWELL`
-pocket (tied to the return) inside a deep n-well held by the decoupled `V_DD`,
+`supply` also carries the as-built isolated victim. Its contact sits in an
+`LVPWELL` pocket tied to the victim return inside a deep n-well on decoupled `V_DD`,
 with the `pw/dnw` and `dnw/psub` junction diodes sized from the same layout.
-With shared returns the well bias is the aggressor's rail; with separated
-returns it has its own decoupled feed. The `detector` bench uses the baseline
-victim only.
+With shared returns the deep n-well uses the aggressor's rail. With separated
+returns it has its own decoupled feed. The ratified row ties **both** wells
+to decoupled `V_DD`. Qualification of that bias remains open. The proposed
+decision record documents the DC operating points and the row change under
+consideration. [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
+
+Each supply shift uses its own loaded aggressor buffer. The bench checks its
+peak-to-peak output voltage relative to the buffer's local return over the
+current averaging window. The assumed minimum swing is 80% of that point's
+supply. The `detector` bench uses the baseline victim only.
 
 Assumed values (not PDK data) are the `.param` lines at the top of each netlist:
 injection capacitor, bus resistance and voltage, rail and common-return
@@ -53,11 +63,11 @@ difference.
 ## Solver settings
 
 `supply` differences two ringing waveforms, and its result depends on the
-solver. At `20 ps` Gear the shared-return shift at `500 MHz` read `113 nA`;
-`2 ps` / `reltol 1e-6` Gear reads `17 nA`, and the committed `5 ps`
-trapezoidal setting reads `12 nA` (single local corner, `tt` `27 °C` `3.3 V`).
-Treat `supply` shifts as resolved to about `±5 nA`. This convergence check was
-not repeated at other corners.
+solver. At `tt`, `27 °C`, `3.3 V`, the largest difference across all twelve
+shifts between the committed `5 ps` trapezoidal setting and `2 ps` Gear
+with `reltol=1e-6` was `4.36 nA`. It occurred on the shared-return baseline
+at `500 MHz` (`14.11 nA` and `18.47 nA` respectively). Allow about `5 nA`
+for solver sensitivity at this point. Its magnitude at other corners is open.
 
 ## Single-corner bring-up (not evidence)
 
@@ -69,13 +79,14 @@ One local debug corner (`tt`, `27 °C`, `3.3 V`), for orientation only:
 | Bus current shift for that tone (nA) | 1.7 | 5.5 | 14 |
 | Calibrator level at the gate (V) | 0.96 | 0.87 | 0.67 |
 | Calibrator bus current shift (µA) | 103 | 172 | 212 |
-| Supply-only shift, shared return (nA) | 2 | 5 | 12 |
+| Supply-only shift, shared return, baseline (nA) | 2 | 5 | 14 |
 
 The detector's baseline current is `31.6 µA`.
 
-The isolated-victim copies double the size of the `supply` deck and have not
-been run to completion, locally or on the fleet. Check one unit's run time
-against `TIMEOUT_S` (`70 s`) in `bench.py` before submitting the grid.
+At this point all twelve loaded outputs passed the swing check
+(1.08–1.12 times the applied supply peak-to-peak, including ringing).
+The full `supply` deck took 32 s of local engine time against the 70 s
+fleet-unit budget.
 
 ## Calibration qualification
 
@@ -87,6 +98,6 @@ each frequency; where that fails the detector gain is **unresolved**.
 
 The calibrator puts `0.7–1 V` on the detector gate, far above the transfer
 sweep. At `100 MHz` (`tt`, `27 °C`, `3.3 V`) review measured `1.535 mA/V²` for a
-`5 mV` tone against `0.748 mA/V²` for the calibrator, so the `detector` record is
-expected to fail these checks. Sizing the injection down belongs with the
-`rf_sub` cell.
+`5 mV` tone against `0.748 mA/V²` for the calibrator. The six checked
+nominal ratios were 0.488–0.575, all below 0.9. Sizing the injection down
+belongs with the `rf_sub` cell.

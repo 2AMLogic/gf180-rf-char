@@ -245,8 +245,7 @@
     "structure_id": "RF-SUB",
     "claim_scope": "measurability",
     "extra": {
-      "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
-      "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
+      "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA"
     },
     "notes": [
       "di_<f>_<k> is the bus current with tone k minus the aggressor-off copy; amp_<f>_<k> is the tone's measured peak amplitude at the victim gate.",

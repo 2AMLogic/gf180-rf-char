@@ -35,15 +35,19 @@ CAL_GAIN_TOL = 0.1
 #: two largest, whose current shifts are well above the readout resolution.
 CAL_CHECK_TONES = (3, 4)
 
+#: Minimum peak-to-peak swing as a fraction of the applied supply. A bench
+#: assumption for accepting a loaded aggressor as active during the readout.
+MIN_DRIVE_SWING_FRAC = 0.8
+
 #: Averaging window: 100 ns holds whole periods of every tone; the detector
 #: nodes settle in about 1 ns and the rails in a few ns.
 T_SETTLE_NS = 20
 T_STOP_NS = {"detector": 120, "supply": 60}
 #: Step ceiling and integration method. The supply experiment's shifts are small
 #: differences between ringing waveforms: at 20 ps Gear they were solver error
-#: (113 nA at 500 MHz against 14-17 nA converged). Trapezoidal at 5 ps agrees
-#: with 2 ps / reltol 1e-6 Gear to within 5 nA, half the assumed readout
-#: resolution (one corner, tt 27 C 3.3 V).
+#: (113 nA in the original 500 MHz shared-return baseline). On the full deck,
+#: 5 ps trapezoidal and 2 ps / reltol 1e-6 Gear differ by at most 4.36 nA
+#: across the twelve shifts at tt, 27 C, 3.3 V.
 SOLVER = {"detector": ("20p", "gear"), "supply": ("5p", "trap")}
 
 HEADER = """\
@@ -111,9 +115,8 @@ Dn gnd vc diode_nd2ps_03v3 area=100p pj=40u
 #: layout/rf_char_mvp/rf_tl_sub.py: LVPWELL 15.2 x 13.6 um, DNWELL 22 x 20.4 um.
 VICTIM_ISO = (
     """\
-* Isolated victim: the same contact inside an LVPWELL pocket (p+ tie to the
-* return) in a deep n-well held by the decoupled bias rail vwell. Supply noise
-* on vwell reaches the contact through the well junctions.
+* As-built isolated victim (DR-0004): the LVPWELL pocket is tied to the
+* victim return. Only the deep n-well uses the decoupled bias rail vwell.
 .subckt victim_iso vc bus adrv cal_en psel vbias vwell gnd
 Rpw pw gnd {r_pw}
 Rdnw vwell dnw {r_dnw}
@@ -191,7 +194,7 @@ def supply_netlist() -> tuple[str, list[str]]:
             "* detector return is the aggressor's rail; sep: its own return, common bond."
         )
         lines.append(
-            "* iso: isolated victim; its well bias is the aggressor's vdd (shr) or its own feed (sep)"
+            "* iso: as-built victim; its deep n-well uses the aggressor's vdd (shr) or its own feed (sep)"
         )
         for route, victim in itertools.product(("shr", "sep"), ("", "_iso")):
             for state, vin in (("on", f"clk{f}"), ("off", "low")):
@@ -264,7 +267,6 @@ def base_manifest(experiment: str, tags: list[str], reltol: str) -> dict:
             "claim_scope": "measurability",
             "extra": {
                 "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
-                "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py",
             },
             "notes": [],
         },
@@ -357,21 +359,30 @@ def supply_manifest(tags: list[str]) -> dict:
             measure[f"sup_di_{key}_{f}"] = f"{current(on)} - {current(off)}"
             measure[f"sup_vgs_amp_{key}_{f}"] = amplitude(f"v(vc_{on})-{gnd}")
             measure[f"rail_amp_{key}_{f}"] = amplitude(f"v(vss_{on})")
+            # Each shift has its own loaded buffer. Measure its output against
+            # its local return over the same window used for the current shift.
+            drive = f"v(adrv_{on})-v(vss_{on})"
+            swing = f"drive_swing_frac_{key}_{f}"
+            measure[swing] = f"(vecmax({drive})-vecmin({drive}))/v(vdd)[0]"
+            checks[swing] = {"min": MIN_DRIVE_SWING_FRAC}
             if victim:
                 bias = f"v(vdd_{on})" if route == "shr" else f"v(vw_{on})"
                 measure[f"well_amp_{route}_{f}"] = amplitude(f"{bias}-{gnd}")
-        # the aggressor really switches: its rail bounces in the "on" copy
+        # Retain the shared baseline's rail-bounce check.
         checks[f"rail_amp_shr_{f}"] = {"min": 1e-3}
     m["description"] = (
         "RF-SUB: DC shift of the victim detector from the aggressor's supply/return "
         "current alone (no substrate path), shared and separated returns, baseline "
-        "and isolated (well-biased) victims."
+        "and as-built isolated victims."
     )
     m["claim"] = (
         "The DC detector shift caused by supply/return coupling alone, for the "
         "assumed rail and well impedances, is evaluated at every PVT point with the "
-        "aggressor buffer switching, for the baseline and the isolated victim. It is reported, not bounded by a limit. Simulation only; "
-        "no substrate-transfer, silicon or PDK-accuracy claim."
+        f"loaded aggressor output swinging at least {MIN_DRIVE_SWING_FRAC:.0%} of the point's V_DD. "
+        "The baseline and as-built isolated victim shifts are reported without a current limit. "
+        "The as-built victim ties its LVPWELL to the return and its deep n-well to decoupled V_DD. Qualification "
+        "of the ratified RF-SUB well bias remains open under proposed DR-0004. "
+        "Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
     )
     m["evidence"]["question"] = (
         "How large is the RF-SUB detector's DC shift from supply/return coupling "
@@ -380,9 +391,15 @@ def supply_manifest(tags: list[str]) -> dict:
     m["evidence"]["on_die_reference"] = (
         "aggressor-off baseline (same detector and rails, buffer input static)"
     )
+    m["evidence"]["extra"]["Isolated victim bias"] = (
+        "As-built macro topology: LVPWELL to victim return, deep n-well to decoupled V_DD. "
+        "The ratified structure map specifies decoupled V_DD for both wells. "
+        "Qualification of that topology remains open. See spec/decision-records/DR-0004-rf-sub-well-bias.md."
+    )
     m["evidence"]["notes"] = [
-        "sup_di_<route>_iso_<f> is the same for the isolated victim, whose deep n-well is held by the decoupled V_DD (shr: the aggressor's rail; sep: its own feed); well_amp_<route>_<f> is half the peak-to-peak ripple on that bias.",
         "sup_di_<route>_<f> is detector current with the aggressor buffer switching minus static, with no substrate path (shr: shared return, sep: separated returns sharing a bond).",
+        "sup_di_<route>_iso_<f> is the shift for the as-built isolated victim. well_amp_<route>_<f> is half the peak-to-peak ripple on its deep n-well bias (shr: the aggressor's rail, sep: its own feed).",
+        f"drive_swing_frac_<route>[_iso]_<f> is the loaded buffer output swing (peak-to-peak relative to its local return) divided by the applied V_DD. The {MIN_DRIVE_SWING_FRAC:g} minimum is a bench assumption.",
         "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
         "The rail values are assumptions; a different package or PDN changes the result.",
     ]

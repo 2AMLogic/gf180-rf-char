@@ -25,7 +25,7 @@ if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
 from benches import klt_decks as kd  # noqa: E402
-from harness import fleet, testbench, toolchain  # noqa: E402
+from harness import cli, fleet, testbench, toolchain  # noqa: E402
 from harness.corners import PvtPoint, build_grid, resolve_corners  # noqa: E402
 
 REPO_ROOT = SIM_DIR.parent
@@ -94,10 +94,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.action == "run-local":
             run = fleet.write_run(units, build / "local", pdk=pdk, timeout_s=600)
             run = fleet.run_local(run, pdk, timeout=900)
-            for res in kd.to_results(run, tb):
-                print(res.status, res.point.corner_id, res.message)
+            results = kd.to_results(run, tb)
+            print(f"klt sim backend={run.report.get('backend', 'unreported')}")
+            for res in results:
+                print("ngspice", res.status, res.point.corner_id, res.message)
                 for key, value in res.measurements.items():
                     print(f"  {key} = {value:.6g}")
+            status = cli.check_run_results(tb, [u.point for u in units], results)
+            print(
+                f"{args.experiment} point verdict: {'pass' if status == 0 else 'fail'}"
+            )
+            return status
         elif args.action == "submit":
             job = kd.submit(root, units, tb, pdk, TIMEOUT_S)
             print(f"job {job}: {len(units)} units submitted")

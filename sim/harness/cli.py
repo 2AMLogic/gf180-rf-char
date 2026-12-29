@@ -90,6 +90,7 @@ import math
 import os
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from . import HARNESS_VERSION
@@ -547,15 +548,10 @@ def _fleet_and_record(
     points = [u.point for u in run.units]
     if record_id is None:
         results_list = fleet_mod.results(run, tb)
-        analysis = analyze_results(tb, points, results_list)
-        _print_diagnostics(
-            analysis["n_ok"], len(results_list), analysis["failures"], analysis["reconciliation"]
-        )
+        status = check_run_results(tb, points, results_list)
         print("--no-write: nothing recorded")
         print(f"klt sim report: {run.report_path}")
-        ok = (analysis["reconciliation"]["complete"] and not analysis["failures"]
-              and analysis["n_ok"] == len(results_list))
-        return 0 if ok else 1
+        return status
 
     pins = toolchain_mod.load_pins(SIM_DIR)
     statistical_convention = (
@@ -806,17 +802,10 @@ def _simulate_and_record(
     )
 
     if record_id is None:
-        # Disposable run: the same shared analysis the record builder runs
-        # (report.analyze_results) drives the diagnostics directly.
-        analysis = analyze_results(tb, points, results)
-        _print_diagnostics(
-            analysis["n_ok"], len(results), analysis["failures"], analysis["reconciliation"]
-        )
+        status = check_run_results(tb, points, results)
         print("--no-write (or --sabotage): nothing recorded")
         print(f"decks and logs: {workdir}")
-        ok = (analysis["reconciliation"]["complete"] and not analysis["failures"]
-              and analysis["n_ok"] == len(results))
-        return 0 if ok else 1
+        return status
 
     wall_seconds = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
     statistical_convention = (
@@ -828,6 +817,7 @@ def _simulate_and_record(
         supersedes=args.supersedes or "", subset_reason=getattr(args, "subset_reason", ""),
         statistical_convention=statistical_convention,
         git=git, toolchain=tc_summary, evidence_dir=log_dir,
+        extensions=replace(tb.evidence, extra={**tb.evidence.extra, "Execution": "local ngspice"}),
     )
     # The record already carries the run's one analysis (build_record ran
     # it); print its failures and reconciliation so the terminal output,
@@ -850,6 +840,17 @@ def _simulate_and_record(
 
 #: Record verdicts a recorded `run` exits 0 for (``error`` / ``fail`` exit 1).
 PASSING_STATUSES = frozenset({"pass", "characterized"})
+
+
+def check_run_results(tb, points, results) -> int:
+    """Print the record builder's point and limit diagnostics for a disposable run."""
+    analysis = analyze_results(tb, points, results)
+    n_ok = analysis["n_ok"]
+    failures = analysis["failures"]
+    reconciliation = analysis["reconciliation"]
+    _print_diagnostics(n_ok, len(results), failures, reconciliation)
+    passed = reconciliation["complete"] and n_ok == len(results) and not failures
+    return 0 if passed else 1
 
 
 def _print_diagnostics(n_ok: int, n_results: int, failures, reconciliation: dict) -> None:

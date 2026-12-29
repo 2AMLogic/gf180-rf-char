@@ -48,9 +48,8 @@ Xmsel0 bus psel mid gnd nfet_03v3 w=4u l=0.28u
 Xmsel1 bus psel mid gnd nfet_03v3 w=4u l=0.28u
 .ends victim
 
-* Isolated victim: the same contact inside an LVPWELL pocket (p+ tie to the
-* return) in a deep n-well held by the decoupled bias rail vwell. Supply noise
-* on vwell reaches the contact through the well junctions.
+* As-built isolated victim (DR-0004): the LVPWELL pocket is tied to the
+* victim return. Only the deep n-well uses the decoupled bias rail vwell.
 .subckt victim_iso vc bus adrv cal_en psel vbias vwell gnd
 Rpw pw gnd {r_pw}
 Rdnw vwell dnw {r_dnw}
@@ -72,7 +71,7 @@ Vclk200 clk200 0 PULSE(0 vdd_val 1n 0.2n 0.2n 2.3n 5n)
 Vclk500 clk500 0 PULSE(0 vdd_val 1n 0.2n 0.2n 0.8n 2n)
 * 100 MHz: supply/return coupling only (no substrate path). shr: the
 * detector return is the aggressor's rail; sep: its own return, common bond.
-* iso: isolated victim; its well bias is the aggressor's vdd (shr) or its own feed (sep)
+* iso: as-built victim; its deep n-well uses the aggressor's vdd (shr) or its own feed (sep)
 Lcom_s100_shr_on com_s100_shr_on lc_s100_shr_on {l_com}
 Rcom_s100_shr_on lc_s100_shr_on 0 {r_com}
 Lvss_s100_shr_on vss_s100_shr_on lv_s100_shr_on {l_rail}
@@ -265,7 +264,7 @@ Xcflt_s100_sep_iso_off bus_s100_sep_iso_off gnd_s100_sep_iso_off cap_mim_2f0_m4m
 Xs100_sep_iso_off vc_s100_sep_iso_off bus_s100_sep_iso_off low caloff psel vbias vw_s100_sep_iso_off gnd_s100_sep_iso_off victim_iso
 * 200 MHz: supply/return coupling only (no substrate path). shr: the
 * detector return is the aggressor's rail; sep: its own return, common bond.
-* iso: isolated victim; its well bias is the aggressor's vdd (shr) or its own feed (sep)
+* iso: as-built victim; its deep n-well uses the aggressor's vdd (shr) or its own feed (sep)
 Lcom_s200_shr_on com_s200_shr_on lc_s200_shr_on {l_com}
 Rcom_s200_shr_on lc_s200_shr_on 0 {r_com}
 Lvss_s200_shr_on vss_s200_shr_on lv_s200_shr_on {l_rail}
@@ -458,7 +457,7 @@ Xcflt_s200_sep_iso_off bus_s200_sep_iso_off gnd_s200_sep_iso_off cap_mim_2f0_m4m
 Xs200_sep_iso_off vc_s200_sep_iso_off bus_s200_sep_iso_off low caloff psel vbias vw_s200_sep_iso_off gnd_s200_sep_iso_off victim_iso
 * 500 MHz: supply/return coupling only (no substrate path). shr: the
 * detector return is the aggressor's rail; sep: its own return, common bond.
-* iso: isolated victim; its well bias is the aggressor's vdd (shr) or its own feed (sep)
+* iso: as-built victim; its deep n-well uses the aggressor's vdd (shr) or its own feed (sep)
 Lcom_s500_shr_on com_s500_shr_on lc_s500_shr_on {l_com}
 Rcom_s500_shr_on lc_s500_shr_on 0 {r_com}
 Lvss_s500_shr_on vss_s500_shr_on lv_s500_shr_on {l_rail}

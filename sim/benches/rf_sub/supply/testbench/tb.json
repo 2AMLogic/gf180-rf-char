@@ -70,44 +70,56 @@
     "sup_di_shr_100": "(-q_s100_shr_on/twin) - (-q_s100_shr_off/twin)",
     "sup_vgs_amp_shr_100": "(vecmax(v(vc_s100_shr_on)-v(vss_s100_shr_on))-vecmin(v(vc_s100_shr_on)-v(vss_s100_shr_on)))/2",
     "rail_amp_shr_100": "(vecmax(v(vss_s100_shr_on))-vecmin(v(vss_s100_shr_on)))/2",
+    "drive_swing_frac_shr_100": "(vecmax(v(adrv_s100_shr_on)-v(vss_s100_shr_on))-vecmin(v(adrv_s100_shr_on)-v(vss_s100_shr_on)))/v(vdd)[0]",
     "sup_di_shr_iso_100": "(-q_s100_shr_iso_on/twin) - (-q_s100_shr_iso_off/twin)",
     "sup_vgs_amp_shr_iso_100": "(vecmax(v(vc_s100_shr_iso_on)-v(vss_s100_shr_iso_on))-vecmin(v(vc_s100_shr_iso_on)-v(vss_s100_shr_iso_on)))/2",
     "rail_amp_shr_iso_100": "(vecmax(v(vss_s100_shr_iso_on))-vecmin(v(vss_s100_shr_iso_on)))/2",
+    "drive_swing_frac_shr_iso_100": "(vecmax(v(adrv_s100_shr_iso_on)-v(vss_s100_shr_iso_on))-vecmin(v(adrv_s100_shr_iso_on)-v(vss_s100_shr_iso_on)))/v(vdd)[0]",
     "well_amp_shr_100": "(vecmax(v(vdd_s100_shr_iso_on)-v(vss_s100_shr_iso_on))-vecmin(v(vdd_s100_shr_iso_on)-v(vss_s100_shr_iso_on)))/2",
     "sup_di_sep_100": "(-q_s100_sep_on/twin) - (-q_s100_sep_off/twin)",
     "sup_vgs_amp_sep_100": "(vecmax(v(vc_s100_sep_on)-v(gnd_s100_sep_on))-vecmin(v(vc_s100_sep_on)-v(gnd_s100_sep_on)))/2",
     "rail_amp_sep_100": "(vecmax(v(vss_s100_sep_on))-vecmin(v(vss_s100_sep_on)))/2",
+    "drive_swing_frac_sep_100": "(vecmax(v(adrv_s100_sep_on)-v(vss_s100_sep_on))-vecmin(v(adrv_s100_sep_on)-v(vss_s100_sep_on)))/v(vdd)[0]",
     "sup_di_sep_iso_100": "(-q_s100_sep_iso_on/twin) - (-q_s100_sep_iso_off/twin)",
     "sup_vgs_amp_sep_iso_100": "(vecmax(v(vc_s100_sep_iso_on)-v(gnd_s100_sep_iso_on))-vecmin(v(vc_s100_sep_iso_on)-v(gnd_s100_sep_iso_on)))/2",
     "rail_amp_sep_iso_100": "(vecmax(v(vss_s100_sep_iso_on))-vecmin(v(vss_s100_sep_iso_on)))/2",
+    "drive_swing_frac_sep_iso_100": "(vecmax(v(adrv_s100_sep_iso_on)-v(vss_s100_sep_iso_on))-vecmin(v(adrv_s100_sep_iso_on)-v(vss_s100_sep_iso_on)))/v(vdd)[0]",
     "well_amp_sep_100": "(vecmax(v(vw_s100_sep_iso_on)-v(gnd_s100_sep_iso_on))-vecmin(v(vw_s100_sep_iso_on)-v(gnd_s100_sep_iso_on)))/2",
     "sup_di_shr_200": "(-q_s200_shr_on/twin) - (-q_s200_shr_off/twin)",
     "sup_vgs_amp_shr_200": "(vecmax(v(vc_s200_shr_on)-v(vss_s200_shr_on))-vecmin(v(vc_s200_shr_on)-v(vss_s200_shr_on)))/2",
     "rail_amp_shr_200": "(vecmax(v(vss_s200_shr_on))-vecmin(v(vss_s200_shr_on)))/2",
+    "drive_swing_frac_shr_200": "(vecmax(v(adrv_s200_shr_on)-v(vss_s200_shr_on))-vecmin(v(adrv_s200_shr_on)-v(vss_s200_shr_on)))/v(vdd)[0]",
     "sup_di_shr_iso_200": "(-q_s200_shr_iso_on/twin) - (-q_s200_shr_iso_off/twin)",
     "sup_vgs_amp_shr_iso_200": "(vecmax(v(vc_s200_shr_iso_on)-v(vss_s200_shr_iso_on))-vecmin(v(vc_s200_shr_iso_on)-v(vss_s200_shr_iso_on)))/2",
     "rail_amp_shr_iso_200": "(vecmax(v(vss_s200_shr_iso_on))-vecmin(v(vss_s200_shr_iso_on)))/2",
+    "drive_swing_frac_shr_iso_200": "(vecmax(v(adrv_s200_shr_iso_on)-v(vss_s200_shr_iso_on))-vecmin(v(adrv_s200_shr_iso_on)-v(vss_s200_shr_iso_on)))/v(vdd)[0]",
     "well_amp_shr_200": "(vecmax(v(vdd_s200_shr_iso_on)-v(vss_s200_shr_iso_on))-vecmin(v(vdd_s200_shr_iso_on)-v(vss_s200_shr_iso_on)))/2",
     "sup_di_sep_200": "(-q_s200_sep_on/twin) - (-q_s200_sep_off/twin)",
     "sup_vgs_amp_sep_200": "(vecmax(v(vc_s200_sep_on)-v(gnd_s200_sep_on))-vecmin(v(vc_s200_sep_on)-v(gnd_s200_sep_on)))/2",
     "rail_amp_sep_200": "(vecmax(v(vss_s200_sep_on))-vecmin(v(vss_s200_sep_on)))/2",
+    "drive_swing_frac_sep_200": "(vecmax(v(adrv_s200_sep_on)-v(vss_s200_sep_on))-vecmin(v(adrv_s200_sep_on)-v(vss_s200_sep_on)))/v(vdd)[0]",
     "sup_di_sep_iso_200": "(-q_s200_sep_iso_on/twin) - (-q_s200_sep_iso_off/twin)",
     "sup_vgs_amp_sep_iso_200": "(vecmax(v(vc_s200_sep_iso_on)-v(gnd_s200_sep_iso_on))-vecmin(v(vc_s200_sep_iso_on)-v(gnd_s200_sep_iso_on)))/2",
     "rail_amp_sep_iso_200": "(vecmax(v(vss_s200_sep_iso_on))-vecmin(v(vss_s200_sep_iso_on)))/2",
+    "drive_swing_frac_sep_iso_200": "(vecmax(v(adrv_s200_sep_iso_on)-v(vss_s200_sep_iso_on))-vecmin(v(adrv_s200_sep_iso_on)-v(vss_s200_sep_iso_on)))/v(vdd)[0]",
     "well_amp_sep_200": "(vecmax(v(vw_s200_sep_iso_on)-v(gnd_s200_sep_iso_on))-vecmin(v(vw_s200_sep_iso_on)-v(gnd_s200_sep_iso_on)))/2",
     "sup_di_shr_500": "(-q_s500_shr_on/twin) - (-q_s500_shr_off/twin)",
     "sup_vgs_amp_shr_500": "(vecmax(v(vc_s500_shr_on)-v(vss_s500_shr_on))-vecmin(v(vc_s500_shr_on)-v(vss_s500_shr_on)))/2",
     "rail_amp_shr_500": "(vecmax(v(vss_s500_shr_on))-vecmin(v(vss_s500_shr_on)))/2",
+    "drive_swing_frac_shr_500": "(vecmax(v(adrv_s500_shr_on)-v(vss_s500_shr_on))-vecmin(v(adrv_s500_shr_on)-v(vss_s500_shr_on)))/v(vdd)[0]",
     "sup_di_shr_iso_500": "(-q_s500_shr_iso_on/twin) - (-q_s500_shr_iso_off/twin)",
     "sup_vgs_amp_shr_iso_500": "(vecmax(v(vc_s500_shr_iso_on)-v(vss_s500_shr_iso_on))-vecmin(v(vc_s500_shr_iso_on)-v(vss_s500_shr_iso_on)))/2",
     "rail_amp_shr_iso_500": "(vecmax(v(vss_s500_shr_iso_on))-vecmin(v(vss_s500_shr_iso_on)))/2",
+    "drive_swing_frac_shr_iso_500": "(vecmax(v(adrv_s500_shr_iso_on)-v(vss_s500_shr_iso_on))-vecmin(v(adrv_s500_shr_iso_on)-v(vss_s500_shr_iso_on)))/v(vdd)[0]",
     "well_amp_shr_500": "(vecmax(v(vdd_s500_shr_iso_on)-v(vss_s500_shr_iso_on))-vecmin(v(vdd_s500_shr_iso_on)-v(vss_s500_shr_iso_on)))/2",
     "sup_di_sep_500": "(-q_s500_sep_on/twin) - (-q_s500_sep_off/twin)",
     "sup_vgs_amp_sep_500": "(vecmax(v(vc_s500_sep_on)-v(gnd_s500_sep_on))-vecmin(v(vc_s500_sep_on)-v(gnd_s500_sep_on)))/2",
     "rail_amp_sep_500": "(vecmax(v(vss_s500_sep_on))-vecmin(v(vss_s500_sep_on)))/2",
+    "drive_swing_frac_sep_500": "(vecmax(v(adrv_s500_sep_on)-v(vss_s500_sep_on))-vecmin(v(adrv_s500_sep_on)-v(vss_s500_sep_on)))/v(vdd)[0]",
     "sup_di_sep_iso_500": "(-q_s500_sep_iso_on/twin) - (-q_s500_sep_iso_off/twin)",
     "sup_vgs_amp_sep_iso_500": "(vecmax(v(vc_s500_sep_iso_on)-v(gnd_s500_sep_iso_on))-vecmin(v(vc_s500_sep_iso_on)-v(gnd_s500_sep_iso_on)))/2",
     "rail_amp_sep_iso_500": "(vecmax(v(vss_s500_sep_iso_on))-vecmin(v(vss_s500_sep_iso_on)))/2",
+    "drive_swing_frac_sep_iso_500": "(vecmax(v(adrv_s500_sep_iso_on)-v(vss_s500_sep_iso_on))-vecmin(v(adrv_s500_sep_iso_on)-v(vss_s500_sep_iso_on)))/v(vdd)[0]",
     "well_amp_sep_500": "(vecmax(v(vw_s500_sep_iso_on)-v(gnd_s500_sep_iso_on))-vecmin(v(vw_s500_sep_iso_on)-v(gnd_s500_sep_iso_on)))/2"
   },
   "options": [
@@ -119,11 +131,47 @@
       "min": 3.996e-08,
       "max": 4.003999999999999e-08
     },
+    "drive_swing_frac_shr_100": {
+      "min": 0.8
+    },
+    "drive_swing_frac_shr_iso_100": {
+      "min": 0.8
+    },
+    "drive_swing_frac_sep_100": {
+      "min": 0.8
+    },
+    "drive_swing_frac_sep_iso_100": {
+      "min": 0.8
+    },
     "rail_amp_shr_100": {
       "min": 0.001
     },
+    "drive_swing_frac_shr_200": {
+      "min": 0.8
+    },
+    "drive_swing_frac_shr_iso_200": {
+      "min": 0.8
+    },
+    "drive_swing_frac_sep_200": {
+      "min": 0.8
+    },
+    "drive_swing_frac_sep_iso_200": {
+      "min": 0.8
+    },
     "rail_amp_shr_200": {
       "min": 0.001
+    },
+    "drive_swing_frac_shr_500": {
+      "min": 0.8
+    },
+    "drive_swing_frac_shr_iso_500": {
+      "min": 0.8
+    },
+    "drive_swing_frac_sep_500": {
+      "min": 0.8
+    },
+    "drive_swing_frac_sep_iso_500": {
+      "min": 0.8
     },
     "rail_amp_shr_500": {
       "min": 0.001
@@ -135,17 +183,18 @@
     "claim_scope": "measurability",
     "extra": {
       "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
-      "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
+      "Isolated victim bias": "As-built macro topology: LVPWELL to victim return, deep n-well to decoupled V_DD. The ratified structure map specifies decoupled V_DD for both wells. Qualification of that topology remains open. See spec/decision-records/DR-0004-rf-sub-well-bias.md."
     },
     "notes": [
-      "sup_di_<route>_iso_<f> is the same for the isolated victim, whose deep n-well is held by the decoupled V_DD (shr: the aggressor's rail; sep: its own feed); well_amp_<route>_<f> is half the peak-to-peak ripple on that bias.",
       "sup_di_<route>_<f> is detector current with the aggressor buffer switching minus static, with no substrate path (shr: shared return, sep: separated returns sharing a bond).",
+      "sup_di_<route>_iso_<f> is the shift for the as-built isolated victim. well_amp_<route>_<f> is half the peak-to-peak ripple on its deep n-well bias (shr: the aggressor's rail, sep: its own feed).",
+      "drive_swing_frac_<route>[_iso]_<f> is the loaded buffer output swing (peak-to-peak relative to its local return) divided by the applied V_DD. The 0.8 minimum is a bench assumption.",
       "sup_vgs_amp_* is half the peak-to-peak gate-to-return voltage; the waveform is spiky, so it is not a sinusoidal amplitude.",
       "The rail values are assumptions; a different package or PDN changes the result."
     ],
     "question": "How large is the RF-SUB detector's DC shift from supply/return coupling alone while the aggressor switches?",
     "on_die_reference": "aggressor-off baseline (same detector and rails, buffer input static)"
   },
-  "description": "RF-SUB: DC shift of the victim detector from the aggressor's supply/return current alone (no substrate path), shared and separated returns, baseline and isolated (well-biased) victims.",
-  "claim": "The DC detector shift caused by supply/return coupling alone, for the assumed rail and well impedances, is evaluated at every PVT point with the aggressor buffer switching, for the baseline and the isolated victim. It is reported, not bounded by a limit. Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
+  "description": "RF-SUB: DC shift of the victim detector from the aggressor's supply/return current alone (no substrate path), shared and separated returns, baseline and as-built isolated victims.",
+  "claim": "The DC detector shift caused by supply/return coupling alone, for the assumed rail and well impedances, is evaluated at every PVT point with the loaded aggressor output swinging at least 80% of the point's V_DD. The baseline and as-built isolated victim shifts are reported without a current limit. The as-built victim ties its LVPWELL to the return and its deep n-well to decoupled V_DD. Qualification of the ratified RF-SUB well bias remains open under proposed DR-0004. Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
 }
