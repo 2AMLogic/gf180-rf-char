@@ -1,6 +1,335 @@
 {
   "generator": "layout/rf_passives",
   "cells": {
+    "rf_cap": {
+      "cell": "rf_cap",
+      "duts": {
+        "mim10": {
+          "branch": 0,
+          "model": "cap_mim_2f0_m4m5_noshield",
+          "side_um": 10,
+          "reference": "ref_mim",
+          "drain_nm": [
+            28140,
+            13100
+          ],
+          "channel_y_nm": 1000,
+          "landing_nm": [
+            22100,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "mim25": {
+          "branch": 1,
+          "model": "cap_mim_2f0_m4m5_noshield",
+          "side_um": 25,
+          "reference": "ref_mim",
+          "drain_nm": [
+            36140,
+            13100
+          ],
+          "channel_y_nm": -1500,
+          "landing_nm": [
+            49600,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "ref_mim": {
+          "branch": 2,
+          "model": "cap_mim_2f0_m4m5_noshield",
+          "side_um": null,
+          "reference": "ref_mim",
+          "drain_nm": [
+            44140,
+            13100
+          ],
+          "channel_y_nm": -4000,
+          "landing_nm": [
+            72000,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "mos03_10": {
+          "branch": 3,
+          "model": "cap_nmos_03v3",
+          "side_um": 10,
+          "reference": "ref_mos03",
+          "drain_nm": [
+            52140,
+            13100
+          ],
+          "channel_y_nm": -6500,
+          "landing_nm": [
+            85600,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "mos03_25": {
+          "branch": 4,
+          "model": "cap_nmos_03v3",
+          "side_um": 25,
+          "reference": "ref_mos03",
+          "drain_nm": [
+            60140,
+            13100
+          ],
+          "channel_y_nm": -9000,
+          "landing_nm": [
+            113600,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "ref_mos03": {
+          "branch": 5,
+          "model": "cap_nmos_03v3",
+          "side_um": null,
+          "reference": "ref_mos03",
+          "drain_nm": [
+            68140,
+            13100
+          ],
+          "channel_y_nm": -11500,
+          "landing_nm": [
+            162000,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "mos06_10": {
+          "branch": 6,
+          "model": "cap_nmos_06v0",
+          "side_um": 10,
+          "reference": "ref_mos06",
+          "drain_nm": [
+            76140,
+            13100
+          ],
+          "channel_y_nm": -14000,
+          "landing_nm": [
+            173600,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "mos06_25": {
+          "branch": 7,
+          "model": "cap_nmos_06v0",
+          "side_um": 25,
+          "reference": "ref_mos06",
+          "drain_nm": [
+            84140,
+            13100
+          ],
+          "channel_y_nm": -16500,
+          "landing_nm": [
+            201600,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        },
+        "ref_mos06": {
+          "branch": 8,
+          "model": "cap_nmos_06v0",
+          "side_um": null,
+          "reference": "ref_mos06",
+          "drain_nm": [
+            92140,
+            13100
+          ],
+          "channel_y_nm": -19000,
+          "landing_nm": [
+            250000,
+            -26000
+          ],
+          "lead_nm": {
+            "m2": 39100,
+            "m3": 158360
+          }
+        }
+      },
+      "decap": {
+        "units": 200,
+        "unit_um": 25,
+        "footprint_um": [
+          585.6,
+          298.5
+        ]
+      },
+      "pins_nm": {
+        "f_0": [
+          22860,
+          28000
+        ],
+        "s_0": [
+          26060,
+          28000
+        ],
+        "f_1": [
+          30860,
+          28000
+        ],
+        "s_1": [
+          34060,
+          28000
+        ],
+        "f_2": [
+          38860,
+          28000
+        ],
+        "s_2": [
+          42060,
+          28000
+        ],
+        "f_3": [
+          46860,
+          28000
+        ],
+        "s_3": [
+          50060,
+          28000
+        ],
+        "f_4": [
+          54860,
+          28000
+        ],
+        "s_4": [
+          58060,
+          28000
+        ],
+        "f_5": [
+          62860,
+          28000
+        ],
+        "s_5": [
+          66060,
+          28000
+        ],
+        "f_6": [
+          70860,
+          28000
+        ],
+        "s_6": [
+          74060,
+          28000
+        ],
+        "f_7": [
+          78860,
+          28000
+        ],
+        "s_7": [
+          82060,
+          28000
+        ],
+        "f_8": [
+          86860,
+          28000
+        ],
+        "s_8": [
+          90060,
+          28000
+        ],
+        "vss": [
+          6000,
+          8000
+        ],
+        "vdd": [
+          3000,
+          20400
+        ],
+        "phi1": [
+          10700,
+          28000
+        ],
+        "phi2": [
+          15500,
+          28000
+        ],
+        "vb": [
+          8200,
+          -62000
+        ]
+      },
+      "elements": 305,
+      "fault_controls": {
+        "dut_lead_short": [
+          "add",
+          42,
+          35940,
+          -1500,
+          36340,
+          1000
+        ],
+        "dut_lead_open": [
+          "cut",
+          36,
+          27640,
+          3250,
+          28640,
+          3850
+        ],
+        "vb_to_vss_short": [
+          "add",
+          42,
+          8200,
+          -66000,
+          8800,
+          -62000
+        ]
+      },
+      "density": {
+        "extent_nm": [
+          -22400,
+          -398500,
+          620000,
+          52500
+        ],
+        "density_pct": {
+          "COMP": 17.173,
+          "Poly2": 21.44,
+          "Metal1": 22.286,
+          "Metal2": 22.249,
+          "Metal3": 24.2,
+          "Metal4": 72.294,
+          "Metal5": 67.664
+        }
+      },
+      "gds_sha256": "e354ed7ff0516532f05faeeb496c7d862336b46df4b10e96ab58223903def1f8",
+      "outline_nm": [
+        -22400,
+        -398500,
+        620000,
+        52500
+      ]
+    },
     "rf_r": {
       "cell": "rf_r",
       "duts": {
@@ -176,6 +505,24 @@
         ]
       },
       "elements": 30,
+      "fault_controls": {
+        "dut_terminal_short": [
+          "add",
+          34,
+          20500,
+          -6300,
+          81500,
+          -5700
+        ],
+        "dut_lead_open": [
+          "cut",
+          36,
+          19700,
+          -4500,
+          21300,
+          -3900
+        ]
+      },
       "density": {
         "extent_nm": [
           -21500,
@@ -295,6 +642,24 @@
         ]
       },
       "elements": 18,
+      "fault_controls": {
+        "dut_terminal_short": [
+          "add",
+          34,
+          20500,
+          -6300,
+          77500,
+          -5700
+        ],
+        "dut_lead_open": [
+          "cut",
+          36,
+          19700,
+          -4500,
+          21300,
+          -3900
+        ]
+      },
       "density": {
         "extent_nm": [
           -21500,
@@ -322,6 +687,7 @@
     }
   },
   "standalone": [
+    "rf_cap",
     "rf_r",
     "rf_r_lvs"
   ]

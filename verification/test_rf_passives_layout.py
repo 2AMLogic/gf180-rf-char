@@ -46,7 +46,7 @@ def verify_report() -> dict:
 
 
 def test_standalone_cells_are_drc_clean(verify_report: dict) -> None:
-    assert set(verify_report["drc"]) == {"rf_r", "rf_r_lvs"}
+    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs"}
     for cell, result in verify_report["drc"].items():
         assert result["status"] == "clean" and result["violations"] == 0, cell
         assert result["rules_checked"] >= 50, cell
@@ -103,3 +103,49 @@ def test_netlists_carry_the_matched_reference(verify_report: dict) -> None:
     assert len(header) == 23 and "short_a" in header
     manifest = json.loads((BUILD_DIR / "manifest.json").read_text())
     assert set(manifest["cells"]["rf_r"]["pins_nm"]) == set(header)
+
+
+def test_rf_cap_lvs_and_fault_controls(verify_report: dict) -> None:
+    """`rf_cap` matches in both LVS engines, every capacitor to the last plate and
+    finger: 2 MIM DUTs + 200 decap units, 10 + 25 MOSCAP fingers per oxide."""
+    report = verify_report["klt_lvs"]["rf_cap"]
+    assert report["status"] == "match" and report["error_count"] == 0
+    assert {c: n["layout"] for c, n in report["per_class"].items()} == {
+        "CAP_MIM_2F0_M4M5_NOSHIELD": 202,
+        "CAP_NMOS_03V3": 35,
+        "CAP_NMOS_06V0": 35,
+        "NFET": 12,
+        "PFET": 12,
+        "RM2": 9,
+    }
+    assert verify_report["klt_lvs_parameter_control"] == "mismatch"
+    native = verify_report["native_lvs"]["rf_cap"]
+    assert native["status"] == "match"
+    assert native["fault_controls"] == {
+        "dut_lead_short": "mismatch",
+        "dut_lead_open": "mismatch",
+        "vb_to_vss_short": "mismatch",
+    }
+
+
+def test_rf_cap_duts_and_matched_references(verify_report: dict) -> None:
+    manifest = json.loads((BUILD_DIR / "manifest.json").read_text())
+    cell = manifest["cells"]["rf_cap"]
+    duts = {t: d for t, d in cell["duts"].items() if d["side_um"] is not None}
+    refs = set(cell["duts"]) - set(duts)
+    assert len(duts) == 6 and refs == {"ref_mim", "ref_mos03", "ref_mos06"}
+    for tag, dut in duts.items():
+        ref = cell["duts"][dut["reference"]]
+        assert ref["model"] == dut["model"] and ref["side_um"] is None, tag
+    # 250 pF class V_b bank
+    assert cell["decap"]["units"] * cell["decap"]["unit_um"] ** 2 * 2.0 == 250_000
+    spice = (BUILD_DIR / "rf_cap.spice").read_text()
+    for tag in refs:
+        node = f"dut_{cell['duts'][tag]['branch']}"
+        # a reference node carries the two pseudo-inverter drains and nothing else
+        on_node = [ln for ln in spice.splitlines() if node in ln.split()[1:]]
+        assert [ln.split()[0] for ln in on_node] == [
+            f"Xmp_{cell['duts'][tag]['branch']}",
+            f"Xmn_{cell['duts'][tag]['branch']}",
+        ], tag
+    assert verify_report["lead_match"]["branches"] == 9
