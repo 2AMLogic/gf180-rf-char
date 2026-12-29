@@ -90,6 +90,7 @@ import math
 import os
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from . import HARNESS_VERSION
@@ -105,6 +106,7 @@ from .corners import (
     parse_corner_list,
     resolve_corners,
     sabotage,
+    with_families,
     select_corner_names,
     supply_points,
 )
@@ -172,13 +174,14 @@ def _select_corners(args: argparse.Namespace, tb) -> list[Corner] | None:
     """
     try:
         cli_names = parse_corner_list(args.corners) if args.corners is not None else None
-        return resolve_corners(select_corner_names(cli_names, tb.corners))
+        selected = resolve_corners(select_corner_names(cli_names, tb.corners))
+        return with_families(selected, tb.model_families)
     except CornerSelectionError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None
 
 
-def _allocate_workspace(parent: Path | str, kind: str) -> Path | None:
+def allocate_workspace(parent: Path | str, kind: str) -> Path | None:
     """Create this invocation's exclusive scratch workspace under ``parent``.
 
     ``parent`` is ``--workdir`` (or the experiment's default scratch root);
@@ -220,7 +223,7 @@ def _freeze_inputs(tb, destination: Path) -> bool:
     return True
 
 
-def _subset_reason_ok(tb, points, reason: str) -> bool:
+def subset_reason_ok(tb, points, reason: str) -> bool:
     """May this *recorded* run proceed, given its matrix coverage?
 
     A run covering the full mandated PVT matrix (report.matrix_conformance)
@@ -547,15 +550,10 @@ def _fleet_and_record(
     points = [u.point for u in run.units]
     if record_id is None:
         results_list = fleet_mod.results(run, tb)
-        analysis = analyze_results(tb, points, results_list)
-        _print_diagnostics(
-            analysis["n_ok"], len(results_list), analysis["failures"], analysis["reconciliation"]
-        )
+        status = check_run_results(tb, points, results_list)
         print("--no-write: nothing recorded")
         print(f"klt sim report: {run.report_path}")
-        ok = (analysis["reconciliation"]["complete"] and not analysis["failures"]
-              and analysis["n_ok"] == len(results_list))
-        return 0 if ok else 1
+        return status
 
     pins = toolchain_mod.load_pins(SIM_DIR)
     statistical_convention = (
@@ -661,7 +659,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 2
 
     if args.sabotage:
-        corners = sabotage(corners)
+        corners = sabotage(corners, tb.model_families)
         args.no_write = True  # a sabotaged run must never enter the evidence tree
 
     temperatures = tb.temperatures_c
@@ -697,7 +695,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     except DuplicateArtifactError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if not args.no_write and not _subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
+    if not args.no_write and not subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
         return 2
     args.supersedes = (args.supersedes or "").strip()
     if not args.no_write and not _supersedes_ok(tb, args.supersedes):
@@ -737,7 +735,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # nothing behind that looks like evidence.
     started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(SIM_DIR.parent)
-    workdir = _allocate_workspace(
+    workdir = allocate_workspace(
         args.workdir or tb.experiment_dir / "_build",
         "sabotage" if args.sabotage else "nowrite" if args.no_write else "run",
     )
@@ -806,17 +804,10 @@ def _simulate_and_record(
     )
 
     if record_id is None:
-        # Disposable run: the same shared analysis the record builder runs
-        # (report.analyze_results) drives the diagnostics directly.
-        analysis = analyze_results(tb, points, results)
-        _print_diagnostics(
-            analysis["n_ok"], len(results), analysis["failures"], analysis["reconciliation"]
-        )
+        status = check_run_results(tb, points, results)
         print("--no-write (or --sabotage): nothing recorded")
         print(f"decks and logs: {workdir}")
-        ok = (analysis["reconciliation"]["complete"] and not analysis["failures"]
-              and analysis["n_ok"] == len(results))
-        return 0 if ok else 1
+        return status
 
     wall_seconds = (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds()
     statistical_convention = (
@@ -828,6 +819,7 @@ def _simulate_and_record(
         supersedes=args.supersedes or "", subset_reason=getattr(args, "subset_reason", ""),
         statistical_convention=statistical_convention,
         git=git, toolchain=tc_summary, evidence_dir=log_dir,
+        extensions=replace(tb.evidence, extra={**tb.evidence.extra, "Execution": "local ngspice"}),
     )
     # The record already carries the run's one analysis (build_record ran
     # it); print its failures and reconciliation so the terminal output,
@@ -850,6 +842,17 @@ def _simulate_and_record(
 
 #: Record verdicts a recorded `run` exits 0 for (``error`` / ``fail`` exit 1).
 PASSING_STATUSES = frozenset({"pass", "characterized"})
+
+
+def check_run_results(tb, points, results) -> int:
+    """Print the record builder's point and limit diagnostics for a disposable run."""
+    analysis = analyze_results(tb, points, results)
+    n_ok = analysis["n_ok"]
+    failures = analysis["failures"]
+    reconciliation = analysis["reconciliation"]
+    _print_diagnostics(n_ok, len(results), failures, reconciliation)
+    passed = reconciliation["complete"] and n_ok == len(results) and not failures
+    return 0 if passed else 1
 
 
 def _print_diagnostics(n_ok: int, n_results: int, failures, reconciliation: dict) -> None:
@@ -933,7 +936,7 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     if isinstance(pre, int):
         return pre
 
-    sabotaged = sabotage(normal)
+    sabotaged = sabotage(normal, tb.model_families)
     temperatures = tb.temperatures_c
     supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
 
@@ -942,7 +945,7 @@ def cmd_selftest(args: argparse.Namespace) -> int:
 
     # One exclusive workspace per invocation, with the two grids as children,
     # so concurrent selftests never share a deck.
-    workdir = _allocate_workspace(args.workdir or tb.experiment_dir / "_selftest", "selftest")
+    workdir = allocate_workspace(args.workdir or tb.experiment_dir / "_selftest", "selftest")
     if workdir is None:
         return 1
     if not _freeze_inputs(tb, workdir / FROZEN_DIRNAME):

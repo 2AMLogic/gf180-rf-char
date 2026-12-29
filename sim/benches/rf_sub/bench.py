@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""RF-SUB bench runner (`detector`, `supply`): one deck per PVT point through `klt sim`.
+
+`sim/benches/klt_decks.py` is the fleet transport and the evidence record is
+the harness's own. A single `--point` may run on the local ngspice.
+
+    python3 sim/benches/rf_sub/bench.py run-local detector --point tt:27:3.3
+    python3 sim/benches/rf_sub/bench.py submit detector            # batch fleet
+    python3 sim/benches/rf_sub/bench.py status detector
+    python3 sim/benches/rf_sub/bench.py attach detector
+    python3 sim/benches/rf_sub/bench.py record detector
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SIM_DIR = HERE.parents[1]
+if str(SIM_DIR) not in sys.path:
+    sys.path.insert(0, str(SIM_DIR))
+
+from benches import klt_decks as kd  # noqa: E402
+from harness import cli, fleet, testbench, toolchain  # noqa: E402
+from harness.corners import (  # noqa: E402
+    PvtPoint,
+    build_grid,
+    resolve_corners,
+    supply_points,
+    with_families,
+)
+
+REPO_ROOT = SIM_DIR.parent
+EXPERIMENTS = ("detector", "supply")
+
+TIMEOUT_S = 70.0
+#: The justification given at `submit` for a subset of the PVT matrix, kept in
+#: the job's directory for `record`.
+SUBSET_REASON = "subset-reason.txt"
+
+
+def plan(experiment: str, point: tuple[str, float, float] | None = None):
+    """The testbench and its units. Corners are the harness's own selection, so
+    `python3 -m harness.cli run` composes the same models."""
+    tb = testbench.load(HERE / experiment)
+    if tb.evidence.monte_carlo is not None:
+        raise ValueError(
+            "RF-SUB plans one deck per PVT point. Use harness.cli run --backend klt "
+            "for evidence.monte_carlo campaigns."
+        )
+    pdk = kd.resolve_pdk()
+    if point:
+        [corner] = with_families(resolve_corners([point[0]]), tb.model_families)
+        points = [PvtPoint(corner, point[1], point[2])]
+    else:
+        points = build_grid(
+            with_families(resolve_corners(tb.corners), tb.model_families),
+            tb.temperatures_c,
+            supply_points(tb.nominal_supply_v, tb.supply_tolerance),
+        )
+    return tb, pdk, [kd.Unit(p, fleet.portable_deck(tb, pdk, p)) for p in points]
+
+
+def record(run, tb, pdk, points, subset_reason: str = "") -> int:
+    """Append the evidence record; nonzero when the recorded grid did not pass.
+
+    The worker's PDK stamp and engine are checked against the pins before an
+    evidence record is reserved.
+    A subset of the mandated PVT matrix needs a nonblank justification, given
+    here or at `submit`.
+    """
+    if not subset_reason.strip() and (run.directory / SUBSET_REASON).is_file():
+        subset_reason = (run.directory / SUBSET_REASON).read_text(encoding="utf-8")
+    if not cli.subset_reason_ok(tb, points, subset_reason):
+        return 2
+    fleet.read_report(run)
+    pins = toolchain.load_pins(SIM_DIR)
+    if pdk.version != pins.get("pdk_version", pdk.version):
+        raise fleet.FleetError(
+            f"local PDK {pdk.version!r} is not the pinned {pins['pdk_version']!r}"
+        )
+    identity = fleet.provenance(
+        run, pdk, ngspice_min_major=pins.get("ngspice_min_major")
+    )
+    tb = replace(tb, evidence=replace(tb.evidence, fleet=identity))
+    out = kd.record(
+        run, tb, pdk, points, repo_root=REPO_ROOT, subset_reason=subset_reason.strip()
+    )
+    print(f"record {out['record_id']}: {out['status']}")
+    return 0 if out["status"] in cli.PASSING_STATUSES else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action", choices=("submit", "status", "attach", "record", "run-local")
+    )
+    parser.add_argument("experiment", choices=EXPERIMENTS)
+    parser.add_argument("--point", help="corner:temp_c:vdd, for run-local")
+    parser.add_argument(
+        "--subset-reason",
+        default="",
+        help="for submit / record: why a subset of the PVT matrix is recorded",
+    )
+    parser.add_argument("--job-id", help="default: latest accepted job")
+    parser.add_argument("--max-wait-s", type=float, default=1500.0)
+    args = parser.parse_args(argv)
+    if args.point is not None and args.action != "run-local":
+        parser.error("--point is only supported by run-local")
+    point = None
+    if args.action == "run-local":
+        try:
+            name, temp, vdd = (args.point or "").split(":")
+            point = (name, float(temp), float(vdd))
+        except ValueError:
+            parser.error("run-local needs --point corner:temp_c:vdd")
+    try:
+        build = HERE / args.experiment / "_build"
+        root = build / "fleet"
+        tb, pdk, units = plan(args.experiment, point)
+        if args.action == "run-local":
+            # This probe's own request, decks, logs and report.
+            workdir = cli.allocate_workspace(build, "local")
+            if workdir is None:
+                return 2
+            run = fleet.write_run(units, workdir, pdk=pdk, timeout_s=600)
+            run = fleet.run_local(run, pdk, timeout=900)
+            results = kd.to_results(run, tb)
+            print(f"klt sim backend={run.report.get('backend', 'unreported')}")
+            for res in results:
+                print("ngspice", res.status, res.point.corner_id, res.message)
+                for key, value in res.measurements.items():
+                    print(f"  {key} = {value:.6g}")
+            status = cli.check_run_results(tb, [u.point for u in units], results)
+            print(
+                f"{args.experiment} point verdict: {'pass' if status == 0 else 'fail'}"
+            )
+            return status
+        elif args.action == "submit":
+            points = [u.point for u in units]
+            if not cli.subset_reason_ok(tb, points, args.subset_reason):
+                return 2
+            job = kd.submit(root, units, tb, pdk, TIMEOUT_S)
+            if args.subset_reason.strip():
+                (root / "jobs" / job / SUBSET_REASON).write_text(
+                    args.subset_reason.strip(), encoding="utf-8"
+                )
+            print(f"job {job}: {len(units)} units submitted")
+        else:
+            run, job = kd.submission(root, units, args.job_id)
+            if args.action == "status":
+                state = fleet.wait_for_job(run, job, max_wait_s=args.max_wait_s)
+                print(f"job {job}: {state}")
+                return 0 if state in ("done", "succeeded", "collected") else 3
+            if args.action == "attach":
+                run = kd.collect(run, job)
+                print(
+                    f"{run.report_path}: status {run.report['status']}, "
+                    f"{run.report['passed']} passed, {run.report['errored']} errored"
+                )
+            else:
+                points = [u.point for u in units]
+                return record(run, tb, pdk, points, args.subset_reason)
+    except (fleet.FleetError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

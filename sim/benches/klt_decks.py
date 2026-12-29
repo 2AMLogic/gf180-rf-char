@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import errno
+import fcntl
 import json
 import os
 import re
@@ -283,14 +284,46 @@ def render_record_markdown(record: dict, repo_root: Path, experiment_dir: Path) 
 
 
 def write_record_text(record: dict, text: str, experiment_dir: Path) -> Path:
-    """Append-only write of a record rendered by `render_record_markdown` (the
-    same exclusive-create contract as `report.write_record`)."""
+    """Publish the complete Markdown at once, with exclusive creation."""
     records_dir = experiment_dir / report_mod.RECORDS_DIR
     records_dir.mkdir(parents=True, exist_ok=True)
     path = records_dir / f"{record['record_id']}.md"
-    with open(path, "x", encoding="utf-8") as fh:
-        fh.write(text)
+    with tempfile.TemporaryDirectory(dir=records_dir, prefix=".record-") as scratch:
+        staged = Path(scratch) / path.name
+        staged.write_text(text, encoding="utf-8")
+        os.link(staged, path)
     return path
+
+
+def _existing_record(
+    experiment_dir: Path, evidence_root: Path, binding: bytes
+) -> dict | None:
+    submitted = json.loads(binding)
+    for path in sorted((experiment_dir / report_mod.RECORDS_DIR).glob("*.md")):
+        bundle = evidence_root / path.stem
+        snapshot = bundle / SUBMITTED
+        if not snapshot.is_file():
+            continue
+        previous = json.loads(snapshot.read_bytes())
+        if (
+            previous.get("job_id") != submitted["job_id"]
+            or previous.get("request_sha256") != submitted["request_sha256"]
+        ):
+            continue
+        if previous != submitted:
+            raise FleetError(f"{path}: recorded inputs differ for the same job and request")
+        status = re.search(
+            r"^\*\*Status\*\*: (pass|fail|error|characterized)$",
+            path.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        if status is None:
+            raise FleetError(f"{path}: recorded electrical verdict is missing")
+        # All evidence and the snapshot precede the atomic Markdown publish.
+        # A recorder interrupted after publishing can finish this last step.
+        report_mod.finalize_bundle(bundle)
+        return {"record_id": path.stem, "status": status[1]}
+    return None
 
 
 def record(
@@ -305,15 +338,50 @@ def record(
     extra_evidence: dict[str, str] | None = None,
     extra_files: dict[str, bytes] | None = None,
 ) -> dict:
-    """Reserve, build and append one harness evidence record for a collected grid.
+    """Return the record ID and verdict for a collected job and request.
 
-    The bundle keeps the frozen inputs, each point's deck and log, and
-    `extra_files` -- typically the `klt sim` report, which is the proof the
-    grid ran on the batch fleet (job id under `environment.remote`). The
-    record starts when the fleet job launched (its submit receipt) and its
-    wall time is the engine time summed over the units.
+    The evidence directory lock covers both lookup and publication, so a retry
+    can use the record even if the original submit directory moved. The OS
+    releases the lock on process exit.
     """
     binding = verify_inputs(run, tb)
+    evidence_root = tb.experiment_dir / report_mod.EVIDENCE_DIR
+    evidence_root.mkdir(parents=True, exist_ok=True)
+    lock = os.open(evidence_root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        existing = _existing_record(tb.experiment_dir, evidence_root, binding)
+        if existing is not None:
+            return existing
+        return _publish_record(
+            run,
+            tb,
+            pdk,
+            points,
+            binding,
+            repo_root=repo_root,
+            subset_reason=subset_reason,
+            statistical_convention=statistical_convention,
+            extra_evidence=extra_evidence,
+            extra_files=extra_files,
+        )
+    finally:
+        os.close(lock)
+
+
+def _publish_record(
+    run: Run,
+    tb: Testbench,
+    pdk: Pdk,
+    points: list[PvtPoint],
+    binding: bytes,
+    *,
+    repo_root: Path,
+    subset_reason: str,
+    statistical_convention: str,
+    extra_evidence: dict[str, str] | None,
+    extra_files: dict[str, bytes] | None,
+) -> dict:
     receipt = run.directory / RECEIPT
     launched = None
     if receipt.is_file():
@@ -372,4 +440,4 @@ def record(
         )
         raise
     report_mod.finalize_bundle(bundle)
-    return record_dict
+    return {"record_id": record_id, "status": record_dict["status"]}

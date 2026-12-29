@@ -38,7 +38,7 @@ as-is). Two ways to extend:
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 # Default PVT axes. A block's own CLAUDE.md / spec should state its PVT
 # requirement explicitly; these are reasonable open-PDK defaults to start
@@ -106,6 +106,22 @@ CORNERS: dict[str, Corner] = {
         ("sf", "res_typical", "mimcap_typical", "moscap_typical"),
         "slow NMOS / fast PMOS, typical resistors, MIM and MOSCAPs",
     ),
+}
+
+#: Device families a testbench opts into (``model_families`` in its manifest):
+#: ``family -> {corner name -> .lib section}``. They are appended after the
+#: :data:`FAMILIES` bundle of each selected corner. A new device family goes
+#: here, not in :data:`FAMILIES`: a section added to every bundle changes every
+#: bench's deck bytes, and a pending fleet job then refuses to attach. The PDK
+#: ships no ``fs`` / ``sf`` diode section, so those corners take the typical one.
+OPTIONAL_FAMILIES: dict[str, dict[str, str]] = {
+    "diode": {
+        "tt": "diode_typical",
+        "ff": "diode_ff",
+        "ss": "diode_ss",
+        "fs": "diode_typical",
+        "sf": "diode_typical",
+    },
 }
 
 CORNER_SETS: dict[str, tuple[str, ...]] = {
@@ -227,7 +243,27 @@ def resolve_corners(names: list[str] | tuple[str, ...] | None) -> list[Corner]:
     return resolved
 
 
-def sabotage(corner_list: list[Corner]) -> list[Corner]:
+def with_families(
+    corner_list: list[Corner], families: "list[str] | tuple[str, ...]"
+) -> list[Corner]:
+    """``corner_list`` with each corner's sections for the opted-in ``families``."""
+    out: list[Corner] = []
+    for corner in corner_list:
+        extra: list[str] = []
+        for family in families:
+            section = OPTIONAL_FAMILIES.get(family, {}).get(corner.name)
+            if section is None:
+                raise CornerSelectionError(
+                    f"corner {corner.name!r} has no section for model family {family!r}"
+                )
+            extra.append(section)
+        out.append(replace(corner, sections=corner.sections + tuple(extra)))
+    return out
+
+
+def sabotage(
+    corner_list: list[Corner], families: "list[str] | tuple[str, ...]" = ()
+) -> list[Corner]:
     """Return the same corner *names* with every section forced to typical.
 
     This is the harness's negative control, not a feature: it reproduces the
@@ -240,7 +276,7 @@ def sabotage(corner_list: list[Corner]) -> list[Corner]:
     downstream evidence record is worthless. Force ``--no-write`` whenever
     this is used -- a sabotaged run must never enter the evidence tree.
     """
-    typical = CORNERS["tt"].sections
+    typical = with_families([CORNERS["tt"]], families)[0].sections
     return [
         Corner(name=corner.name, sections=typical, description=f"SABOTAGED ({corner.description})")
         for corner in corner_list
