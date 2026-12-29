@@ -79,7 +79,14 @@ python3 sim/benches/rf_cap_res/bench.py submit rf_m       # batch fleet, prints 
 python3 sim/benches/rf_cap_res/bench.py attach rf_m       # collect into _build/fleet/
 python3 sim/benches/rf_cap_res/bench.py record rf_m       # append the evidence record
 python3 sim/benches/rf_cap_res/bench.py run-local rf_m --point tt:27:3.3   # one-unit probe only
+python3 sim/benches/rf_cap_res/bench.py submit rf_s --corners tt_mosss_mimff,ff_mosss_mimff,ss_mosss_mimff   # RF-S cross-corner, 27 units
+python3 sim/benches/rf_cap_res/bench.py submit rf_r_heads   # RF-R head share over res_statistical (no record yet)
 ```
+
+`submit` freezes digests of the manifest, netlist, decks and staged files;
+`record` refuses if the checkout no longer composes them or if a deck differs
+from the fleet's `deck_sha256`. The `klt sim` report is stored path-redacted
+(`klt-sim.report.json.gz`); records made before 2026-12-29 keep the raw report.
 
 The process set is the GF180MCU-D `.lib` section list each family needs (MOS
 plus resistor, MIM and MOSCAP sections); `fs`/`sf` have no resistor, MIM or
@@ -98,9 +105,9 @@ an earlier one by citing it, never by editing it.
 
 | Quantity | Value |
 |---|---|
-| `RF-M` `C̄` CBCM vs quasi-static | `211.5` vs `208.5 fF`, `1273.0` vs `1267.6 fF` (+1.4%, +0.4%) |
+| `RF-M` `C̄` CBCM vs quasi-static (model predictions; the size-dependent injection offset leaves the perimeter coefficient unextractable, 0004 section A) | `211.5` vs `208.5 fF`, `1273.0` vs `1267.6 fF` (+1.4%, +0.4%) |
 | `RF-S` `C̄` density, `V_b = 0` | `3.227 fF/µm²` (3.3 V), `1.743 fF/µm²` (6.0 V); plateau / `C̄` = `1.23`, `1.25` |
-| `RF-S` `δ_Vb`, tied MOSCAP/MIM skews | `0.82%` maximum (`nmos03_25x25`). Ripple agrees with the charge count within 3%, with readout shortfall `≤ 0.97%`. The `≤ 1%` ripple bound is unresolved at the unsimulated `moscap_ss` × `mimcap_ff` corner. |
+| `RF-S` `δ_Vb`, tied MOSCAP/MIM skews | `0.82%` maximum (`nmos03_25x25`). Ripple agrees with the charge count within 3%, with readout shortfall `≤ 0.97%`. One local probe at `moscap_ss` × `mimcap_ff` (MOS `ss`, 125 °C, 3.63 V, [log](rf_s/probes/20261229-ss_mosss_mimff_125c_3.63v.log)) reads `0.988%`; the `≤ 1%` ripple bound is unresolved over the rest of that cross-corner. |
 | `RF-R` `C̄` | `106`, `99`, `108 fF` (poly `C_sub`); `426 fF`, `243 fF` (`C_eff`, junction law cited in 0004) |
 | `RF-R` `R` Kelvin | `934`, `988`, `1004`, `943`, `1017 Ω`; heads `0.43–1.24%` typical |
 | `RF-R` `pplus_u` heads, deterministic resistor corners | `0.76–1.90%` at `8×43 µm` (previously `2.53%` at `6×32 µm`, `ff`, `−40 °C`). The `< 2%` bound holds on this grid. Resistor process spread remains unresolved because the grid excludes `res_statistical` (0004, decision C). |
