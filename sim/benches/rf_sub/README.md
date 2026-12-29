@@ -92,6 +92,9 @@ absolute difference across the twelve shifts was `13.56 nA` on the shared
 baseline at `500 MHz`. The isolated victim on that rail differed by
 `12.58 nA`. Both differences exceed the assumed `10 nA` readout resolution.
 Solver sensitivity at other corners remains open.
+The `supply` manifest notes carry this statement into each record. Each record
+also reports `below_res_*`, which is 1 where a shift's magnitude is at or below
+the assumed `10 nA` resolution.
 
 ## Single-corner bring-up (not evidence)
 

@@ -362,7 +362,11 @@ def supply_manifest(tags: list[str]) -> dict:
             key = f"{route}{victim}"
             on, off = f"s{f}_{key}_on", f"s{f}_{key}_off"
             victim_return = f"v(vss_{on})" if route == "shr" else f"v(gnd_{on})"
-            measure[f"sup_di_{key}_{f}"] = f"{current(on)} - {current(off)}"
+            shift = f"sup_di_{key}_{f}"
+            measure[shift] = f"{current(on)} - {current(off)}"
+            # 1 where the shift is at or below the assumed readout resolution.
+            # A flag, not a limit: zero coupling is a valid result.
+            measure[f"below_res_{key}_{f}"] = f"abs({measure[shift]}) le {I_RES_A:g}"
             for state, tag in (("on", on), ("off", off)):
                 bus_current = f"victim_i_{state}_{key}_{f}"
                 measure[bus_current] = current(tag)
@@ -398,7 +402,9 @@ def supply_manifest(tags: list[str]) -> dict:
         "Each driven aggressor contact must remain reverse-biased throughout the averaging window. "
         f"Each victim and its aggressor-off reference must draw at least "
         f"{MIN_VICTIM_CURRENT_A * 1e6:g} µA on their selected readout buses. "
-        "The current difference has no minimum. "
+        "The current difference has no minimum; below_res_* = 1 marks a shift that "
+        "the assumed readout resolution does not resolve. Solver sensitivity of the "
+        "shifts is stated in the notes. "
         "The as-built victim ties its LVPWELL to the return and its deep n-well to decoupled V_DD. Qualification "
         "of the ratified RF-SUB well bias remains open under proposed DR-0004. "
         "Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
@@ -428,6 +434,18 @@ def supply_manifest(tags: list[str]) -> dict:
             "omitted. The shifts apply only to this buffer, load and rail network."
         ),
         "The rail values are assumptions; a different package or PDN changes the result.",
+        (
+            f"below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed "
+            f"{I_RES_A * 1e9:g} nA readout resolution and 0 above it. 0 does not mean the simulated "
+            "value is numerically converged."
+        ),
+        (
+            "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting "
+            "(reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-6) differed by up to 13.56 nA in "
+            "sup_di (500 MHz baseline, shared return; 12.58 nA for the isolated victim there), "
+            "more than the readout resolution. Read sup_di and below_res within that spread. "
+            "It was compared at this one corner only; the other corners are open."
+        ),
     ]
     return m
 

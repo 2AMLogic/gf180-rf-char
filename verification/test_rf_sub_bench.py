@@ -80,6 +80,44 @@ def test_every_supply_copy_has_its_aggressor_off_twin() -> None:
             assert f"q_{copy}_{state}" in tb.measure[key]
             assert tb.checks[key] == {"min": render.MIN_VICTIM_CURRENT_A}
         assert f"sup_di_{route_victim}_{freq}" not in tb.checks
+        below = f"below_res_{route_victim}_{freq}"
+        shift = tb.measure[f"sup_di_{route_victim}_{freq}"]
+        assert tb.measure[below] == f"abs({shift}) le {render.I_RES_A:g}"
+        assert below not in tb.checks
+
+
+def test_supply_record_states_its_solver_sensitivity() -> None:
+    # Notes reach the evidence record; the README does not.
+    notes = " ".join(testbench.load(BENCH_DIR / "supply").evidence.notes)
+    for stated in ("13.56 nA", "12.58 nA", "5 ps trapezoidal", "2 ps Gear"):
+        assert stated in notes
+    assert "other corners are open" in notes
+
+
+@pytest.mark.parametrize(
+    "shift_a, flag", [(5e-9, 1), (-5e-9, 1), (2.87e-7, 0), (-1.5e-8, 0)]
+)
+def test_below_resolution_flag_uses_the_shift_magnitude(
+    shift_a: float, flag: int, tmp_path: Path, local_pdk
+) -> None:
+    tb = testbench.load(BENCH_DIR / "supply")
+    name = "below_res_shr_500"
+    tb = replace(
+        tb,
+        analyses=(
+            "op",
+            "let twin = 1",
+            f"let q_s500_shr_on = {-shift_a}",
+            "let q_s500_shr_off = 0",
+        ),
+        measure={name: tb.measure[name]},
+        checks={},
+    )
+    corners = with_families(resolve_corners(tb.corners), tb.model_families)
+    point = PvtPoint(corners[0], 27.0, 3.3)
+    result = runner.run_point(tb, local_pdk, point, tmp_path, timeout_s=600)
+    assert result.status == "ok", result.message
+    assert result.measurements[name] == flag
 
 
 def test_isolated_supply_evidence_identifies_the_as_built_ties() -> None:
