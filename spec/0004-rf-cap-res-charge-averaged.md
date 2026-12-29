@@ -27,8 +27,8 @@ The PDK model (`cap_mim_2f0_m4m5_noshield`) is `1.99e-3 F/m²` of area plus `2.3
 
 | ID | PDK device | Size | `C̄` | Simulated `C̄` tt/27 °C | `ΔI` @ 6.25 MHz, 3.3 V | Simulated `ΔI` range |
 |---|---|---|---:|---:|---:|---|
-| `mim_10x10` | `cap_mim_2f0_m4m5_noshield` | `10 × 10 µm` | 208.53 fF | 211.49 fF (+1.41%) | 4.30 µA | 3.60–5.37 µA |
-| `mim_25x25` | `cap_mim_2f0_m4m5_noshield` | `25 × 25 µm` | 1267.58 fF | 1272.97 fF (+0.42%) | 26.14 µA | 21.31–31.88 µA |
+| `mim_10x10` | `cap_mim_2f0_m4m5_noshield` | `10 × 10 µm` | 208.53 fF | 211.49 fF (+1.41%) | 4.30 µA | 3.54–5.28 µA |
+| `mim_25x25` | `cap_mim_2f0_m4m5_noshield` | `25 × 25 µm` | 1267.58 fF | 1272.97 fF (+0.42%) | 26.14 µA | 21.24–31.80 µA |
 
 The quasi-static ramp copy returns 208.54 fF and 1267.65 fF, equal to the closed form. The `10×10 → 25×25` ratio of the CBCM reading is `6.02` (area ratio `6.25`, charge ratio `6.08`): the perimeter term is what the area-only cross-check misses.
 
@@ -38,10 +38,10 @@ The PDK compact models are `c(V) = cvar1 + cvar2 · tanh(cvar3 · V + cvar4)` pe
 
 | ID | PDK device | Size | `C̄` density | Plateau density | Plateau / `C̄` | `C̄` | `ΔI` @ 6.25 MHz, 3.3 V | Simulated `C̄` tt/27 °C | Simulated `ΔI` range |
 |---|---|---|---:|---:|---:|---:|---:|---:|---|
-| `nmos03_10x10` | `cap_nmos_03v3` | `10 × 10 µm` | 3.227 fF/µm² | `3.983` | `1.234` | 322.7 fF | 6.66 µA | 323.6 fF (+0.28%) | 5.33–8.35 µA |
-| `nmos03_25x25` | `cap_nmos_03v3` | `25 × 25 µm` | 3.227 fF/µm² | `3.983` | `1.234` | 2016.9 fF | 41.60 µA | 2007.6 fF (−0.46%) | 32.6–51.3 µA |
-| `nmos06_10x10` | `cap_nmos_06v0` | `10 × 10 µm` | 1.743 fF/µm² | `2.177` | `1.249` | 174.3 fF | 3.59 µA | 175.9 fF (+0.95%) | 2.93–4.58 µA |
-| `nmos06_25x25` | `cap_nmos_06v0` | `25 × 25 µm` | 1.743 fF/µm² | `2.177` | `1.249` | 1089.1 fF | 22.46 µA | 1089.7 fF (+0.05%) | 17.8–27.9 µA |
+| `nmos03_10x10` | `cap_nmos_03v3` | `10 × 10 µm` | 3.227 fF/µm² | `3.983` | `1.234` | 322.7 fF | 6.66 µA | 323.6 fF (+0.28%) | 5.26–8.27 µA |
+| `nmos03_25x25` | `cap_nmos_03v3` | `25 × 25 µm` | 3.227 fF/µm² | `3.983` | `1.234` | 2016.9 fF | 41.60 µA | 2007.6 fF (−0.46%) | 32.55–51.18 µA |
+| `nmos06_10x10` | `cap_nmos_06v0` | `10 × 10 µm` | 1.743 fF/µm² | `2.177` | `1.249` | 174.3 fF | 3.59 µA | 175.9 fF (+0.95%) | 2.86–4.49 µA |
+| `nmos06_25x25` | `cap_nmos_06v0` | `25 × 25 µm` | 1.743 fF/µm² | `2.177` | `1.249` | 1089.1 fF | 22.46 µA | 1089.7 fF (+0.05%) | 17.69–27.81 µA |
 
 The structure map quotes `0.40`/`2.49 pF` and `0.22`/`1.36 pF` from the plateau and `ΔI ≈ 4.5–51 µA`; the charge-averaged values are `0.32`/`2.02 pF` and `0.17`/`1.09 pF`, `ΔI ≈ 3.6–41.6 µA`. The PDK MOSCAP corner runs the other way from the MIM corner (`moscap_ss` is `×1.1`, `moscap_ff` `×0.9`), so the simulated `ΔI` ranges above are wider than the model's typical values suggest.
 

@@ -52,18 +52,17 @@ def test_error_regex_matches_harness() -> None:
 def test_experiment_is_a_valid_harness_testbench(experiment: str) -> None:
     tb = bench.load(experiment)
     assert tb.nominal_supply_v == 3.3 and tb.supply_tolerance == 0.10
-    expected_temps = (
-        (bench.FLOOR_TEMPERATURE_C,)
-        if experiment == bench.FLOOR
-        else bench.TEMPERATURES_C
-    )
+    expected_temps = {
+        bench.FLOOR: (bench.FLOOR_TEMPERATURE_C,),
+        bench.HEADS: bench.HEADS_TEMPERATURES_C,
+    }.get(experiment, bench.TEMPERATURES_C)
     assert tuple(tb.temperatures_c) == expected_temps
     assert tb.evidence.record_kind == "corner-matrix"
     assert tb.evidence.structure_id.strip() and tb.evidence.question.strip()
     assert tb.evidence.on_die_reference.strip(), "every structure ships its on-die reference"
-    assert (tb.evidence.monte_carlo is not None) == (experiment == bench.FLOOR)
+    assert (tb.evidence.monte_carlo is not None) == (experiment in (bench.FLOOR, bench.HEADS))
     assert tb.checks, "a corner-matrix record needs at least one executable limit"
-    assert "win_cycles" in tb.checks, (
+    assert experiment == bench.HEADS or "win_cycles" in tb.checks, (
         "the window-alignment self-check guards a silently skipped tran"
     )
 
@@ -86,7 +85,9 @@ def test_control_block_names_only_fragment_devices_and_nodes(experiment: str) ->
                 )
             else:
                 assert name in words, f"{experiment}: unknown node {name} in {text!r}"
-    assert any(line.startswith("tran") for line in tb.analyses)
+    assert experiment == bench.HEADS or any(
+        line.startswith("tran") for line in tb.analyses
+    )
 
 
 def test_portable_deck_is_self_contained() -> None:
@@ -147,6 +148,7 @@ def _fake_run(
                         "id": point.corner_id,
                         "status": status,
                         "exit_code": exit_code,
+                        "deck_sha256": hashlib.sha256(unit.deck.encode()).hexdigest(),
                         "duration_s": 0.5,
                         "stdout": f"{point.corner_id}/stdout.bin",
                         "stderr": f"{point.corner_id}/stderr.bin",
@@ -196,6 +198,56 @@ def test_to_results_grades_like_the_local_runner(tmp_path: Path) -> None:
         _fake_run(tmp_path / "nonfinite", good.replace("1e-18", "1e999")), tb
     )[0]
     assert nonfinite.status == "failed" and "nonfinite" in nonfinite.message
+
+
+def test_changed_deck_is_refused(tmp_path: Path) -> None:
+    run = _fake_run(tmp_path, "m_vdd = 3.3\n")
+    run.units[0].deck = "* edited deck\n.end\n"
+    with pytest.raises(kd.FleetError, match="deck_sha256"):
+        kd.to_results(run, bench.load(bench.FLOOR), log_dir=tmp_path / "bundle")
+    assert not (tmp_path / "bundle").exists()
+
+
+def test_changed_staged_input_is_refused(tmp_path: Path) -> None:
+    tb = bench.load(bench.FLOOR)
+    run = _fake_run(tmp_path, "m_vdd = 3.3\n")
+    run.units[0].inputs = {"a.cir": b"submitted"}
+    kd.freeze_inputs(run, tb)
+    kd.verify_inputs(run, tb)
+    run.units[0].inputs = {"a.cir": b"edited"}
+    with pytest.raises(kd.FleetError, match="submitted inputs"):
+        kd.verify_inputs(run, tb)
+
+
+def test_submit_status_attach_from_an_empty_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_klt(args, **_):
+        if "--submit-only" in args:
+            return {"job_id": "job-1"}
+        if "--job-status" in args:
+            return {"state": "done"}
+        Path(args[args.index("--report-out") + 1]).write_text(
+            json.dumps(
+                {"mode": "decks", "status": "pass", "passed": 45, "errored": 0}
+            )
+        )
+        return {}
+
+    monkeypatch.setattr(kd, "_klt", fake_klt)
+    monkeypatch.setattr(bench, "run_dir", lambda *_: tmp_path / "fleet")
+    for action in ("submit", "status", "attach"):
+        assert bench.main([action, "rf_m"]) == 0, action
+
+
+def test_divergent_mismatch_off_control_fails() -> None:
+    good = {"control_n": bench.FLOOR_CONTROL_SEEDS, "control_spread_f": 0.0}
+    assert bench.control_failures({"tt": good}) == []
+    bad = {**good, "control_spread_f": 1e-15}
+    (failure,) = bench.control_failures({"tt": bad})
+    assert failure["kind"] == "control_spread" and "1000.0000 aF" in failure["note"]
+    short = {**good, "control_n": 2}
+    assert bench.control_failures({"tt": short})
 
 
 def test_grids_are_the_mandated_matrix_and_the_documented_campaign() -> None:

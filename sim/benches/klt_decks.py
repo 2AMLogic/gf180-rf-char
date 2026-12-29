@@ -22,6 +22,7 @@ fatal diagnostic, finite values).
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import math
 import os
@@ -256,16 +257,76 @@ def write_run(
     )
 
 
-def read_run(directory: Path, units: list[Unit]) -> Run:
-    """Re-open a prepared run directory after its report has been collected."""
+SUBMITTED = "submitted-inputs.json"
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def input_digests(units: list[Unit], tb: Testbench) -> dict:
+    """Digests of everything a submission depends on: manifest, netlist, decks."""
+    return {
+        "manifest_sha256": _digest(tb.captured_manifest()),
+        "netlist_sha256": _digest(tb.captured_netlist()),
+        "units": {
+            u.id: {
+                "deck": _digest(u.deck.encode("utf-8")),
+                "inputs": {n: _digest(d) for n, d in u.inputs.items()},
+            }
+            for u in units
+        },
+    }
+
+
+def freeze_inputs(run: Run, tb: Testbench) -> None:
+    """Record, at submission, the digests the collected run is checked against."""
+    (run.directory / SUBMITTED).write_text(
+        json.dumps(input_digests(run.units, tb), indent=2) + "\n"
+    )
+
+
+def verify_inputs(run: Run, tb: Testbench) -> None:
+    """Refuse to publish evidence unless the inputs are the submitted ones."""
+    path = run.directory / SUBMITTED
+    if not path.is_file():
+        raise FleetError(f"{path}: no frozen submission inputs; nothing recorded")
+    if json.loads(path.read_text()) != input_digests(run.units, tb):
+        raise FleetError(
+            "the checkout no longer composes the submitted inputs (manifest, netlist, "
+            "deck or staged file changed); nothing recorded"
+        )
+    verify_deck_digests(run)
+
+
+def verify_deck_digests(run: Run) -> None:
+    """Every unit's deck must hash to the `deck_sha256` the fleet reported."""
+    bad = [
+        u.id
+        for u in run.units
+        if run.unit_report(u.id).get("deck_sha256") != _digest(u.deck.encode("utf-8"))
+    ]
+    if bad:
+        raise FleetError(
+            f"{len(bad)} deck(s) differ from the fleet's deck_sha256 (first: {bad[0]}); "
+            "these measurements belong to a different deck"
+        )
+
+
+def open_run(directory: Path, units: list[Unit]) -> Run:
+    """Re-open a prepared run directory, collected or not (status, attach)."""
     directory = Path(directory).resolve()
-    run = Run(
+    return Run(
         request=directory / "request.json",
         outdir=directory / "klt-sim",
         report_path=directory / "report.json",
         units=units,
     )
-    return read_report(run)
+
+
+def read_run(directory: Path, units: list[Unit]) -> Run:
+    """Re-open a prepared run directory after its report has been collected."""
+    return read_report(open_run(directory, units))
 
 
 def _klt(
@@ -427,6 +488,7 @@ def to_results(
     -- the two files `runner.run_point` retains for a local grid -- and the
     result's `deck` / `log` name them relative to that directory.
     """
+    verify_deck_digests(run)
     results: list[runner.PointResult] = []
     for unit in run.units:
         entry = run.unit_report(unit.id)
@@ -528,6 +590,7 @@ def record(
     record starts when the fleet job launched (its submit receipt) and its
     wall time is the engine time summed over the units.
     """
+    verify_inputs(run, tb)
     receipt = run.directory / "submit-receipt.json"
     launched = None
     if receipt.is_file():
@@ -546,9 +609,17 @@ def record(
         results = to_results(run, tb, log_dir=bundle)
         for name, data in (extra_files or {}).items():
             (bundle / name).write_bytes(data)
-        evidence = tb.evidence
-        if extra_evidence:
-            evidence = replace(evidence, extra={**evidence.extra, **extra_evidence})
+        digest = report_mod.bundle_report(
+            bundle, "klt-sim", run.report_path.read_bytes(), repo_root
+        )
+        evidence = replace(
+            tb.evidence,
+            extra={
+                **tb.evidence.extra,
+                **(extra_evidence or {}),
+                "klt sim report (paths redacted) sha256": digest,
+            },
+        )
         recorded = replace(tb, evidence=evidence)
         record_dict = report_mod.build_record(
             recorded,

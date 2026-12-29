@@ -553,10 +553,40 @@ def _close(published: str, derived: float, what: str, scale: float = 1.0) -> Non
     )
 
 
+#: DUT -> (bench, evidence run, DUT current, matched no-DUT reference current).
+PAIRED_DI_SOURCES = {
+    "mim_10x10": ("rf_m", "20261207-235416-cf74021", "mim10", "b"),
+    "mim_25x25": ("rf_m", "20261207-235416-cf74021", "mim25", "b"),
+    "nmos03_10x10": ("rf_s", "20261207-235821-9952f70", "n3_10", "b3"),
+    "nmos03_25x25": ("rf_s", "20261207-235821-9952f70", "n3_25", "b3"),
+    "nmos06_10x10": ("rf_s", "20261207-235821-9952f70", "n6_10", "b6"),
+    "nmos06_25x25": ("rf_s", "20261207-235821-9952f70", "n6_25", "b6"),
+}
+
+
+def check_rf_cap_res_di_ranges(text: str) -> None:
+    """The simulated dI ranges are DUT minus reference, paired point by point."""
+    benches = Path(__file__).resolve().parents[2] / "sim" / "benches" / "rf_cap_res"
+    for dut, (bench, run, branch, ref) in PAIRED_DI_SOURCES.items():
+        logs = sorted((benches / bench / "corners" / run).glob("*.log"))
+        assert len(logs) == 45, f"{dut}: {len(logs)} logs"
+        diffs = []
+        for log in logs:
+            values = dict(re.findall(r"^m_(i_\w+) = (\S+)", log.read_text(), re.MULTILINE))
+            diffs.append(float(values[f"i_{branch}"]) - float(values[f"i_{ref}"]))
+        row = re.search(
+            rf"^\| `{dut}` \|.*\| ([0-9.]+)–([0-9.]+) µA \|$", text, re.MULTILINE
+        )
+        assert row, f"{RECORD_0004}: {dut} simulated dI range"
+        _close(row[1], min(diffs), f"{dut} simulated dI min", scale=1e6)
+        _close(row[2], max(diffs), f"{dut} simulated dI max", scale=1e6)
+
+
 def check_rf_cap_res_record() -> None:
     """The charge-averaged tables of record 0004 equal their closed-form derivations."""
     text = (Path(__file__).resolve().parent.parent / RECORD_0004).read_text(encoding="utf-8")
     derived = derive_rf_cap_res()
+    check_rf_cap_res_di_ranges(text)
 
     rows = _record_rows(
         r"^\| `(mim_\d+x\d+)` \| `cap_mim_2f0_m4m5_noshield` \| [^|]+ \| "

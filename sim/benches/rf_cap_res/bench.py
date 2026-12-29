@@ -53,8 +53,9 @@ from harness import testbench  # noqa: E402
 from harness.corners import Corner, PvtPoint, build_grid  # noqa: E402
 
 REPO_ROOT = SIM_DIR.parent
-EXPERIMENTS = ("rf_m", "rf_s", "rf_r", "cbcm_floor")
+EXPERIMENTS = ("rf_m", "rf_s", "rf_r", "cbcm_floor", "rf_r_heads")
 FLOOR = "cbcm_floor"
+HEADS = "rf_r_heads"
 
 #: GF180MCU-D model-library sections per process corner: the MOS section plus
 #: the resistor, MIM and MOSCAP sections the rf_cap_res DUTs need. fs/sf have
@@ -67,6 +68,19 @@ SECTIONS: dict[str, tuple[str, ...]] = {
     "sf": ("sf", "res_typical", "mimcap_typical", "moscap_typical"),
 }
 
+#: RF-S independent MOSCAP/MIM cross-corner (slow MOSCAP, fast MIM bank), the
+#: binding condition for delta_Vb that the tied-skew grid cannot reach.
+CROSS_SECTIONS: dict[str, tuple[str, ...]] = {
+    f"{mos}_mosss_mimff": (section, "res_typical", "mimcap_ff", "moscap_ss")
+    for mos, section in (("tt", "typical"), ("ff", "ff"), ("ss", "ss"))
+}
+
+#: RF-R head share over the PDK's `res_statistical` global resistor spread.
+HEADS_SECTIONS = ("typical", "res_statistical", "mimcap_typical", "moscap_typical")
+HEADS_SEEDS = 256
+HEADS_CONTROL_SEEDS = 1
+HEADS_TEMPERATURES_C = (-40.0, 27.0)
+
 #: The mandated evidence matrix: five process corners x three temperatures x
 #: nominal supply +/-10 %.
 TEMPERATURES_C = (-40.0, 27.0, 125.0)
@@ -78,7 +92,13 @@ SUPPLIES_V = (2.97, 3.3, 3.63)
 #: Per-unit engine timeout and the batch job split. The fleet kills a job at
 #: its whole-job ceiling (3600 s) and bounds a job conservatively as
 #: timeout_s x units + 120 s, so the split keeps every job under it.
-UNIT_TIMEOUT_S = {"rf_m": 30.0, "rf_s": 30.0, "rf_r": 30.0, "cbcm_floor": 4.0}
+UNIT_TIMEOUT_S = {
+    "rf_m": 30.0,
+    "rf_s": 30.0,
+    "rf_r": 30.0,
+    "cbcm_floor": 4.0,
+    "rf_r_heads": 4.0,
+}
 MAX_UNITS_PER_JOB: dict[str, int] = {}
 
 FLOOR_SEEDS = 128
@@ -89,8 +109,9 @@ SEED_BASE = 1001
 
 
 def corners(processes: list[str]) -> list[Corner]:
+    table = {**SECTIONS, **CROSS_SECTIONS}
     return [
-        Corner(name, SECTIONS[name], f"GF180MCU-D sections {', '.join(SECTIONS[name])}")
+        Corner(name, table[name], f"GF180MCU-D sections {', '.join(table[name])}")
         for name in processes
     ]
 
@@ -103,8 +124,9 @@ def load(experiment: str) -> testbench.Testbench:
     return testbench.load(HERE / experiment)
 
 
-def run_dir(experiment: str) -> Path:
-    return HERE / experiment / "_build" / "fleet"
+def run_dir(experiment: str, processes: list[str] | None = None) -> Path:
+    cross = processes and all(p in CROSS_SECTIONS for p in processes)
+    return HERE / experiment / "_build" / ("fleet-cross" if cross else "fleet")
 
 
 def plan(
@@ -117,6 +139,8 @@ def plan(
     """
     tb = load(experiment)
     pdk = kd.resolve_pdk()
+    if experiment == HEADS:
+        return tb, _heads_units(tb, pdk, point)
     if experiment != FLOOR:
         if point is not None:
             points = [PvtPoint(corners([point[0]])[0], point[1], point[2])]
@@ -158,6 +182,32 @@ def _seeded_units(tb, pdk, proc: str, seeds: list[tuple[int, bool]]) -> list[kd.
     return units
 
 
+def _heads_units(tb, pdk, point=None) -> list[kd.Unit]:
+    """Seeded `res_statistical` draws (global spread on) plus nominal controls."""
+    seeds = [(s, True) for s in range(SEED_BASE, SEED_BASE + HEADS_SEEDS)]
+    seeds += [(s, False) for s in range(HEADS_CONTROL_SEEDS)]
+    temps = HEADS_TEMPERATURES_C
+    if point is not None:
+        temps, seeds = (point[1],), [(SEED_BASE, True)]
+    units = []
+    for temp in temps:
+        for seed, spread in seeds:
+            name = f"mc_s{seed:04d}" if spread else f"mc_ctrl{seed}"
+            state = "on" if spread else "off"
+            corner = Corner(
+                name, HEADS_SECTIONS, f"res_statistical, seed {seed}, spread {state}"
+            )
+            pvt = PvtPoint(corner, temp, FLOOR_SUPPLY_V)
+            deck = kd.portable_deck(tb, pdk, pvt)
+            if not spread:
+                deck = deck.replace(
+                    ".param sw_stat_global=1", ".param sw_stat_global=0"
+                )
+            wrapper, inputs = kd.seeded_deck(deck, seed, f"{pvt.corner_id}.dut.cir")
+            units.append(kd.Unit(pvt, wrapper, inputs))
+    return units
+
+
 def compose(
     experiment: str,
     processes: list[str],
@@ -168,7 +218,7 @@ def compose(
     _, units = plan(experiment, processes, point)
     return kd.write_run(
         units,
-        run_dir(experiment),
+        run_dir(experiment, processes),
         pdk=kd.resolve_pdk(),
         backend=backend,
         timeout_s=UNIT_TIMEOUT_S[experiment],
@@ -180,7 +230,34 @@ def read(
     experiment: str, processes: list[str], point: tuple[str, float, float] | None = None
 ) -> kd.Run:
     _, units = plan(experiment, processes, point)
-    return kd.read_run(run_dir(experiment), units)
+    return kd.read_run(run_dir(experiment, processes), units)
+
+
+def reopen(experiment: str, processes: list[str]) -> kd.Run:
+    """A submitted run that may not have a report yet (status, attach)."""
+    _, units = plan(experiment, processes)
+    return kd.open_run(run_dir(experiment, processes), units)
+
+
+#: Mismatch-off controls run identical circuits: they must agree (0.001 aF).
+CONTROL_SPREAD_MAX_F = 1e-21
+
+
+def control_failures(stats: dict[str, dict]) -> list[dict]:
+    """Check failures for a missing or divergent mismatch-off control."""
+    failures = []
+    for proc, s in stats.items():
+        spread = s["control_spread_f"]
+        if s["control_n"] < FLOOR_CONTROL_SEEDS or spread is None:
+            note = f"{proc}: {s['control_n']} of {FLOOR_CONTROL_SEEDS} controls ok"
+        elif spread > CONTROL_SPREAD_MAX_F:
+            note = f"{proc}: mismatch-off controls differ by {spread * 1e18:.4f} aF"
+        else:
+            continue
+        failures.append(
+            {"measurement": "dc_err", "kind": "control_spread", "note": note}
+        )
+    return failures
 
 
 def floor_stats(results: list) -> dict[str, dict]:
@@ -341,6 +418,16 @@ def record(
     pdk = kd.resolve_pdk()
     report_bytes = run.report_path.read_bytes()
     if experiment != FLOOR:
+        if experiment == HEADS:
+            subset_reason = subset_reason or (
+                "seeded res_statistical campaign at -40 and 27 C, nominal supply: the "
+                "head share is a resistor-spread statistic, not a PVT sweep"
+            )
+        elif all(p in CROSS_SECTIONS for p in processes):
+            subset_reason = (
+                "independent slow-MOSCAP / fast-MIM cross-corner of the RF-S ripple "
+                "bound; complements the tied-skew 5-corner grid"
+            )
         out = kd.record(
             run,
             tb,
@@ -348,10 +435,10 @@ def record(
             [u.point for u in run.units],
             repo_root=REPO_ROOT,
             subset_reason=subset_reason,
-            extra_files={"klt-sim-report.json": report_bytes},
         )
         return tb.experiment_dir / report_mod.RECORDS_DIR / f"{out['record_id']}.md"
 
+    kd.verify_inputs(run, tb)
     results = kd.to_results(run, tb, log_dir=None)
     stats = floor_stats(results)
     worst = max((s["three_sigma_f"] for s in stats.values()), default=0.0)
@@ -372,7 +459,9 @@ def record(
     )
     try:
         testbench.freeze(tb, bundle / "frozen")
-        (bundle / "klt-sim-report.json").write_bytes(report_bytes)
+        report_digest = report_mod.bundle_report(
+            bundle, "klt-sim", report_bytes, REPO_ROOT
+        )
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\n")
         writer.writerow(
@@ -413,6 +502,7 @@ def record(
                     for proc, s in stats.items()
                 ),
                 "Worst-corner 3 sigma": f"{_fmt(worst)} aF",
+                "klt sim report (paths redacted) sha256": report_digest,
             },
         )
         out = report_mod.build_record(
@@ -439,6 +529,11 @@ def record(
             git=git,
             evidence_dir=bundle,
         )
+        failures = control_failures(stats)
+        if failures:
+            out["checks"]["failures"] = [*out["checks"]["failures"], *failures]
+            if out["status"] == "pass":
+                out["status"] = "fail"
         out["_floor_stats"] = stats
         report_mod.write_netlist_snapshot(tb, tb.experiment_dir, record_id)
         path = kd.write_record_text(out, render_floor_markdown(out), tb.experiment_dir)
@@ -493,7 +588,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.experiment is None:
         parser.error("an experiment is required")
     processes = [p.strip() for p in args.corners.split(",") if p.strip()]
-    unknown = [p for p in processes if p not in SECTIONS]
+    known = {**SECTIONS, **(CROSS_SECTIONS if args.experiment == "rf_s" else {})}
+    unknown = [p for p in processes if p not in known]
     if unknown:
         parser.error(f"unknown corner(s) {unknown}; known: {', '.join(SECTIONS)}")
     subset_reason = args.subset_reason or (
@@ -514,11 +610,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{run.request}: {len(run.units)} units")
         elif args.action == "submit":
             run = compose(args.experiment, processes, backend="batch")
+            kd.freeze_inputs(run, load(args.experiment))
             receipt = kd.submit(run)
             job = receipt.get("job_id") or (receipt.get("job") or {}).get("job_id")
             print(f"job {job}: {len(run.units)} units submitted")
         elif args.action == "status":
-            run = read(args.experiment, processes)
+            run = reopen(args.experiment, processes)
             if not args.job_id:
                 receipt = json.loads(
                     (run.directory / "submit-receipt.json").read_text()
@@ -530,7 +627,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"job {args.job_id}: {state}")
             return 0 if state in ("done", "succeeded", "collected") else 3
         elif args.action == "attach":
-            run = read(args.experiment, processes)
+            run = reopen(args.experiment, processes)
             if not args.job_id:
                 receipt = json.loads(
                     (run.directory / "submit-receipt.json").read_text()
@@ -544,7 +641,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"{run.report['passed']} passed, {run.report['errored']} errored"
             )
         elif args.action == "record":
-            run = kd.read_report(read(args.experiment, processes))
+            run = read(args.experiment, processes)
             path = record(run, args.experiment, processes, subset_reason=subset_reason)
             print(f"wrote {path}")
         elif args.action == "run-local":
