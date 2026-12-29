@@ -10,6 +10,16 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #14**: feat(bench): add RF-M, RF-S and RF-R CBCM benches and fleet evidence
+
+### 2026-12-28
+
+- **PR #59**: fix(ci): reuse the verified KLayout package from the cache
+- **PR #57**: docs: write the roadmap
+- **Issue #58** (closed): CI flake: KLayout package download timed out before pytest
+
 ### 2026-12-26
 
 - **PR #98**: refactor(rf_char_mvp): draw the TSPC /2 stage with the shared logic-cell helpers
