@@ -1,7 +1,7 @@
 # rf_cap_res benches — RF-M, RF-S, RF-R and the CBCM mismatch floor
 
 Simulation benches for the capacitor and resistor families of the ratified
-[structure map](../../spec/structure-map.md) (`RF-M`, `RF-S`, `RF-R`). Each one
+[structure map](../../../spec/structure-map.md) (`RF-M`, `RF-S`, `RF-R`). Each one
 asks a single question of the on-die readout: **is the structure measurable**
 at the pinned `6.25 MHz` `cbcm_drive` ceiling, against its matched on-die
 reference. No result here says silicon or the PDK models match; the benches
@@ -12,13 +12,12 @@ check measurability, never model accuracy.
 | `rf_m` | `cap_mim_2f0_m4m5_noshield` `10×10` and `25×25 µm` | one matched no-DUT branch | [PASS](rf_m/records/20261207-235416-cf74021.md) |
 | `rf_s` | `cap_nmos_03v3` / `cap_nmos_06v0` `10×10` and `25×25 µm`, bottom plates on the `V_b` MIM bank | no-DUT branch per oxide, an ideal-bias copy of the largest DUT | [PASS](rf_s/records/20261207-235821-9952f70.md) |
 | `rf_r` | `npolyf_u`, `ppolyf_u`, `ppolyf_u_1k`, `nplus_u`, `pplus_u` 8×43 µm (~1 kΩ each) | no-DUT branch; 100 µA 4-terminal Kelvin copy | [PASS](rf_r/records/20261208-011257-076322f.md); supersedes the [FAIL](rf_r/records/20261207-234853-952bf2b.md) at `pplus_u` 6×32 µm, whose head fraction was read at `tnom` |
-| `rf_r_heads` | the five resistors' 100 µA Kelvin copies under `res_statistical` | the Kelvin bus short (on die) | [FAIL](rf_r_heads/records/20261229-032020-067d1b4.md) |
+| `rf_r_heads` | the five resistors' 100 µA Kelvin copies under `res_statistical` | the Kelvin bus short (on die) | [FAIL](rf_r_heads/records/20261229-032020-067d1b4.md) · [replay supplement](rf_r_heads/supplements/20261229-032020-067d1b4/README.md) |
 | `cbcm_floor` | the blank-vs-blank CBCM pair every family is read against | itself | [PASS](cbcm_floor/records/20261208-012003-bff1a21.md) |
 
-The restated charge-averaged values, the two results that the ratified rows do
-not hold, and the decisions they need are in
-[spec/0004](../../spec/0004-rf-cap-res-charge-averaged.md) (`Status: RATIFIED`);
-`python3 spec/scripts/derive_spec_tables.py --check` asserts its tables.
+The tables below summarize simulation evidence for the proposed charge-averaged
+values. The structure map retains its published bounds pending a separate
+decision on record 0004.
 
 ## What each bench does
 
@@ -77,17 +76,28 @@ with `--wait-for-capacity 600`, and returns each unit as a harness
 ```sh
 python3 sim/benches/rf_cap_res/bench.py compose rf_m      # decks + request, 45 units
 python3 sim/benches/rf_cap_res/bench.py submit rf_m       # batch fleet, prints the job id
-python3 sim/benches/rf_cap_res/bench.py attach rf_m       # collect into _build/fleet/
+python3 sim/benches/rf_cap_res/bench.py attach rf_m       # collect the latest accepted job
 python3 sim/benches/rf_cap_res/bench.py record rf_m       # append the evidence record
 python3 sim/benches/rf_cap_res/bench.py run-local rf_m --point tt:27:3.3   # one-unit probe only
 python3 sim/benches/rf_cap_res/bench.py submit rf_s --corners tt_mosss_mimff,ff_mosss_mimff,ss_mosss_mimff   # RF-S cross-corner, 27 units
 python3 sim/benches/rf_cap_res/bench.py submit rf_r_heads   # RF-R head share over res_statistical
 ```
 
-`submit` freezes digests of the manifest, netlist, decks and staged files;
-`record` refuses if the checkout no longer composes them or if a deck differs
-from the fleet's `deck_sha256`. The `klt sim` report is stored path-redacted
-(`klt-sim.report.json.gz`); records made before 2026-12-29 keep the raw report.
+`submit` stores each accepted job's request, decks, staged circuits, frozen
+testbench and receipt under `_build/fleet/jobs/<job-id>/` (`fleet-cross` for
+the independent RF-S cross-corner). A failed retry leaves the latest accepted
+job available. Use `--job-id <id>` with `status`, `attach` or `record` to
+select an earlier job. Recording checks the report's fleet job ID, the input
+digests and the worker's deck digests before writing evidence. Each retained
+wrapper has its sourced circuit beside it. The bundle retains the job ID and
+submission hashes in `submitted-inputs.json`. Older scratch directories support
+status and collection; publication requires a job-bound submission.
+The bundle stores the path-redacted
+fleet report as `klt-sim.report.json.gz`.
+
+The historical RF-R manifests used an inclusive 2% check. Both current
+manifests enforce the strict upper bound. The 45-point deterministic grid has
+no values at the boundary. The seeded record still has six cold failures.
 
 The process set is the GF180MCU-D `.lib` section list each family needs (MOS
 plus resistor, MIM and MOSCAP sections); `fs`/`sf` have no resistor, MIM or
@@ -106,13 +116,13 @@ an earlier one by citing it, never by editing it.
 
 | Quantity | Value |
 |---|---|
-| `RF-M` `C̄` CBCM vs quasi-static (model predictions; the size-dependent injection offset leaves the perimeter coefficient unextractable, 0004 section A) | `211.5` vs `208.5 fF`, `1273.0` vs `1267.6 fF` (+1.4%, +0.4%) |
+| `RF-M` `C̄` CBCM vs quasi-static (model predictions; the size-dependent injection offset leaves the perimeter coefficient unextractable) | `211.5` vs `208.5 fF`, `1273.0` vs `1267.6 fF` (+1.4%, +0.4%) |
 | `RF-S` `C̄` density, `V_b = 0` | `3.227 fF/µm²` (3.3 V), `1.743 fF/µm²` (6.0 V); plateau / `C̄` = `1.23`, `1.25` |
 | `RF-S` `δ_Vb`, tied MOSCAP/MIM skews | `0.82%` maximum (`nmos03_25x25`). Ripple agrees with the charge count within 3%, with readout shortfall `≤ 0.97%`. One local probe at `moscap_ss` × `mimcap_ff` (MOS `ss`, 125 °C, 3.63 V, [log](rf_s/probes/20261229-ss_mosss_mimff_125c_3.63v.log)) reads `0.988%`; the `≤ 1%` ripple bound is unresolved over the rest of that cross-corner. |
-| `RF-R` `C̄` | `106`, `99`, `108 fF` (poly `C_sub`); `426 fF`, `243 fF` (`C_eff`, junction law cited in 0004) |
+| `RF-R` `C̄` | `106`, `99`, `108 fF` (poly `C_sub`); `426 fF`, `243 fF` (charge-averaged junction capacitance) |
 | `RF-R` `R` Kelvin | `934`, `988`, `1004`, `943`, `1017 Ω`; heads `0.43–1.24%` typical |
 | `RF-R` `pplus_u` heads, deterministic resistor corners | `0.76–1.90%` at `8×43 µm` (previously `2.53%` at `6×32 µm`, `ff`, `−40 °C`). The `< 2%` bound holds on this grid. |
-| `RF-R` `pplus_u` heads, `res_statistical` (256 draws each at −40 and 27 °C, 3.30 V) | **FAIL**: `≥ 2%` in 6 of 256 draws at −40 °C (maximum `2.12%`); none at 27 °C (maximum `1.75%`) ([record](rf_r_heads/records/20261229-032020-067d1b4.md), 0004 decision C). |
+| `RF-R` `pplus_u` heads, `res_statistical` (256 draws each at −40 and 27 °C, 3.30 V) | **FAIL**: `≥ 2%` in 6 of 256 draws at −40 °C (maximum `2.12%`); none at 27 °C (maximum `1.75%`) ([record](rf_r_heads/records/20261229-032020-067d1b4.md)). |
 | CBCM `3σ_mismatch` | `8–42 aF` per corner, 128 seeds; mismatch-off controls agree to `0 aF` |
 | DUT-vs-reference injection offset | `+0.5 … +5.3 fF` systematic at tt/27 °C (`cbc_err` `−2.8% … +4.4%` over PVT). The smallest DUT is `RF-R` `ppolyf_u` at `98.9 fF` |
 

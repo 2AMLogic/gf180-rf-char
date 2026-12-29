@@ -48,12 +48,12 @@ from layout.rf_char_mvp.generate import (  # noqa: E402
     L_PPLUS,
     Pen,
     _draw_cbcm_branch,
-    _draw_cmos_rails_and_taps,
     _draw_inv_stage,
     add_density_fill,
     spice_u,
     write_deterministic_gds,
 )
+from layout.rf_char_mvp.primitives import draw_cmos_rails_and_taps  # noqa: E402
 
 DEFAULT_OUT = HERE / "build"
 
@@ -246,7 +246,7 @@ class CbcmRow:
         self.p = Pen(layout, self.cell, (8_000, 8_000))
         p = self.p
         row_w = BRANCH_X0 + n_branches * BRANCH_PITCH
-        _draw_cmos_rails_and_taps(p, 0, row_w, dualgate=False)
+        draw_cmos_rails_and_taps(p, 0, row_w, dualgate=False)
         p1_in, p1_out = _draw_inv_stage(p, 600, 540)
         p2a_in, p2a_out = _draw_inv_stage(p, 5_400, 540)
         p2b_in, p2b_out = _draw_inv_stage(p, 10_200, 540)

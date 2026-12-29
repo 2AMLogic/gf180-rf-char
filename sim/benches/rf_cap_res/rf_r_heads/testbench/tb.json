@@ -48,19 +48,19 @@
   },
   "checks": {
     "head_frac_npolyf": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "head_frac_ppolyf": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "head_frac_ppolyf1k": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "head_frac_nplusu": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "head_frac_pplusu": {
-      "max": 0.02
+      "max_exclusive": 0.02
     }
   },
   "evidence": {

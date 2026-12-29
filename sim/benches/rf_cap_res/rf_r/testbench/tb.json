@@ -270,35 +270,35 @@
       "max": 1499.2
     },
     "head_frac_npolyf": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "r_kelvin_ppolyf": {
       "min": 494.5,
       "max": 1582.4
     },
     "head_frac_ppolyf": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "r_kelvin_ppolyf1k": {
       "min": 503.0,
       "max": 1609.6000000000001
     },
     "head_frac_ppolyf1k": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "r_kelvin_nplusu": {
       "min": 470.5,
       "max": 1505.6000000000001
     },
     "head_frac_nplusu": {
-      "max": 0.02
+      "max_exclusive": 0.02
     },
     "r_kelvin_pplusu": {
       "min": 506.5,
       "max": 1620.8000000000002
     },
     "head_frac_pplusu": {
-      "max": 0.02
+      "max_exclusive": 0.02
     }
   },
   "evidence": {

@@ -48,8 +48,8 @@ if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
 from benches import klt_decks as kd  # noqa: E402
+from harness import fleet, testbench  # noqa: E402
 from harness import report as report_mod  # noqa: E402
-from harness import testbench  # noqa: E402
 from harness.corners import Corner, PvtPoint, build_grid  # noqa: E402
 
 REPO_ROOT = SIM_DIR.parent
@@ -99,7 +99,6 @@ UNIT_TIMEOUT_S = {
     "cbcm_floor": 4.0,
     "rf_r_heads": 4.0,
 }
-MAX_UNITS_PER_JOB: dict[str, int] = {}
 
 FLOOR_SEEDS = 128
 FLOOR_CONTROL_SEEDS = 3
@@ -148,7 +147,7 @@ def plan(
             points = build_grid(
                 corners(processes), list(TEMPERATURES_C), list(SUPPLIES_V)
             )
-        return tb, [kd.Unit(p, kd.portable_deck(tb, pdk, p)) for p in points]
+        return tb, [kd.Unit(p, fleet.portable_deck(tb, pdk, p)) for p in points]
     if point is not None:
         proc, seed = point[0], int(point[1])
         # seeds below SEED_BASE are the campaign's mismatch-off controls
@@ -172,7 +171,7 @@ def _seeded_units(tb, pdk, proc: str, seeds: list[tuple[int, bool]]) -> list[kd.
             FLOOR_TEMPERATURE_C,
             FLOOR_SUPPLY_V,
         )
-        deck = kd.portable_deck(tb, pdk, point)
+        deck = fleet.portable_deck(tb, pdk, point)
         if not mismatch:
             deck = deck.replace(
                 ".param sw_stat_mismatch=1", ".param sw_stat_mismatch=0"
@@ -198,7 +197,7 @@ def _heads_units(tb, pdk, point=None) -> list[kd.Unit]:
                 name, HEADS_SECTIONS, f"res_statistical, seed {seed}, spread {state}"
             )
             pvt = PvtPoint(corner, temp, FLOOR_SUPPLY_V)
-            deck = kd.portable_deck(tb, pdk, pvt)
+            deck = fleet.portable_deck(tb, pdk, pvt)
             if not spread:
                 deck = deck.replace(
                     ".param sw_stat_global=1", ".param sw_stat_global=0"
@@ -206,37 +205,6 @@ def _heads_units(tb, pdk, point=None) -> list[kd.Unit]:
             wrapper, inputs = kd.seeded_deck(deck, seed, f"{pvt.corner_id}.dut.cir")
             units.append(kd.Unit(pvt, wrapper, inputs))
     return units
-
-
-def compose(
-    experiment: str,
-    processes: list[str],
-    *,
-    backend: str,
-    point: tuple[str, float, float] | None = None,
-) -> kd.Run:
-    _, units = plan(experiment, processes, point)
-    return kd.write_run(
-        units,
-        run_dir(experiment, processes),
-        pdk=kd.resolve_pdk(),
-        backend=backend,
-        timeout_s=UNIT_TIMEOUT_S[experiment],
-        max_units_per_job=MAX_UNITS_PER_JOB.get(experiment),
-    )
-
-
-def read(
-    experiment: str, processes: list[str], point: tuple[str, float, float] | None = None
-) -> kd.Run:
-    _, units = plan(experiment, processes, point)
-    return kd.read_run(run_dir(experiment, processes), units)
-
-
-def reopen(experiment: str, processes: list[str]) -> kd.Run:
-    """A submitted run that may not have a report yet (status, attach)."""
-    _, units = plan(experiment, processes)
-    return kd.open_run(run_dir(experiment, processes), units)
 
 
 #: Mismatch-off controls run identical circuits: they must agree (0.001 aF).
@@ -411,12 +379,15 @@ def render_floor_markdown(record: dict) -> str:
 
 
 def record(
-    run: kd.Run, experiment: str, processes: list[str], *, subset_reason: str = ""
+    run: kd.Run,
+    tb: testbench.Testbench,
+    experiment: str,
+    processes: list[str],
+    *,
+    subset_reason: str = "",
 ) -> Path:
     """Append the harness evidence record for a collected run."""
-    tb, _ = plan(experiment, processes)
     pdk = kd.resolve_pdk()
-    report_bytes = run.report_path.read_bytes()
     if experiment != FLOOR:
         if experiment == HEADS:
             subset_reason = subset_reason or (
@@ -438,7 +409,7 @@ def record(
         )
         return tb.experiment_dir / report_mod.RECORDS_DIR / f"{out['record_id']}.md"
 
-    kd.verify_inputs(run, tb)
+    binding = kd.verify_inputs(run, tb)
     results = kd.to_results(run, tb, log_dir=None)
     stats = floor_stats(results)
     worst = max((s["three_sigma_f"] for s in stats.values()), default=0.0)
@@ -459,8 +430,9 @@ def record(
     )
     try:
         testbench.freeze(tb, bundle / "frozen")
+        (bundle / kd.SUBMITTED).write_bytes(binding)
         report_digest = report_mod.bundle_report(
-            bundle, "klt-sim", report_bytes, REPO_ROOT
+            bundle, "klt-sim", run.report_path.read_bytes(), REPO_ROOT
         )
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\n")
@@ -566,7 +538,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--corners", default=",".join(SECTIONS), help="process corners to run"
     )
-    parser.add_argument("--job-id", help="batch job id for status/attach")
+    parser.add_argument(
+        "--job-id",
+        help="accepted batch job for status, attach or record (default: latest)",
+    )
     parser.add_argument(
         "--subset-reason",
         default="",
@@ -605,56 +580,41 @@ def main(argv: list[str] | None = None) -> int:
         else:
             point = (fields[0], float(fields[1]), float(fields[2]))
     try:
+        root = run_dir(args.experiment, processes)
+        tb, units = plan(
+            args.experiment, processes, point if args.action == "run-local" else None
+        )
+        pdk = kd.resolve_pdk()
+        timeout = UNIT_TIMEOUT_S[args.experiment]
         if args.action == "compose":
-            run = compose(args.experiment, processes, backend="batch")
-            print(f"{run.request}: {len(run.units)} units")
+            run = fleet.write_run(units, root / "preview", pdk=pdk, timeout_s=timeout)
+            print(f"{run.request}: {len(units)} units")
         elif args.action == "submit":
-            run = compose(args.experiment, processes, backend="batch")
-            kd.freeze_inputs(run, load(args.experiment))
-            receipt = kd.submit(run)
-            job = receipt.get("job_id") or (receipt.get("job") or {}).get("job_id")
-            print(f"job {job}: {len(run.units)} units submitted")
-        elif args.action == "status":
-            run = reopen(args.experiment, processes)
-            if not args.job_id:
-                receipt = json.loads(
-                    (run.directory / "submit-receipt.json").read_text()
+            job = kd.submit(root, units, tb, pdk, timeout)
+            print(f"job {job}: {len(units)} units submitted")
+        elif args.action in ("status", "attach", "record"):
+            run, job = kd.submission(root, units, args.job_id)
+            if args.action == "status":
+                state = fleet.wait_for_job(run, job, max_wait_s=args.max_wait_s)
+                print(f"job {job}: {state}")
+                return 0 if state in ("done", "succeeded", "collected") else 3
+            if args.action == "attach":
+                run = kd.collect(run, job)
+                print(
+                    f"{run.report_path}: status {run.report['status']}, "
+                    f"{run.report['passed']} passed, {run.report['errored']} errored"
                 )
-                args.job_id = receipt.get("job_id") or (receipt.get("job") or {}).get(
-                    "job_id"
+            else:
+                fleet.read_report(run)
+                path = record(
+                    run, tb, args.experiment, processes, subset_reason=subset_reason
                 )
-            state = kd.wait_for_job(run, args.job_id, max_wait_s=args.max_wait_s)
-            print(f"job {args.job_id}: {state}")
-            return 0 if state in ("done", "succeeded", "collected") else 3
-        elif args.action == "attach":
-            run = reopen(args.experiment, processes)
-            if not args.job_id:
-                receipt = json.loads(
-                    (run.directory / "submit-receipt.json").read_text()
-                )
-                args.job_id = receipt.get("job_id") or (receipt.get("job") or {}).get(
-                    "job_id"
-                )
-            run = kd.attach(run, args.job_id)
-            print(
-                f"{run.report_path}: status {run.report['status']}, "
-                f"{run.report['passed']} passed, {run.report['errored']} errored"
-            )
-        elif args.action == "record":
-            run = read(args.experiment, processes)
-            path = record(run, args.experiment, processes, subset_reason=subset_reason)
-            print(f"wrote {path}")
+                print(f"wrote {path}")
         elif args.action == "run-local":
             if point is None:
                 parser.error("run-local needs --point corner:temp_c:vdd")
-            run = compose(args.experiment, processes, backend="local", point=point)
-            if len(run.units) != 1:
-                raise kd.FleetError(
-                    f"run-local is for a single-unit debug probe; this grid has {len(run.units)} units "
-                    "(submit it to the batch fleet)"
-                )
-            run = kd.run_local(run, kd.resolve_pdk())
-            tb = load(args.experiment)
+            run = fleet.write_run(units, root / "local", pdk=pdk, timeout_s=timeout)
+            run = fleet.run_local(run, pdk, timeout=1800)
             for res in kd.to_results(run, tb):
                 print(res.status, res.point.corner_id, res.message)
                 for name, value in res.measurements.items():

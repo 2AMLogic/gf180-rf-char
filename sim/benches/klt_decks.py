@@ -22,85 +22,26 @@ fatal diagnostic, finite values).
 from __future__ import annotations
 
 import datetime as _dt
-import hashlib
+import errno
 import json
-import math
 import os
 import re
-import shutil
-import subprocess
 import sys
-import time
-from dataclasses import dataclass, field, replace
+import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 if str(SIM_DIR) not in sys.path:
     sys.path.insert(0, str(SIM_DIR))
 
+from harness import fleet, runner  # noqa: E402
 from harness import report as report_mod  # noqa: E402
-from harness import runner  # noqa: E402
 from harness import testbench as testbench_mod  # noqa: E402
 from harness.corners import PvtPoint  # noqa: E402
+from harness.fleet import FleetError, Run, Unit  # noqa: E402
 from harness.pdk import Pdk  # noqa: E402
 from harness.testbench import Testbench  # noqa: E402
-
-KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
-
-#: The fleet is vCPU-budgeted; a burst gets `batch_no_capacity`. Every batch
-#: submit waits with backoff instead of failing (host rule, 2am#6872).
-CAPACITY_WAIT_S = 600
-
-#: Fatal/error diagnostics, mirrored from `runner._ERROR_RE` (private there);
-#: `test_klt_decks` pins the two patterns together.
-_ERROR_RE = re.compile(
-    r"^\s*(?:Error|ERROR|Fatal|fatal error|doAnalyses:|.*: no such command available)",
-    re.MULTILINE,
-)
-
-_ACCEPTED = ("valid", "pass", "submitted", "pending")
-
-
-class FleetError(RuntimeError):
-    """`klt sim` refused or failed a request; nothing was recorded."""
-
-
-@dataclass
-class Unit:
-    """One `klt sim` deck-list entry: a PVT point and its complete deck."""
-
-    point: PvtPoint
-    deck: str
-    #: Extra files staged beside the deck in the unit directory (name -> bytes).
-    inputs: dict[str, bytes] = field(default_factory=dict)
-    timeout_s: float | None = None
-
-    @property
-    def id(self) -> str:
-        return self.point.corner_id
-
-
-@dataclass
-class Run:
-    """A prepared (and, once collected, finished) `klt sim` deck-list request."""
-
-    request: Path
-    outdir: Path
-    report_path: Path
-    units: list[Unit]
-    report: dict | None = None
-
-    @property
-    def directory(self) -> Path:
-        return self.request.parent
-
-    def unit_report(self, unit_id: str) -> dict:
-        if self.report is None:
-            raise FleetError("run not collected yet (no klt sim report)")
-        for entry in self.report.get("units", []):
-            if entry.get("id") == unit_id:
-                return entry
-        raise FleetError(f"{unit_id}: no such unit in the klt sim report")
 
 
 def resolve_pdk() -> Pdk:
@@ -136,38 +77,6 @@ def resolve_pdk() -> Pdk:
     )
 
 
-def portable_deck(
-    tb: Testbench,
-    pdk: Pdk,
-    point: PvtPoint,
-    *,
-    extra_subckts: runner.ExtraSubckts | None = None,
-) -> str:
-    """`runner.compose_deck`'s deck, made self-contained and host-independent.
-
-    `klt sim` ships a deck byte-for-byte and refuses to stage an absolute path
-    under the submitting host's PDK root, so every PDK reference is rewritten
-    to the runner-side spelling `$PDK_ROOT/<variant>/...`, which the engine
-    expands wherever the deck runs. The netlist fragment is inlined in place
-    of its `.include`, so replaying the deck needs no file outside itself.
-    """
-    deck = runner.compose_deck(
-        tb, pdk, point, num_threads=1, extra_subckts=extra_subckts
-    )
-    prefix = f"$PDK_ROOT/{pdk.variant}"
-    host = f'"{pdk.path}/'
-    if host not in deck:
-        raise FleetError(
-            "composed deck does not reference the PDK under its resolved path"
-        )
-    deck = deck.replace(host, f'"{prefix}/')
-    include = f'.include "{runner.absolute_path(tb.include_path)}"'
-    if include not in deck:
-        raise FleetError("composed deck does not include the netlist fragment")
-    fragment = tb.captured_netlist().decode("utf-8").rstrip("\n")
-    return deck.replace(include, fragment)
-
-
 def seeded_deck(deck: str, seed: int, dut_name: str) -> tuple[str, dict[str, bytes]]:
     """Split a complete deck into a control-only wrapper and a staged circuit file.
 
@@ -199,344 +108,158 @@ def seeded_deck(deck: str, seed: int, dut_name: str) -> tuple[str, dict[str, byt
     return wrapper, {dut_name: (circuit.rstrip("\n") + "\n.end\n").encode("utf-8")}
 
 
-def write_run(
-    units: list[Unit],
-    directory: Path,
-    *,
-    pdk: Pdk,
-    backend: str = "batch",
-    timeout_s: float = 600.0,
-    max_units_per_job: int | None = None,
-) -> Run:
-    """Write every deck (and its staged inputs) plus the `klt sim` request."""
-    directory = Path(directory).resolve()
-    decks_dir = directory / "decks"
-    decks_dir.mkdir(parents=True, exist_ok=True)
-    staged: dict[str, bytes] = {}
-    for unit in units:
-        (decks_dir / f"{unit.id}.spice").write_text(unit.deck)
-        for name, data in unit.inputs.items():
-            if name in staged and staged[name] != data:
-                raise FleetError(
-                    f"units stage different bytes under the same name {name!r}; give each "
-                    "unit's inputs unit-unique names"
-                )
-            staged[name] = data
-    for name, data in staged.items():
-        (decks_dir / name).write_bytes(data)
-    entries = []
-    for unit in units:
-        entry: dict = {"id": unit.id, "deck": f"decks/{unit.id}.spice"}
-        if unit.inputs:
-            entry["inputs"] = [f"decks/{name}" for name in unit.inputs]
-        if unit.timeout_s is not None:
-            entry["timeout_s"] = unit.timeout_s
-        entries.append(entry)
-    models: dict = {"pdk": pdk.variant}
-    if backend == "local":
-        # The local engine resolves $PDK_ROOT itself; pin it to this install.
-        models["pdk_root"] = str(pdk.path.parent)
-    request: dict = {
-        "engine": "ngspice",
-        "backend": backend,
-        "models": models,
-        "decks": entries,
-        "options": {"timeout_s": timeout_s, "max_workers": 4},
-    }
-    if backend == "batch":
-        request["batch"] = {"capacity_wait_s": CAPACITY_WAIT_S}
-        if max_units_per_job is not None:
-            request["batch"]["max_units_per_job"] = max_units_per_job
-    request_path = directory / "request.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
-    return Run(
-        request=request_path,
-        outdir=directory / "klt-sim",
-        report_path=directory / "report.json",
-        units=units,
-    )
-
-
+RECEIPT = "submit-receipt.json"
 SUBMITTED = "submitted-inputs.json"
 
 
-def _digest(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def _job_name(job_id: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", job_id):
+        raise FleetError(f"invalid fleet job id {job_id!r}")
+    return job_id
 
 
-def input_digests(units: list[Unit], tb: Testbench) -> dict:
-    """Digests of everything a submission depends on: manifest, netlist, decks."""
-    return {
-        "manifest_sha256": _digest(tb.captured_manifest()),
-        "netlist_sha256": _digest(tb.captured_netlist()),
-        "units": {
-            u.id: {
-                "deck": _digest(u.deck.encode("utf-8")),
-                "inputs": {n: _digest(d) for n, d in u.inputs.items()},
-            }
-            for u in units
-        },
-    }
+def submit(
+    root: Path, units: list[Unit], tb: Testbench, pdk: Pdk, timeout_s: float
+) -> str:
+    """Publish a job directory only after klt has accepted its private request."""
+    jobs = root / "jobs"
+    jobs.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=jobs, prefix=".submit-") as scratch:
+        run = fleet.write_run(units, Path(scratch), pdk=pdk, timeout_s=timeout_s)
+        testbench_mod.freeze(tb, run.directory / "frozen")
+        binding = {
+            "manifest_sha256": tb.manifest_sha256,
+            "netlist_sha256": tb.netlist_sha256,
+            "request_sha256": fleet.request_sha256(run),
+            "units": fleet.input_digests(run),
+        }
+        receipt = fleet.submit(run)
+        job_id = _job_name(fleet.job_id_of(receipt))
+        binding["job_id"] = job_id
+        (run.directory / SUBMITTED).write_text(json.dumps(binding, indent=2) + "\n")
+        directory = jobs / job_id
+        run.directory.rename(directory)
+    # Each publisher owns its temporary link. A reader sees one entire job.
+    link = directory / ".latest"
+    link.symlink_to(Path("jobs") / job_id)
+    link.replace(root / "latest")
+    return job_id
 
 
-def freeze_inputs(run: Run, tb: Testbench) -> None:
-    """Record, at submission, the digests the collected run is checked against."""
-    (run.directory / SUBMITTED).write_text(
-        json.dumps(input_digests(run.units, tb), indent=2) + "\n"
+def submission(root: Path, units: list[Unit], job_id: str | None) -> tuple[Run, str]:
+    """Open the selected submission once, pinning all later reads to that job."""
+    root = root.resolve()
+    directory = (
+        root / "jobs" / _job_name(job_id) if job_id else root / "latest"
+    ).resolve()
+    if not directory.is_dir() and (root / RECEIPT).is_file():
+        directory = root  # runs created before per-job directories
+    receipt = directory / RECEIPT
+    if not receipt.is_file():
+        raise FleetError(f"no accepted submission for {job_id or 'latest'} in {root}")
+    accepted = _job_name(fleet.job_id_of(json.loads(receipt.read_text())))
+    if (job_id and accepted != job_id) or (
+        directory != root and directory.name != accepted
+    ):
+        raise FleetError(f"receipt for {accepted} does not identify the requested job")
+    collected = directory / "collected"
+    if directory == root and not collected.is_dir():
+        collected = directory  # legacy report and output locations
+    return Run(
+        directory / "request.json",
+        collected / "klt-sim",
+        collected / "report.json",
+        units,
+    ), accepted
+
+
+def _check_job(run: Run, job_id: str) -> None:
+    remote = ((run.report or {}).get("environment") or {}).get("remote")
+    jobs = remote if isinstance(remote, list) else [remote]
+    if (
+        (run.report or {}).get("backend") != "batch"
+        or not jobs
+        or not all(
+            isinstance(job, dict) and job.get("job_id") == job_id for job in jobs
+        )
+    ):
+        raise FleetError(
+            f"collected report does not identify submitted batch job {job_id}"
+        )
+
+
+def collect(run: Run, job_id: str) -> Run:
+    """Expose logs and report together, after the job and deck checks pass."""
+    destination = run.directory / "collected"
+    complete = replace(
+        run, report_path=destination / "report.json", outdir=destination / "klt-sim"
     )
+    if not destination.exists():
+        with tempfile.TemporaryDirectory(
+            dir=run.directory, prefix=".attach-"
+        ) as scratch:
+            work = Path(scratch)
+            pending = replace(
+                run, report_path=work / "report.json", outdir=work / "klt-sim"
+            )
+            fleet.attach(pending, job_id)
+            _check_job(pending, job_id)
+            try:
+                work.rename(destination)
+            except OSError as exc:
+                if exc.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                    raise
+                # Another attach finished first. Read its completed bundle.
+    fleet.check_report(fleet.read_report(complete))
+    _check_job(complete, job_id)
+    return complete
 
 
-def verify_inputs(run: Run, tb: Testbench) -> None:
-    """Refuse to publish evidence unless the inputs are the submitted ones."""
+def verify_inputs(run: Run, tb: Testbench) -> bytes:
+    """Bind the report, submitted bytes and current testbench before publishing."""
+    receipt = json.loads((run.directory / RECEIPT).read_text())
+    job_id = fleet.job_id_of(receipt)
+    _check_job(run, job_id)
     path = run.directory / SUBMITTED
     if not path.is_file():
         raise FleetError(f"{path}: no frozen submission inputs; nothing recorded")
-    if json.loads(path.read_text()) != input_digests(run.units, tb):
+    raw = path.read_bytes()
+    binding = json.loads(raw)
+    if "job_id" not in binding:
+        # A failed retry could overwrite even the manifest hash in the old shared directory.
         raise FleetError(
-            "the checkout no longer composes the submitted inputs (manifest, netlist, "
-            "deck or staged file changed); nothing recorded"
+            "legacy submission lacks a job-bound input snapshot; submit again to record"
         )
-    verify_deck_digests(run)
-
-
-def verify_deck_digests(run: Run) -> None:
-    """Every unit's deck must hash to the `deck_sha256` the fleet reported."""
-    bad = [
-        u.id
-        for u in run.units
-        if run.unit_report(u.id).get("deck_sha256") != _digest(u.deck.encode("utf-8"))
-    ]
-    if bad:
-        raise FleetError(
-            f"{len(bad)} deck(s) differ from the fleet's deck_sha256 (first: {bad[0]}); "
-            "these measurements belong to a different deck"
-        )
-
-
-def open_run(directory: Path, units: list[Unit]) -> Run:
-    """Re-open a prepared run directory, collected or not (status, attach)."""
-    directory = Path(directory).resolve()
-    return Run(
-        request=directory / "request.json",
-        outdir=directory / "klt-sim",
-        report_path=directory / "report.json",
-        units=units,
-    )
-
-
-def read_run(directory: Path, units: list[Unit]) -> Run:
-    """Re-open a prepared run directory after its report has been collected."""
-    return read_report(open_run(directory, units))
-
-
-def _klt(
-    args: list[str], *, timeout: float | None = None, env: dict | None = None
-) -> dict:
-    proc = subprocess.run(
-        [KLT, "sim", *args, "--format", "json"],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        env=env,
-    )
-    text = proc.stdout.strip() or proc.stderr.strip()
-    try:
-        envelope = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise FleetError(
-            f"klt sim {' '.join(args)} exited {proc.returncode} without a JSON envelope:\n"
-            f"{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
-        ) from exc
-    # Run envelopes carry `status`; a --job-status read carries `state` instead.
-    status = envelope.get("status")
-    failed = (
-        proc.returncode != 0
-        or "error" in envelope
-        or (status is not None and status not in _ACCEPTED)
-    )
-    if failed:
-        raise FleetError(
-            f"klt sim {' '.join(args)} failed (exit {proc.returncode}, status {status!r}):\n"
-            + json.dumps(envelope.get("error") or envelope, indent=2)[:4000]
-        )
-    return envelope
-
-
-def submit(run: Run) -> dict:
-    """Launch a prepared run on the batch fleet; returns the submit receipt.
-
-    Collection is a separate step (`attach`) so a caller can poll the job
-    within its own time budget instead of holding one long-lived process.
-    """
-    receipt = _klt(
-        [
-            str(run.request),
-            "--backend",
-            "batch",
-            "--wait-for-capacity",
-            str(CAPACITY_WAIT_S),
-            "--submit-only",
-        ]
-    )
-    (run.directory / "submit-receipt.json").write_text(
-        json.dumps(receipt, indent=2) + "\n"
-    )
-    return receipt
-
-
-def job_status(run: Run, job_id: str) -> str:
-    """One fleet status read for `job_id` (`pending`, `running`, `done`, ...)."""
-    envelope = _klt([str(run.request), "--job-status", job_id])
-    for source in (envelope, envelope.get("job") or {}, envelope.get("status") or {}):
-        if isinstance(source, dict) and isinstance(source.get("state"), str):
-            return source["state"]
-    return "unknown"
-
-
-def attach(run: Run, job_id: str) -> Run:
-    """Collect a submitted job into `run.outdir` and read its report."""
-    _klt(
-        [
-            str(run.request),
-            "--backend",
-            "batch",
-            "--attach",
-            job_id,
-            "-o",
-            str(run.outdir),
-            "--report-out",
-            str(run.report_path),
-        ],
-        timeout=5400,
-    )
-    return read_report(run)
-
-
-def run_local(run: Run, pdk: Pdk) -> Run:
-    """Run a prepared request on the local ngspice (single-unit debug probes only).
-
-    A local engine resolves `$PDK_ROOT` from its own environment, so the
-    submitting host's install root is exported for the child process.
-    """
-    env = {**os.environ, "PDK_ROOT": str(pdk.path.parent)}
-    _klt(
-        [
-            str(run.request),
-            "--backend",
-            "local",
-            "-o",
-            str(run.outdir),
-            "--report-out",
-            str(run.report_path),
-        ],
-        timeout=1800,
-        env=env,
-    )
-    return read_report(run)
-
-
-def read_report(run: Run) -> Run:
-    if not run.report_path.is_file():
-        raise FleetError(f"{run.report_path}: no klt sim report (run not collected)")
-    report = json.loads(run.report_path.read_text())
-    if report.get("mode") != "decks":
-        raise FleetError(f"{run.report_path}: not a klt sim deck-list report")
-    run.report = report
-    return run
-
-
-def wait_for_job(
-    run: Run, job_id: str, *, poll_s: float = 30.0, max_wait_s: float = 1800.0
-) -> str:
-    """Block-poll a submitted job until it leaves its pending/running states.
-
-    Bounded by `max_wait_s`: on expiry the last observed state is returned and
-    the caller decides whether to poll again. Nothing is backgrounded.
-    """
-    waited = 0.0
-    state = job_status(run, job_id)
-    while (
-        state in ("pending", "running", "provisioning", "unknown")
-        and waited < max_wait_s
+    if binding["job_id"] != job_id or binding.get(
+        "request_sha256"
+    ) != fleet.request_sha256(run):
+        raise FleetError("receipt or request differs from the submitted job")
+    if (
+        binding.get("manifest_sha256") != tb.manifest_sha256
+        or binding.get("netlist_sha256") != tb.netlist_sha256
     ):
-        time.sleep(poll_s)
-        waited += poll_s
-        state = job_status(run, job_id)
-    return state
-
-
-def unit_text(run: Run, unit_id: str) -> str:
-    """A unit's engine stdout and stderr, as text."""
-    entry = run.unit_report(unit_id)
-    parts = []
-    for key in ("stdout", "stderr"):
-        rel = entry.get(key)
-        if rel:
-            text = (run.outdir / rel).read_bytes().decode("utf-8", errors="replace")
-            if text.strip():
-                parts.append(text if text.endswith("\n") else text + "\n")
-    return "".join(parts)
+        raise FleetError("manifest or netlist differs from the submitted inputs")
+    bound = binding["units"]
+    if (
+        set(bound) != {unit.id for unit in run.units}
+        or fleet.input_digests(run) != bound
+    ):
+        raise FleetError("request files differ from the submitted inputs")
+    fleet.check_inputs(run.units, bound)
+    fleet.check_report(run)
+    reported = run.report.get("units", [])
+    if len(reported) != len(bound) or not all(
+        unit.get("deck_sha256") for unit in reported
+    ):
+        raise FleetError("expected one deck digest for every submitted unit")
+    return raw
 
 
 def to_results(
     run: Run, tb: Testbench, *, log_dir: Path | None = None
 ) -> list[runner.PointResult]:
-    """Turn every unit of a collected run into a harness `PointResult`.
-
-    With `log_dir` (an evidence bundle) each unit's engine output is kept as
-    `<corner-id>.log` and the exact deck the fleet ran as `<corner-id>.spice`
-    -- the two files `runner.run_point` retains for a local grid -- and the
-    result's `deck` / `log` name them relative to that directory.
-    """
-    verify_deck_digests(run)
-    results: list[runner.PointResult] = []
-    for unit in run.units:
-        entry = run.unit_report(unit.id)
-        text = unit_text(run, unit.id)
-        refs: dict = {"deck": f"{unit.id}.spice", "log": f"{unit.id}.log"}
-        if log_dir is not None:
-            log_dir.mkdir(parents=True, exist_ok=True)
-            (log_dir / f"{unit.id}.spice").write_text(unit.deck)
-            (log_dir / f"{unit.id}.log").write_text(text)
-            refs.update(
-                deck_path=log_dir / f"{unit.id}.spice",
-                log_path=log_dir / f"{unit.id}.log",
-            )
-        measurements = runner.parse_measurements(text)
-        missing = [name for name in tb.measure if name not in measurements]
-        first_error = next(
-            (line.strip() for line in text.splitlines() if _ERROR_RE.match(line)), ""
-        )
-        exit_code = entry.get("exit_code")
-        bad_exit = entry.get("status") != "pass" or (
-            exit_code is not None and exit_code not in runner.ACCEPTED_EXIT_CODES
-        )
-        nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
-        common = {
-            "point": unit.point,
-            "measurements": measurements,
-            "seconds": float(entry.get("duration_s") or 0.0),
-            **refs,
-        }
-        if missing or bad_exit or first_error or nonfinite:
-            if first_error:
-                message = first_error
-                if bad_exit:
-                    message = f"ngspice exit {exit_code}: {first_error}"
-            elif bad_exit:
-                message = f"ngspice exit {exit_code} (klt status {entry.get('status')})"
-                if missing:
-                    message += ", measurements missing: " + ", ".join(missing)
-            else:
-                message = "nonfinite measurement(s): " + ", ".join(nonfinite)
-            results.append(
-                runner.PointResult(
-                    status="failed", missing=missing, message=message, **common
-                )
-            )
-        else:
-            results.append(runner.PointResult(status="ok", **common))
-    return results
+    fleet.check_report(run)
+    return fleet.results(run, tb, log_dir=log_dir)
 
 
 def engine_version(run: Run) -> str:
@@ -590,8 +313,8 @@ def record(
     record starts when the fleet job launched (its submit receipt) and its
     wall time is the engine time summed over the units.
     """
-    verify_inputs(run, tb)
-    receipt = run.directory / "submit-receipt.json"
+    binding = verify_inputs(run, tb)
+    receipt = run.directory / RECEIPT
     launched = None
     if receipt.is_file():
         launched = json.loads(receipt.read_text()).get("launched_at")
@@ -606,6 +329,7 @@ def record(
     )
     try:
         testbench_mod.freeze(tb, bundle / "frozen")
+        (bundle / SUBMITTED).write_bytes(binding)
         results = to_results(run, tb, log_dir=bundle)
         for name, data in (extra_files or {}).items():
             (bundle / name).write_bytes(data)

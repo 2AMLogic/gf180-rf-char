@@ -43,6 +43,7 @@ import gzip
 import hashlib
 import json
 import math
+import operator
 import platform
 import re
 import socket
@@ -381,25 +382,21 @@ def evaluate_checks(
         )
 
     for name, spec in checks.items():
-        low = spec.get("min")
-        high = spec.get("max")
-        if low is not None or high is not None:
+        for kind, violates in (
+            ("min", operator.lt), ("max", operator.gt), ("max_exclusive", operator.ge),
+        ):
+            limit = spec.get(kind)
+            if limit is None:
+                continue
             for result in results:
                 if result.status != "ok" or name not in result.measurements:
                     continue
                 value = result.measurements[name]
-                if _bad(value) or _bad(low) or _bad(high):
-                    _nonfinite(name, "min/max", {"min": low, "max": high}, value,
-                               result.point.corner_id)
-                    continue
-                if low is not None and value < low:
+                if _bad(value) or _bad(limit):
+                    _nonfinite(name, kind, limit, value, result.point.corner_id)
+                elif violates(value, limit):
                     failures.append(
-                        {"measurement": name, "kind": "min", "limit": low, "value": value,
-                         "at": result.point.corner_id}
-                    )
-                if high is not None and value > high:
-                    failures.append(
-                        {"measurement": name, "kind": "max", "limit": high, "value": value,
+                        {"measurement": name, "kind": kind, "limit": limit, "value": value,
                          "at": result.point.corner_id}
                     )
         for kind, limit in (
