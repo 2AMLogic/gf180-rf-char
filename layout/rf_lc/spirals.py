@@ -170,11 +170,6 @@ def tank_c_pf_for(l_nh: float, f_ghz: float) -> float:
     return 1.0 / ((2.0 * math.pi * f_ghz * 1e9) ** 2 * l_nh * 1e-9) * 1e12
 
 
-def q_dc(l_nh: float, r_dc: float, f_ghz: float) -> float:
-    """DC-only `Q_dc = w0 L / R_dc` (metal resistance only; an upper bound on `Q_tank`)."""
-    return 2.0 * math.pi * f_ghz * 1e9 * l_nh * 1e-9 / r_dc
-
-
 def validate(spirals: tuple[Spiral, ...] = SPIRALS) -> None:
     """Geometry invariants the drawn cells and the bench both rely on."""
     for s in spirals:

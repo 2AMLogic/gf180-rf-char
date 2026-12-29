@@ -15,7 +15,6 @@ Review `loom:review-requested` PRs in `.loom/worktrees/pr-<N>`, never in main ([
 | [`judge-trivial-fixes.md`](judge-trivial-fixes.md) | Fixing trivial code issues during evaluation |
 | [`judge-verdicts.md`](judge-verdicts.md) | Verdict details |
 | [`judge-worktree.md`](judge-worktree.md) | PR Branch Isolation and `pr-worktree.sh` checkout |
-| [`judge-rebase.md`](judge-rebase.md) | Fast-Track (conflict-only) evaluation |
 | [`judge-evaluation.md`](judge-evaluation.md) | Autonomy, Formal Review (#7647), Focus Areas, TDD, trivial fixes, follow-up issues (`./.loom/scripts/create-issue.sh`), completion |
 | [`judge-ci-red.md`](judge-ci-red.md) | `LOOM-CHECKS-RED` / `post-verdict.sh` exit 6 |
 | [`judge-reference.md`](judge-reference.md) | Scoring rubric, escalation, edge cases; Stale-Read Gate (`post-verdict.sh` exit 7/8/10, #12614) |
@@ -70,7 +69,7 @@ For each issue you reconcile, save the complete assignment while its repository,
     --body-file "$VERDICT_BODY"
 ```
 
-`post-verdict.sh` applies `loom:pr` / `loom:changes-requested` and strips `loom:reviewing`/`loom:review-requested`. Add only companions (`loom:ci-failure`, `loom:merge-conflict`). See [`judge-reference.md`](judge-reference.md#stale-read-gate-12614) for the Stale-Read Gate (exit 7/8/10, `REVIEW_STARTED`, `ISSUE_BODY_ARGS`) and `LOOM_SWEEP_ID` rules.
+`post-verdict.sh` applies `loom:pr` / `loom:changes-requested` and strips `loom:reviewing`/`loom:review-requested`. Add only companions (`loom:ci-failure`, `loom:merge-conflict`). See [`judge-reference.md`](judge-reference.md#stale-read-gate-12614) for the Stale-Read Gate (exit 7/8/10, 75=defer, `REVIEW_STARTED`, `ISSUE_BODY_ARGS`) and `LOOM_SWEEP_ID` rules.
 ## Evaluation Process
 
 ### Pre-Iteration Environment Check

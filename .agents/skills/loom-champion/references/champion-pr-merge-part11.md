@@ -21,29 +21,21 @@ If ANY safety criterion fails, do NOT merge. How the failure is handled depends 
 Add a comment explaining why, and **keep the `loom:pr` label** so the PR is re-evaluated on the next Champion tick once the blocking condition clears.
 
 **Idempotency guard (mirrors the stale-PR pattern above, #4586; keyed on a stable
-identity rather than freeform prose, #4818).** A static failing criterion (e.g. a
-size check that cannot pass without a new push) is guaranteed to fail identically on
-every re-evaluation, and closely-spaced Champion ticks (cron + daemon role runner, or
-a busy period with multiple ticks in flight) can hit the same PR several times before
-the condition changes — left unguarded, this reposts a near-identical rejection
-comment on every single tick (8 duplicates in 5 minutes was observed on PR #4540, all
-citing the identical static size-check failure). An earlier version of this guard
-(#4586/#4754) compared the freeform `$REASON` sentence verbatim against the most
-recently posted comment — but `$REASON` is composed fresh by the LLM on every tick,
-so its wording drifts even when the underlying failure hasn't changed at all (PR
-#4796 collected 4 differently-worded "CI check X is failing" comments in 42 minutes,
-all for the same never-changing check — see #4818). Key the marker on a **stable
-identity** instead: the failing criterion (`$CRITERION_KEY`) *plus* a deterministic
-`$REASON_KEY` built mechanically from the failure data — never freeform prose — so
-near-duplicate wording for the *same* underlying failure is recognized and
-suppressed, while a genuinely different failure (a different check name, a different
-set of missing labels, …) produces a fresh comment. **Known limitation:** the guard
-only compares against the single most-recently-posted marker for the criterion, so
-it cannot represent "this criterion passed at some intervening tick" (a passing tick
-posts no marker) — if the identical `$REASON_KEY` reappears after clearing and
-re-failing, it is still treated as a duplicate and the comment is suppressed. This
-is accepted: it under-notifies on a re-flapped check rather than spamming, and
-doesn't affect merge/safety decisions (#4835):
+identity rather than freeform prose, #4818).** Closely-spaced Champion ticks (cron
++ daemon role runner, or several ticks in flight) can hit the same still-failing PR
+several times before the condition changes, so an unguarded comment reposts on
+every tick. Key the marker on a **stable identity** instead: the failing criterion
+(`$CRITERION_KEY`) *plus* a deterministic `$REASON_KEY` built mechanically from
+the failure data — never freeform prose, whose wording drifts from tick to tick
+even when the failure has not changed. The same underlying failure is then
+recognized and suppressed, while a genuinely different failure (a different check
+name, a different set of missing labels, …) produces a fresh comment. **Known
+limitation:** the guard only compares against the single most-recently-posted
+marker for the criterion, so it cannot represent "this criterion passed at some
+intervening tick" — if the identical `$REASON_KEY` reappears after clearing and
+re-failing, it is still treated as a duplicate and the comment is suppressed.
+This is accepted: it under-notifies on a re-flapped check rather than spamming,
+and doesn't affect merge/safety decisions (#4835):
 
 - **ci-status**: the sorted, comma-joined list of currently failing/cancelled check
   names (`echo "$FAILING_CHECKS" | sort | paste -sd, -`) — not the prose sentence
@@ -112,8 +104,7 @@ A stale PR (>24h) will never clear on its own, and under the 10-minute cron a ba
 
 **This path fires from a held state too (#6720)** — it is reached from the
 Held-PR Health Pass as well as from an ordinary `recency` criterion failure, and it is
-the *only* automated route from `loom:pr` to Doctor. Gating it behind a hold is
-what produced the 20-of-21-conflicting pile. The block below is hold-aware in
+the *only* automated route from `loom:pr` to Doctor. The block below is hold-aware in
 one place, keyed on `MERGE_BLOCKED_BY_HOLD`: the notice text. **The
 `champion:merge-risk-hold` marker comment, the park record and `loom:blocked`
 are never touched on either variant** — the hold must survive the round-trip
@@ -122,8 +113,7 @@ are never touched on either variant** — the hold must survive the round-trip
 **Not reached for a hold-only stale PR (#6852).** When `MERGE_BLOCKED_BY_HOLD=true`
 and `HELD_CI_FAILING` (set by the Held-PR Health Pass's `ci-green` step, above) is not
 `true`, use the **"Hold-only Stale PR — suspend the route"** block below
-instead — this block is for the unheld path (unchanged from #5802) and the
-held-**plus-feedback** path (unchanged from #6720):
+instead — this block is for the unheld path and the held-**plus-feedback** path:
 
 ```bash
 PR_NUMBER=<number>
@@ -216,15 +206,13 @@ genuinely moved — but it must never erase the *record* that a hold existed.
 
 Reached only when `MERGE_BLOCKED_BY_HOLD=true` and `HELD_CI_FAILING` is not
 `true` (see the Held-PR Health Pass's `recency` section, above): this PR's *only*
-blocker is the standing hold itself — it went stale purely because `main` moved
-faster than the pending human merge decision, not because of any problem the PR
-itself has. Routing it to Doctor would not resolve anything the hold isn't
-already the resolution for, and `main` would keep moving in the meantime — the
-"rebase treadmill" (#6848/#6852). So **this block changes no label at all**:
-`loom:pr` stays, `loom:blocked` stays (never touched, so trivially preserved),
-and the `champion:merge-risk-hold` marker stays (also never touched). The PR
-remains fully visible — it is still counted by the Held-PR Census below, like a
-PR that did route to Doctor (counted there by its marker).
+blocker is the standing hold itself — it went stale because `main` moved faster
+than the pending human merge decision, not because of any problem the PR has.
+Routing it to Doctor would resolve nothing the hold is not already the
+resolution for, and `main` would keep moving in the meantime — the "rebase
+treadmill" (#6848/#6852). So **this block changes no label at all**: `loom:pr`
+stays, `loom:blocked` stays, and the `champion:merge-risk-hold` marker stays.
+The PR remains fully visible — it is still counted by the Held-PR Census.
 
 ```bash
 PR_NUMBER=<number>
@@ -265,7 +253,7 @@ from this block itself.
 
 ## Capped-PR Recovery Pass (`loom:blocked` + `loom:changes-requested`)
 
-**Scope**: open PRs carrying **both** `loom:blocked` and `loom:changes-requested`. This is the parked state `/loom-sweep` writes when a PR exhausts `sweep.max_doctor_cycles` (`PR #P blocked: doctor cycle exhausted after <k> Doctor→Judge round(s); human attention required`). Without this pass that state is **terminal for automation** — the work-finder skips blocked items and Mode C pre-flight skips blocked PRs — so a PR whose Doctor was making real, distinct progress is never reconsidered (issue #4574, PR #4543 incident, 2026-07-30). (Whoever applies this park should also record it as a park record — see `.loom/docs/park-record.md`.)
+**Scope**: open PRs carrying **both** `loom:blocked` and `loom:changes-requested`. This is the parked state `/loom-sweep` writes when a PR exhausts `sweep.max_doctor_cycles` (`PR #P blocked: doctor cycle exhausted after <k> Doctor→Judge round(s); human attention required`). Without this pass that state is **terminal for automation** — the work-finder skips blocked items and Mode C pre-flight skips blocked PRs — so a PR whose Doctor was making real, distinct progress is never reconsidered. (Whoever applies this park should also record it as a park record — see `.loom/docs/park-record.md`.)
 
 This pass **never merges or closes anything**. For each parked PR it makes exactly one of three decisions, each with a mandatory rationale comment: **grant one more Doctor→Judge cycle**, **keep parked**, or **recommend closing** (routed to the operator). Run it after the auto-merge queue has been drained — it is the lowest-priority Champion work.
 
@@ -290,34 +278,63 @@ OP_HOLDS=$(loom-daemon labels list --property operator_gate --with-retired 2>/de
 human's**: only a human releases its `loom:blocked`. If it also hit the
 Doctor-cycle cap (a trusted `<!-- loom:doctor-cycle-cap -->` comment, or a
 legacy `doctor cycle exhausted` line, after the hold), Doctor no longer works
-it. Route it to the operator inbox once (#11905); never remove
+it. Route it to the operator inbox once per cap episode (#11905, #17616); never remove
 `loom:blocked`, never grant a cycle, skip the steps below:
 
 ```bash
-REC="<!-- champion:capped-hold-recommendation -->"  # once: a human may remove loom:operator
-if [ "$("$GH_READ" pr view "$PR_NUMBER" --json comments --jq "[.comments[].body] | any(startswith(\"$REC\"))")" != true ]; then
-  # Label first: a failed label write leaves no marker, so the next pass retries.
-  gh pr edit "$PR_NUMBER" --add-label "loom:operator" &&
-  ./.loom/scripts/post-comment.sh "$PR_NUMBER" --pr --body "$REC
+REC="<!-- champion:capped-hold-recommendation -->"  # a human may remove loom:operator
+# Once per cap episode, read off the trusted thread (#17616): `route` on a
+# first cap, and again when Doctor was admitted since the last routing. The
+# verb re-reads the live PR; anything but `route`, an unread thread or an
+# older loom-daemon writes nothing. One pass at a time: the PR's Champion
+# lease covers the decision, both writes and the recovery, and is released on
+# every path. `--step` makes the claim verified.
+WATCH="${LOOM_AGENT_SESSION_PID:-${CLAUDE_PID:-$PPID}}"
+if [ "$(loom-daemon champion-hold capped-routing --pr "$PR_NUMBER")" = route ] &&
+  loom-daemon lease pr claim "$PR_NUMBER" --role champion --step champion_merge --watch-pid "$WATCH" >/dev/null; then
+  ROUTING_RC=0
+  if [ "$(loom-daemon champion-hold capped-routing --pr "$PR_NUMBER")" = route ]; then
+    # Label first: a failed label write leaves no marker, so the next pass
+    # retries; a comment that fails or is deferred (exit 75) may still have
+    # landed, so the label is never taken back blind. Only `stray-operator`
+    # (the daemon re-reads the thread and the label's events) takes it off.
+    gh pr edit "$PR_NUMBER" --add-label "loom:operator" &&
+    { ./.loom/scripts/post-comment.sh "$PR_NUMBER" --pr --body "$REC
 **Champion: Held PR at the Doctor-cycle cap**
 
 <WHY_DOCTOR_CANNOT_FINISH_IT> A human should review it, close it, remove both \`loom:blocked\` and \`loom:operator\` to release the hold, or grant **one scoped Doctor cycle**: comment \`<!-- loom:doctor-cycle-grant head=<sha> -->\` (the PR's current head) followed by the scope, and the daemon admits exactly one Doctor pass at that head (\`label-state-machine.md\` → \"The operator's one-cycle Doctor grant\"). Removing only \`loom:operator\` clears the inbox item and releases nothing.
 
 ---
-*Automated by Champion role*"
+*Automated by Champion role*" || {
+      case "$(loom-daemon champion-hold classify --pr "$PR_NUMBER" 2>/dev/null)" in
+        *" state=stray-operator "*) gh pr edit "$PR_NUMBER" --remove-label "loom:operator" ;;
+      esac
+      false; }; }
+    ROUTING_RC=$?
+  fi
+  loom-daemon lease pr release "$PR_NUMBER" --role champion --watch-pid "$WATCH" >/dev/null
+  [ "$ROUTING_RC" -eq 0 ]
 fi
 ```
 
 **The query skips any PR with an operator hold**: it is already routed to a human. Process the rest oldest first.
 
+**Why a held PR is routed again.** An operator's grant or a fresh hold notice
+admits Doctor once more, and a blocking review then parks the PR under a new
+cap record: that is a new episode and gets one routing. A second cap record for
+the same park, and a human's removal of `loom:operator`, never cause another
+routing. On a re-route, `<WHY_DOCTOR_CANNOT_FINISH_IT>` names what capped the
+PR this time (the blocking review that ended the granted cycle, or the cap
+under the new hold).
+
 **The one-cycle grant is a human's to give** (#17447). On a held capped PR the
 recommendation above names it beside release and closure: an operator comments
 `<!-- loom:doctor-cycle-grant head=<sha> -->` followed by the scope, and the
-daemon's step engine admits exactly one scoped Doctor pass at that head,
-reserving the grant under the Doctor lease and spending it when Doctor launches. Champion never writes that marker
-(an automation identity's grant is not one), never removes the `loom:operator`
-a grant supersedes (the consumption does), and needs no step of its own when a
-grant stands: the PR is Champion's again only once the pass is over.
+daemon's step engine admits exactly one scoped Doctor pass at that head.
+Champion never writes that marker (an automation identity's grant is not one),
+never removes the `loom:operator` a grant supersedes (the consumption does), and
+needs no step of its own when a grant stands: the PR is Champion's again only
+once the pass is over.
 
 Two more entry guards, checked against the thread in Step 2 before any decision is made:
 
@@ -428,39 +445,22 @@ LATEST_REJECTION_ID=$(gh pr view "$PR_NUMBER" --json comments \
          | select(.body | test("Changes Requested"; "i"))]
         | last | .id // "none"')
 # The key written into the marker is informational only — suppression never
-# matches on its spelling (#13903, #13880): on gf180-parasynth#647 four passes
-# keyed on four spellings of one head SHA, so the exact-match guard never fired
-# and five identical verdicts landed on one rejection. Prefer the rejection id
-# printed by the command above (`none` when there is no rejection) for the
-# audit trail.
+# matches on its spelling (#13903, #13880). Prefer the rejection id printed by
+# the command above (`none` when there is no rejection) for the audit trail.
 PARK_MARKER="<!-- champion:capped-pr-parked:$LATEST_REJECTION_ID -->"
 
 # Key-spelling-tolerant guard (#13903) — this is the ONLY suppression guard.
 # Skip if ANY comment starting with `<!-- champion:capped-pr-parked:` was
 # posted at or after the newest Judge rejection's last EDIT time (REST
 # `updated_at`: `gh pr view --json comments` has no edit time, and an edited
-# rejection with changed findings must still get a fresh verdict). A rejection
-# newer than every park marker never matches. There is no separate exact-key
-# arm: an edit does not change a comment's id, so a correctly-keyed marker
-# still matched `PARK_MARKER` verbatim after a rejection edit and
-# re-suppressed the fresh verdict the episode check had correctly cleared
-# (removed in the #13968 review).
-# `startswith`, not a bare substring match — a later comment quoting the
-# marker in prose must never be mistaken for a park marker and wrongly
-# suppress the real post (#5371).
+# rejection with changed findings must still get a fresh verdict). There is no
+# separate exact-key arm. `startswith`, not a bare substring match (#5371).
 # The read is uncached `gh api --paginate` on purpose: it needs REST
-# `updated_at` (edit time), which the cached `gh pr view` read cannot see,
-# and Champion's 10-minute cron draws on the independent REST pool, which
-# has headroom.
-# `$rejected` takes `updated_at | max` across ALL rejections, deliberately
-# NOT the key's `last`: an older rejection edited today also opens a fresh
-# episode, which errs toward posting — do not "align" the two selectors.
-# No rejection in the thread at all ($rejected == null — a PR parked without
-# any Judge rejection, where the marker key reads `none`): no new episode can
-# start, so ANY existing park comment suppresses and none has posted yet
-# allows one. Without this arm the whole guard is false on such PRs and the
-# 10-minute cron re-posts the same verdict every tick (#13880, observed shape:
-# gf180-parasynth#534).
+# `updated_at`. `$rejected` takes `updated_at | max` across ALL rejections,
+# deliberately NOT the key's `last`: an older rejection edited today also
+# opens a fresh episode — do not "align" the two selectors. No rejection in
+# the thread at all ($rejected == null): ANY existing park comment suppresses
+# and none having posted allows one (#13880).
 PARKED_SINCE_REJECTION=$(gh api --paginate "repos/{owner}/{repo}/issues/$PR_NUMBER/comments" --jq '.[]' \
   | jq -s '([.[]
              | select((.body | contains("champion:capped-pr")) | not)

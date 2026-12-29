@@ -131,9 +131,9 @@ def test_generator_is_deterministic_and_matches_the_committed_build() -> None:
     assert sha256_hex((BUILD_DIR / "rf_infra.spice").read_bytes()) == committed["spice_sha256"]
 
 
-def test_committed_verification_records_drc_clean_and_lvs_match_per_cell() -> None:
-    rep = json.loads((BUILD_DIR / "verification.json").read_text())
-    manifest = json.loads((BUILD_DIR / "manifest.json").read_text())
+def _assert_verification(build_dir: Path) -> None:
+    rep = json.loads((build_dir / "verification.json").read_text())
+    manifest = json.loads((build_dir / "manifest.json").read_text())
     assert rep["structure_id"] == "RF-INFRA" and tuple(rep["cells"]) == CELLS
     assert rep["gds_sha256"] == manifest["gds_sha256"]
     assert rep["spice_sha256"] == manifest["spice_sha256"]
@@ -156,22 +156,27 @@ def test_committed_verification_records_drc_clean_and_lvs_match_per_cell() -> No
         assert lvs["fault_control"]["error_count"] > 0, cell
 
 
-def test_rf_infra_cells_pass_drc_and_lvs_now() -> None:
+def test_committed_verification_records_drc_clean_and_lvs_match_per_cell() -> None:
+    _assert_verification(BUILD_DIR)
+
+
+def test_rf_infra_cells_pass_drc_and_lvs_now(tmp_path: Path) -> None:
     """The acceptance criterion, re-run: every cell `klt drc` clean on its own
     and `klt lvs` matched against the generator's netlist, each with a fault
     control that must mismatch."""
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
-    with subprocess.Popen(
-        [klt_python(), str(LAYOUT_DIR / "verify.py")],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+    committed = BUILD_DIR / "verification.json"
+    before = committed.stat().st_mtime_ns, committed.read_bytes()
+    proc = subprocess.run(
+        [klt_python(), str(LAYOUT_DIR / "verify.py"), "--out", str(tmp_path)],
+        capture_output=True,
         text=True,
-    ) as proc:
-        out, _ = proc.communicate()
-    assert proc.returncode == 0, f"verify.py failed:\n{out[-3000:]}"
-    assert "DRC clean, LVS match, 3 fault controls mismatch" in out
-    test_committed_verification_records_drc_clean_and_lvs_match_per_cell()
+        check=False,
+    )
+    assert (committed.stat().st_mtime_ns, committed.read_bytes()) == before
+    assert proc.returncode == 0, f"verify.py failed:\n{proc.stdout}\n{proc.stderr}"
+    _assert_verification(tmp_path)
 
 
 def test_each_cell_carries_its_on_die_reference() -> None:

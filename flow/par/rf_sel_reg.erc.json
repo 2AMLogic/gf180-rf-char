@@ -1,0 +1,250 @@
+{
+  "schema_version": 2,
+  "file": {
+    "path": "flow/par/rf_sel_reg/rf_sel_reg.gds",
+    "scope": "repo"
+  },
+  "top": "rf_sel_reg",
+  "spec": "flow/request-erc.json",
+  "pdk": null,
+  "findings_only": true,
+  "gate_role": "Poly2",
+  "gate_count": 578,
+  "antenna_tables_omitted": false,
+  "gates": [],
+  "nets": [
+    {
+      "name": "VDD",
+      "matched_islands": 1,
+      "expected_islands": 1,
+      "roles": [],
+      "unlabelled_islands": null,
+      "unlabelled_area_um2": null,
+      "unlabelled_bbox": null,
+      "unlabelled_allowed_islands": null
+    },
+    {
+      "name": "VSS",
+      "matched_islands": 1,
+      "expected_islands": 1,
+      "roles": [],
+      "unlabelled_islands": null,
+      "unlabelled_area_um2": null,
+      "unlabelled_bbox": null,
+      "unlabelled_allowed_islands": null
+    }
+  ],
+  "erc_findings": [],
+  "erc_finding_count": 0,
+  "erc_status": "clean",
+  "status": "not_checked",
+  "coverage": {
+    "scope": "antenna",
+    "schema_version": 1,
+    "known": true,
+    "checked": [],
+    "skipped": [
+      {
+        "id": "antenna:[\"levels\"]",
+        "reason": "findings_only",
+        "count": 2890
+      }
+    ],
+    "inapplicable": [
+      {
+        "id": "antenna:[\"gate_reference_levels\"]",
+        "reason": "gate_reference_level",
+        "count": 578
+      }
+    ],
+    "unknown": [],
+    "nothing_checked": true,
+    "nothing_checked_reasons": [
+      "findings_only",
+      "gate_reference_level"
+    ]
+  },
+  "erc_coverage": {
+    "scope": "connectivity",
+    "schema_version": 1,
+    "known": true,
+    "checked": [
+      "erc.floating_gate:[]",
+      "erc.missing_tie:[\"nwell\"]",
+      "erc.missing_tie:[\"psub\"]",
+      "erc.net_connectivity:[\"VDD\"]",
+      "erc.net_connectivity:[\"VSS\"]",
+      "erc.supply_short",
+      "erc.supply_short.substrate"
+    ],
+    "skipped": [],
+    "inapplicable": [],
+    "unknown": [],
+    "nothing_checked": false,
+    "nothing_checked_reasons": [],
+    "missing_tie_checked": true,
+    "checked_by_assertion": [],
+    "checked_by_well_assertion": [
+      "erc.missing_tie:[\"psub\"]"
+    ],
+    "layers_in_stream_without_declaration": [
+      "21/10",
+      "63/63",
+      "204/10"
+    ],
+    "well_assertion_coverage": []
+  },
+  "ties_disclosure": null,
+  "provenance": {
+    "klt_version": "0.9.3.dev6665+g7ccd86879437",
+    "klt_git_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7ccd868794371c038f08a74a40a7c06de809e774",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": {
+      "name": "gf180mcu",
+      "content_hash": "sha256:13628653b42748402964e8139c25b46ffb576da5a8b3d81ecd02d475331fc2c5",
+      "released": false
+    },
+    "input": {
+      "content_hash": "sha256:8deeb91e3650720e0505698d13a87f47de4ea189e855a5d35fa67325aa18927d",
+      "role": "layout"
+    },
+    "spec": {
+      "content_hash": "sha256:68e0eeb0320712b02cc1b4cc0a6ff0b1cb763a6b0042f581f11e294dbf823fac"
+    },
+    "devices": [],
+    "net_exclusions": [],
+    "label_layers": [
+      {
+        "name": "Metal1",
+        "label_layer": "34/10",
+        "label_text_count": 2951
+      },
+      {
+        "name": "Metal4",
+        "label_layer": "46/10",
+        "label_text_count": 19
+      },
+      {
+        "name": "Metal5",
+        "label_layer": "81/10",
+        "label_text_count": 2
+      }
+    ],
+    "substrate_bodies": [
+      {
+        "kind": "substrate",
+        "id": "vsubs",
+        "ties": [
+          "psub"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,105330,310500,116430",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,125490,310500,136590",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,145650,310500,156750",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,165810,310500,176910",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,185970,310500,197070",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,206130,310500,217230",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,226290,310500,237390",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,246450,310500,257550",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,24690,310500,35790",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,266610,310500,277710",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,286770,310500,297870",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,44850,310500,55950",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,65010,310500,76110",
+        "ties": [
+          "nwell"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "6460,85170,310500,96270",
+        "ties": [
+          "nwell"
+        ]
+      }
+    ]
+  },
+  "compact": {
+    "gate_count": 578,
+    "antenna_levels_skipped": 2890,
+    "antenna_reference_levels": 578,
+    "floating_gate_checked": 578,
+    "skipped_reason": "findings_only"
+  }
+}

@@ -1,16 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""T1 signoff baseline for `rf_sel_reg` (issue #50): `signoff/block-manifest.json`
-grades the CS_N_RF selection register alone against the design-evidence tiers
-with the pinned `klt signoff`. This suite pins what makes that record
-trustworthy -- the manifest's top and interface are the RTL's and the
-synthesized netlist's, T1 item 1 binds the exact design inputs (RTL, synthesis
-request, synthesis report and the derived gate-level netlist) by content hash,
-the committed tier report still reproduces from a clean checkout, every other
-item reads `unmet` with no tier awarded, and `--check` turns `drifted` the
-moment a bound source is removed or the derived artifact is changed.
+"""Check rf_sel_reg's T1 evidence from the RTL through the routed stream.
 
-Nothing here mints or re-pins evidence: an attestation envelope is an owner's
-sign-off record, so these tests only run the `--check` gates against it.
+CI reads the committed route and exercises LVS on a scratch copy. It needs
+neither OpenROAD nor permission to mint or replace attestations.
 """
 
 from __future__ import annotations
@@ -25,10 +17,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from klayout import db
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from layout.toolchain_pin import KLT, PIN_FILE, sha256_hex  # noqa: I001
+from layout.toolchain_pin import KLT, PIN_FILE, sha256_hex
 
 SIGNOFF_DIR = ROOT / "signoff"
 MANIFEST = SIGNOFF_DIR / "block-manifest.json"
@@ -37,9 +30,13 @@ INVENTORY = SIGNOFF_DIR / "item1-design-sources.inventory.json"
 ATTESTATION = SIGNOFF_DIR / "item1-design-sources.attest.json"
 SYNTH_REQUEST = ROOT / "flow" / "request-synth.json"
 SYNTH_REPORT = ROOT / "flow" / "synth" / "rf_sel_reg.synth.json"
+PAR = ROOT / "flow/par"
+GDS = PAR / "rf_sel_reg/rf_sel_reg.gds"
+LAYOUT_ATTESTATION = SIGNOFF_DIR / "item2-layout.attest.json"
 RTL = ROOT / "rtl" / "rf_sel_reg.sv"
 T1_IDS = tuple(range(1, 12))
-UNMET_IDS = tuple(range(2, 12))
+MET_IDS = (1, 2, 3, 4, 11)
+UNMET_IDS = tuple(range(5, 11))
 
 _RTL_PORT = re.compile(
     r"^\s*(?P<direction>input|output|inout)\s+(?:wire|logic|reg)\s+"
@@ -49,8 +46,10 @@ _GATE_PORT = re.compile(
     r"^\s*(?P<direction>input|output|inout)\s+"
     r"(?:\[\s*(?P<msb>\d+)\s*:\s*(?P<lsb>\d+)\s*\]\s*)?(?P<name>\w+)\s*;\s*$"
 )
-_MODULE = re.compile(r"\bmodule\s+(?P<name>\w+)\s*\((?P<ports>.*?)\)\s*;", re.S)
-_README_ROW = re.compile(r"^\| #(?P<id>\d+) [^|]*\| `(?P<status>\w+)` / `(?P<reason>\w+)` \|", re.M)
+_MODULE = re.compile(r"\bmodule\s+(?P<name>\w+)\s*\((?P<ports>.*?)\)\s*;", re.DOTALL)
+_README_ROW = re.compile(
+    r"^\| #(?P<id>\d+) [^|]*\| `(?P<status>\w+)` / `(?P<reason>\w+)` \|", re.MULTILINE
+)
 
 
 def _json(path: Path) -> dict:
@@ -63,7 +62,7 @@ def _klt_subcommands() -> frozenset[str]:
     if shutil.which("klt") is None:
         pytest.skip("klt binary not on PATH")
     help_text = subprocess.run([KLT, "--help"], capture_output=True, text=True, check=True).stdout
-    return frozenset(re.findall(r"^    ([a-z][a-z0-9-]*)\b", help_text, re.M))
+    return frozenset(re.findall(r"^    ([a-z][a-z0-9-]*)\b", help_text, re.MULTILINE))
 
 
 def _klt(*commands: str) -> str:
@@ -142,7 +141,7 @@ def _tier_check(cwd: Path) -> tuple[int, dict]:
 
 
 def _strip_comments(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
     return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
 
 
@@ -178,13 +177,18 @@ def _item(report: dict, item_id: int) -> dict:
 
 
 def _bound_files() -> list[Path]:
-    """Every repo file the manifest and its item-1 envelope name, and nothing else."""
+    """The manifest's citations, their inputs and the routed deliverables."""
     manifest = _json(MANIFEST)
     paths = [MANIFEST, TIER_REPORT]
-    paths += [ROOT / entry["file"] for entry in manifest["evidence"].values()]
+    for entry in manifest["evidence"].values():
+        parts = entry if isinstance(entry, list) else [entry]
+        paths.extend(ROOT / part["file"] for part in parts)
     paths += [ROOT / path for path in manifest.get("disclosed_evidence", {}).values()]
     for member in _json(ATTESTATION)["provenance"]["input"]["paths"]:
         paths.append(ROOT / member["path"]["path"])
+    route = _json(PAR / "rf_sel_reg.par.json")
+    paths.extend(ROOT / route[key]["path"] for key in ("gds_path", "def_path", "verilog_path"))
+    paths.append(ROOT / _json(PAR / "rf_sel_reg.erc.json")["spec"])
     return sorted(set(paths))
 
 
@@ -221,17 +225,19 @@ def _scratch_checkout(path: Path) -> Path:
     return path
 
 
-def _drift_after(tmp_path: Path, mutate: Callable[[Path], None]) -> dict:
-    """`--check` on an unmutated scratch checkout reads `match`; after `mutate`
-    it reads `drifted` with item 1 the row that moved."""
+def _drift_after(tmp_path: Path, mutate: Callable[[Path], None], *, lost_item: int = 1) -> dict:
+    """Establish a matching control and require exactly the expected loss."""
     scratch = _scratch_checkout(tmp_path / "checkout")
     code, control = _tier_check(scratch)
     assert (code, control["status"]) == (0, "match"), control.get("drift")
     mutate(scratch)
     code, drifted = _tier_check(scratch)
     assert (code, drifted["status"]) == (3, "drifted"), drifted.get("drift")
-    assert {"field": "t1_met_count", "committed": 1, "fresh": 0} in drifted["drift"]
-    assert _item(drifted["fresh"], 1)["status"] == "unmet"
+    assert {"field": "t1_met_count", "committed": 5, "fresh": 4} in drifted["drift"]
+    assert _item(drifted["fresh"], lost_item)["status"] == "unmet"
+    assert {i for i in T1_IDS if _item(drifted["fresh"], i)["status"] == "met"} == (
+        set(MET_IDS) - {lost_item}
+    )
     return drifted
 
 
@@ -243,9 +249,17 @@ def test_manifest_is_scoped_to_the_selector_alone() -> None:
     assert manifest["block"] == manifest["top"] == "rf_sel_reg"
     assert manifest["kind"] == "digital"
     assert "partition_boundary" not in manifest
-    assert set(manifest["evidence"]) == {"1"}, "only T1 item 1 is bound"
+    assert set(manifest["evidence"]) == {str(i) for i in MET_IDS}
     bound = {path.relative_to(ROOT).as_posix() for path in _bound_files()}
     assert bound == {
+        "flow/par/rf_sel_reg.drc.json",
+        "flow/par/rf_sel_reg.erc.json",
+        "flow/par/rf_sel_reg.lvs.json",
+        "flow/par/rf_sel_reg.par.json",
+        "flow/par/rf_sel_reg/rf_sel_reg.def",
+        "flow/par/rf_sel_reg/rf_sel_reg.gds",
+        "flow/par/rf_sel_reg/rf_sel_reg.v",
+        "flow/request-erc.json",
         "flow/request-synth.json",
         "flow/synth/rf_sel_reg.synth.json",
         "flow/synth/rf_sel_reg/rf_sel_reg_synth.v",
@@ -253,6 +267,7 @@ def test_manifest_is_scoped_to_the_selector_alone() -> None:
         "signoff/block-manifest.json",
         "signoff/item1-design-sources.attest.json",
         "signoff/item1-design-sources.inventory.json",
+        "signoff/item2-layout.attest.json",
         "signoff/rf_sel_reg.tier-report.json",
         "verification/tb_rf_sel_reg.sv",
     }
@@ -327,21 +342,81 @@ def test_item1_binds_the_exact_design_inputs() -> None:
     assert pin["content_hash"] == envelope["provenance"]["input"]["content_hash"]
 
 
-def test_tier_report_binds_item1_and_leaves_every_other_item_unmet() -> None:
+def test_physical_checks_bind_the_same_route() -> None:
+    route = _json(PAR / "rf_sel_reg.par.json")
+    drc = _json(PAR / "rf_sel_reg.drc.json")
+    lvs = _json(PAR / "rf_sel_reg.lvs.json")
+    erc = _json(PAR / "rf_sel_reg.erc.json")
+    layout = _json(LAYOUT_ATTESTATION)
+    evidence = _json(MANIFEST)["evidence"]
+    gds_hash = f"sha256:{sha256_hex(GDS.read_bytes())}"
+    gds_path = {"scope": "repo", "path": GDS.relative_to(ROOT).as_posix()}
+    assert route["gds_path"] == drc["file"] == lvs["layout"] == erc["file"] == gds_path
+    assert layout["provenance"]["input"]["path"] == gds_path
+    for report in (route, layout, drc, lvs, erc):
+        assert report["provenance"]["klt_git_commit"] == _json(PIN_FILE)["klt_last_verified_commit"]
+    for report in (layout, drc, lvs, erc):
+        assert report["provenance"]["input"]["content_hash"] == gds_hash
+    for i in ("2", "3", "4"):
+        assert evidence[i]["content_hash"] == gds_hash
+    # The P&R envelope hashes its input netlist, not its output stream.
+    netlist_hash = "sha256:" + _json(SYNTH_REPORT)["netlist_sha256"]
+    assert route["provenance"]["input"] == {"role": "netlist", "content_hash": netlist_hash}
+    assert {entry["file"]: entry["content_hash"] for entry in evidence["11"]} == {
+        "flow/par/rf_sel_reg.erc.json": gds_hash,
+        "flow/par/rf_sel_reg.lvs.json": gds_hash,
+        "flow/par/rf_sel_reg.par.json": netlist_hash,
+    }
+    assert (route["status"], route["stage_reached"]) == ("ok", "route")
+    assert (drc["status"], drc["violation_count"]) == ("clean", 0)
+    assert lvs["reference_conversion"]["form"] == "gate-level-verilog"
+    assert lvs["reference"] == route["verilog_path"]
+    assert lvs["environment"]["reference_sha256"] == sha256_hex(GDS.with_suffix(".v").read_bytes())
+    assert (lvs["status"], lvs["power_connectivity"]["status"]) == ("match", "match")
+    assert lvs["top_level_pin_anchoring"]["anchored_pin_count"] == 19
+
+
+def test_power_grid_and_both_supply_ties_are_checked() -> None:
+    power = _json(PAR / "rf_sel_reg.par.json")["power"]
+    assert power["pdn"] is True
+    assert power["tapcell_master"] == "gf180mcu_fd_sc_mcu9t5v0__filltie"
+    assert power["placed"]["status"] == "complete"
+    assert power["placed"]["tapcells"] > 0
+    erc = _json(PAR / "rf_sel_reg.erc.json")
+    spec_path = ROOT / erc["spec"]
+    assert (
+        erc["provenance"]["spec"]["content_hash"] == f"sha256:{sha256_hex(spec_path.read_bytes())}"
+    )
+    spec = _json(spec_path)
+    assert {s["layer"] for s in power["straps"]} <= {s["name"] for s in spec["stackup"]}
+    assert {net["name"] for net in spec["nets"] if net["kind"] == "supply"} == {"VDD", "VSS"}
+    assert {net["name"]: net["matched_islands"] for net in erc["nets"]} == {"VDD": 1, "VSS": 1}
+    assert (erc["erc_status"], erc["erc_findings"]) == ("clean", [])
+    assert {'erc.missing_tie:["nwell"]', 'erc.missing_tie:["psub"]'} <= set(
+        erc["erc_coverage"]["checked"]
+    )
+    assert not erc["erc_coverage"]["skipped"]
+
+
+def test_tier_report_binds_only_the_supported_items() -> None:
     report = _json(TIER_REPORT)
     assert (report["block"], report["kind"]) == ("rf_sel_reg", "digital")
-    assert [_id for _id in T1_IDS if _item(report, _id)["status"] == "met"] == [1]
+    assert tuple(i for i in T1_IDS if _item(report, i)["status"] == "met") == MET_IDS
     citation = _item(report, 1)["citation"]
     assert citation["input_verified"] is True
     assert {member["status"] for member in citation["artifact_binding"]["members"]} == {"verified"}
     assert citation["artifact_binding"]["attestation"]["passed_count"] == 5
+    for i in (2, 3, 4, 11):
+        assert _item(report, i)["citation"]["input_verified"] is True
+    parts = _item(report, 11)["citation"]["parts"]
+    assert {part["kind"] for part in parts} == {"erc", "lvs", "place-and-route"}
     for item_id in UNMET_IDS:
         assert (_item(report, item_id)["status"], _item(report, item_id)["reason"]) == (
             "unmet",
             "evidence_not_klt_native" if item_id == 9 else "no_evidence",
         ), item_id
     assert _item(report, 9)["detail"]["disclosed_evidence"] == "verification/tb_rf_sel_reg.sv"
-    assert (report["tier"], report["t1_met_count"], report["t1_item_count"]) == (None, 1, 11)
+    assert (report["tier"], report["t1_met_count"], report["t1_item_count"]) == (None, 5, 11)
     for row in report["items"]:
         if row["tier"] != "T1":
             assert (row["status"], row["reason"]) == ("unmet", "tier_not_supported")
@@ -406,9 +481,67 @@ def test_item1_attestation_is_fresh() -> None:
     assert (code, result["status"]) == (0, "match"), result.get("drift")
 
 
+def test_route_inputs_are_fresh_without_openroad() -> None:
+    _require_pdk()
+    _klt("place-and-route")
+    _, result = _run_klt(
+        [
+            "place-and-route",
+            "flow/request-par.json",
+            "--pdk",
+            "gf180mcuD",
+            "--check",
+            "flow/par/rf_sel_reg.par.json",
+        ],
+        cwd=ROOT,
+        codes=(0,),
+    )
+    assert result["status"] == "match"
+
+
 # ---------------------------------------------------------------------------
 # Drift controls: a removed source or a changed derived artifact is detected
 # ---------------------------------------------------------------------------
+def test_one_byte_gds_edit_invalidates_layout_evidence(tmp_path: Path) -> None:
+    _klt("signoff")
+
+    def edit_gds(scratch: Path) -> None:
+        path = scratch / GDS.relative_to(ROOT)
+        data = bytearray(path.read_bytes())
+        data[21] ^= 1  # BGNLIB timestamp, leaving the routed geometry intact
+        path.write_bytes(data)
+
+    fresh = _drift_after(tmp_path, edit_gds, lost_item=2)["fresh"]
+    assert _item(fresh, 2)["reason"] == "stale_evidence"
+    # Native citations disclose the changed input separately from their verdict.
+    for i in (3, 4, 11):
+        assert _item(fresh, i)["citation"]["input_verified"] is False
+
+
+def test_open_spi_mosi_fails_gate_level_lvs(tmp_path: Path) -> None:
+    _require_pdk()
+    _klt("lvs")
+    scratch = _scratch_checkout(tmp_path / "checkout")
+    request = "flow/request-lvs.json"
+    shutil.copyfile(ROOT / request, scratch / request)
+    _, control = _run_klt(["lvs", request], cwd=scratch, codes=(0,))
+    assert (control["status"], control["power_connectivity"]["status"]) == ("match", "match")
+
+    # DEF property 1 identifies the single Metal4 wire from the pin to Via3.
+    # Leave the pin, its label, all other nets and the reference untouched.
+    path = scratch / GDS.relative_to(ROOT)
+    layout = db.Layout()
+    layout.read(str(path))
+    metal4 = layout.top_cell().shapes(layout.layer(46, 0))
+    (wire,) = [s for s in metal4.each() if s.is_path() and s.property(1) == "spi_mosi"]
+    wire.delete()
+    layout.write(str(path))
+    _, opened = _run_klt(["lvs", request], cwd=scratch, codes=(3,))
+    assert opened["status"] == "mismatch"
+    assert opened["category_error_counts"]["net.split"] > 0
+    assert opened["power_connectivity"]["status"] == "match"
+
+
 def test_removing_a_bound_source_is_detected(tmp_path: Path) -> None:
     _klt("signoff")
     drifted = _drift_after(tmp_path, lambda scratch: (scratch / "rtl/rf_sel_reg.sv").unlink())
