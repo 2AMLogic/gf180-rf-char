@@ -127,8 +127,8 @@ every envelope and extracted netlist in the record's bundle.
   (1) The DC Kelvin force path resolves `gm,sat` only at `≲ 0.1 mA`-class
   currents, so no Q1 budget (`10 / 40 / 330 mA`) is reachable; on the
   DUT-intrinsic bench `I_D` is in budget at `V_gs = V_ds = 3.3 V` for 35 of 84
-  DUTs at nominal and 22 of 84 at every corner; `fT,qs` is published for 30 of
-  the 35 at nominal (five `rf-t-10v` DUTs have a sub-floor `C̄_gg`) and no
+  DUTs at nominal and 22 of 84 at every corner; `fT,qs` is published for 29 of
+  the 35 at nominal (five `rf-t-10v` DUTs and `pfet_06v0` `5 × 0.55 × 8` have a sub-floor `C̄_gg`) and no
   per-corner `fT,qs` is formed. (2) `|ΔC_route,sys|` is `4.68 – 100.19 fF` on 84 of 84
   CBCM cells against the `1 fF` target: the DUT branch draws a `Via1`, `Metal1`
   gate bus and poly pads the reference stub lacks. Both are characterizations of
@@ -137,6 +137,9 @@ every envelope and extracted netlist in the record's bundle.
   load-proportional and not a gate-capacitance effect; the extracted DUT cards
   carry layout `AS/AD/PS/PD` that the schematic card lacks (candidate cause, not
   isolated; `DR-0003` Q4).
+- **Every qualification row is provisional.** The floors are at `typical / 27 °C` only and
+  most geometries borrow another geometry's `σ`; cornered, per-geometry mismatch floors need
+  a new fleet campaign, which has not been run.
 - CBCM verdicts exclude the `I_leak,err / (V_DD · f)` floor term (`0.0485 fF` per
   nA at `3.3 V`, `6.25 MHz`); read a `yes` as qualified before that term.
 - For `rf-t-nvt` the extraction binds the drawn native device to the default
@@ -161,15 +164,15 @@ reduced row.
 
 ### What is recorded — five corners × three temperatures, Monte Carlo floors, post-layout floors
 
-The current set is `20261208-0853{32,33,34,35}-6135ed1` (minted at `6135ed1`, a clean
+The current set is `20261229-{210450,210454,210501,210510}-27cbb91` (minted at `27cbb91`, a clean
 tree; git provenance is read once per reduce, so no record is stamped `(dirty)`; the id's sha is `HEAD` at mint
 time, not the merge commit). 2,604 corner rows, no errored row; the ids are minted at record time
 and the earlier sets stay as evidence.
 
 | Family | `C̄_gg` (fF), nominal | `C̄_gg` (fF), all corners | `Δt_d` (ps) | CBCM-qualified | ring-qualified |
 |---|---:|---:|---:|---:|---:|
-| `rf-t-3v` | 58 – 2529 | 55.7 – 2686 | 210 – 2942 | 24 of 24 | 22 of 24 |
-| `rf-t-6v` | 57 – 2557 | 56.1 – 2731 | 352 – 4112 | 24 of 24 | 22 of 24 |
+| `rf-t-3v` | 58 – 2529 | 55.7 – 2686 | 410 – 2942 | 24 of 24 | 22 of 24 |
+| `rf-t-6v` | 71 – 2557 | 70.2 – 2731 | 666 – 4112 | 23 of 24 | 21 of 24 |
 | `rf-t-10v` | 86 – 1510 | 73.9 – 1590 | 301 – 2501 | 15 of 24 | 24 of 24 |
 | `rf-t-nvt` | 90 – 2790 | 83.8 – 2838 | 315 – 2936 | 12 of 12 | 12 of 12 |
 
@@ -187,30 +190,34 @@ Findings the records state:
   converge (`timestep_too_small`), so that request reports n = 63.
 - `ΔC_floor = |ΔC_route,sys| + 3σ_mismatch` (3σ at the Monte Carlo member nearest
   in gate area) runs 4.81 – 100.24 fF and `Δt_floor = |Δt_attach,sys| + 3σ_ring`
-  25 – 480 ps. With the map's `10×` rule, 75 of 84 DUTs are CBCM-qualified (nine
+  25 – 480 ps. With the map's `10×` rule, 74 of 84 DUTs are CBCM-qualified (`pfet_06v0`
+  `5 × 0.55 × 8` fails on the swing-bias bound below, and nine
   `rf-t-10v` geometries are unresolved and their `C̄_gg` is published as
   `unresolved`: eight of the twelve `nf = 16` geometries plus `nfet_10v0_asym`
-  `25 × 0.6 × 4`; they are the largest `rf-t-10v` DUTs, outside the sub-`~50–80 fF`
-  class `spec/0001` R1 declares expected-unqualifiable, see `DR-0003` Q3) and 80 of 84 are
-  ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads are unresolved,
-  judged on the post-layout `Δt_d`). The `I_leak,err / (V_DD · f)` term of the
+  `25 × 0.6 × 4`; the records cannot show they are inside the sub-`~50–80 fF`
+  class `spec/0001` R1 declares expected-unqualifiable, see `DR-0003` Q3) and 79 of 84 are
+  ring-qualified (the smallest `rf-t-3v` and `rf-t-6v` loads and `pfet_06v0`
+  `5 × 0.55 × 32` are unresolved, judged on the device-only `Δt_d`). The `I_leak,err / (V_DD · f)` term of the
   CBCM floor is RF-INFRA's open-bus code (#8) and is not simulated here.
 - **Which `C̄_gg` / `Δt_d` each verdict is taken on.** The CBCM verdict grades the
   **schematic** `C̄_gg` (the DUT's own capacitance, as the map's `C_DUT ≥ 10 × ΔC_floor`
-  reads) against the **post-layout** `ΔC_floor`; the ring verdict grades the **post-layout**
-  `Δt_d` against the post-layout `Δt_floor`, so the two benches differ. For `rf-t-nvt` the
+  reads), multiplied by `V_sense / DUT-node swing` (`0.906 – 0.997`; a worst-case bound on
+  the uncorrected swing bias, not a settled-swing correction), against the **post-layout**
+  `ΔC_floor`; the ring verdict grades the **device-only** `Δt_d` (post-layout less
+  `Δt_attach,sys`, which is the floor's own first term) against the post-layout `Δt_floor`,
+  so the two benches differ. For `rf-t-nvt` the
   extraction binds the native device to `nfet_03v3` (klayout-tools#9443): there is no
   post-layout `Δt_d`, the schematic `Δt_d` is graded against a floor extracted on the other
   device, and the table cell and the record's `PEX DUT model` line say so. **Sensitivity,
-  published beside the verdict** (`Cbar_gg PEX` and `Cbar_gg PEX >= 10 dC_floor` columns of
+  published beside the verdict** (`Cbar_gg PEX` and `Cbar_gg PEX x V_sense/swing >= 10 dC_floor` columns of
   the floor table, `cbc_qualified_pex` in `records/<id>.json`): on the extracted `C̄_gg`
-  all 84 CBCM cells qualify, and the nine unresolved `rf-t-10v` geometries flip. The extracted
+  all 84 CBCM cells qualify, and the ten unresolved geometries flip. The extracted
   `C̄_gg` carries the `nf` vs `nf / 2` representation inflation (`DR-0003` Q4), so it is a
-  sensitivity, not a replacement numerator; the schematic `C̄_gg` of the nine stays
+  sensitivity, not a replacement numerator; the schematic `C̄_gg` of the ten stays
   `unresolved`. The ring verdict has the same sensitivity (`dt_d >= 10 dt_floor (schematic, sensitivity)`
   column, `ring_qualified_sch` in the record, the `Qualification numerators` evidence line): on
-  the bench `Δt_d` **62 of 84** rings qualify against **80 of 84** on the post-layout `Δt_d`; `rf-t-10v` goes
-  `24 of 24 → 12 of 24`, `rf-t-6v` `22 → 16`, `rf-t-3v` is unchanged (22) and `rf-t-nvt` (12) has no post-layout leg. The
+  the bench `Δt_d` **62 of 84** rings qualify against **79 of 84** on the device-only `Δt_d`; `rf-t-10v` goes
+  `24 of 24 → 12 of 24`, `rf-t-6v` `21 → 16`, `rf-t-3v` is unchanged (22) and `rf-t-nvt` (12) has no post-layout leg. The
   ring counts are therefore contingent on `DR-0003` Q4.
 - **The `gm` bench is DUT-intrinsic.** It biases the DUT from four ideal sources
   (`netlists/gm_*.spice`): no selection switch, force/sense lead or bus IR is in
@@ -246,10 +253,15 @@ Findings the records state:
   three terms rather than folding them.
 - `C̄_gg` is derived with `V_sense ≈ V_DD`, but the DUT node swings up to about
   3.65 V (driver feedthrough; `swing` column), so `C̄_gg` carries a scale bias of
-  order 7 % at the smallest DUTs. Not corrected; the spec defers `δ_swing` to PEX.
+  order 7 % at the smallest DUTs. Published values are not corrected (the spec defers
+  `δ_swing` to PEX); the CBCM qualification verdict alone takes it at its worst case.
 
 ### Record lineage
 
+`20261229-{210450,210454,210501,210510}-27cbb91` supersede `20261208-0853{32,33,34,35}-6135ed1`
+(same reports and PEX artifacts, re-reduced after the EE review: the CBCM verdict takes the
+DUT-node swing bias at its worst case and the ring verdict grades the device-only `Δt_d`, so
+`pfet_06v0` `5 × 0.55 × 8` (CBCM) and `5 × 0.55 × 32` (ring) become `unresolved`).
 `20261208-0853{32,33,34,35}-6135ed1` supersede `20261208-0830{52,54,55,57}-2855bf7`
 (same data, same verdicts; the ring verdict now publishes its bench-`Δt_d` sensitivity beside the post-layout one, and the records are clean-stamped), which supersede `20261208-0805{27,29,30,31}-5d5d8e5`
 (same data, same verdicts; the records now state which representation each verdict's numerator is,

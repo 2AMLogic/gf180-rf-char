@@ -96,6 +96,9 @@ silicon or PDK-model accuracy — the cells exist to be measured, and
 
 ## Drawn areas (cell bounding boxes, before floorplanning)
 
+`python3 layout/rf_t/areas.py` re-derives these from the SHA-checked GDS banks into
+`build/areas.json` (one bounding box per cell, sums per family).
+
 | Family | DUT cells | CBCM cells | ring cells | total | map (proposed) |
 |---|---:|---:|---:|---:|---:|
 | `rf-t-3v` | 0.020 mm² | 0.070 mm² | 0.198 mm² | 0.287 mm² | 0.24 mm² |
