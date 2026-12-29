@@ -111,6 +111,7 @@ from .corners import (
     DEFAULT_NOMINAL_SUPPLY_V,
     DEFAULT_SUPPLY_TOLERANCE,
     DEFAULT_TEMPERATURES_C,
+    OPTIONAL_FAMILIES,
 )
 from .strict_json import no_duplicate_keys
 
@@ -232,6 +233,7 @@ MANIFEST_KEYS = (
     "supply_tolerance",
     "temperatures_c",
     "corners",
+    "model_families",
     "analyses",
     "measure",
     "params",
@@ -471,6 +473,9 @@ class Testbench:
     params: dict[str, str | float] = field(default_factory=dict)
     checks: dict[str, dict] = field(default_factory=dict)
     options: tuple[str, ...] = ()
+    #: Opt-in device families (corners.OPTIONAL_FAMILIES) whose sections join
+    #: every selected corner.
+    model_families: tuple[str, ...] = ()
     evidence: evidence_mod.BaseExtensions = field(default_factory=evidence_mod.BaseExtensions)
     #: The exact bytes of ``tb.json`` / the netlist fragment that :func:`load`
     #: parsed and validated (product#229). Every hash, snapshot and frozen
@@ -788,6 +793,16 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     analyses = _manifest_string_array(manifest, manifest_path, "analyses", ("op",), False)
     options = _manifest_string_array(manifest, manifest_path, "options", (), True)
 
+    model_families = _manifest_string_array(
+        manifest, manifest_path, "model_families", (), True
+    )
+    unknown = sorted(set(model_families) - set(OPTIONAL_FAMILIES))
+    if unknown or len(set(model_families)) != len(model_families):
+        raise ValueError(
+            f"{manifest_path}: 'model_families' must name each of "
+            f"{sorted(OPTIONAL_FAMILIES)} at most once, got {list(model_families)}"
+        )
+
     netlist = directory / _require(manifest, "netlist", manifest_path)
     if not netlist.is_file():
         raise FileNotFoundError(f"{manifest_path}: netlist {netlist} does not exist")
@@ -857,6 +872,7 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
         params=params,
         checks=checks,
         options=options,
+        model_families=model_families,
         evidence=extensions,
         manifest_bytes=manifest_bytes,
         netlist_bytes=netlist_bytes,

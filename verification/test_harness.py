@@ -71,7 +71,7 @@ def test_gf180mcu_corner_bundles_name_sections_the_pdk_has() -> None:
     pdk = _pdk()
     library = pdk.model_lib.read_text()
     for name, corner in corners_mod.CORNERS.items():
-        assert len(corner.sections) == 5, name
+        assert len(corner.sections) == 4, name
         assert corner.sections[0] == ("typical" if name == "tt" else name), (
             "the MOS section is first; gf180mcu calls its nominal one typical"
         )

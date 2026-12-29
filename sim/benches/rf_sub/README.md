@@ -21,7 +21,10 @@ not pass. For single-point bring-up, `run-local` prints the backend reported
 by `klt sim`, the measurements and each failed limit. A failed check exits
 `1` even when ngspice completes. Batch records identify their worker and job
 from the collected report. Repeating `record` for the same accepted job and
-request returns the existing record and its electrical verdict.
+request returns the existing record and its electrical verdict. A subset of the
+mandated PVT matrix is refused at `submit` and `record` unless
+`--subset-reason` justifies it; the reason given at `submit` is kept with the job
+and written into the record.
 
 **No evidence records yet.** The 45-point grids have not run: the batch fleet
 refused every submit on 2026-12-29 (`batch_no_capacity`,

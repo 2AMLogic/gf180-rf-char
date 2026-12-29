@@ -106,6 +106,7 @@ from .corners import (
     parse_corner_list,
     resolve_corners,
     sabotage,
+    with_families,
     select_corner_names,
     supply_points,
 )
@@ -173,13 +174,14 @@ def _select_corners(args: argparse.Namespace, tb) -> list[Corner] | None:
     """
     try:
         cli_names = parse_corner_list(args.corners) if args.corners is not None else None
-        return resolve_corners(select_corner_names(cli_names, tb.corners))
+        selected = resolve_corners(select_corner_names(cli_names, tb.corners))
+        return with_families(selected, tb.model_families)
     except CornerSelectionError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None
 
 
-def _allocate_workspace(parent: Path | str, kind: str) -> Path | None:
+def allocate_workspace(parent: Path | str, kind: str) -> Path | None:
     """Create this invocation's exclusive scratch workspace under ``parent``.
 
     ``parent`` is ``--workdir`` (or the experiment's default scratch root);
@@ -221,7 +223,7 @@ def _freeze_inputs(tb, destination: Path) -> bool:
     return True
 
 
-def _subset_reason_ok(tb, points, reason: str) -> bool:
+def subset_reason_ok(tb, points, reason: str) -> bool:
     """May this *recorded* run proceed, given its matrix coverage?
 
     A run covering the full mandated PVT matrix (report.matrix_conformance)
@@ -657,7 +659,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 2
 
     if args.sabotage:
-        corners = sabotage(corners)
+        corners = sabotage(corners, tb.model_families)
         args.no_write = True  # a sabotaged run must never enter the evidence tree
 
     temperatures = tb.temperatures_c
@@ -693,7 +695,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     except DuplicateArtifactError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if not args.no_write and not _subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
+    if not args.no_write and not subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
         return 2
     args.supersedes = (args.supersedes or "").strip()
     if not args.no_write and not _supersedes_ok(tb, args.supersedes):
@@ -733,7 +735,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # nothing behind that looks like evidence.
     started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(SIM_DIR.parent)
-    workdir = _allocate_workspace(
+    workdir = allocate_workspace(
         args.workdir or tb.experiment_dir / "_build",
         "sabotage" if args.sabotage else "nowrite" if args.no_write else "run",
     )
@@ -934,7 +936,7 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     if isinstance(pre, int):
         return pre
 
-    sabotaged = sabotage(normal)
+    sabotaged = sabotage(normal, tb.model_families)
     temperatures = tb.temperatures_c
     supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
 
@@ -943,7 +945,7 @@ def cmd_selftest(args: argparse.Namespace) -> int:
 
     # One exclusive workspace per invocation, with the two grids as children,
     # so concurrent selftests never share a deck.
-    workdir = _allocate_workspace(args.workdir or tb.experiment_dir / "_selftest", "selftest")
+    workdir = allocate_workspace(args.workdir or tb.experiment_dir / "_selftest", "selftest")
     if workdir is None:
         return 1
     if not _freeze_inputs(tb, workdir / FROZEN_DIRNAME):

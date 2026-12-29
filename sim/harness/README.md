@@ -258,6 +258,10 @@ The benches under `sim/benches/` are documented in
 3. otherwise, when the manifest has no `corners` key, the generic
    `corners.DEFAULT_CORNER_SET` (the five MOS corners).
 
+A manifest's `model_families` array (e.g. `["diode"]`, see
+`corners.OPTIONAL_FAMILIES`) adds that family's `.lib` section to every
+selected corner. Only the benches that name it get the extra deck line.
+
 An empty selection (`--corners ""`, `"corners": []`, a blank name) or a name
 that is neither a registered corner nor a registered corner set is refused
 with a one-line `error:` and a nonzero exit (2 for a bad selection, 1 for a

@@ -9,6 +9,9 @@
     27,
     125
   ],
+  "model_families": [
+    "diode"
+  ],
   "analyses": [
     "op",
     "set tstart = $&v(tstart)",

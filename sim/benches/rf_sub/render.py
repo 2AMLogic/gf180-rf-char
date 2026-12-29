@@ -260,6 +260,7 @@ def base_manifest(experiment: str, tags: list[str], reltol: str) -> dict:
         "nominal_supply_v": 3.3,
         "supply_tolerance": 0.1,
         "temperatures_c": [-40, 27, 125],
+        "model_families": ["diode"],
         "analyses": analyses,
         "measure": {"window_s": "twin"},
         "options": [f"reltol={reltol}", f"method={method}"],

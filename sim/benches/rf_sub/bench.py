@@ -26,12 +26,21 @@ if str(SIM_DIR) not in sys.path:
 
 from benches import klt_decks as kd  # noqa: E402
 from harness import cli, fleet, testbench, toolchain  # noqa: E402
-from harness.corners import PvtPoint, build_grid, resolve_corners, supply_points  # noqa: E402
+from harness.corners import (  # noqa: E402
+    PvtPoint,
+    build_grid,
+    resolve_corners,
+    supply_points,
+    with_families,
+)
 
 REPO_ROOT = SIM_DIR.parent
 EXPERIMENTS = ("detector", "supply")
 
 TIMEOUT_S = 70.0
+#: The justification given at `submit` for a subset of the PVT matrix, kept in
+#: the job's directory for `record`.
+SUBSET_REASON = "subset-reason.txt"
 
 
 def plan(experiment: str, point: tuple[str, float, float] | None = None):
@@ -40,22 +49,29 @@ def plan(experiment: str, point: tuple[str, float, float] | None = None):
     tb = testbench.load(HERE / experiment)
     pdk = kd.resolve_pdk()
     if point:
-        points = [PvtPoint(resolve_corners([point[0]])[0], point[1], point[2])]
+        [corner] = with_families(resolve_corners([point[0]]), tb.model_families)
+        points = [PvtPoint(corner, point[1], point[2])]
     else:
         points = build_grid(
-            resolve_corners(tb.corners),
+            with_families(resolve_corners(tb.corners), tb.model_families),
             tb.temperatures_c,
             supply_points(tb.nominal_supply_v, tb.supply_tolerance),
         )
     return tb, pdk, [kd.Unit(p, fleet.portable_deck(tb, pdk, p)) for p in points]
 
 
-def record(run, tb, pdk, points) -> int:
+def record(run, tb, pdk, points, subset_reason: str = "") -> int:
     """Append the evidence record; nonzero when the recorded grid did not pass.
 
     The worker's PDK stamp and engine are checked against the pins before an
     evidence record is reserved.
+    A subset of the mandated PVT matrix needs a nonblank justification, given
+    here or at `submit`.
     """
+    if not subset_reason.strip() and (run.directory / SUBSET_REASON).is_file():
+        subset_reason = (run.directory / SUBSET_REASON).read_text(encoding="utf-8")
+    if not cli.subset_reason_ok(tb, points, subset_reason):
+        return 2
     fleet.read_report(run)
     pins = toolchain.load_pins(SIM_DIR)
     if pdk.version != pins.get("pdk_version", pdk.version):
@@ -66,7 +82,9 @@ def record(run, tb, pdk, points) -> int:
         run, pdk, ngspice_min_major=pins.get("ngspice_min_major")
     )
     tb = replace(tb, evidence=replace(tb.evidence, fleet=identity))
-    out = kd.record(run, tb, pdk, points, repo_root=REPO_ROOT)
+    out = kd.record(
+        run, tb, pdk, points, repo_root=REPO_ROOT, subset_reason=subset_reason.strip()
+    )
     print(f"record {out['record_id']}: {out['status']}")
     return 0 if out["status"] == "pass" else 1
 
@@ -78,6 +96,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("experiment", choices=EXPERIMENTS)
     parser.add_argument("--point", help="corner:temp_c:vdd, for run-local")
+    parser.add_argument(
+        "--subset-reason",
+        default="",
+        help="for submit / record: why a subset of the PVT matrix is recorded",
+    )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
     args = parser.parse_args(argv)
@@ -95,7 +118,11 @@ def main(argv: list[str] | None = None) -> int:
         root = build / "fleet"
         tb, pdk, units = plan(args.experiment, point)
         if args.action == "run-local":
-            run = fleet.write_run(units, build / "local", pdk=pdk, timeout_s=600)
+            # This probe's own request, decks, logs and report.
+            workdir = cli.allocate_workspace(build, "local")
+            if workdir is None:
+                return 2
+            run = fleet.write_run(units, workdir, pdk=pdk, timeout_s=600)
             run = fleet.run_local(run, pdk, timeout=900)
             results = kd.to_results(run, tb)
             print(f"klt sim backend={run.report.get('backend', 'unreported')}")
@@ -109,7 +136,14 @@ def main(argv: list[str] | None = None) -> int:
             )
             return status
         elif args.action == "submit":
+            points = [u.point for u in units]
+            if not cli.subset_reason_ok(tb, points, args.subset_reason):
+                return 2
             job = kd.submit(root, units, tb, pdk, TIMEOUT_S)
+            if args.subset_reason.strip():
+                (root / "jobs" / job / SUBSET_REASON).write_text(
+                    args.subset_reason.strip(), encoding="utf-8"
+                )
             print(f"job {job}: {len(units)} units submitted")
         else:
             run, job = kd.submission(root, units, args.job_id)
@@ -124,7 +158,8 @@ def main(argv: list[str] | None = None) -> int:
                     f"{run.report['passed']} passed, {run.report['errored']} errored"
                 )
             else:
-                return record(run, tb, pdk, [u.point for u in units])
+                points = [u.point for u in units]
+                return record(run, tb, pdk, points, args.subset_reason)
     except (fleet.FleetError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

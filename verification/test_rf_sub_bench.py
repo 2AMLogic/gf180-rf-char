@@ -27,7 +27,15 @@ if str(SIM) not in sys.path:
 
 from benches.rf_sub import bench, render  # noqa: E402
 from harness import cli, runner, testbench, toolchain  # noqa: E402
-from harness.corners import PvtPoint, resolve_corners  # noqa: E402
+from harness.corners import (  # noqa: E402
+    CORNERS,
+    PvtPoint,
+    build_grid,
+    resolve_corners,
+    sabotage,
+    supply_points,
+    with_families,
+)
 from harness.pdk import Pdk, PdkConfigError, PdkNotFound, find_pdk  # noqa: E402
 
 
@@ -142,7 +150,8 @@ def test_shared_harness_corner_selection_loads_every_model(
     whole netlist fails unless those sections define every device (diodes too)."""
     tb = testbench.load(BENCH_DIR / experiment)
     tb = replace(tb, analyses=("op",), measure={"rail": "v(vdd)"}, checks={})
-    point = PvtPoint(resolve_corners(tb.corners)[0], 27.0, 3.3)
+    corners = with_families(resolve_corners(tb.corners), tb.model_families)
+    point = PvtPoint(corners[0], 27.0, 3.3)
     result = runner.run_point(tb, local_pdk, point, tmp_path, timeout_s=600)
     assert result.status == "ok", result.message
 
@@ -246,7 +255,7 @@ def _fleet_run(pdk_stamp: str) -> SimpleNamespace:
         "backend": "batch",
         "environment": {"engine_version": "47", "remote": job},
     }
-    return SimpleNamespace(report=report)
+    return SimpleNamespace(report=report, directory=Path("/nonexistent"))
 
 
 @pytest.mark.parametrize(
@@ -263,9 +272,14 @@ def test_record_checks_the_worker_and_reports_a_failed_grid(
     tb = testbench.load(BENCH_DIR / "detector")
     pdk = SimpleNamespace(version=pinned)
     run = _fleet_run(pinned if stamp_matches else "open_pdks 0000000")
+    points = build_grid(
+        resolve_corners(tb.corners),
+        tb.temperatures_c,
+        supply_points(tb.nominal_supply_v, tb.supply_tolerance),
+    )
     written = []
 
-    def fake_record(run, tb, pdk, points, *, repo_root):
+    def fake_record(run, tb, pdk, points, *, repo_root, subset_reason):
         written.append(tb.evidence.fleet)
         return {"record_id": "r", "status": status}
 
@@ -274,18 +288,19 @@ def test_record_checks_the_worker_and_reports_a_failed_grid(
     monkeypatch.setattr(bench.kd, "record", fake_record)
     if expected is None:
         with pytest.raises(bench.fleet.FleetError, match="worker PDK stamp"):
-            bench.record(run, tb, pdk, [])
+            bench.record(run, tb, pdk, points)
         assert not written
     else:
-        assert bench.record(run, tb, pdk, []) == expected
+        assert bench.record(run, tb, pdk, points) == expected
         assert written[0]["worker_pdk_stamp"] == pinned
         assert written[0]["job_ids"] == ["job-1"]
 
 
-@pytest.mark.parametrize("ratio, status", [(0.5, 1), (1.0, 0)])
-def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
-    tmp_path: Path, monkeypatch, capsys, ratio: float, status: int
-) -> None:
+def _stub_fleet(
+    tmp_path: Path, monkeypatch, ratio: float, **manifest_overrides
+) -> tuple[Path, str, list]:
+    """A one-measurement detector bench whose fleet is a stub answering `ratio`.
+    Returns the experiment directory, the check's name and the klt calls."""
     monkeypatch.setattr(bench, "HERE", tmp_path)
     monkeypatch.setattr(bench, "REPO_ROOT", tmp_path)
     experiment = tmp_path / "detector"
@@ -296,6 +311,7 @@ def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
     manifest.update(
         analyses=["op"], measure={key: str(ratio)}, checks={key: manifest["checks"][key]}
     )
+    manifest.update(manifest_overrides)
     (dest / "tb.json").write_text(json.dumps(manifest))
 
     pinned = toolchain.load_pins(SIM)["pdk_version"]
@@ -305,7 +321,10 @@ def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
     monkeypatch.setattr(bench.fleet, "portable_deck", lambda *_: "* fixture\n.end\n")
     job_ids = iter(("judge-fixture", "second-job"))
 
+    calls = []
+
     def fake_klt(args, **_):
+        calls.append(args)
         if "--submit-only" in args:
             return {"job_id": next(job_ids), "launched_at": "2026-12-29T00:00:00Z"}
         job_id = args[args.index("--attach") + 1]
@@ -334,6 +353,14 @@ def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
         return report
 
     monkeypatch.setattr(bench.fleet, "_klt", fake_klt)
+    return experiment, key, calls
+
+
+@pytest.mark.parametrize("ratio, status", [(0.5, 1), (1.0, 0)])
+def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
+    tmp_path: Path, monkeypatch, capsys, ratio: float, status: int
+) -> None:
+    experiment, _, _ = _stub_fleet(tmp_path, monkeypatch, ratio)
     assert bench.main(["submit", "detector"]) == bench.main(["attach", "detector"]) == 0
     capsys.readouterr()
     record_args = ["record", "detector", "--job-id", "judge-fixture"]
@@ -364,3 +391,84 @@ def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
     assert bench.main(["submit", "detector"]) == bench.main(["attach", "detector"]) == 0
     assert bench.main(["record", "detector"]) == status
     assert len(list((experiment / "records").glob("*.md"))) == 2
+
+
+def test_subset_matrix_needs_a_justification_that_the_record_keeps(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    experiment, _, calls = _stub_fleet(
+        tmp_path, monkeypatch, 1.0, temperatures_c=[27], supply_tolerance=0, corners=["tt"]
+    )
+    assert bench.main(["submit", "detector"]) == 2
+    assert "subset of the mandated PVT matrix" in capsys.readouterr().err
+    assert not calls
+
+    reason = "bring-up: one point"
+    assert bench.main(["submit", "detector", "--subset-reason", reason]) == 0
+    assert bench.main(["attach", "detector"]) == 0
+    assert bench.main(["record", "detector"]) == 0
+    [record] = (experiment / "records").glob("*.md")
+    assert f"Justification: {reason}" in record.read_text()
+
+
+def test_recorder_refuses_an_unjustified_subset(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    # A job whose kept justification is gone publishes nothing without one.
+    experiment, _, _ = _stub_fleet(
+        tmp_path, monkeypatch, 1.0, temperatures_c=[27], supply_tolerance=0, corners=["tt"]
+    )
+    assert bench.main(["submit", "detector", "--subset-reason", "bring-up"]) == 0
+    assert bench.main(["attach", "detector"]) == 0
+    [kept] = experiment.glob(f"_build/fleet/jobs/*/{bench.SUBSET_REASON}")
+    kept.unlink()
+    assert bench.main(["record", "detector"]) == 2
+    assert not (experiment / "records").exists()
+    assert not (experiment / "corners").exists()
+
+
+def test_concurrent_local_probes_keep_their_own_request(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(bench, "HERE", tmp_path)
+    shutil.copytree(
+        BENCH_DIR / "detector" / "testbench", tmp_path / "detector" / "testbench"
+    )
+    pdk = Pdk("gf180", tmp_path, "gf180mcuD", "fixture", "model.spice")
+    monkeypatch.setattr(bench.kd, "resolve_pdk", lambda: pdk)
+    monkeypatch.setattr(bench.fleet, "portable_deck", lambda *_: "* fixture\n.end\n")
+    seen: dict[str, bytes] = {}
+
+    def fake_run_local(run, pdk, **_):
+        before = run.request.read_bytes()
+        if not seen:
+            seen["first"] = before
+            # A second probe of the same experiment starts and finishes here.
+            assert bench.main(["run-local", "detector", "--point", "ff:27:3.3"]) == 2
+            assert run.request.read_bytes() == before
+        raise bench.fleet.FleetError("stop after the request")
+
+    monkeypatch.setattr(bench.fleet, "run_local", fake_run_local)
+    assert bench.main(["run-local", "detector", "--point", "tt:27:3.3"]) == 2
+    assert seen
+    assert len(list((tmp_path / "detector" / "_build").glob("local-*"))) == 2
+
+
+def test_diode_models_are_opt_in() -> None:
+    # Adding a section to the shared bundles changes every bench's deck bytes,
+    # and a pending fleet job then refuses to attach.
+    deck = (
+        SIM
+        / "benches/rf_infra/bus_leakage/corners/20261208-025429-b9faf19"
+        / "ff_-40c_2.97v.spice"
+    ).read_text()
+    sections = tuple(
+        line.split()[-1] for line in deck.splitlines() if line.startswith(".lib ")
+    )
+    assert CORNERS["ff"].sections == sections
+    ff = resolve_corners(["ff"])
+    assert with_families(ff, ("diode",))[0].sections == (*sections, "diode_ff")
+    [pinned] = sabotage(with_families(ff, ("diode",)), ("diode",))
+    assert pinned.sections == with_families([CORNERS["tt"]], ("diode",))[0].sections
+    for experiment in render.EXPERIMENTS:
+        assert testbench.load(BENCH_DIR / experiment).model_families == ("diode",)
