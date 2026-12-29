@@ -1,0 +1,169 @@
+{
+  "name": "rf_sub_detector",
+  "netlist": "rf_sub.spice",
+  "netlist_provenance": "schematic",
+  "nominal_supply_v": 3.3,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [
+    -40,
+    27,
+    125
+  ],
+  "analyses": [
+    "op",
+    "set tstart = $&v(tstart)",
+    "tran 20p 120n $tstart 20p",
+    "let n = length(time)",
+    "let dt = time[1,n-1] - time[0,n-2]",
+    "let twin = time[n-1] - time[0]",
+    "let i_t = i(vbus_d100_0)",
+    "let q_d100_0 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d100_1)",
+    "let q_d100_1 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d100_2)",
+    "let q_d100_2 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d100_3)",
+    "let q_d100_3 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d100_4)",
+    "let q_d100_4 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_c100_on)",
+    "let q_c100_on = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_c100_off)",
+    "let q_c100_off = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d200_0)",
+    "let q_d200_0 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d200_1)",
+    "let q_d200_1 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d200_2)",
+    "let q_d200_2 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d200_3)",
+    "let q_d200_3 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d200_4)",
+    "let q_d200_4 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_c200_on)",
+    "let q_c200_on = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_c200_off)",
+    "let q_c200_off = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d500_0)",
+    "let q_d500_0 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d500_1)",
+    "let q_d500_1 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d500_2)",
+    "let q_d500_2 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d500_3)",
+    "let q_d500_3 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_d500_4)",
+    "let q_d500_4 = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_c500_on)",
+    "let q_c500_on = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)",
+    "let i_t = i(vbus_c500_off)",
+    "let q_c500_off = mean(0.5*(i_t[1,n-1]+i_t[0,n-2])*dt)*length(dt)"
+  ],
+  "measure": {
+    "window_s": "twin",
+    "i0_100": "(-q_d100_0/twin)",
+    "amp_100_1": "(vecmax(v(vc_d100_1))-vecmin(v(vc_d100_1)))/2",
+    "di_100_1": "(-q_d100_1/twin) - (-q_d100_0/twin)",
+    "amp_100_2": "(vecmax(v(vc_d100_2))-vecmin(v(vc_d100_2)))/2",
+    "di_100_2": "(-q_d100_2/twin) - (-q_d100_0/twin)",
+    "amp_100_3": "(vecmax(v(vc_d100_3))-vecmin(v(vc_d100_3)))/2",
+    "di_100_3": "(-q_d100_3/twin) - (-q_d100_0/twin)",
+    "amp_100_4": "(vecmax(v(vc_d100_4))-vecmin(v(vc_d100_4)))/2",
+    "di_100_4": "(-q_d100_4/twin) - (-q_d100_0/twin)",
+    "cal_amp_100": "(vecmax(v(vc_c100_on))-vecmin(v(vc_c100_on)))/2",
+    "cal_di_100": "(-q_c100_on/twin) - (-q_d100_0/twin)",
+    "cal_off_di_100": "(-q_c100_off/twin) - (-q_d100_0/twin)",
+    "i0_200": "(-q_d200_0/twin)",
+    "amp_200_1": "(vecmax(v(vc_d200_1))-vecmin(v(vc_d200_1)))/2",
+    "di_200_1": "(-q_d200_1/twin) - (-q_d200_0/twin)",
+    "amp_200_2": "(vecmax(v(vc_d200_2))-vecmin(v(vc_d200_2)))/2",
+    "di_200_2": "(-q_d200_2/twin) - (-q_d200_0/twin)",
+    "amp_200_3": "(vecmax(v(vc_d200_3))-vecmin(v(vc_d200_3)))/2",
+    "di_200_3": "(-q_d200_3/twin) - (-q_d200_0/twin)",
+    "amp_200_4": "(vecmax(v(vc_d200_4))-vecmin(v(vc_d200_4)))/2",
+    "di_200_4": "(-q_d200_4/twin) - (-q_d200_0/twin)",
+    "cal_amp_200": "(vecmax(v(vc_c200_on))-vecmin(v(vc_c200_on)))/2",
+    "cal_di_200": "(-q_c200_on/twin) - (-q_d200_0/twin)",
+    "cal_off_di_200": "(-q_c200_off/twin) - (-q_d200_0/twin)",
+    "i0_500": "(-q_d500_0/twin)",
+    "amp_500_1": "(vecmax(v(vc_d500_1))-vecmin(v(vc_d500_1)))/2",
+    "di_500_1": "(-q_d500_1/twin) - (-q_d500_0/twin)",
+    "amp_500_2": "(vecmax(v(vc_d500_2))-vecmin(v(vc_d500_2)))/2",
+    "di_500_2": "(-q_d500_2/twin) - (-q_d500_0/twin)",
+    "amp_500_3": "(vecmax(v(vc_d500_3))-vecmin(v(vc_d500_3)))/2",
+    "di_500_3": "(-q_d500_3/twin) - (-q_d500_0/twin)",
+    "amp_500_4": "(vecmax(v(vc_d500_4))-vecmin(v(vc_d500_4)))/2",
+    "di_500_4": "(-q_d500_4/twin) - (-q_d500_0/twin)",
+    "cal_amp_500": "(vecmax(v(vc_c500_on))-vecmin(v(vc_c500_on)))/2",
+    "cal_di_500": "(-q_c500_on/twin) - (-q_d500_0/twin)",
+    "cal_off_di_500": "(-q_c500_off/twin) - (-q_d500_0/twin)"
+  },
+  "options": [
+    "reltol=1e-5",
+    "method=gear"
+  ],
+  "checks": {
+    "window_s": {
+      "min": 9.990000000000001e-08,
+      "max": 1.001e-07
+    },
+    "i0_100": {
+      "min": 1e-06
+    },
+    "di_100_4": {
+      "min": 1e-07
+    },
+    "cal_di_100": {
+      "min": 1e-07
+    },
+    "cal_off_di_100": {
+      "min": -1e-08,
+      "max": 1e-08
+    },
+    "i0_200": {
+      "min": 1e-06
+    },
+    "di_200_4": {
+      "min": 1e-07
+    },
+    "cal_di_200": {
+      "min": 1e-07
+    },
+    "cal_off_di_200": {
+      "min": -1e-08,
+      "max": 1e-08
+    },
+    "i0_500": {
+      "min": 1e-06
+    },
+    "di_500_4": {
+      "min": 1e-07
+    },
+    "cal_di_500": {
+      "min": 1e-07
+    },
+    "cal_off_di_500": {
+      "min": -1e-08,
+      "max": 1e-08
+    }
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "structure_id": "RF-SUB",
+    "claim_scope": "measurability",
+    "extra": {
+      "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
+      "Execution": "klt sim deck-list request on the batch fleet (--wait-for-capacity 600), one deck per PVT point, composed by sim/harness runner.compose_deck through sim/benches/klt_decks.py"
+    },
+    "notes": [
+      "di_<f>_<k> is the bus current with tone k minus the aggressor-off copy; amp_<f>_<k> is the tone's measured peak amplitude at the victim gate.",
+      "cal_amp_<f> is the calibrator's level at the victim gate with cal_en high; cal_off_di_<f> is its feedthrough with cal_en low.",
+      "The calibration copies are driven by an ideal 3.3 V square wave; the decoder and buffer chain ahead of it are not modelled.",
+      "No post-layout parasitics: the rf_sub cell is not drawn yet."
+    ],
+    "question": "What tone at the victim gate moves the RF-SUB detector's DC current measurably, and what does the calibrator inject?",
+    "on_die_reference": "aggressor-off baseline (same detector, no tone) and the switched capacitive calibrator (cal_en)"
+  },
+  "description": "RF-SUB: victim square-law detector, its aggressor-off baseline copy and switched capacitive calibrator at 100/200/500 MHz.",
+  "claim": "The RF-SUB detector responds measurably in simulation: at every PVT point the largest injected tone and the enabled calibrator move the DC bus current by at least ten times the assumed 10 nA difference resolution, and the disabled calibrator moves it by less than that resolution. Simulation of measurability only; no substrate-transfer, silicon or PDK-accuracy claim."
+}
