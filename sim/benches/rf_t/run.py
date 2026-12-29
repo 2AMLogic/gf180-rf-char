@@ -75,7 +75,8 @@ def claim_for(
             pex_txt += (
                 f" The CBCM floor dC_floor = |dC_route,sys| + 3 sigma_mismatch was evaluated per DUT from"
                 f" post-layout extraction and Monte Carlo ({c['evaluated']} of {c['total']} geometries):"
-                f" Cbar_gg >= 10 x dC_floor holds for {c['qualified']} of {c['evaluated']}; the leakage"
+                f" Cbar_gg >= 10 x dC_floor, with the DUT-node swing bias taken at its worst case, holds for"
+                f" {c['qualified']} of {c['evaluated']}; the leakage"
                 " term I_leak,err / (V_DD f) is not simulated here (RF-INFRA open-bus code)."
             )
         else:
@@ -87,7 +88,7 @@ def claim_for(
             pex_txt += (
                 f" The ring floor dt_floor = |dt_attach,sys| + 3 sigma_ring was evaluated per DUT from"
                 f" post-layout extraction and Monte Carlo ({t['evaluated']} of {t['total']} geometries):"
-                f" dt_d >= 10 x dt_floor holds for {t['qualified']} of {t['evaluated']}."
+                f" the device-only dt_d (post-layout less dt_attach,sys) >= 10 x dt_floor holds for {t['qualified']} of {t['evaluated']}."
             )
         else:
             pex_txt += (
@@ -471,6 +472,12 @@ def live_mc_requests(mc: list[dict]) -> set[str]:
     }
 
 
+def swing_bias_factor(r: dict) -> float:
+    """`V_sense / DUT-node swing` of one CBCM row, capped at 1: the worst-case factor by which
+    `c_bar = dI / (v_sense * f)` can overstate the DUT capacitance."""
+    return min(1.0, r["v_sense"] / (r["dut_hi"] - r["dut_lo"]))
+
+
 def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dict], dict]:
     """One row per DUT geometry with both qualification floors and their verdicts,
     plus the per-bench tallies the claim quotes."""
@@ -496,13 +503,17 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
                 sigma3_mismatch_f=s3,
                 c_bar_pex_f=p.get("c_bar_extracted_f") if p else None,
             )
+            # c_bar divides by v_sense while the DUT node swings further (driver feedthrough). The
+            # correction is not characterized, so the verdict takes the whole excess as bias
+            row["swing_bias_factor"] = swing_bias_factor(r)
             if p and s3 is not None:
                 row["d_c_floor_f"] = abs(p["d_c_route_sys_f"]) + s3
                 # the verdict is taken on the SCHEMATIC C̄_gg (the DUT's own capacitance, as the map's
                 # `C_DUT >= 10 x dC_floor` reads); the extracted C̄_gg is the sensitivity beside it
-                row["cbc_qualified"] = r["c_bar"] >= bench.QUALIFICATION_FACTOR * row["d_c_floor_f"]
+                need = bench.QUALIFICATION_FACTOR * row["d_c_floor_f"]
+                row["cbc_qualified"] = r["c_bar"] * row["swing_bias_factor"] >= need
                 if row["c_bar_pex_f"] is not None:
-                    row["cbc_qualified_pex"] = row["c_bar_pex_f"] >= bench.QUALIFICATION_FACTOR * row["d_c_floor_f"]
+                    row["cbc_qualified_pex"] = row["c_bar_pex_f"] * row["swing_bias_factor"] >= need
         elif r["bench"] == "ring":
             p = pex["ring"].get(pex_key)
             req = f"ring_mc_{r['model']}"
@@ -516,8 +527,14 @@ def floor_rows(nominal: list[dict], mc: list[dict], pex: dict) -> tuple[list[dic
             )
             if p and s3 is not None:
                 row["d_t_floor_s"] = abs(p["d_t_attach_sys_s"]) + s3
-                # the verdict is taken on the post-layout delay the ring would show
-                dt = row["dt_d_pex_s"] if row["dt_d_pex_s"] is not None else r["dt_d"]
+                # the floor's first term is inside the post-layout delay, so it is taken out of
+                # the numerator: the verdict grades the DUT's own (device-only) delay, as the map's
+                # `C_DUT >= 10 x floor` form does
+                dt = r["dt_d"]
+                if row["dt_d_pex_s"] is not None:
+                    # never graded above the post-layout delay, whatever the attach term's sign
+                    row["dt_d_dev_s"] = row["dt_d_pex_s"] - max(p["d_t_attach_sys_s"], 0.0)
+                    dt = row["dt_d_dev_s"]
                 row["ring_qualified"] = dt >= bench.QUALIFICATION_FACTOR * row["d_t_floor_s"]
                 if row["dt_d_pex_s"] is not None:
                     # sensitivity: the bench (schematic) dt_d against the same floor; where the
@@ -573,7 +590,7 @@ def mask_unresolved(floors: list[dict]) -> list[dict]:
             g.pop("c_bar_f", None)
             g["c_bar_unresolved"] = True
         if f.get("ring_qualified") is False:
-            for k in ("dt_d_s", "dt_d_pex_s"):
+            for k in ("dt_d_s", "dt_d_pex_s", "dt_d_dev_s"):
                 g.pop(k, None)
             g["dt_d_unresolved"] = True
         out.append(g)
@@ -613,12 +630,12 @@ def _repr(row: dict, key: str, scale: float, digits: int) -> str:
 
 def render_floor_table(rows: list[dict]) -> list[str]:
     lines = [
-        "| Model | Geometry | Cbar_gg (fF) | Cbar_gg PEX (fF) | dC_route,sys PEX (fF) | dC device repr. (fF) | 3sigma mismatch (fF) | dC_floor (fF) | Cbar_gg >= 10 dC_floor (schematic) | Cbar_gg PEX >= 10 dC_floor (sensitivity) | dt_d (ps) | dt_d PEX (ps) | dt_attach,sys PEX (ps) | dt device repr. (ps) | 3sigma ring (ps) | dt_floor (ps) | dt_d >= 10 dt_floor | dt_d >= 10 dt_floor (schematic, sensitivity) |",
-        "|" + "---|" * 18,
+        "| Model | Geometry | Cbar_gg (fF) | Cbar_gg PEX (fF) | dC_route,sys PEX (fF) | dC device repr. (fF) | 3sigma mismatch (fF) | dC_floor (fF) | V_sense / swing | Cbar_gg x V_sense/swing >= 10 dC_floor (schematic) | Cbar_gg PEX x V_sense/swing >= 10 dC_floor (sensitivity) | dt_d (ps) | dt_d PEX (ps) | dt_d device-only PEX (ps) | dt_attach,sys PEX (ps) | dt device repr. (ps) | 3sigma ring (ps) | dt_floor (ps) | dt_d device-only >= 10 dt_floor | dt_d >= 10 dt_floor (schematic, sensitivity) |",
+        "|" + "---|" * 20,
     ]
     for r in rows:
         lines.append(
-            "| {model} | {geometry} | {c} | {cp} | {dc} | {dcr} | {s3c} | {fc} | {qc} | {qcp} | {t} | {tp} | {dt} | {dtr} | {s3t} | {ft} | {qt} | {qts} |".format(
+            "| {model} | {geometry} | {c} | {cp} | {dc} | {dcr} | {s3c} | {fc} | {sw} | {qc} | {qcp} | {t} | {tp} | {td} | {dt} | {dtr} | {s3t} | {ft} | {qt} | {qts} |".format(
                 model=r["model"],
                 geometry=f"W_f={r['geometry'][0]:g}um L={r['geometry'][1]:g}um nf={r['geometry'][2]}",
                 c="unresolved" if r.get("c_bar_unresolved") else _cell(r.get("c_bar_f"), 1e15, 2),
@@ -627,6 +644,8 @@ def render_floor_table(rows: list[dict]) -> list[str]:
                 dcr=_repr(r, "d_c_repr_f", 1e15, 2),
                 s3c=_cell(r.get("sigma3_mismatch_f"), 1e15, 3),
                 fc=_cell(r.get("d_c_floor_f"), 1e15, 2),
+                sw=_cell(r.get("swing_bias_factor"), 1.0, 4),
+                td="unresolved" if r.get("dt_d_unresolved") else _cell(r.get("dt_d_dev_s"), 1e12, 1),
                 qc=_verdict(r, "cbc_qualified"),
                 qcp=_verdict(r, "cbc_qualified_pex"),
                 t="unresolved" if r.get("dt_d_unresolved") else _cell(r.get("dt_d_s"), 1e12, 1),
@@ -686,7 +705,7 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
         (
             "CBCM qualification",
             (
-                f"Cbar_gg >= 10 x dC_floor for {tallies['cbcm']['qualified']} of {tallies['cbcm']['evaluated']}"
+                f"Cbar_gg x V_sense/swing >= 10 x dC_floor for {tallies['cbcm']['qualified']} of {tallies['cbcm']['evaluated']}"
                 f" evaluated geometries ({tallies['cbcm']['total']} in the family)"
                 if c_ev
                 else "UNRESOLVED: dC_floor not evaluated for any geometry"
@@ -705,7 +724,7 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
         (
             "Ring qualification",
             (
-                f"dt_d >= 10 x dt_floor for {tallies['ring']['qualified']} of {tallies['ring']['evaluated']}"
+                f"device-only dt_d >= 10 x dt_floor for {tallies['ring']['qualified']} of {tallies['ring']['evaluated']}"
                 f" evaluated geometries ({tallies['ring']['total']} in the family)"
                 if t_ev
                 else "UNRESOLVED: dt_floor not evaluated for any geometry"
@@ -733,9 +752,11 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
     lines.append(
         (
             "Qualification numerators",
-            "the CBCM verdict grades the schematic Cbar_gg (the DUT's own capacitance) against the"
-            " post-layout dC_floor; the ring verdict grades the post-layout dt_d against the"
-            " post-layout dt_floor (schematic dt_d where the extraction binds another device); the two"
+            "the CBCM verdict grades the schematic Cbar_gg (the DUT's own capacitance), scaled by"
+            " V_sense / DUT-node swing as a worst-case bound on the uncorrected swing bias, against the"
+            " post-layout dC_floor; the ring verdict grades the device-only dt_d (post-layout less"
+            " dt_attach,sys) against the post-layout dt_floor (schematic dt_d where the extraction binds"
+            " another device); the two"
             " benches therefore differ. Sensitivity: on the extracted Cbar_gg (the nf vs nf / 2"
             " representation inflates it, DR-0003 Q4) Cbar_gg >= 10 x dC_floor holds for"
             f" {tallies['cbcm_pex']['qualified']} of {tallies['cbcm_pex']['evaluated']} evaluated"
@@ -757,7 +778,7 @@ def floor_evidence(rows: list[dict], tallies: dict, pex: dict) -> list[tuple[str
                     "on the bench (schematic) dt_d, dt_d >= 10 x dt_floor holds for"
                     f" {tallies['ring_sch']['qualified']} of {tallies['ring_sch']['evaluated']} geometries,"
                     f" against {sum(bool(r['ring_qualified']) for r in r_sch)} of {len(r_sch)} on the"
-                    f" post-layout dt_d ({len(r_flips)} verdicts flip"
+                    f" device-only dt_d ({len(r_flips)} verdicts flip"
                     + (
                         ": "
                         + ", ".join(
