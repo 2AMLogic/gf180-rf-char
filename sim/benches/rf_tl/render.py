@@ -216,9 +216,12 @@ def bank(blocks, cell, loads=None):
 Vdut isup_d 0 PWL(0 0 100n {vdd_val})
 Vref isup_r 0 PWL(0 0 100n {vdd_val})
 Vphi1 phi1 0 PULSE(0 {vdd_val} 105n 0.2n 0.2n 39.8n 160n)
-Vphi2 phi2 0 PULSE(0 {vdd_val} 185n 0.2n 0.2n 39.8n 160n)
-Vmode mode 0 PWL(0 0 100n {vdd_val} 610n {vdd_val} 611n 0)""".splitlines()
+Vphi2 phi2 0 PULSE(0 {vdd_val} 185n 0.2n 0.2n 39.8n 160n)""".splitlines()
     )
+    # The 200 fF fixture switches during phi1. In the geometry run wait
+    # until phi1 has fallen (625.2 ns) and before phi2 rises (665 ns).
+    switch_ns = 610 if loads is None else 635
+    netlist.append(f"Vmode mode 0 PWL(0 0 100n {{vdd_val}} {switch_ns}n {{vdd_val}} {switch_ns + 1}n 0)")
     nets = {"vdd": "vdd", "vss": "0", "phi1": "phi1", "phi2": "phi2"}
     for tag in tags:
         nets.update({f"sel_{tag}": "0", f"analog_{tag}": "vdd", f"isup_{tag}": "vdd"})

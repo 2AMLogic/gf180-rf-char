@@ -69,6 +69,35 @@ def test_ladder_check_preserves_the_line_and_both_landings(tmp_path):
     assert not any(line.startswith("Cline_") for line in cards)
 
 
+def test_line_and_blank_share_the_drawn_near_landing():
+    from klayout import db
+
+    from layout.rf_char_mvp.primitives import L_M3, L_M3_RES, L_M4, L_M5, L_VIA3, L_VIA4
+    from layout.rf_passives.rf_tl import build_rf_tl_cell
+
+    layout = db.Layout()
+    layout.dbu = 0.001
+    bank, cell, _, _ = build_rf_tl_cell(layout)
+    pins = cell["pins_nm"]
+    layers = (L_M3, L_M3_RES, L_VIA3, L_M4, L_VIA4, L_M5)
+    polygons = {layer: db.Region(bank.begin_shapes_rec(layout.layer(*layer))) for layer in layers}
+
+    def landing(tag, region):
+        x, y = pins[f"sense_a_{tag}"]
+        # Include the complete near force lead and the two via stacks. End at
+        # the line-body boundary and the edge where the blank's far pad touches.
+        window = db.Box(x - 6500, y - 3000, x + 1000, y + 1000)
+        return (region & db.Region(window)).moved(-x, -y)
+
+    for tag, line in cell["lines"].items():
+        stack = layers if line["metal"] == "Metal5" else layers[:4]
+        for layer in stack:
+            dut = landing(tag, polygons[layer])
+            blank = landing(line["reference"], polygons[layer])
+            assert not dut.is_empty(), (tag, layer)
+            assert (dut ^ blank).is_empty(), (tag, layer)
+
+
 def test_far_bank_selection_and_field_load():
     cell = json.loads((render.BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
     bench = testbench.load(render.HERE / "bank_field")

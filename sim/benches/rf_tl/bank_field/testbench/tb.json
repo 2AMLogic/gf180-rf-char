@@ -10,27 +10,33 @@
     "reltol=1e-4"
   ],
   "analyses": [
-    "save v(vdd) i(vdut) i(vref) v(tap_d) v(tap_r) v(count_d) v(count_r) v(sense_b_m4_s_3mm) v(xbank.vdd_m4_s_3mm) v(xbank.vss_m4_s_3mm) v(xbank.xhead_m4_s_3mm.ring_en) v(xbank.xhead_m4_s_3mm.xcb.pg) v(xbank.xhead_m4_s_3mm.xcb.ng) v(xbank.xhead_ref_m4_s.ring_en) v(xbank.xhead_ref_m4_s.xcb.pg) v(xbank.xhead_ref_m4_s.xcb.ng)",
-    "tran 50p 880n",
+    "save v(vdd) i(vdut) i(vref) v(tap_d) v(tap_r) v(count_d) v(count_r) v(sense_b_m4_s_3mm) v(xbank.vdd_m4_s_3mm) v(xbank.vss_m4_s_3mm) v(xbank.xhead_m4_s_3mm.ring_en) v(xbank.xhead_m4_s_3mm.xcb.pg) v(xbank.xhead_m4_s_3mm.xcb.ng) v(xbank.xhead_ref_m4_s.ring_en) v(xbank.xhead_ref_m4_s.xcb.pg) v(xbank.xhead_ref_m4_s.xcb.ng) v(mode) v(phi1) v(phi2)",
+    "tran 50p 910n",
     "meas tran qdut integ i(vdut) from=265n to=585n",
     "meas tran qref integ i(vref) from=265n to=585n",
     "meas tran high find v(tap_d) at=460n",
     "meas tran low find v(tap_d) at=540n",
-    "meas tran pg_min min v(xbank.xhead_m4_s_3mm.xcb.pg) from=630n to=880n",
-    "meas tran ng_max max v(xbank.xhead_m4_s_3mm.xcb.ng) from=630n to=880n",
+    "meas tran pg_min min v(xbank.xhead_m4_s_3mm.xcb.pg) from=660n to=910n",
+    "meas tran ng_max max v(xbank.xhead_m4_s_3mm.xcb.ng) from=660n to=910n",
     "let mid = v(vdd)[length(v(vdd))-1]/2",
-    "meas tran tring trig v(tap_d) val=$&mid rise=1 td=630n targ v(tap_d) val=$&mid rise=33 td=630n",
-    "meas tran tcount trig v(count_d) val=$&mid rise=1 td=630n targ v(count_d) val=$&mid rise=2 td=630n",
-    "meas tran tcountref trig v(count_r) val=$&mid rise=1 td=630n targ v(count_r) val=$&mid rise=2 td=630n",
-    "meas tran tref trig v(tap_r) val=$&mid rise=1 td=630n targ v(tap_r) val=$&mid rise=33 td=630n",
+    "meas tran tring trig v(tap_d) val=$&mid rise=1 td=660n targ v(tap_d) val=$&mid rise=33 td=660n",
+    "meas tran tcount trig v(count_d) val=$&mid rise=1 td=660n targ v(count_d) val=$&mid rise=2 td=660n",
+    "meas tran tcountref trig v(count_r) val=$&mid rise=1 td=660n targ v(count_r) val=$&mid rise=2 td=660n",
+    "meas tran tref trig v(tap_r) val=$&mid rise=1 td=660n targ v(tap_r) val=$&mid rise=33 td=660n",
     "meas tran en_m4_s_3mm max v(xbank.xhead_m4_s_3mm.ring_en) from=265n to=585n",
     "meas tran en_ref_m4_s max v(xbank.xhead_ref_m4_s.ring_en) from=265n to=585n",
-    "meas tran blank_pg min v(xbank.xhead_ref_m4_s.xcb.pg) from=630n to=880n",
-    "meas tran blank_ng max v(xbank.xhead_ref_m4_s.xcb.ng) from=630n to=880n",
+    "meas tran blank_pg min v(xbank.xhead_ref_m4_s.xcb.pg) from=660n to=910n",
+    "meas tran blank_ng max v(xbank.xhead_ref_m4_s.xcb.ng) from=660n to=910n",
     "meas tran far_high find v(sense_b_m4_s_3mm) at=460n",
     "meas tran far_low find v(sense_b_m4_s_3mm) at=540n",
-    "meas tran far_vdd_min_v min v(xbank.vdd_m4_s_3mm) from=630n to=880n",
-    "meas tran far_vss_max_v max v(xbank.vss_m4_s_3mm) from=630n to=880n"
+    "meas tran far_vdd_min_v min v(xbank.vdd_m4_s_3mm) from=660n to=910n",
+    "meas tran far_vss_max_v max v(xbank.vss_m4_s_3mm) from=660n to=910n",
+    "let upper = 1.98*mid",
+    "let lower = 0.02*mid",
+    "meas tran handoff_start when v(mode)=$&upper fall=1 td=585n",
+    "meas tran handoff_end when v(mode)=$&lower fall=1 td=585n",
+    "meas tran switch_phi1 max v(phi1) from=$&handoff_start to=$&handoff_end",
+    "meas tran switch_phi2 max v(phi2) from=$&handoff_start to=$&handoff_end"
   ],
   "measure": {
     "charged_frac": "high/v(vdd)[length(v(vdd))-1]",
@@ -50,7 +56,9 @@
     "far_charged_frac": "far_high/(2*mid)",
     "far_discharged_frac": "far_low/(2*mid)",
     "far_vdd_min_v": "far_vdd_min_v",
-    "far_vss_max_v": "far_vss_max_v"
+    "far_vss_max_v": "far_vss_max_v",
+    "handoff_phi1_max_frac": "switch_phi1/(2*mid)",
+    "handoff_phi2_max_frac": "switch_phi2/(2*mid)"
   },
   "checks": {
     "charged_frac": {
@@ -97,6 +105,12 @@
     },
     "far_discharged_frac": {
       "max": 0.05
+    },
+    "handoff_phi1_max_frac": {
+      "max": 0.05
+    },
+    "handoff_phi2_max_frac": {
+      "max": 0.05
     }
   },
   "evidence": {
@@ -107,7 +121,8 @@
     "notes": [
       "The LVS bank carries all eight field-derived \u03c0 loads. m4_s_3mm and ref_m4_s switch together. Ten other heads stay parked.",
       "The ideal supply enters at the first head. Both inter-head rails carry the PDK rm3 resistance over the placement pitch. Head-internal rails and all phase and selection drives are ideal.",
-      "CBCM integrates two complete cycles. The differential charge is compared with the field load within 5%. The ring half-period shift includes the shared-rail response."
+      "CBCM integrates two complete cycles. The differential charge is compared with the field load within 5%. The ring half-period shift includes the shared-rail response.",
+      "Mode falls at 635\u2013636 ns during clock dead time. Both phase clocks must stay below 5% of supply while mode falls from 99% to 1%. Ring gate and rail extrema cover 660\u2013910 ns."
     ]
   },
   "corners": [

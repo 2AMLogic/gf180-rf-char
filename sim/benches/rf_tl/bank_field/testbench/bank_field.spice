@@ -170,7 +170,7 @@ Vdut isup_d 0 PWL(0 0 100n {vdd_val})
 Vref isup_r 0 PWL(0 0 100n {vdd_val})
 Vphi1 phi1 0 PULSE(0 {vdd_val} 105n 0.2n 0.2n 39.8n 160n)
 Vphi2 phi2 0 PULSE(0 {vdd_val} 185n 0.2n 0.2n 39.8n 160n)
-Vmode mode 0 PWL(0 0 100n {vdd_val} 610n {vdd_val} 611n 0)
+Vmode mode 0 PWL(0 0 100n {vdd_val} 635n {vdd_val} 636n 0)
 Cline_a_m5_u_1mm sense_a_m5_u_1mm 0 38.2185631f
 Cline_b_m5_u_1mm sense_b_m5_u_1mm 0 38.2185631f
 Cline_a_m5_u_3mm sense_a_m5_u_3mm 0 111.093932f
