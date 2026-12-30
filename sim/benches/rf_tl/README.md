@@ -227,6 +227,8 @@ timing, divider and mode-isolation checks.
 Absolute on-die qualification requires `Δt_d ≥ 10 × Δt_floor`, where
 `Δt_floor = |Δt_attach,sys| + 3σ_ring`. The line-body-omitted extracted
 timing residual and the paired ring mismatch distribution remain unmeasured.
+For example, the 1 mm unshielded Metal5 line needs a floor at or below
+20.9 ps, and the 3 mm shielded Metal4 line needs one at or below 72.1 ps.
 The manifests' 1 ps minimum detects a missing load. The regression removes
 both endpoint capacitors from one 3 mm line and checks that it still divides
 by 32 while failing both delay and length checks.
@@ -300,6 +302,38 @@ resistive rails.
 The reused dynamic divider has no static state, so each head switches the
 divider's supply with a PMOS header that is off while `analog=1`. A released
 ring draws leakage only, because its first receiver is gated by the ring enable.
+
+### Geometry-loaded bank
+
+`bank_field` uses the same rail segments with all eight field-derived line
+loads. Only the far 3 mm shielded Metal4 line and its blank are selected.
+The two CBCM supplies enter through independent ideal meters. The head
+supplies come through the bank rails, while the head-internal routing,
+phase clocks, mode and select drives are ideal. Two CBCM cycles (265–585 ns)
+measure the line against its 391.0 fF field target. During the mode handoff
+both clock voltages must be below 5% of supply from the 99% to 1% crossing
+of the mode input. The ring window samples both selected heads after startup.
+
+At TT, 27 °C and 3.30 V, all 16 checks passed. Both clocks measured 0 V
+during the handoff. The CBCM readback was 393.7 fF (+0.69%) and both ring
+enables stayed below 1.02% of supply during integration. The far end of the
+line reached 99.9999% high and less than 0.00004% low. Over the 660–910 ns
+ring window, the far VDD minimum was 3.226 V and VSS maximum was 65.4 mV.
+The loaded ring ran at 312.5 MHz and the blank at 572.1 MHz, giving
+`Δt_d = 726.1 ps`. Across the two heads the CBCM PMOS gates stayed above
+97.5% of the applied supply and the NMOS gates below 2.03%. The loaded and
+blank dividers spanned 32.002 and 31.996 ring periods, respectively.
+[Dead-time bank record](bank_field/records/20261230-125454-6615c60.md) ·
+[Raw rail, clock and timing measurements](bank_field/corners/20261230-125454-6615c60/tt_27c_3.30v.log).
+
+An earlier run used the existing 200 fF fixture's handoff timing with the
+391.0 fF field load installed. Its mode fell at 610–611 ns, during the
+charge clock's 585–625 ns pulse. The far line read 393.7 fF, and its loaded
+and blank dividers delivered 32.003 and 32.002 ring periods. This record
+characterizes an active-clock transition. The live bench switches at
+635–636 ns, after the charge clock falls and before the discharge clock
+rises at 665 ns.
+[Active-clock record](bank_field/records/20261230-124248-4a07062.md).
 
 ## Reproduce
 
