@@ -228,7 +228,8 @@ Absolute on-die qualification requires `Δt_d ≥ 10 × Δt_floor`, where
 `Δt_floor = |Δt_attach,sys| + 3σ_ring`. The line-body-omitted extracted
 timing residual and the paired ring mismatch distribution remain unmeasured.
 For example, the 1 mm unshielded Metal5 line needs a floor at or below
-20.9 ps, and the 3 mm shielded Metal4 line needs one at or below 72.1 ps.
+20.8 ps, and the 3 mm shielded Metal4 line needs one at or below 72.0 ps.
+Both limits are rounded down from the recorded nominal delays divided by 10.
 The manifests' 1 ps minimum detects a missing load. The regression removes
 both endpoint capacitors from one 3 mm line and checks that it still divides
 by 32 while failing both delay and length checks.
@@ -305,7 +306,13 @@ head rails and clocks, and the fixed field-solved line capacitance with PDK
 corner metal resistance.
 [Every point](ring-pvt/20261230-dd699e7/delays.csv) ·
 [Per-line extremes](ring-pvt/20261230-dd699e7/summary.csv) ·
-[Record list](ring-pvt/20261230-dd699e7/inputs.json). Rebuild the tables with
+[Record list](ring-pvt/20261230-dd699e7/inputs.json) ·
+[Point log digests](ring-pvt/20261230-dd699e7/log-sha256.json). The digests
+pin the exact retained log bytes from the commit that introduced the records
+(`37cc9886`). Each key includes the ring group, record ID and point so a
+passing log from a timing control cannot supply a fleet row. For a new
+matrix, record the SHA-256 of each retained log under its path relative to
+`sim/benches/rf_tl/` when assembling the record list. Rebuild the tables with
 `python3 sim/benches/rf_tl/ring_pvt.py sim/benches/rf_tl/ring-pvt/20261230-dd699e7`.
 
 #### Divider start-up and the count window

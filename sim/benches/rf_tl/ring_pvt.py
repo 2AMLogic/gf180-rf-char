@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tabulate the RF-TL ring timing matrix from its recorded process slices.
 
-``<dir>/inputs.json`` names one record per ring group and process corner. The
-script refuses a slice that did not pass, ran other inputs than the live
-testbench, or leaves a PVT point missing. It also grades each point's log, the
-source of the table rows: the log must name that point, carry no fatal
-diagnostic, report every measurement as a finite number and meet the manifest
-limits. It then writes ``delays.csv`` (every
-line at every point) and ``summary.csv`` (per-line extremes) beside it.
+``<dir>/inputs.json`` names one record per ring group and process corner.
+``<dir>/log-sha256.json`` pins the retained logs by path relative to this bench
+family. Each slice must pass, match the live testbench and cover every point.
+Each log must match its recorded digest and point, carry no fatal diagnostic,
+report finite measurements and meet the manifest limits. The script writes
+``delays.csv`` (every line at every point) and ``summary.csv`` (per-line extremes).
 
     python3 sim/benches/rf_tl/ring_pvt.py sim/benches/rf_tl/ring-pvt/<id>
 """
@@ -17,6 +16,7 @@ import json
 import math
 import sys
 from decimal import ROUND_FLOOR, Decimal
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,6 +25,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 
 from harness.report import evaluate_checks
 from harness.runner import first_fatal_diagnostic, parse_measurements
+from harness.strict_json import no_duplicate_keys
 
 GROUPS = ("m4_s", "m4_u", "m5_s", "m5_u")
 PROCESS = ("tt", "ff", "ss", "fs", "sf")
@@ -57,7 +58,9 @@ def grade_log(text: str, manifest: dict, point: str) -> dict[str, float]:
     return values
 
 
-def slice_points(bench: Path, record: str, corner: str) -> dict[str, dict[str, float]]:
+def slice_points(
+    bench: Path, record: str, corner: str, log_digests: dict[str, str]
+) -> dict[str, dict[str, float]]:
     """Measurements of one nine-point slice, keyed by corner id."""
     text = (bench / "records" / f"{record}.md").read_text()
     if "\n**Status**: pass\n" not in text:
@@ -74,20 +77,30 @@ def slice_points(bench: Path, record: str, corner: str) -> dict[str, dict[str, f
             log = bundle / f"{point}.log"
             if not log.is_file():
                 raise ValueError(f"{bench.name}/{record}: missing point {point}")
+            path = log.relative_to(bench.parent).as_posix()
+            expected = log_digests.get(path)
+            if expected is None:
+                raise ValueError(f"{bench.name}/{record}/{point}: no recorded log SHA-256")
+            data = log.read_bytes()
+            if sha256(data).hexdigest() != expected:
+                raise ValueError(f"{bench.name}/{record}/{point}: log SHA-256 differs from the record")
             try:
-                points[point] = grade_log(log.read_text(), manifest, point)
+                points[point] = grade_log(data.decode("utf-8"), manifest, point)
             except ValueError as error:
                 raise ValueError(f"{bench.name}/{record}/{point}: {error}") from error
     return points
 
 
-def tabulate(records: dict, root: Path = HERE) -> tuple[list[dict], list[dict]]:
+def tabulate(
+    records: dict, log_digests: dict[str, str], root: Path = HERE
+) -> tuple[list[dict], list[dict]]:
     delays, summary = [], []
     for group in GROUPS:
+        bench = root / f"ring_{group}"
         points = {}
         for corner in PROCESS:
             record = records[group][corner]
-            for point, values in slice_points(root / f"ring_{group}", record, corner).items():
+            for point, values in slice_points(bench, record, corner, log_digests).items():
                 points[point] = (record, values)
         for length in (1, 3):
             tag, ref = f"{group}_{length}mm", f"ref_{group}"
@@ -129,7 +142,10 @@ def tabulate(records: dict, root: Path = HERE) -> tuple[list[dict], list[dict]]:
 
 def write(directory: Path) -> None:
     records = json.loads((directory / "inputs.json").read_text())
-    for name, rows in zip(("delays", "summary"), tabulate(records)):
+    log_digests = json.loads(
+        (directory / "log-sha256.json").read_text(), object_pairs_hook=no_duplicate_keys
+    )
+    for name, rows in zip(("delays", "summary"), tabulate(records, log_digests)):
         with (directory / f"{name}.csv").open("w", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
             writer.writeheader()

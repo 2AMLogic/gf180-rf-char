@@ -48,6 +48,23 @@ def test_geometry_rings_use_the_drawn_tap_and_local_blank(group):
         assert f"m_freq_{ref}" in bench.measure[f"delta_ps_{tag}"]
 
 
+@pytest.mark.parametrize(("record", "stop"), [
+    ("20261230-123134-d6867ed", "390n"),
+    ("20261230-151927-dd699e7", "560n"),
+])
+def test_fine_check_preserves_the_frozen_run_window(tmp_path, record, stop):
+    frozen = render.HERE / "ring_m4_s" / "corners" / record / "frozen"
+    destination = tmp_path / "testbench"
+    refine_ring.prepare(frozen, destination, "fine")
+
+    expected = json.loads((frozen / "tb.json").read_text())
+    analyses, options = expected["analyses"], expected["options"]
+    analyses[analyses.index(f"tran 15p {stop} 0 15p")] = f"tran 7.5p {stop} 0 7.5p"
+    options[options.index("reltol=1e-4")] = "reltol=2e-5"
+    assert json.loads((destination / "tb.json").read_text()) == expected
+    assert (destination / "ring.spice").read_bytes() == (frozen / "ring.spice").read_bytes()
+
+
 def test_ladder_check_preserves_the_line_and_both_landings(tmp_path):
     src = render.HERE / "ring_m4_s/testbench"
     destination = tmp_path / "testbench"
