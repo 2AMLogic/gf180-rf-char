@@ -137,7 +137,7 @@ runs:
         pin="$(jq -er .rf_tl_foundry_pv_commit layout/toolchain.json)"
         checkout="$RUNNER_TEMP/gf180-foundry-pv"
         git init -q "$checkout"
-        git -C "$checkout" remote add origin https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv.git
+        git -C "$checkout" config remote.origin.url https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv.git
         git -C "$checkout" sparse-checkout set klayout/lvs/rule_decks
         git -C "$checkout" fetch -q --depth 1 --filter=blob:none origin "$pin"
         git -C "$checkout" checkout -q --detach FETCH_HEAD
