@@ -119,3 +119,19 @@ def test_far_bank_selection_and_field_load():
             pin = f"sense_{side}_{tag}"
             assert f"Cline_{side}_{tag} {nets[pin]} 0 {c_ff / 2:.9g}f" in cards
     assert bench.checks["line_ff"] == {"min": loads[far] * 0.95, "max": loads[far] * 1.05}
+
+
+@pytest.mark.parametrize("group", ["m4_s", "m4_u", "m5_s", "m5_u"])
+def test_divide_window_starts_after_startup_and_holds_two_slow_cycles(group):
+    bench = testbench.load(render.HERE / f"ring_{group}")
+    tran, = (line.split() for line in bench.analyses if line.startswith("tran "))
+    stop_ns = float(tran[2].removesuffix("n"))
+    windows = [line for line in bench.analyses if line.startswith("meas tran div_")]
+    assert len(windows) == 3
+    # The partial first count cycle ended at 182 ns at ss/125 C/2.97 V, where
+    # the slowest ring (199.8 MHz) has a 160.2 ns count period.
+    for line in windows:
+        starts = {word.removeprefix("td=") for word in line.split() if word.startswith("td=")}
+        start_ns = float(starts.pop().removesuffix("n"))
+        assert not starts and start_ns >= 190
+        assert start_ns + 2 * 160.2 <= stop_ns

@@ -63,10 +63,10 @@ def tabulate(records: dict, root: Path = HERE) -> tuple[list[dict], list[dict]]:
                     "reference": ref,
                     "point": point,
                     "record": record,
-                    "loaded_mhz": f"{v[f'm_freq_{tag}'] / 1e6:.3f}",
-                    "reference_mhz": f"{v[f'm_freq_{ref}'] / 1e6:.3f}",
-                    "delta_ps": f"{v[f'm_delta_ps_{tag}']:.3f}",
-                    "slew_ps": f"{v[f'm_slew_ps_{tag}']:.3f}",
+                    "loaded_mhz": f"{v[f'freq_{tag}'] / 1e6:.3f}",
+                    "reference_mhz": f"{v[f'freq_{ref}'] / 1e6:.3f}",
+                    "delta_ps": f"{v[f'delta_ps_{tag}']:.3f}",
+                    "slew_ps": f"{v[f'slew_ps_{tag}']:.3f}",
                 }
                 for point, (record, v) in points.items()
             ]
