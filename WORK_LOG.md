@@ -24,6 +24,7 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-29
 
+- **PR #102**: feat(bench): add the RF-SUB detector and supply-coupling benches (no fleet records yet)
 - **PR #101**: feat(rf_passives): add the rf_cap cell (RF-M, RF-S and the V_b MIM bank)
 - **PR #14**: feat(bench): add RF-M, RF-S and RF-R CBCM benches and fleet evidence
 
