@@ -696,7 +696,7 @@ def build_record(
     repo_root: Path,
     record_id: str,
     started_utc: str,
-    wall_seconds: float,
+    wall_seconds: float | None,
     claim: str = "",
     supersedes: str = "",
     statistical_convention: str = "",
@@ -706,12 +706,17 @@ def build_record(
     allow_unswept_axes: bool = False,
     toolchain: dict | None = None,
     evidence_dir: Path | None = None,
+    *,
+    fleet_unit_seconds: float | None = None,
+    remote_elapsed_seconds: float | None = None,
 ) -> dict:
     """Assemble the record dict.
 
     ``evidence_dir`` is the record's reserved bundle (see
     :func:`reserve_record_id`); when given, the record names it and every
     point's ``deck`` / ``log`` is an experiment-relative path into it.
+    Fleet unit durations are additive and can overlap. Remote elapsed time
+    comes from the worker report. Wall time, when measured, is client-side.
     """
     analysis = analyze_results(tb, points, results, allow_unswept_axes=allow_unswept_axes)
     failures = analysis["failures"]
@@ -743,7 +748,13 @@ def build_record(
         "experiment": tb.experiment,
         "status": status,
         "started_utc": started_utc,
-        "wall_seconds": round(wall_seconds, 2),
+        "wall_seconds": round(wall_seconds, 2) if wall_seconds is not None else None,
+        "fleet_unit_seconds": (
+            round(fleet_unit_seconds, 2) if fleet_unit_seconds is not None else None
+        ),
+        "remote_elapsed_seconds": (
+            round(remote_elapsed_seconds, 2) if remote_elapsed_seconds is not None else None
+        ),
         "claim": claim or tb.claim,
         "supersedes": supersedes,
         "statistical_convention": statistical_convention,
@@ -858,8 +869,14 @@ def render_markdown(record: dict) -> str:
         f"**Status**: {record['status']}",
         f"**Experiment**: {record['experiment']}",
         f"**Started (UTC)**: {record['started_utc']}",
-        f"**Wall time**: {record['wall_seconds']}s",
     ]
+    if (wall_seconds := record.get("wall_seconds")) is not None:
+        lines.append(f"**Wall time**: {wall_seconds}s")
+    if (unit_seconds := record.get("fleet_unit_seconds")) is not None:
+        lines.append(f"**Summed unit durations**: {unit_seconds}s")
+        elapsed = record.get("remote_elapsed_seconds")
+        remote_time = f"{elapsed}s" if elapsed is not None else "unavailable"
+        lines.append(f"**Remote elapsed time**: {remote_time}")
     if record.get("supersedes"):
         lines.append(f"**Supersedes**: {record['supersedes']}")
     lines += ["", f"**Claim**: {record['claim'] or '(none stated)'}", ""]

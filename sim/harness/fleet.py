@@ -1006,6 +1006,26 @@ def sample_statistics(
 # ---------------------------------------------------------------------------
 # Record
 # ---------------------------------------------------------------------------
+def remote_elapsed_seconds(run: Run) -> float | None:
+    """Read a single remote job's elapsed time from the collected report.
+
+    Sharded reports supply per-job durations without an overall elapsed time.
+    """
+    remote = ((run.report or {}).get("environment") or {}).get("remote")
+    if isinstance(remote, list) and len(remote) == 1:
+        remote = remote[0]
+    if not isinstance(remote, dict):
+        return None
+    elapsed = remote.get("elapsed_seconds")
+    if isinstance(elapsed, bool) or not isinstance(elapsed, (int, float, str)):
+        return None
+    try:
+        elapsed = float(elapsed)
+    except ValueError:
+        return None
+    return elapsed if math.isfinite(elapsed) and elapsed >= 0 else None
+
+
 def record(
     run: Run,
     tb: Testbench,
@@ -1080,9 +1100,7 @@ def record(
         repo_root,
         record_id,
         started.isoformat(),
-        wall_seconds
-        if wall_seconds is not None
-        else sum(r.seconds for r in results_list),
+        wall_seconds,
         claim=claim,
         supersedes=supersedes,
         statistical_convention=statistical_convention,
@@ -1090,6 +1108,8 @@ def record(
         git=git,
         toolchain=toolchain,
         evidence_dir=bundle,
+        fleet_unit_seconds=sum(r.seconds for r in results_list),
+        remote_elapsed_seconds=remote_elapsed_seconds(run),
     )
     _summarise_seeded(record_dict, recorded, points)
     return record_dict

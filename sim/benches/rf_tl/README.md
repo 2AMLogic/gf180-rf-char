@@ -9,11 +9,11 @@ the far end of the supply rails.
 ## Four-terminal resistance
 
 `kelvin` drives 100 µA into each near force port and holds the far force port
-at mid-supply. It measures the unloaded sense voltage difference and the
-current collected at the far end. All ring drivers are disabled and their
-CBCM branches deselected, with the charge clock held high. A regression test
-ties the ring footer on and requires this leakage fault to fail the return-current
-limit.
+at mid-supply. It measures the sense voltage difference and the current
+collected at the far end, including the effect of the 1 GΩ numerical shunts.
+All ring drivers are disabled and their CBCM branches deselected, with the
+charge clock held high. A regression test ties the ring footer on and checks
+that the resulting leakage violates the return-current limit.
 
 Nominal schematic results at TT, 27 °C, 3.3 V using ngspice 47 are below
 (PVT results follow [further down](#pvt-results)).
@@ -73,9 +73,13 @@ Both grids ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
 | `kelvin` | [`20261230-065004-a28d8d5`](kelvin/records/20261230-065004-a28d8d5.md) | pass |
 | `modes` | [`20261230-062312-6f02cac`](modes/records/20261230-062312-6f02cac.md) | pass |
 
-Kelvin: the collected current is 99.990–99.993 % of the forced current, length
-ratios are 1 within 10⁻⁶, and the 3 mm minus 1 mm increment spans
-30.6–68.0 Ω/mm on Metal4 and 11.8–33.6 Ω/mm on Metal5.
+For the eight Kelvin DUTs, the collected current is 99.9897–99.9927% of the
+forced current. The four short references return 99.9916–99.9942%. Both ranges
+include the load from the 1 GΩ numerical shunts. At TT, 27 °C, 3.30 V the
+1 mm unshielded Metal5 line's current deficit rises from 0.0037 nA in the
+unshunted deck to 8.26 nA in the passing deck. Length ratios are 1 within
+10⁻⁶, and the 3 mm minus 1 mm increment spans 30.6–68.0 Ω/mm on Metal4 and
+11.8–33.6 Ω/mm on Metal5.
 
 Modes: the fixture reads 201.9–204.4 fF, `ring_pg_min_frac` is at least 0.982,
 `ring_ng_max_frac` at most 0.0014, and both divide ratios are 31.99–32.02.
@@ -87,9 +91,10 @@ Two earlier Kelvin records are `fail`
 [`…064048`](kelvin/records/20261230-064048-8af7a67.md)) and are superseded. The
 idle heads leave nodes with no DC path, so at some points ngspice fell through
 to its transient-op fallback, and some of those solutions returned up to 2.5 %
-more current than was forced. The deck now sets `.option rshunt=1e9`, and every
-point in the passing grid converges by gmin stepping or directly. The first
-failed record used no shunt and the second used 1 TΩ, which was not enough.
+more current than was forced. With `.option rshunt=1e9`, the passing grid
+converges directly at 8 points, by gmin stepping at 27 and by source stepping
+at 10. All 45 points avoid transient-op fallback. The first failed record
+used no shunt and the second used 1 TΩ.
 
 ## Far head through the bank supply rails
 

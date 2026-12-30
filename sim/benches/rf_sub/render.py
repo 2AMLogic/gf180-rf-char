@@ -460,15 +460,17 @@ def supply_manifest(tags: list[str]) -> dict:
         CAL_DIVIDER_NOT_DRAWN,
         (
             f"below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed "
-            f"{I_RES_A * 1e9:g} nA readout resolution and 0 above it. 0 does not mean the simulated "
-            "value is numerically converged."
+            f"{I_RES_A * 1e9:g} nA readout resolution and 0 above it. The flag applies only "
+            "to the solver settings used for that run."
         ),
         (
             "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting "
             "(reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-5; 1e-6 did not converge) differed "
             "by up to 15.96 nA in sup_di (200 MHz isolated victim, shared return; 15.27 nA for "
-            "the baseline there), more than the readout resolution. Read sup_di and below_res "
-            "within that spread. It was compared at this one corner only; the other corners are open."
+            "the baseline there). At ss, 125 C, 3.30 V the 200 MHz baseline shared-return "
+            "shift changed from +10.41 nA to −3.06 nA and is numerically unresolved at 10 nA. "
+            "At ff, −40 C, 3.63 V the 200 MHz isolated shared-return shift changed from "
+            "+390.72 nA to +363.86 nA. See the RF-SUB README for the PVT comparisons."
         ),
     ]
     return m
