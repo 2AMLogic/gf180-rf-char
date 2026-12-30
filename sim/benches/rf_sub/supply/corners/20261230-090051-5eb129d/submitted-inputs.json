@@ -1,0 +1,188 @@
+{
+  "manifest_sha256": "5fd4ad72aa8659009c60b8535753fbccd9f470b9fb37975dee1ce2a2c08f1d1f",
+  "netlist_sha256": "d0770676344f8f980a793abe70f34bd99b44237d6f2bb0600fd923f2fbdad283",
+  "request_sha256": "c5e3d4591785e449f06138dcee49fdf8194e938826f014eab2d1bab39f8d6b11",
+  "units": {
+    "tt_-40c_2.97v": {
+      "deck": "738611c08ad96df542163f82ffc77f69ca77de117f6e4d1ccbc6015cd1deefd3",
+      "inputs": {}
+    },
+    "tt_-40c_3.30v": {
+      "deck": "4c90e2dd493a9ab5df365a7c1fdbedff77af2955543b382f5022bcc95684023f",
+      "inputs": {}
+    },
+    "tt_-40c_3.63v": {
+      "deck": "bcbb7f557911ea7110ad4dd951149901573d03f9197eacaaaa07396c97e5b797",
+      "inputs": {}
+    },
+    "tt_27c_2.97v": {
+      "deck": "b98d03034003437af2739bf45f5cb5a082d6257015467d4890b1020bd8a1070e",
+      "inputs": {}
+    },
+    "tt_27c_3.30v": {
+      "deck": "42570c8d1164e96e1d0bdfe0abce3cfe0709b2b0deb9eca3f7dce3794b9b56f4",
+      "inputs": {}
+    },
+    "tt_27c_3.63v": {
+      "deck": "9c981fee217f89c7c439dd3fcec12d327df78c5690fb4aeae2c9e02f3908a1c2",
+      "inputs": {}
+    },
+    "tt_125c_2.97v": {
+      "deck": "18bda72f75746d98b5ba4da3f3e9ee2c7b16453676cffc3a05645c5d8bd31001",
+      "inputs": {}
+    },
+    "tt_125c_3.30v": {
+      "deck": "ca9040d7d78d32b0589a37b71fd95738a9565a059f4a3a49e6c4c30a9615663d",
+      "inputs": {}
+    },
+    "tt_125c_3.63v": {
+      "deck": "047f20d707842921d15e1118029410f26875c7f3c43df0e6c7c117a0c1ed6089",
+      "inputs": {}
+    },
+    "ff_-40c_2.97v": {
+      "deck": "fb3c09924b27fc5f56bc71092ae4b19777d5dfb421fcad96a67db2ac1c053361",
+      "inputs": {}
+    },
+    "ff_-40c_3.30v": {
+      "deck": "06b9ae88f2408627f1d0f5a8b3b7e8bab00d482d18930a05f99ce179e58a8283",
+      "inputs": {}
+    },
+    "ff_-40c_3.63v": {
+      "deck": "77359f78e690b49f2145f6a7dd4d8e456bf161012c6880d0e5f7ef177c4352ed",
+      "inputs": {}
+    },
+    "ff_27c_2.97v": {
+      "deck": "0857d14f374ac971e80644073a7e48f50db211022ed92a20d361cbf69ac9c7b9",
+      "inputs": {}
+    },
+    "ff_27c_3.30v": {
+      "deck": "0bdb1c60355b5ceea95874cc51e0e8fde09616826f003055e24f5727865e79a9",
+      "inputs": {}
+    },
+    "ff_27c_3.63v": {
+      "deck": "a0cfb1c000d5e44f1839d3a3ba373712f3fc0b38a5bdc18b79693e986d25b734",
+      "inputs": {}
+    },
+    "ff_125c_2.97v": {
+      "deck": "dcfcd0ff0009579cfe2c96b0ff17a2bb49158d8fa610804d17add73f32efe357",
+      "inputs": {}
+    },
+    "ff_125c_3.30v": {
+      "deck": "3066167d57d979b5e29fef0b6910afd073439c51217cd9cea48e04206ffacc5d",
+      "inputs": {}
+    },
+    "ff_125c_3.63v": {
+      "deck": "5ed5baf9fd6e0cb856f7bc488fde4e554d316ef15b263dce30a096eec201394a",
+      "inputs": {}
+    },
+    "ss_-40c_2.97v": {
+      "deck": "b2df2117a202a98bb696fd3a41dcadcc66bf715b57e95ddb0b6eeb81bc70bd89",
+      "inputs": {}
+    },
+    "ss_-40c_3.30v": {
+      "deck": "877c8c0b87dd900d6b05a61d76e85d4f639c69578dd5a13fcb916688c3314966",
+      "inputs": {}
+    },
+    "ss_-40c_3.63v": {
+      "deck": "05b1b16a6756317cde7523a9ceec3cb74bccb8a9d0f4cd760e011279492e74b2",
+      "inputs": {}
+    },
+    "ss_27c_2.97v": {
+      "deck": "38db0a059ac2900a3d025d768c5a58da21d003823d8fa7b5039973019d311f45",
+      "inputs": {}
+    },
+    "ss_27c_3.30v": {
+      "deck": "e4fa874cde8a08fc49cb1a0c064ced1583e98abadef3e281c6a2bd19f1674048",
+      "inputs": {}
+    },
+    "ss_27c_3.63v": {
+      "deck": "a9ac9d30bc89669ecb102fc9b2d7f70f51c1da36084f1bbfc1d4ea461e227f94",
+      "inputs": {}
+    },
+    "ss_125c_2.97v": {
+      "deck": "a969e8173d72894a922c5adbb6b502bf93fd9891d253680e6ef0183765d3fac0",
+      "inputs": {}
+    },
+    "ss_125c_3.30v": {
+      "deck": "81bd191fa0211f735ff112031c645e7eee41102f387f2535b0fc0d9e7e560590",
+      "inputs": {}
+    },
+    "ss_125c_3.63v": {
+      "deck": "de1980e016e38bc3b8afa9f80b6b1d2e918f30bacefac6b18bee53b821337f68",
+      "inputs": {}
+    },
+    "fs_-40c_2.97v": {
+      "deck": "3e9ca3d8c6248fd976633841cbb8dc6b0f2f23129cb5a83510a61a79b1e670b3",
+      "inputs": {}
+    },
+    "fs_-40c_3.30v": {
+      "deck": "e84403973df021a394d10ebedebcc32af90556644780efeab0d6db518806d17a",
+      "inputs": {}
+    },
+    "fs_-40c_3.63v": {
+      "deck": "e0ed193d5094d328bba6ec7f0db92033411a278a811ff176423a218bdae5cd03",
+      "inputs": {}
+    },
+    "fs_27c_2.97v": {
+      "deck": "453fc7a0a6f1d767764fcac5678a694acd63cf77d2ff6ee6c5628c84501d100a",
+      "inputs": {}
+    },
+    "fs_27c_3.30v": {
+      "deck": "8895d3afb33981d189978d8b76883b8c5162579d873df2450f5620f253082402",
+      "inputs": {}
+    },
+    "fs_27c_3.63v": {
+      "deck": "9311b667c100392654c9a64e829cf62ea1a02f650dc607cb86333e7ebb68d0e4",
+      "inputs": {}
+    },
+    "fs_125c_2.97v": {
+      "deck": "6a5d438befa8026fc58fa99ca84f8f6112ec82fae43f2d11910bef2d691d5efd",
+      "inputs": {}
+    },
+    "fs_125c_3.30v": {
+      "deck": "8fdf585d46479e657819726e59d4d82fef80af3c5b7853adea7423772b348f35",
+      "inputs": {}
+    },
+    "fs_125c_3.63v": {
+      "deck": "7d4a663b85096ce438f071610da43c51340a5e15e1ed5115394ed680da12ef5d",
+      "inputs": {}
+    },
+    "sf_-40c_2.97v": {
+      "deck": "df5341631da9eeddb8c0b5526e8d4320fe1c376bfe807d6330c8cd1f33237f20",
+      "inputs": {}
+    },
+    "sf_-40c_3.30v": {
+      "deck": "b355294bf0058475fa98650d3f14906054b0318096570bebce754384959c91d3",
+      "inputs": {}
+    },
+    "sf_-40c_3.63v": {
+      "deck": "db3fd6484c2a7554118b6f5df0d904849813b7a56fb0bb0626f110a41d1bfdff",
+      "inputs": {}
+    },
+    "sf_27c_2.97v": {
+      "deck": "b57640b798dbb39d1a05b12c365a4786279401b558b93ca9fef2b53d12d61748",
+      "inputs": {}
+    },
+    "sf_27c_3.30v": {
+      "deck": "3b262190ca7fa0aab3acc9af767cc66bc78a3d5a859d782487574d48135e5e15",
+      "inputs": {}
+    },
+    "sf_27c_3.63v": {
+      "deck": "11d32173d1224bf596a3fe5f1b7a303a5ef663d33282ca959200b9994e7a53d8",
+      "inputs": {}
+    },
+    "sf_125c_2.97v": {
+      "deck": "7bc803f022d9df197bf1e05f5498ad7467373e9c6df6d580db546e0854d870b1",
+      "inputs": {}
+    },
+    "sf_125c_3.30v": {
+      "deck": "e0c6fd0f22914c137c4dcc2e81019ca72da8461f641c2c084797822663fbfc0f",
+      "inputs": {}
+    },
+    "sf_125c_3.63v": {
+      "deck": "0ba3652ef0b0572c7a2ba0932187d528ada1bc7dd21da84c2871cf9df638793b",
+      "inputs": {}
+    }
+  },
+  "job_id": "klt-sim-2caeaa6d3adb"
+}

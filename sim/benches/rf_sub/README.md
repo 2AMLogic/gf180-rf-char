@@ -34,31 +34,44 @@ plan seeded samples and controls.
 
 Both grids ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
 2.97/3.30/3.63 V (45 points each) with the pinned PDK and ngspice 47. They use
-the schematic circuit below, not a delivered layout.
+the schematic circuit below, not a delivered layout, and the current-set
+[detector bias](#detector-bias).
 
 | Grid | Record | Verdict |
 |---|---|---|
-| `detector` | [`20261230-063510-8af7a67`](detector/records/20261230-063510-8af7a67.md) | **fail** (calibration ratio) |
-| `supply` | [`20261230-065532-a28d8d5`](supply/records/20261230-065532-a28d8d5.md) | pass |
+| `detector` | [`20261230-085846-5eb129d`](detector/records/20261230-085846-5eb129d.md) | pass |
+| `supply` | [`20261230-090051-5eb129d`](supply/records/20261230-090051-5eb129d.md) | pass |
 
-**Detector gain is not qualified over PVT.** Eight of the 270 checked ratios
-are below 0.9, all on the largest tone at −40 °C:
+Two earlier records used a fixed 0.7 V gate bias and are superseded:
+[`detector 20261230-063510-8af7a67`](detector/records/20261230-063510-8af7a67.md)
+(**fail**) and
+[`supply 20261230-065532-a28d8d5`](supply/records/20261230-065532-a28d8d5.md).
+In the first, eight of the 270 checked ratios were below 0.9, all on the largest
+tone at −40 °C (0.891–0.899 at 200 MHz in `ss`, 0.787–0.879 at 500 MHz in `ss`
+and `sf`). The detector's current fell to about 1.1 µA at `ss` there, and the
+largest tone left the range the calibrator sits in.
 
-| Tone | Failing points | Ratio |
-|---|---|---|
-| 100 MHz | none | — |
-| 200 MHz | `ss`, 2.97 and 3.30 V | 0.891–0.899 |
-| 500 MHz | `ss` and `sf`, all three supplies | 0.787–0.879 |
+**Detector gain check.** All 270 checked ratios are within 0.9–1.1, as are the
+other 270 on the two smaller tones. The overall range is 0.974–1.0995. **The
+upper margin is very small**: 1.0995 at 500 MHz, largest tone, `fs`, −40 °C,
+2.97 V, against a limit of 1.1. The detector's baseline current is
+34.3–40.2 µA over the 45 points. The ratio limits are unchanged.
 
-The detector's baseline current is smallest at these corners (about 1.1 µA at
-`ss` and 2.2 µA at `sf`, against 143 µA at most), so the largest tone leaves
-the square-law range that the calibrator sits in. The manifest limits are
-unchanged. A fixed gate bias does not hold the detector's operating point over
-process and temperature; the `rf_sub` cell work has to address that.
+| Tone | Ratio, two checked tones | Largest tone at the gate (mV) | Calibrator at the gate (mV) |
+|---|---|---:|---:|
+| 100 MHz | 0.975–1.004 | 38–63 | 56–79 |
+| 200 MHz | 0.980–1.041 | 71–105 | 50–75 |
+| 500 MHz | 0.994–1.0995 | 130–152 | 38–58 |
 
-The smallest injected tone moves the bus current by less than the assumed
-10 nA resolution at all 45 points at 100 and 200 MHz and at 27 points at
-500 MHz. The third tone (11–46 mV at the gate) exceeds it everywhere.
+**Sensitivity** against the assumed 10 nA difference resolution:
+
+| Injected tone | 100 MHz, gate (mV) | 200 MHz, gate (mV) | 500 MHz, gate (mV) | Points at or below 10 nA (100 / 200 / 500 MHz) |
+|---|---:|---:|---:|---|
+| Smallest | 1.1–1.9 | 2.1–3.2 | 3.9–4.6 | 45 / 45 / 15 |
+| Second | 3.8–6.3 | 7.1–10.5 | 13.0–15.2 | 3 / 0 / 0 |
+| Third | 11–19 | 21–32 | 39–46 | 0 / 0 / 0 |
+
+The smallest tone is unresolved at 100 and 200 MHz at every point.
 
 **Supply/return coupling.** The table gives the largest magnitudes from the
 45-point trapezoidal sweep for the simulated buffer, load and rail network.
@@ -67,30 +80,20 @@ the scope of this bench.
 
 | Victim and return | 100 MHz | 200 MHz | 500 MHz |
 |---|---:|---:|---:|
-| Baseline, shared | 335 nA | 541 nA | 1511 nA |
-| Baseline, separated | 93 nA | 81 nA | 54 nA |
-| Isolated (as built), shared | 223 nA | 391 nA | 1417 nA |
-| Isolated (as built), separated | 96 nA | 84 nA | 67 nA |
+| Baseline, shared | 345 nA | 584 nA | 1634 nA |
+| Baseline, separated | 59 nA | 51 nA | 32 nA |
+| Isolated (as built), shared | 233 nA | 432 nA | 1524 nA |
+| Isolated (as built), separated | 67 nA | 58 nA | 59 nA |
 
-Two 200 MHz results were repeated in ngspice 47 with the pinned PDK and the
-same 20–60 ns averaging window. The table gives signed current shifts.
-To reproduce the Gear runs, use the linked decks with `method=gear`, the
-tolerance shown below and both `tran` step arguments set to 2 ps.
+Some shared-return shifts are at or below 10 nA at individual points: baseline
+at 1 point (100 MHz) and 4 (200 MHz), isolated at 9 and 6. All separated-return
+shifts and all 500 MHz shifts exceed it in the trapezoidal grid. All loaded
+outputs passed the swing check (1.08–1.11 times the applied supply
+peak-to-peak, including ringing).
 
-| Victim and corner | Trapezoidal, 5 ps, `reltol=1e-4` | Gear, 2 ps, `reltol=1e-5` | Absolute difference |
-|---|---:|---:|---:|
-| Baseline, shared, [`ss`, 125 °C, 3.30 V](supply/corners/20261230-065532-a28d8d5/ss_125c_3.30v.spice) | +10.41 nA | −3.06 nA | 13.47 nA |
-| Isolated, shared, [`ff`, −40 °C, 3.63 V](supply/corners/20261230-065532-a28d8d5/ff_-40c_3.63v.spice) | +390.72 nA | +363.86 nA | 26.86 nA |
+### Timing correction for the superseded fleet records
 
-The baseline shared-return shift at the `ss` point is **numerically
-unresolved at 10 nA**. Its sign changes and `below_res_shr_200` changes from
-0 to 1. The `ff` point sets the isolated shared-return maximum at 200 MHz in
-the trapezoidal grid. Both settings pass the supply operating checks at both
-points. The recorded `below_res_*` values describe the archived solver run.
-
-### Timing correction for the archived fleet records
-
-Each record's **Wall time** field sums the durations of 45 units whose
+Each superseded record's **Wall time** field sums the durations of 45 units whose
 execution overlapped. The bundled fleet reports give the remote elapsed time
 and individual unit durations.
 
@@ -150,56 +153,47 @@ The `detector` bench uses the baseline victim only.
 
 Assumed values (not PDK data) are the `.param` lines at the top of each netlist:
 injection capacitor, bus resistance and voltage, rail and common-return
-impedance, isolated-victim well tie resistances, detector gate bias, and a `10 nA` readout resolution for a current
+impedance, isolated-victim well tie resistances, the 30 µA detector bias current, and a `10 nA` readout resolution for a current
 difference.
+
+## Detector bias
+
+The gate bias is set by current. A diode-connected copy of the detector pair
+carries 30 µA, and a unity buffer holds `vbias` at its gate voltage, so the
+detector's current stays nearly constant over process, temperature and supply.
+The replica and buffer are ideal-fed bench elements that stand in for a tester
+setting `v_sub_bias` for each die and temperature; neither is drawn, the replica
+sits at global ground, and the error of the tester's procedure is not modelled.
+The procedure (for example, adjusting `v_sub_bias` until the aggressor-off bus
+current reaches a target) or an on-die replica has to be chosen with the
+`rf_sub` cell. The bias node must be held stiffly at the tone frequencies: a
+bare diode-connected replica with no buffer or decoupling failed the ratio check
+in bring-up.
+
+30 µA is an assumed operating target. In single-point bring-up, 20 and 40 µA also
+passed at `ss` −40 °C 2.97 V, `ff` 125 °C 3.63 V and `tt` 27 °C 3.3 V.
+These probes are not evidence records.
 
 ## Solver settings
 
-`supply` subtracts two ringing waveforms. At `tt`, `27 °C`, `3.3 V` both
-solvers passed the supply checks in ngspice 47 with the pinned PDK. The largest
-absolute difference across the twelve shifts was `15.96 nA` on the isolated
-victim, shared return, at `200 MHz`. The baseline on that rail differed by
-`15.27 nA`. The Gear repeat used `reltol=1e-5`; at `1e-6` it did not converge. Both differences exceed the assumed `10 nA` readout resolution.
-The [PVT results](#pvt-results) include two additional corner comparisons.
-The `supply` manifest notes carry these observations into new records. Each
-record also reports `below_res_*`, which is 1 where that run's shift magnitude
-is at or below the assumed `10 nA` resolution.
+`supply` subtracts two ringing waveforms. Three points were repeated in ngspice
+47 with the pinned PDK and the same 20–60 ns window, using `method=gear`,
+`reltol=1e-5` and a 2 ps step in place of the committed trapezoidal 5 ps,
+`reltol=1e-4`. Largest absolute difference in any shift:
 
-## Single-corner bring-up (not evidence)
+| Point | Shared return | Separated return |
+|---|---:|---:|
+| `tt`, 27 °C, 3.30 V | 17.3 nA | 2.2 nA |
+| `ss`, 125 °C, 3.30 V | 18.6 nA | 4.3 nA |
+| `ff`, −40 °C, 3.63 V | 20.0 nA | 7.3 nA |
 
-One local debug corner (`tt`, `27 °C`, `3.3 V`), for orientation only:
-
-| Quantity | 100 MHz | 200 MHz | 500 MHz |
-|---|---|---|---|
-| Smallest injected tone at the gate (mV) | 1.5 | 2.7 | 4.3 |
-| Bus current shift for that tone (nA) | 1.7 | 5.5 | 14 |
-| Calibrator level at the gate (mV) | 68 | 61 | 47 |
-| Calibrator bus current shift (µA) | 1.15 | 1.83 | 2.04 |
-| `cal_ratio`, two largest tones | 0.988, 0.996 | 0.992, 1.018 | 0.999, 1.065 |
-
-The detector's baseline current is `31.6 µA`.
-
-The `supply` bench averages the difference between switching and static bus
-currents from 20 to 60 ns. Each cell gives the signed shift in nA with the
-committed 5 ps trapezoidal setting (`reltol=1e-4`) followed by the 2 ps Gear
-repeat (`reltol=1e-5`).
-
-| Victim and return | 100 MHz | 200 MHz | 500 MHz |
-|---|---:|---:|---:|
-| Baseline, shared | +55.59 / +55.08 | +81.35 / +66.08 | +318.44 / +304.32 |
-| Baseline, separated | +32.07 / +31.72 | +28.29 / +28.11 | +21.02 / +18.84 |
-| Isolated, shared | +29.73 / +28.70 | +29.61 / +13.65 | +148.91 / +134.48 |
-| Isolated, separated | +32.95 / +32.71 | +30.10 / +30.22 | +30.15 / +28.49 |
-
-All twelve shifts exceed the assumed 10 nA readout resolution under both
-solvers, and are larger than the bus current shift for the smallest injected
-tones above. Each victim's calibrator drive is its own aggressor's output, as
-on die, so the shifts include the divider's current. With the drive held static
-low instead, every trapezoidal shift was 35–38 nA lower. All twelve loaded
-outputs passed the swing check (1.07–1.12 times the applied supply
-peak-to-peak, including ringing). Local engine time on a loaded shared host
-exceeded 70 s. The fleet measurements are given in the
-[timing correction](#timing-correction-for-the-archived-fleet-records).
+Shared-return differences exceed the assumed 10 nA resolution. At the `ss` point
+the 200 MHz baseline shared-return shift is −0.82 nA (trapezoidal) against
+−12.15 nA (Gear): it is **numerically unresolved at 10 nA**, and its
+`below_res_shr_200` flag changes from 1 to 0. Both settings pass the supply
+operating checks at all three points. The `supply` manifest notes carry these
+observations into new records. Each record's `below_res_*` values describe its
+own solver run.
 
 ## Calibration qualification
 
@@ -215,9 +209,9 @@ no detector gain claim.
 The calibrator drive is divided before the `cal_en` switch so that its level at
 the gate is 47–68 mV at the nominal corner. At 200 and 500 MHz that is inside
 the transfer sweep; at 100 MHz it is above the largest tone (50 mV). Without
-the divider it was 0.67–0.96 V and the six checked ratios were 0.488–0.575. The
-nominal ratios are now 0.988–1.065 and the point passes; the corners that do
-not are listed under [PVT results](#pvt-results). The divider draws current from the drive whenever the drive is high,
+the divider it was 0.67–0.96 V and the six checked ratios were 0.488–0.575
+(measured with the earlier fixed bias). With the divider and the current-set bias
+the nominal ratios are 0.989–1.060. The divider draws current from the drive whenever the drive is high,
 about 0.17 mA at 3.3 V by its nominal 20 kΩ, whatever `cal_en` is, and returns
 it into the victim return. On die that drive is the aggressor's own output, so
 the current is synchronous with the measurement; `supply` includes it. The
