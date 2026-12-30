@@ -385,7 +385,8 @@ def detector_manifest(tags: list[str]) -> dict:
         "cal_amp_<f> is the calibrator's level at the victim gate with cal_en high; cal_off_di_<f> is its feedthrough with cal_en low.",
         f"The calibration copies are driven by an ideal V_DD square wave through a {CAL_R_TOP_UM}:{CAL_R_BOT_UM} (length ratio) poly resistor divider and the cal_en pass switch; the decoder and buffer chain ahead of it, and the divider's load on that chain, are not modelled.",
         CAL_DIVIDER_NOT_DRAWN,
-        "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would. The margin at other PVT points is open.",
+        "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would; the cal_di_<f> check gates that margin at every point.",
+        "Supersedes record 20261230-063510-8af7a67 (fail: eight ratios below 0.9 at -40 C), taken with a fixed 0.7 V detector gate bias. The check limits are unchanged.",
         BIAS_NOTE,
         "No post-layout parasitics: the rf_sub cell is not drawn yet.",
     ]
@@ -483,14 +484,14 @@ def supply_manifest(tags: list[str]) -> dict:
             "to the solver settings used for that run."
         ),
         (
-            "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting "
-            "(reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-5; 1e-6 did not converge) differed "
-            "by up to 15.96 nA in sup_di (200 MHz isolated victim, shared return; 15.27 nA for "
-            "the baseline there). At ss, 125 C, 3.30 V the 200 MHz baseline shared-return "
-            "shift changed from +10.41 nA to −3.06 nA and is numerically unresolved at 10 nA. "
-            "At ff, −40 C, 3.63 V the 200 MHz isolated shared-return shift changed from "
-            "+390.72 nA to +363.86 nA. See the RF-SUB README for the PVT comparisons."
+            "Solver sensitivity: the committed 5 ps trapezoidal setting (reltol 1e-4) was repeated "
+            "with 2 ps Gear (reltol 1e-5) at tt, 27 C, 3.30 V; ss, 125 C, 3.30 V; and ff, -40 C, 3.63 V. "
+            "sup_di differed by up to 19.99 nA on shared returns (200 MHz isolated victim at the ff point) "
+            "and by up to 7.25 nA on separated returns. At the ss point the 200 MHz baseline shared-return "
+            "shift changed from -0.82 nA to -12.15 nA and is numerically unresolved at 10 nA. "
+            "See the RF-SUB README for the comparisons."
         ),
+        "Supersedes record 20261230-065532-a28d8d5, taken with a fixed 0.7 V detector gate bias.",
     ]
     return m
 

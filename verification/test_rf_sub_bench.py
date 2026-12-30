@@ -109,12 +109,13 @@ def test_supply_victims_are_driven_by_their_own_aggressor() -> None:
 def test_supply_record_states_its_solver_sensitivity() -> None:
     # Notes reach the evidence record; the README does not.
     notes = " ".join(testbench.load(BENCH_DIR / "supply").evidence.notes)
-    for stated in ("15.96 nA", "15.27 nA", "5 ps trapezoidal", "2 ps Gear"):
-        assert stated in notes
     for stated in (
-        "+10.41 nA to −3.06 nA",
+        "19.99 nA",
+        "7.25 nA",
+        "5 ps trapezoidal",
+        "2 ps Gear",
+        "-0.82 nA to -12.15 nA",
         "numerically unresolved at 10 nA",
-        "+390.72 nA to +363.86 nA",
         "only to the solver settings used for that run",
     ):
         assert stated in notes
