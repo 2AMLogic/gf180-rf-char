@@ -386,6 +386,14 @@ def detector_manifest(tags: list[str]) -> dict:
         f"The calibration copies are driven by an ideal V_DD square wave through a {CAL_R_TOP_UM}:{CAL_R_BOT_UM} (length ratio) poly resistor divider and the cal_en pass switch; the decoder and buffer chain ahead of it, and the divider's load on that chain, are not modelled.",
         CAL_DIVIDER_NOT_DRAWN,
         "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would; the cal_di_<f> check gates that margin at every point.",
+        (
+            "At the limiting point of detector record 20261230-085846-5eb129d (fs, -40 C, 2.97 V), "
+            "cal_ratio_500_4 was 1.09950551 with 20 ps Gear (reltol 1e-5). Local ngspice 47 repeats "
+            "with the pinned PDK and the same 20-120 ns window gave 1.09948563 at 5 ps and "
+            "1.09948575 at 2 ps (both Gear, reltol 1e-6). The largest change from the grid value "
+            "was 0.00001988 against 0.00049449 headroom below 1.1. "
+            "See the RF-SUB README for the deck and measurements."
+        ),
         "Supersedes record 20261230-063510-8af7a67 (fail: eight ratios below 0.9 at -40 C), taken with a fixed 0.7 V detector gate bias. The check limits are unchanged.",
         BIAS_NOTE,
         "No post-layout parasitics: the rf_sub cell is not drawn yet.",

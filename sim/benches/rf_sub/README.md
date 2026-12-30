@@ -54,8 +54,9 @@ largest tone left the range the calibrator sits in.
 **Detector gain check.** All 270 checked ratios are within 0.9–1.1, as are the
 other 270 on the two smaller tones. The overall range is 0.974–1.0995. **The
 upper margin is very small**: 1.0995 at 500 MHz, largest tone, `fs`, −40 °C,
-2.97 V, against a limit of 1.1. The detector's baseline current is
-34.3–40.2 µA over the 45 points. The ratio limits are unchanged.
+2.97 V, against a limit of 1.1. At that point both finer Gear runs stayed
+below the limit. The detector's baseline current is 34.3–40.2 µA over the
+45 points. The ratio limits are unchanged. [Solver comparison](#solver-settings)
 
 | Tone | Ratio, two checked tones | Largest tone at the gate (mV) | Calibrator at the gate (mV) |
 |---|---|---:|---:|
@@ -178,16 +179,39 @@ These probes are not evidence records.
 
 ## Solver settings
 
+**Detector gain at the limiting corner.** At `fs`, −40 °C, 2.97 V, the local
+20 ps replay of the largest 500 MHz tone reproduced the fleet ratio to all
+printed digits. All three runs used ngspice 47, the pinned PDK, Gear
+integration and the same 20–120 ns averaging window. To reproduce the finer
+runs, set both step arguments of `tran` in the archived deck to the listed
+step and set `.options reltol` to the listed tolerance.
+[Corner deck](detector/corners/20261230-085846-5eb129d/fs_-40c_2.97v.spice) ·
+[Fleet log](detector/corners/20261230-085846-5eb129d/fs_-40c_2.97v.log) ·
+[Local measurements and deck hashes](detector/solver-check/fs_-40c_2.97v.csv)
+
+| Step | `reltol` | `cal_ratio_500_4` |
+|---:|---:|---:|
+| 20 ps | 1e-5 | 1.09950551 |
+| 5 ps | 1e-6 | 1.09948563 |
+| 2 ps | 1e-6 | 1.09948575 |
+
+The 5 ps ratio fell by 0.00001988 from the fleet value, compared with
+0.00049449 of headroom below 1.1 in the fleet run. Refining from 5 ps to
+2 ps moved the ratio by +0.00000012. All 19 detector checks passed at this
+corner under each setting.
+
 `supply` subtracts two ringing waveforms. Three points were repeated in ngspice
 47 with the pinned PDK and the same 20–60 ns window, using `method=gear`,
 `reltol=1e-5` and a 2 ps step in place of the committed trapezoidal 5 ps,
-`reltol=1e-4`. Largest absolute difference in any shift:
+`reltol=1e-4`. To repeat the comparison, apply the Gear settings to the
+linked decks, setting both `tran` step arguments to 2 ps. The table gives
+the largest absolute difference in any shift.
 
 | Point | Shared return | Separated return |
 |---|---:|---:|
-| `tt`, 27 °C, 3.30 V | 17.3 nA | 2.2 nA |
-| `ss`, 125 °C, 3.30 V | 18.6 nA | 4.3 nA |
-| `ff`, −40 °C, 3.63 V | 20.0 nA | 7.3 nA |
+| [`tt`, 27 °C, 3.30 V](supply/corners/20261230-090051-5eb129d/tt_27c_3.30v.spice) | 17.3 nA | 2.2 nA |
+| [`ss`, 125 °C, 3.30 V](supply/corners/20261230-090051-5eb129d/ss_125c_3.30v.spice) | 18.6 nA | 4.3 nA |
+| [`ff`, −40 °C, 3.63 V](supply/corners/20261230-090051-5eb129d/ff_-40c_3.63v.spice) | 20.0 nA | 7.3 nA |
 
 Shared-return differences exceed the assumed 10 nA resolution. At the `ss` point
 the 200 MHz baseline shared-return shift is −0.82 nA (trapezoidal) against
