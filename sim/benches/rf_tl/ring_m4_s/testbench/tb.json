@@ -1,12 +1,5 @@
 {
   "name": "rf_tl_ring_m4_s",
-  "corners": [
-    "tt"
-  ],
-  "temperatures_c": [
-    27
-  ],
-  "supply_tolerance": 0,
   "netlist": "ring.spice",
   "netlist_provenance": "schematic (LVS-matched rf_tl bank with 3D field-solved line-body loads)",
   "claim": "On ideal rails each field-loaded line changes the ring period against its local blank, inhibits CBCM and delivers a divide-by-32 count.",
@@ -16,7 +9,6 @@
     "reltol=1e-4"
   ],
   "analyses": [
-    "set measdgt=12",
     "save v(vdd) v(sense_a_m4_s_1mm) v(count_m4_s_1mm) v(xbank.xhead_m4_s_1mm.xro.n0) v(xbank.xhead_m4_s_1mm.xro.n2) v(xbank.xhead_m4_s_1mm.xcb.pg) v(xbank.xhead_m4_s_1mm.xcb.ng) v(sense_a_m4_s_3mm) v(count_m4_s_3mm) v(xbank.xhead_m4_s_3mm.xro.n0) v(xbank.xhead_m4_s_3mm.xro.n2) v(xbank.xhead_m4_s_3mm.xcb.pg) v(xbank.xhead_m4_s_3mm.xcb.ng) v(sense_a_ref_m4_s) v(count_ref_m4_s) v(xbank.xhead_ref_m4_s.xro.n0) v(xbank.xhead_ref_m4_s.xro.n2) v(xbank.xhead_ref_m4_s.xcb.pg) v(xbank.xhead_ref_m4_s.xcb.ng)",
     "tran 15p 390n 0 15p",
     "let supply = v(vdd)[length(time)-1]",

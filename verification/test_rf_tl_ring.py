@@ -10,7 +10,7 @@ import pytest
 SIM = Path(__file__).resolve().parents[1] / "sim"
 sys.path.insert(0, str(SIM))
 
-from benches.rf_tl import render
+from benches.rf_tl import refine_ring, render
 from harness import testbench
 
 
@@ -46,3 +46,47 @@ def test_geometry_rings_use_the_drawn_tap_and_local_blank(group):
             assert cap[3].endswith("f")
             assert float(cap[3][:-1]) == pytest.approx(field[tag]["folded"]["capacitance_fF"] / 2)
         assert f"m_freq_{ref}" in bench.measure[f"delta_ps_{tag}"]
+
+
+def test_ladder_check_preserves_the_line_and_both_landings(tmp_path):
+    src = render.HERE / "ring_m4_s/testbench"
+    destination = tmp_path / "testbench"
+    refine_ring.prepare(src, destination, "ladder")
+    cards = (destination / "ring.spice").read_text().splitlines()
+    body = render.subckt_blocks("\n".join(cards))["rf_tl_group"]
+    field = json.loads(render.FIELD_RECORD.read_text())["lines"]
+    for length in (1, 3):
+        tag = f"m4_s_{length}mm"
+        segments = [line.split() for line in body if line.startswith(f"Xline_{tag}_")]
+        caps = [line.split() for line in body if line.startswith(f"Cladder_{tag}_")]
+        assert len(segments) == 8 and len(caps) == 9
+        assert segments[0][1] == f"sense_a_{tag}" and segments[-1][2] == f"sense_b_{tag}"
+        assert [s[2] for s in segments[:-1]] == [s[1] for s in segments[1:]]
+        assert [c[1] for c in caps] == [s[1] for s in segments] + [segments[-1][2]]
+        assert all(s[3:] == ["rm4", f"r_length={125 * length}u", "r_width=2u"] for s in segments)
+        assert all(c[2] == "0" for c in caps)
+        assert sum(float(c[3][:-1]) for c in caps) == pytest.approx(field[tag]["folded"]["capacitance_fF"])
+    assert not any(line.startswith("Cline_") for line in cards)
+
+
+def test_far_bank_selection_and_field_load():
+    cell = json.loads((render.BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
+    bench = testbench.load(render.HERE / "bank_field")
+    cards = bench.netlist.read_text().splitlines()
+    far = max(cell["lines"], key=lambda tag: cell["pins_nm"][f"sel_{tag}"][0])
+    ref = cell["lines"][far]["reference"]
+    bank = render.subckt_blocks("\n".join(cards))["rf_tl"]
+    ports = bank[0].split()[2:]
+    nodes = next(c.split()[1:-1] for c in cards if c.startswith("Xbank "))
+    nets = dict(zip(ports, nodes, strict=True))
+    for tag in (*cell["lines"], *cell["references"]):
+        selected = tag in (far, ref)
+        assert nets[f"sel_{tag}"] == ("vdd" if selected else "0")
+        assert nets[f"analog_{tag}"] == ("mode" if selected else "vdd")
+    assert nets[f"sense_a_{far}"] == "tap_d" and nets[f"sense_a_{ref}"] == "tap_r"
+    loads = render.field_loads(cell, json.loads(render.FIELD_RECORD.read_text()))
+    for tag, c_ff in loads.items():
+        for side in ("a", "b"):
+            pin = f"sense_{side}_{tag}"
+            assert f"Cline_{side}_{tag} {nets[pin]} 0 {c_ff / 2:.9g}f" in cards
+    assert bench.checks["line_ff"] == {"min": loads[far] * 0.95, "max": loads[far] * 1.05}

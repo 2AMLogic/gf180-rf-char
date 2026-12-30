@@ -75,15 +75,12 @@ def ring(blocks, lines, ref, caps, stimulus):
     cards.append("Xbank " + " ".join(nets.get(pin, pin) for pin in pins) + " rf_tl_group")
     manifest = {
         "name": f"rf_tl_ring_{group}",
-        "corners": ["tt"],
-        "temperatures_c": [27],
-        "supply_tolerance": 0,
         "netlist": "ring.spice",
         "netlist_provenance": "schematic (LVS-matched rf_tl bank with 3D field-solved line-body loads)",
         "claim": "On ideal rails each field-loaded line changes the ring period against its local blank, inhibits CBCM and delivers a divide-by-32 count.",
         "options": ["klu", "method=gear", "reltol=1e-4"],
         "analyses": [
-            "set measdgt=12", "save " + " ".join(save), "tran 15p 390n 0 15p",
+            "save " + " ".join(save), "tran 15p 390n 0 15p",
             "let supply = v(vdd)[length(time)-1]", "let mid = supply/2", *analyses,
         ],
         "measure": measure,
