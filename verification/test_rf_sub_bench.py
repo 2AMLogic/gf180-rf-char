@@ -86,10 +86,30 @@ def test_every_supply_copy_has_its_aggressor_off_twin() -> None:
         assert below not in tb.checks
 
 
+@pytest.mark.parametrize("experiment", render.EXPERIMENTS)
+def test_records_say_the_calibrator_divider_is_not_drawn(experiment: str) -> None:
+    notes = " ".join(testbench.load(BENCH_DIR / experiment).evidence.notes)
+    assert "38:2 calibrator divider is in the bench circuit only" in notes
+    assert "still has to" in notes
+    netlist = testbench.load(BENCH_DIR / experiment).captured_netlist().decode()
+    assert "Xrtop adrv cdiv victim_return ppolyf_u_1k r_length=38u" in netlist
+    assert "Xrbot cdiv victim_return victim_return ppolyf_u_1k r_length=2u" in netlist
+
+
+def test_supply_victims_are_driven_by_their_own_aggressor() -> None:
+    """As on die: the divider's current must be inside the measured shift."""
+    netlist = testbench.load(BENCH_DIR / "supply").captured_netlist().decode()
+    victims = re.findall(r"^Xs(\S+) vc_\S+ bus_\S+ (\S+) (\S+) ", netlist, re.M)
+    assert len(victims) == 24
+    for tag, drive, cal in victims:
+        assert drive == f"adrv_s{tag}"
+        assert cal == "caloff"
+
+
 def test_supply_record_states_its_solver_sensitivity() -> None:
     # Notes reach the evidence record; the README does not.
     notes = " ".join(testbench.load(BENCH_DIR / "supply").evidence.notes)
-    for stated in ("13.56 nA", "12.58 nA", "5 ps trapezoidal", "2 ps Gear"):
+    for stated in ("15.96 nA", "15.27 nA", "5 ps trapezoidal", "2 ps Gear"):
         assert stated in notes
     assert "other corners are open" in notes
 
@@ -296,7 +316,7 @@ def test_disabled_supply_victim_fails_its_own_bus_current_check(
     monkeypatch.setattr(render, "FREQS_MHZ", (500,))
     files = render.render("supply")
     tag = f"s500_shr_iso_{state}"
-    victim = f"X{tag} vc_{tag} bus_{tag} low caloff psel "
+    victim = f"X{tag} vc_{tag} bus_{tag} adrv_{tag} caloff psel "
     assert victim in files["rf_sub.spice"]
     files["rf_sub.spice"] = files["rf_sub.spice"].replace(
         victim, victim.replace("psel ", "low ")

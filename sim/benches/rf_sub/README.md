@@ -32,7 +32,8 @@ plan seeded samples and controls.
 
 **No evidence records yet.** The 45-point grids have not run: the batch fleet
 refused every submit on 2026-12-29 (`batch_no_capacity`,
-`batch_concurrency_cap`). The claims in each `tb.json` are untested over PVT.
+`batch_concurrency_cap`), including the attempts made after the calibrator
+divider was added. The claims in each `tb.json` are untested over PVT.
 To record them:
 
 ```sh
@@ -42,11 +43,13 @@ python3 sim/benches/rf_sub/bench.py submit supply
 
 ## Circuit
 
-Per victim: the `10×10 µm` `n+` contact (diode), an `8 µm × 2 µm`
+Per victim: the `10×10 µm` `n+` contact (diode), a 38:2 `ppolyf_u_1k`
+divider (2 µm wide; `38 µm` and `2 µm` long) on the calibrator drive, an `8 µm × 2 µm`
 `ppolyf_u_1k` gate-bias resistor, an `8×8 µm` MIM calibration capacitor behind
 an nfet pass switch, a two-finger `4 µm / 0.28 µm` nfet square-law detector and
 a series select switch. It follows the sub bay in
-`layout/rf_char_mvp/rf_tl_sub.py`; the `rf_sub` cell under
+`layout/rf_char_mvp/rf_tl_sub.py` apart from the calibrator divider, which that
+bay does not have; the `rf_sub` cell under
 `layout/rf_passives/` is not drawn yet, so there are no post-layout parasitics.
 
 `supply` also carries the as-built isolated victim. Its contact sits in an
@@ -88,9 +91,9 @@ difference.
 
 `supply` subtracts two ringing waveforms. At `tt`, `27 °C`, `3.3 V` both
 solvers passed the supply checks in ngspice 47 with the pinned PDK. The largest
-absolute difference across the twelve shifts was `13.56 nA` on the shared
-baseline at `500 MHz`. The isolated victim on that rail differed by
-`12.58 nA`. Both differences exceed the assumed `10 nA` readout resolution.
+absolute difference across the twelve shifts was `15.96 nA` on the isolated
+victim, shared return, at `200 MHz`. The baseline on that rail differed by
+`15.27 nA`. The Gear repeat used `reltol=1e-5`; at `1e-6` it did not converge. Both differences exceed the assumed `10 nA` readout resolution.
 Solver sensitivity at other corners remains open.
 The `supply` manifest notes carry this statement into each record. Each record
 also reports `below_res_*`, which is 1 where a shift's magnitude is at or below
@@ -104,28 +107,33 @@ One local debug corner (`tt`, `27 °C`, `3.3 V`), for orientation only:
 |---|---|---|---|
 | Smallest injected tone at the gate (mV) | 1.5 | 2.7 | 4.3 |
 | Bus current shift for that tone (nA) | 1.7 | 5.5 | 14 |
-| Calibrator level at the gate (V) | 0.96 | 0.87 | 0.67 |
-| Calibrator bus current shift (µA) | 103 | 172 | 212 |
+| Calibrator level at the gate (mV) | 68 | 61 | 47 |
+| Calibrator bus current shift (µA) | 1.15 | 1.83 | 2.04 |
+| `cal_ratio`, two largest tones | 0.988, 0.996 | 0.992, 1.018 | 0.999, 1.065 |
 
 The detector's baseline current is `31.6 µA`.
 
 The `supply` bench averages the difference between switching and static bus
 currents from 20 to 60 ns. Each cell gives the signed shift in nA with the
 committed 5 ps trapezoidal setting (`reltol=1e-4`) followed by the 2 ps Gear
-repeat (`reltol=1e-6`).
+repeat (`reltol=1e-5`).
 
 | Victim and return | 100 MHz | 200 MHz | 500 MHz |
 |---|---:|---:|---:|
-| Baseline, shared | +18.15 / +20.00 | +45.79 / +44.79 | +287.07 / +300.63 |
-| Baseline, separated | −3.91 / −3.70 | −7.78 / −7.50 | −15.36 / −14.53 |
-| As-built isolated, shared | −8.06 / −6.66 | −6.65 / −8.18 | +116.00 / +128.58 |
-| As-built isolated, separated | −3.09 / −2.88 | −5.95 / −5.52 | −6.10 / −5.36 |
+| Baseline, shared | +55.59 / +55.08 | +81.35 / +66.08 | +318.44 / +304.32 |
+| Baseline, separated | +32.07 / +31.72 | +28.29 / +28.11 | +21.02 / +18.84 |
+| Isolated, shared | +29.73 / +28.70 | +29.61 / +13.65 | +148.91 / +134.48 |
+| Isolated, separated | +32.95 / +32.71 | +30.10 / +30.22 | +30.15 / +28.49 |
 
-At 500 MHz the separated baseline exceeds the assumed 10 nA readout
-resolution in magnitude under both solvers. All twelve loaded outputs passed the swing check
-(1.08–1.12 times the applied supply peak-to-peak, including ringing).
-The committed deck took 40.1 s of local engine time against the 70 s fleet-unit
-budget at this corner.
+All twelve shifts exceed the assumed 10 nA readout resolution under both
+solvers, and are larger than the bus current shift for the smallest injected
+tones above. Each victim's calibrator drive is its own aggressor's output, as
+on die, so the shifts include the divider's current. With the drive held static
+low instead, every trapezoidal shift was 35–38 nA lower. All twelve loaded
+outputs passed the swing check (1.07–1.12 times the applied supply
+peak-to-peak, including ringing). Local engine time on a loaded shared host was
+above the 70 s fleet-unit budget, for this deck and the previous one; whether it
+fits a fleet unit is unconfirmed.
 
 ## Calibration qualification
 
@@ -135,8 +143,16 @@ the bias, for every transfer tone (`gain_<f>_<k>`) and for the calibrator
 require the ratio within `10 %` (an assumed band) for the two largest tones at
 each frequency; where that fails the detector gain is **unresolved**.
 
-The calibrator puts `0.7–1 V` on the detector gate, far above the transfer
-sweep. At `100 MHz` (`tt`, `27 °C`, `3.3 V`) review measured `1.535 mA/V²` for a
-`5 mV` tone against `0.748 mA/V²` for the calibrator. The six checked
-nominal ratios were 0.488–0.575, all below 0.9. Sizing the injection down
-belongs with the `rf_sub` cell.
+A point that fails a ratio check fails the record, and the record then supports
+no detector gain claim.
+
+The calibrator drive is divided before the `cal_en` switch so that its level at
+the gate is 47–68 mV at the nominal corner. At 200 and 500 MHz that is inside
+the transfer sweep; at 100 MHz it is above the largest tone (50 mV). Without
+the divider it was 0.67–0.96 V and the six checked ratios were 0.488–0.575. The
+nominal ratios are now 0.988–1.065 and the point passes; the other corners are
+open. The divider draws current from the drive whenever the drive is high,
+about 0.17 mA at 3.3 V by its nominal 20 kΩ, whatever `cal_en` is, and returns
+it into the victim return. On die that drive is the aggressor's own output, so
+the current is synchronous with the measurement; `supply` includes it. The
+`rf_sub` cell has to carry the divider or replace it with one that draws less.

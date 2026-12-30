@@ -89,16 +89,33 @@ Vcar_tstart tstart 0 {%(settle)sn}
 """ % {"settle": T_SETTLE_NS}
 
 #: Calibrator, square-law detector and select switch, the same in both victims.
+#: The calibrator's drive is divided 1:20 before the pass switch, so that the
+#: level at the detector gate lies inside the transfer sweep. Both resistors are
+#: 2 um wide ppolyf_u_1k (nominally 1 kohm per 2 um of length). The divider
+#: draws current from `adrv` whenever `adrv` is high, whatever `cal_en` is, and
+#: returns it into `victim_return`. `supply` therefore drives each victim's
+#: `adrv` from its own aggressor buffer.
+CAL_R_TOP_UM = 38
+CAL_R_BOT_UM = 2
+#: Carried into both records: the divider is not in any layout.
+CAL_DIVIDER_NOT_DRAWN = (
+    f"The {CAL_R_TOP_UM}:{CAL_R_BOT_UM} calibrator divider is in the bench circuit only. "
+    "layout/rf_char_mvp/rf_tl_sub.py does not draw it; the rf_sub cell under "
+    "layout/rf_passives/ still has to."
+)
+
 READOUT = """\
+Xrtop adrv cdiv victim_return ppolyf_u_1k r_length=%(top)du r_width=2u
+Xrbot cdiv victim_return victim_return ppolyf_u_1k r_length=%(bot)du r_width=2u
 Xrvb vc vbias victim_return ppolyf_u_1k r_length=8u r_width=2u
 Xccal vc cmid cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Xmcal0 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
-Xmcal1 cmid cal_en adrv victim_return nfet_03v3 w=2u l=0.28u
+Xmcal0 cmid cal_en cdiv victim_return nfet_03v3 w=2u l=0.28u
+Xmcal1 cmid cal_en cdiv victim_return nfet_03v3 w=2u l=0.28u
 Xmdet0 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
 Xmdet1 mid vc victim_return victim_return nfet_03v3 w=4u l=0.28u
 Xmsel0 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
 Xmsel1 bus psel mid victim_return nfet_03v3 w=4u l=0.28u
-"""
+""" % {"top": CAL_R_TOP_UM, "bot": CAL_R_BOT_UM}
 
 VICTIM = (
     """\
@@ -235,7 +252,7 @@ def supply_netlist() -> tuple[str, list[str]]:
                             f"Rvw_{tag} lw_{tag} {vwell} {{r_rail}}",
                             f"Xcvw_{tag} {vwell} {victim_return} cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
                         ]
-                lines += copy_cards(tag, "low", "caloff", victim_return, vwell)
+                lines += copy_cards(tag, f"adrv_{tag}", "caloff", victim_return, vwell)
     return "\n".join(lines) + "\n", tags
 
 
@@ -332,8 +349,9 @@ def detector_manifest(tags: list[str]) -> dict:
         "by at least ten times the assumed 10 nA difference resolution, the "
         "disabled calibrator moves it by less than that resolution, and the "
         "calibrator's gain per mean-square gate volt is within 10 % of the gain of "
-        "the two largest transfer tones at the same frequency. Where that last "
-        "condition fails the detector gain is unresolved. Simulation of "
+        "the two largest transfer tones at the same frequency. A point that fails any "
+        "of these fails the record; one that fails the gain condition leaves the "
+        "detector gain unresolved and bars a qualified gain claim. Simulation of "
         "measurability only; no substrate-transfer, silicon or PDK-accuracy claim."
     )
     m["evidence"]["question"] = (
@@ -346,9 +364,11 @@ def detector_manifest(tags: list[str]) -> dict:
     )
     m["evidence"]["notes"] = [
         "di_<f>_<k> is the bus current with tone k minus the aggressor-off copy; amp_<f>_<k> is the tone's measured peak amplitude at the victim gate.",
-        "gain_<f>_<k> and cal_gain_<f> are bus current shift per mean-square gate voltage about the bias (A/V^2); cal_ratio_<f>_<k> is calibrator over transfer. The calibrator recovers the gain only for tones whose ratio is within 10 % of 1; if the checked ratios fail, the gain is unresolved.",
+        "gain_<f>_<k> and cal_gain_<f> are bus current shift per mean-square gate voltage about the bias (A/V^2); cal_ratio_<f>_<k> is calibrator over transfer. The calibrator recovers the gain only for tones whose ratio is within 10 % of 1. A point whose checked ratios do not is a fail, its detector gain is unresolved, and the record supports no gain claim.",
         "cal_amp_<f> is the calibrator's level at the victim gate with cal_en high; cal_off_di_<f> is its feedthrough with cal_en low.",
-        "The calibration copies are driven by an ideal 3.3 V square wave; the decoder and buffer chain ahead of it are not modelled.",
+        f"The calibration copies are driven by an ideal V_DD square wave through a {CAL_R_TOP_UM}:{CAL_R_BOT_UM} (length ratio) poly resistor divider and the cal_en pass switch; the decoder and buffer chain ahead of it, and the divider's load on that chain, are not modelled.",
+        CAL_DIVIDER_NOT_DRAWN,
+        "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would. The margin at other PVT points is open.",
         "No post-layout parasitics: the rf_sub cell is not drawn yet.",
     ]
     return m
@@ -392,7 +412,7 @@ def supply_manifest(tags: list[str]) -> dict:
     m["description"] = (
         "RF-SUB: DC shift of the victim detector from the aggressor's supply/return "
         "current alone (no substrate path), shared and separated returns, baseline "
-        "and as-built isolated victims."
+        "and isolated victims with the as-built well ties."
     )
     m["claim"] = (
         "The DC detector shift caused by supply/return coupling alone, for the "
@@ -405,8 +425,10 @@ def supply_manifest(tags: list[str]) -> dict:
         "The current difference has no minimum; below_res_* = 1 marks a shift that "
         "the assumed readout resolution does not resolve. Solver sensitivity of the "
         "shifts is stated in the notes. "
-        "The as-built victim ties its LVPWELL to the return and its deep n-well to decoupled V_DD. Qualification "
+        "The isolated victim keeps the as-built well ties: LVPWELL to the return, deep n-well to decoupled V_DD. Qualification "
         "of the ratified RF-SUB well bias remains open under proposed DR-0004. "
+        "Each victim carries the calibrator divider, which the layout does not have, "
+        "on its own aggressor's drive with cal_en low. "
         "Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
     )
     m["evidence"]["question"] = (
@@ -423,7 +445,7 @@ def supply_manifest(tags: list[str]) -> dict:
     )
     m["evidence"]["notes"] = [
         "sup_di_<route>_<f> is detector current with the aggressor buffer switching minus static, with no substrate path (shr: shared return, sep: separated returns sharing a bond).",
-        "sup_di_<route>_iso_<f> is the shift for the as-built isolated victim. well_amp_<route>_<f> is half the peak-to-peak ripple on its deep n-well bias (shr: the aggressor's rail, sep: its own feed).",
+        "sup_di_<route>_iso_<f> is the shift for the isolated victim with the as-built well ties. well_amp_<route>_<f> is half the peak-to-peak ripple on its deep n-well bias (shr: the aggressor's rail, sep: its own feed).",
         "contact_min_v_<route>[_iso]_<f> is the minimum driven contact voltage relative to the aggressor's local return. The inclusive 1 µV floor excludes zero bias.",
         f"drive_swing_frac_<route>[_iso]_<f> is the loaded buffer output swing (peak-to-peak relative to its local return) divided by the applied V_DD. The {MIN_DRIVE_SWING_FRAC:g} minimum is a bench assumption.",
         f"victim_i_<on|off>_<route>[_iso]_<f> is the average bus current of the selected victim with the aggressor switching or static. The {MIN_VICTIM_CURRENT_A * 1e6:g} µA floor on each bus is a bench assumption for an active readout.",
@@ -434,6 +456,8 @@ def supply_manifest(tags: list[str]) -> dict:
             "omitted. The shifts apply only to this buffer, load and rail network."
         ),
         "The rail values are assumptions; a different package or PDN changes the result.",
+        "Each victim's calibrator drive is its own aggressor buffer output, as on die, with cal_en low. sup_di therefore includes the effect of the clock-synchronous current the calibrator divider draws from that output and returns into the victim return; it is not separated from the rest of the supply/return coupling.",
+        CAL_DIVIDER_NOT_DRAWN,
         (
             f"below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed "
             f"{I_RES_A * 1e9:g} nA readout resolution and 0 above it. 0 does not mean the simulated "
@@ -441,10 +465,10 @@ def supply_manifest(tags: list[str]) -> dict:
         ),
         (
             "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting "
-            "(reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-6) differed by up to 13.56 nA in "
-            "sup_di (500 MHz baseline, shared return; 12.58 nA for the isolated victim there), "
-            "more than the readout resolution. Read sup_di and below_res within that spread. "
-            "It was compared at this one corner only; the other corners are open."
+            "(reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-5; 1e-6 did not converge) differed "
+            "by up to 15.96 nA in sup_di (200 MHz isolated victim, shared return; 15.27 nA for "
+            "the baseline there), more than the readout resolution. Read sup_di and below_res "
+            "within that spread. It was compared at this one corner only; the other corners are open."
         ),
     ]
     return m
