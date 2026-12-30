@@ -17,11 +17,11 @@ BUILD = ROOT / "layout/rf_passives/build"
 def kelvin(blocks, cell):
     """Apply 100 µA between the two force ports of each line and its short."""
     netlist = [line for block in blocks.values() for line in block]
-    # The idle heads leave nodes with no DC path. Without the shunt the
-    # operating point falls through to ngspice's transient-op fallback, which
-    # returned up to 2.5% more current than was forced at sf, 27 C, 3.30 V.
-    # 1 TOhm draws under 4 pA against the 100 uA force.
-    netlist.append(".option rshunt=1e12")
+    # The idle heads leave nodes with no DC path. Where the operating point
+    # fell through to ngspice's transient-op fallback, up to 2.5% more current
+    # came back than was forced. 1 GOhm (about 2 nA per node) avoids it; the
+    # current-return error it adds is near 0.01%, against a 1% limit.
+    netlist.append(".option rshunt=1e9")
     netlist.append("Vdd vdd 0 {vdd_val}")
     nets = {"vss": "0", "vdd": "vdd", "phi1": "vdd", "phi2": "0"}
     measure, checks = {}, {}
