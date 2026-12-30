@@ -27,7 +27,7 @@ BENCH_DIR = SIM / "benches" / "rf_sub"
 if str(SIM) not in sys.path:
     sys.path.insert(0, str(SIM))
 
-from benches.rf_sub import bench, render  # noqa: E402
+from benches.rf_sub import bench, pvt, render  # noqa: E402
 from harness import cli, runner, testbench, toolchain  # noqa: E402
 from harness.corners import (  # noqa: E402
     CORNERS,
@@ -764,3 +764,57 @@ def test_current_set_bias_keeps_cold_slow_calibration_in_band(
         if line.startswith("FAIL:")
     ]
     assert failed == (["cal_ratio_500_4"] if fixed_bias else [])
+
+
+@pytest.mark.parametrize("experiment", ("bias", "held_gain"))
+def test_slow_standalone_benches_are_submitted_in_slices(
+    experiment: str, monkeypatch, capsys
+) -> None:
+    """A slice is one process and temperature, and fits the fleet job ceiling."""
+    assert 3 * bench.SLICED_TIMEOUT_S[experiment] + 120 <= 3600
+
+    def unexpected_plan(*_):
+        pytest.fail("a sliced bench without --slice must stop before planning")
+
+    monkeypatch.setattr(bench, "plan", unexpected_plan)
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["submit", experiment])
+    assert exc.value.code == 2
+    assert "require --slice" in capsys.readouterr().err
+
+
+def test_a_single_supply_slice_is_only_for_bias_and_fits_the_job_ceiling(
+    monkeypatch, capsys
+) -> None:
+    assert bench.BIAS_POINT_TIMEOUT_S + 120 <= 3600
+    units = [
+        SimpleNamespace(
+            point=SimpleNamespace(
+                corner=SimpleNamespace(name="ss"), temp_c=-40.0, vdd=2.97
+            )
+        )
+    ]
+    monkeypatch.setattr(bench, "plan", lambda *_: (None, None, units))
+    assert bench.main(["submit", "held_gain", "--slice", "ss:-40:2.97"]) == 2
+    assert "only a bias slice may name one supply" in capsys.readouterr().err
+
+
+def test_standalone_pvt_tables_rebuild_from_the_recorded_logs() -> None:
+    directory = BENCH_DIR / "pvt" / "20261230-fcb6db6"
+    records = json.loads((directory / "inputs.json").read_text())
+    digests = json.loads((directory / "log-sha256.json").read_text())
+    tables = pvt.tabulate(records, digests)
+    for name, rows in tables.items():
+        with (directory / f"{name}.csv").open(newline="") as handle:
+            assert list(csv.DictReader(handle)) == rows
+    assert len(tables["held_gain"]) == 45 * len(pvt.ARMS)
+    assert len(tables["bias"]) == 45 * len(pvt.TAGS)
+    failed = [row for row in tables["held_gain"] if row["failed_checks"]]
+    assert failed and all("_-40c_" in row["point"] for row in failed)
+
+
+def test_standalone_pvt_tables_refuse_an_unpinned_log() -> None:
+    directory = BENCH_DIR / "pvt" / "20261230-fcb6db6"
+    records = json.loads((directory / "inputs.json").read_text())
+    with pytest.raises(ValueError, match="SHA-256"):
+        pvt.tabulate(records, {})

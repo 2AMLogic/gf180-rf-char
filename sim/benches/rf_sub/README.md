@@ -184,7 +184,9 @@ These probes are not evidence records.
 
 ## Standalone detector bias and gain
 
-The local records below use ngspice 47 and the pinned PDK at **tt, 27 °C, 3.30 V**.
+The delivered bank has since run the full
+[PVT matrix](#standalone-pvt-matrix), where the held-bias gain check fails at
+−40 °C. The local records below use ngspice 47 and the pinned PDK at **tt, 27 °C, 3.30 V**.
 Both fixtures include all eight shared-pin loads, the implemented 38:2
 calibrator dividers, the selection network and the dummy branch. Both isolated
 well ties go to local VDD. Models for the 10 × 10 µm contacts and surrounding
@@ -258,10 +260,7 @@ largest change in a bus-current shift was 7.43 nA. Numerical sensitivity
 therefore exceeds the small ratio change between the two impedances.
 [Refined deck, log and simulator report](held_gain/solver-check/20261230-182241-f18d0a6/)
 
-The full standalone grid, including the earlier replica's limiting
-`fs`, −40 °C, 2.97 V point, is pending. Submission of the 45-point DC
-grid and the three-supply `fs:-40` gain slice returned no fleet receipt
-because the submit host lacked the `batch-runner-submit` profile. Isolated
+Isolated
 RF gain, supply/return coupling from the free-running oscillator, buffer,
 divider and selection path, and spacing- or guard-dependent substrate
 attenuation remain unresolved.
@@ -275,12 +274,83 @@ python3 "$src/bias.py"
 python3 "$src/held_gain.py"
 python3 "$src/bench.py" run-local bias --point tt:27:3.30       # exits 1 on the four isolated checks
 python3 "$src/bench.py" run-local held_gain --point tt:27:3.30
-python3 "$src/bench.py" submit bias
+export GF180_PDK_PATH=<the pinned gf180mcuD directory>   # sim/toolchain.json
+python3 "$src/bench.py" submit bias --slice ss:-40
+python3 "$src/bench.py" submit bias --slice ss:-40:2.97   # one supply, longer unit limit
 python3 "$src/bench.py" submit held_gain --slice fs:-40
 ```
 
-Use the same slice for `status`, `attach` and `record`. Each gain slice
-covers the three supplies at one process and temperature.
+Use the same slice for `status`, `attach` and `record`. A `PROCESS:TEMP`
+slice covers the three supplies. Set the pinned PDK before `submit`: the deck
+names the submit host's PDK revision, and `record` refuses another one.
+
+## Standalone PVT matrix
+
+Both standalone benches ran on the batch fleet over tt/ff/ss/fs/sf,
+−40/27/125 °C and 2.97/3.30/3.63 V with the pinned PDK and ngspice 47, on the
+same fixtures as the nominal records above.
+[Held gain per point](pvt/20261230-fcb6db6/held_gain.csv) ·
+[Bias per point](pvt/20261230-fcb6db6/bias.csv) ·
+[Record list](pvt/20261230-fcb6db6/inputs.json) ·
+[Log digests](pvt/20261230-fcb6db6/log-sha256.json). Rebuild the tables with
+`python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/20261230-fcb6db6`.
+
+### Held-bias gain: **fail** at −40 °C
+
+The B50 detector does **not** support a qualified gain claim over the matrix.
+All failures are the largest 500 MHz tone, with a calibrator-to-transfer ratio
+above 1.1, at −40 °C. They occur at 11 of the 15 cold points, with both bias
+source impedances. All other ratio checks pass, and all six ratios pass at the
+30 points at 27 and 125 °C.
+
+| Ratios, both bias arms | −40 °C | 27 and 125 °C |
+|---|---:|---:|
+| 100 MHz | 0.988–1.009 | 0.994–1.016 |
+| 200 MHz | 0.988–1.046 | 0.991–1.029 |
+| 500 MHz | 0.998–**1.110** | 0.999–1.076 |
+
+The limiting point is `fs`, −40 °C, 2.97 V with the 50 Ω source: 1.10991, a
+margin of −0.0099. The smallest margin at 27 or 125 °C is 0.024
+(`fs`, 27 °C, 2.97 V). This limiting point also set the margin of the
+schematic replica, which passed there at 1.09951. The two circuits differ in
+their loading, drive path and bias method, and no experiment here separates
+those contributions.
+
+The limiting point was repeated with a 5 ps maximum step, `reltol=2e-6` and
+40 ns of settling before each 20 ns window. The 50 Ω ratio moved from 1.10991
+to 1.10976, the largest change in any checked ratio was 0.0056, and no ratio
+or 10 nA resolution verdict changed.
+[Deck, manifest and compressed log](held_gain/solver-check/20261230-200740-fcb6db6/)
+
+The two bias arms differ by at most 0.0010 in any checked ratio. Their parked
+currents agree within 0.34 nA and stay within 0.6 µA of 30 µA.
+
+| Injected tone, 50 Ω arm | 100 MHz, gate (mV) | 200 MHz, gate (mV) | 500 MHz, gate (mV) | Points at or below 10 nA (100 / 200 / 500 MHz) |
+|---|---:|---:|---:|---|
+| Smallest | 1.15–1.89 | 2.15–3.18 | 3.93–4.58 | 45 / 45 / 9 |
+| Second | 3.83–6.31 | 7.17–10.60 | 13.09–15.28 | 3 / 0 / 0 |
+
+The calibrator reaches 33–75 mV at the gate across frequency and PVT.
+
+### Bias trim
+
+Every completed point **fails** because no isolated detector can
+reach 30 µA with its pocket on VDD (DR-0004 is still proposed). Each isolated
+branch draws 1.07–2.34 mA at code 0. All four baseline detectors reach the
+target at all 44 completed points, holding 29.47–30.60 µA. The held code spans 97–282 of
+1023, so one setting does not serve every die and temperature: the tester has
+to search at each. The tester must also sink 1.09–3.14 mA from the pin,
+which the isolated pockets feed. The search uses the aggressor-off bus current
+alone and assumes an ideal, accurate source.
+
+Three cold points (`ss` at 2.97 and 3.63 V, `sf` at 2.97 V) did not finish
+within the 1100 s unit limit of their slice, and those slice records are
+`error`. Each was resubmitted alone with a 3400 s limit. The two `ss` points
+completed and come from those records. **`sf`, −40 °C, 2.97 V has no DC bias
+result**: it timed out again (job `klt-sim-fe068b4a10f9`,
+[report](pvt/20261230-fcb6db6/unfinished-sf_-40c_2.97v.report.json.gz)) and is
+listed as unfinished. Its held-gain point
+completed, using the trim sweep inside that fixture.
 
 ## Solver settings
 
