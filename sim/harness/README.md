@@ -212,8 +212,10 @@ This repo's one PDK-specific edit and its block-specific pieces:
   (`--submit-only --wait-for-capacity 600`), polled, attached, and turned
   back into `PointResult`s, so the record is `report.build_record`'s either
   way, with the batch job id and the worker PDK stamp under `evidence.fleet`.
-  One unit runs on the local `ngspice` through `klt sim`; several go to the
-  fleet. `--point CORNER,TEMP,VDD` (`--no-write` only) is that probe.
+  A recorded slice goes to the fleet even when it contains just one unit.
+  A single-unit `--no-write` probe runs on the local `ngspice` through
+  `klt sim`. Use `--point CORNER,TEMP,VDD` with `--no-write` to select a
+  probe point.
 - **A pending fleet job is bound to what it shipped.** The request names
   decks and staged inputs by path only, so `fleet-pending.json` — left in
   the reserved bundle when the job outlives `--fleet-wait-s` — also keeps

@@ -708,14 +708,19 @@ class _FakeFleet:
             return {"schema_version": 1, "status": "submitted", "job_id": self.job_id}
         if "--job-status" in flags:
             return {"status": "valid", "job": {"state": self.state}}
-        assert "--attach" in flags, args
-        self.attached += 1
+        local = flags[flags.index("--backend") + 1] == "local"
+        if not local:
+            assert "--attach" in flags, args
+            self.attached += 1
         outdir = Path(flags[flags.index("-o") + 1])
         report_path = Path(flags[flags.index("--report-out") + 1])
         template = json.loads((_REAL_RUN / "klt-sim-report.json").read_text())
         units = []
         for entry in request["decks"]:
-            shipped = self.shipped[entry["id"]]
+            shipped = (
+                (request_path.parent / entry["deck"]).read_bytes()
+                if local else self.shipped[entry["id"]]
+            )
             ran = shipped if self.ran is None else self.ran(entry["id"], shipped)
             (outdir / entry["id"]).mkdir(parents=True, exist_ok=True)
             (outdir / entry["id"] / "stdout.bin").write_bytes(
@@ -740,6 +745,9 @@ class _FakeFleet:
             "units": units,
             "environment": {**template["environment"], "remote": remote},
         }
+        if local:
+            report["backend"] = "local"
+            del report["environment"]["remote"]
         if self.dead:
             report.update(status="error", passed=0, errored=len(units))
             for unit in units:
@@ -759,6 +767,54 @@ class _FakeFleet:
         return report
 
 
+@pytest.fixture
+def one_point_slice(tmp_path, monkeypatch):
+    shutil.copytree(RF_INFRA / "bus_leakage" / "testbench", tmp_path / "testbench")
+    monkeypatch.setattr(cli_mod, "_resolve_pdk", _pdk)
+    monkeypatch.setattr(cli_mod, "_toolchain_preflight", lambda *_: ("ngspice-47", {}))
+    return [
+        "run", str(tmp_path), "--backend", "klt", "--corners", "tt", "--temps=27", "--supplies=3.3",
+    ]
+
+
+def test_recorded_one_point_slice_writes_batch_evidence(one_point_slice, tmp_path, monkeypatch):
+    unit_id = "tt_27c_3.30v"
+    fleet = _FakeFleet(logs={unit_id: (_REAL_RUN / f"{unit_id}.log").read_text()})
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+
+    args = [*one_point_slice, "--subset-reason", "retry", "--unit-timeout", "3480"]
+    assert cli_mod.main(args) == 0
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    markdown = record.read_text()
+    assert "1 of 1 requested points completed" in markdown
+    assert "Justification: retry" in markdown
+    assert f"batch job(s) {fleet.job_id}, worker PDK stamp" in markdown
+    bundle = tmp_path / report_mod.EVIDENCE_DIR / record.stem
+    assert (bundle / f"{unit_id}.spice").read_bytes() == fleet.shipped[unit_id]
+    assert not (bundle / report_mod.INCOMPLETE_MARKER).exists()
+    assert not (bundle / cli_mod.FLEET_PENDING).exists()
+
+
+def test_disposable_one_point_slice_runs_locally(one_point_slice, tmp_path, monkeypatch):
+    unit_id = "tt_27c_3.30v"
+    fleet = _FakeFleet(logs={unit_id: (_REAL_RUN / f"{unit_id}.log").read_text()})
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+
+    assert cli_mod.main([*one_point_slice, "--no-write", "--unit-timeout", "3600"]) == 0
+    [report] = (tmp_path / "_build").glob("fleet-*/report.json")
+    assert json.loads(report.read_text())["backend"] == "local"
+    assert not fleet.shipped
+    assert not (tmp_path / report_mod.EVIDENCE_DIR).exists()
+    assert not (tmp_path / report_mod.RECORDS_DIR).exists()
+
+
+def test_recorded_one_point_slice_enforces_job_ceiling(one_point_slice, monkeypatch, capsys):
+    monkeypatch.setattr(fleet_mod, "_klt", lambda *a, **kw: pytest.fail("job launched"))
+    args = [*one_point_slice, "--subset-reason", "retry", "--unit-timeout", "3481"]
+    assert cli_mod.main(args) == 2
+    assert "whole-job ceiling" in capsys.readouterr().err
+
+
 def _args(*extra: str) -> argparse.Namespace:
     return cli_mod.build_parser().parse_args(
         ["run", "x", "--backend", "klt", "--unit-timeout", "30", "--fleet-wait-s", "1", *extra]
@@ -766,8 +822,7 @@ def _args(*extra: str) -> argparse.Namespace:
 
 
 def _units() -> list[fleet_mod.Unit]:
-    """Two plain units and a seeded one (a wrapper plus its staged circuit);
-    a one-unit grid runs locally and is never pending."""
+    """Two plain units and a seeded one (a wrapper plus its staged circuit)."""
     tt, ff = (corners_mod.CORNERS[name] for name in ("tt", "ff"))
     plain = [corners_mod.PvtPoint(corner, 27.0, 3.3) for corner in (tt, ff)]
     units = [

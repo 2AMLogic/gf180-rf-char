@@ -54,8 +54,8 @@ Where ``run`` executes (``--backend``, gf180-rf-char issue #8):
               (``--submit-only --wait-for-capacity 600``), polled, attached,
               and turned back into the per-point results a local run
               produces, so the record is ``report.build_record``'s either
-              way. One unit runs on the local ngspice through ``klt sim``;
-              several go to the fleet. The record carries the batch job id
+              way. Only a single-unit ``--no-write`` probe runs on the local
+              ngspice through ``klt sim``. The record carries the batch job id
               and the worker PDK stamp under ``evidence.fleet``. If the job
               is not done within ``--fleet-wait-s`` nothing is recorded, the
               reserved bundle keeps ``fleet-pending.json``, and
@@ -488,13 +488,15 @@ def _fleet_run(
     submission (``fleet.reattach``); anything else exits 2 with the bundle
     still pending and the job still available.
     """
-    if len(units) > 1:
+    # Even a one-unit record needs the batch worker's provenance.
+    local_probe = record_id is None and len(units) == 1
+    if not local_probe:
         bound = args.unit_timeout * len(units) + FLEET_JOB_OVERHEAD_S
         if bound > FLEET_MAX_JOB_SECONDS:
             print(
-                f"error: {len(units)} units at --unit-timeout {args.unit_timeout:g} s bound the "
-                f"batch job at {bound:g} s, above the fleet's {FLEET_MAX_JOB_SECONDS:g} s "
-                f"whole-job ceiling, where every unit is lost. Pass --unit-timeout at most "
+                f"error: the batch job bound is {bound:g} s ({len(units)} × "
+                f"{args.unit_timeout:g} s + {FLEET_JOB_OVERHEAD_S:g} s overhead), above the "
+                f"fleet's {FLEET_MAX_JOB_SECONDS:g} s whole-job ceiling. Pass --unit-timeout at most "
                 f"{(FLEET_MAX_JOB_SECONDS - FLEET_JOB_OVERHEAD_S) / len(units):.3g}.",
                 file=sys.stderr,
             )
@@ -534,7 +536,7 @@ def _fleet_run(
             print("Nothing was recorded; the job can be attached again: the pending bundle "
                   f"stays marked at {pending['bundle']}.", file=sys.stderr)
             return 2
-    elif len(units) == 1:
+    elif local_probe:
         run = fleet_mod.run_local(run, pdk)
         job_id = ""
     else:
@@ -1111,8 +1113,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--backend", choices=("auto", "local", "klt"), default="auto",
                        help="where the grid runs: auto follows $KLT_SIM_BACKEND (batch -> klt); "
                             "local is one ngspice -b per point (one point only on a batch host); "
-                            "klt ships the composed decks through `klt sim` (one unit locally, "
-                            "several on the batch fleet) and records the fleet identity")
+                            "klt uses the batch fleet for recorded runs and multi-unit grids. "
+                            "A single-unit --no-write probe runs locally through `klt sim`")
     p_run.add_argument("--unit-timeout", type=_float_positive,
                        help=f"per-point engine timeout in seconds (local default {LOCAL_TIMEOUT_S:g}, "
                             f"klt default {fleet_mod.DEFAULT_TIMEOUT_S:g}); the batch job "
