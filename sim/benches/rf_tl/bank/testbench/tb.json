@@ -1,0 +1,77 @@
+{
+  "name": "rf_tl_bank",
+  "description": "Read the farthest line head and its adjacent blank through the published bank pins with the drawn supply-rail resistance and the other ten heads idle. The far head carries a 200 fF control capacitor.",
+  "claim": "At the far end of the supply rails the CBCM and ring readouts meet the same limits as the single head.",
+  "netlist": "bank.spice",
+  "netlist_provenance": "schematic (rf_tl.spice, matched by LVS) with rm3 supply rails between heads",
+  "options": [
+    "method=gear",
+    "reltol=1e-3"
+  ],
+  "analyses": [
+    "tran 50p 880n",
+    "meas tran qdut integ i(vdut) from=265n to=585n",
+    "meas tran qref integ i(vref) from=265n to=585n",
+    "meas tran high find v(tap_d) at=460n",
+    "meas tran low find v(tap_d) at=540n",
+    "meas tran pg_min min v(xbank.xhead_m4_s_3mm.xcb.pg) from=630n to=880n",
+    "meas tran ng_max max v(xbank.xhead_m4_s_3mm.xcb.ng) from=630n to=880n",
+    "let mid = v(vdd)[length(v(vdd))-1]/2",
+    "meas tran tring trig v(tap_d) val=$&mid rise=1 td=630n targ v(tap_d) val=$&mid rise=33 td=630n",
+    "meas tran tcount trig v(count_d) val=$&mid rise=1 td=630n targ v(count_d) val=$&mid rise=2 td=630n",
+    "meas tran tcountref trig v(count_r) val=$&mid rise=1 td=630n targ v(count_r) val=$&mid rise=2 td=630n",
+    "meas tran tref trig v(tap_r) val=$&mid rise=1 td=630n targ v(tap_r) val=$&mid rise=33 td=630n"
+  ],
+  "measure": {
+    "control_ff": "(qref - qdut)/(2*v(vdd)[length(v(vdd))-1])*1e15",
+    "charged_frac": "high/v(vdd)[length(v(vdd))-1]",
+    "discharged_frac": "low/v(vdd)[length(v(vdd))-1]",
+    "ring_pg_min_frac": "pg_min/v(vdd)[length(v(vdd))-1]",
+    "ring_ng_max_frac": "ng_max/v(vdd)[length(v(vdd))-1]",
+    "divide_ratio": "32*tcount/tring",
+    "blank_divide_ratio": "32*tcountref/tref",
+    "loaded_hz": "32/tring",
+    "blank_hz": "32/tref",
+    "control_delay_s": "(tring - tref)/64"
+  },
+  "checks": {
+    "control_ff": {
+      "min": 190,
+      "max": 210
+    },
+    "charged_frac": {
+      "min": 0.95
+    },
+    "discharged_frac": {
+      "max": 0.05
+    },
+    "ring_pg_min_frac": {
+      "min": 0.95
+    },
+    "ring_ng_max_frac": {
+      "max": 0.05
+    },
+    "divide_ratio": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "blank_divide_ratio": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "control_delay_s": {
+      "min": 1e-12
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-TL",
+    "claim_scope": "measurability",
+    "question": "Do the far head and its blank stay readable through the shared supply rails with the other heads idle?",
+    "on_die_reference": "The adjacent line-omitted head in the same bank.",
+    "notes": [
+      "Head internals keep ideal rails. The segments between heads use the PDK rm3 model over the full placement pitch.",
+      "The far line head and its blank are selected together, so the rails carry more current than in one-head operation. The 200 fF load and 10 fF digital-output loads are test fixtures.",
+      "CBCM integrates two full 6.25 MHz periods."
+    ]
+  }
+}

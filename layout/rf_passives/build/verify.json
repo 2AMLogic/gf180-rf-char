@@ -3,7 +3,7 @@
     "rf_cap": "e354ed7ff0516532f05faeeb496c7d862336b46df4b10e96ab58223903def1f8",
     "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
     "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06",
-    "rf_tl": "b7feec5e4169291dafa593bb6f487720ae5238c5eab1bd859b2ac9e24bb617d2"
+    "rf_tl": "427a15187baf07ca03755f1cdd773d79ca1e5a064d59a280194d33f89fb70742"
   },
   "deterministic": true,
   "cob": {
@@ -238,14 +238,14 @@
       "error_count": 0,
       "counts": {
         "nets": {
-          "layout": 924,
-          "reference": 924,
-          "matched": 924
+          "layout": 936,
+          "reference": 936,
+          "matched": 936
         },
         "devices": {
-          "layout": 1568,
-          "reference": 1568,
-          "matched": 1568
+          "layout": 1592,
+          "reference": 1592,
+          "matched": 1592
         },
         "pins": {
           "layout": 96,
@@ -255,12 +255,12 @@
       },
       "per_class": {
         "NFET": {
-          "layout": 804,
-          "reference": 804
+          "layout": 816,
+          "reference": 816
         },
         "PFET": {
-          "layout": 732,
-          "reference": 732
+          "layout": 744,
+          "reference": 744
         },
         "RM3": {
           "layout": 24,

@@ -13,7 +13,7 @@ Xnand n20 en n0 vdd vss k1_ro21_3v3_hiz_nand2
 Xpullup load_tap n0 vdd vdd pfet_03v3 w=4u l=0.28u
 Xpulldown load_tap n0 foot vss nfet_03v3 w=2u l=0.28u
 Xfooter foot en vss vss nfet_03v3 w=2u l=0.28u
-Xinv2 load_tap n2 vdd vss k1_ro21_3v3_hiz_inv
+Xrx load_tap en n2 vdd vss k1_ro21_3v3_hiz_nand2
 Xinv3 n2 n3 vdd vss k1_ro21_3v3_hiz_inv
 Xinv4 n3 n4 vdd vss k1_ro21_3v3_hiz_inv
 Xinv5 n4 n5 vdd vss k1_ro21_3v3_hiz_inv

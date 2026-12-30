@@ -200,3 +200,41 @@ def test_rf_tl_extracted_devices_and_faults(verify_report: dict) -> None:
     assert native["fault_controls"] == {
         "force_lead_bypassed": "mismatch", "force_via4_open": "mismatch", "line_open": "mismatch"
     }
+
+
+def test_rf_tl_cut_shield_is_rejected_under_optimized_python(verify_report: dict, tmp_path: Path) -> None:
+    """A shield flank cut from VSS must fail even when ``assert`` is stripped."""
+    script = """
+import json, sys
+from pathlib import Path
+from klayout import db
+sys.path.insert(0, sys.argv[1])
+from layout.rf_passives.verify_tl import check_lines
+
+build, out = Path(sys.argv[2]), Path(sys.argv[3])
+cell = json.loads((build / "manifest.json").read_text())["cells"]["rf_tl"]
+line = cell["lines"]["m5_s_1mm"]
+x = line["first_leg_nm"][0] + line["pitch_nm"] // 2
+y = line["first_leg_nm"][1] - 4_500
+ly = db.Layout()
+ly.read(str(build / "cells/rf_tl.gds"))
+cut = db.Region(db.Box(x - 1_000, y - 1_000, x + 1_000, y + 1_000))
+top, layer = ly.cell("rf_tl"), ly.layer(38, 0)
+before = db.Region(top.begin_shapes_rec(layer))
+if (before & cut).is_empty():
+    raise SystemExit("no Via2 at the flank to cut")
+top.flatten(True)
+top.shapes(layer).clear()
+top.shapes(layer).insert(before - cut)
+(out / "cells").mkdir()
+ly.write(str(out / "cells/rf_tl.gds"))
+check_lines(out, cell)
+"""
+    proc = subprocess.run(
+        [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert proc.returncode != 0
+    assert "shield disconnected from VSS" in proc.stderr, proc.stderr[-2000:]

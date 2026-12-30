@@ -26,6 +26,7 @@ from layout.rf_char_mvp.rf_tl_sub import (
 # Readout pins are on M3. Each translated head taps the same four horizontal buses.
 BUS_Y = {"vdd": -8_000, "vss": -6_000, "phi1": -4_000, "phi2": -2_000}
 LINE_Y = 43_000
+RAIL_W = 800
 
 
 def _readout(layout):
@@ -214,7 +215,7 @@ def build_rf_tl_cell(layout):
 
     p = Pen(layout, cell)
     for bus, y in BUS_Y.items():
-        p.route(L_M3, [hp[bus], (last_origin + hp[bus][0], y)], 800)
+        p.route(L_M3, [hp[bus], (last_origin + hp[bus][0], y)], RAIL_W)
         pin(p, bus, *hp[bus])
     netlist = [*children, f".subckt rf_tl {' '.join(pins)}", *branches, ".ends"]
     # Subckt instances stay hierarchical in both references. Only the PDK
@@ -225,6 +226,7 @@ def build_rf_tl_cell(layout):
         "cell": cell.name,
         "pins_nm": pins,
         "lines": lines,
+        "supply_rail_width_nm": RAIL_W,
         "references": references,
         "metal_fill_keepouts_nm": keepouts,
         "fault_controls": {

@@ -9,6 +9,12 @@ from layout.rf_char_mvp.primitives import METAL_DUMMIES
 from layout.toolchain_pin import run_klt
 
 
+def require(condition, message):
+    """A verification gate that survives ``python -O``, unlike ``assert``."""
+    if not condition:
+        raise ValueError(message)
+
+
 def check_lines(build_dir, cell):
     gds = build_dir / "cells/rf_tl.gds"
     ly = db.Layout()
@@ -24,7 +30,7 @@ def check_lines(build_dir, cell):
     for box in cell["metal_fill_keepouts_nm"]:
         keepouts.insert(db.Box(*box))
     for name, _, dummy in METAL_DUMMIES:
-        assert (region(*dummy) & keepouts).is_empty(), f"{name} dummy fill in a line keepout"
+        require((region(*dummy) & keepouts).is_empty(), f"{name} dummy fill in a line keepout")
     plane = region(36) - region(36, 3)
     probes = []
     results = {}
@@ -33,7 +39,7 @@ def check_lines(build_dir, cell):
         n, pitch = d["legs"], d["pitch_nm"]
         metal = d["metal"]
         body = bodies[metal].interacting(db.Region(db.Box(x - 1, y + 100, x + 1, y + 105)))
-        assert body.count() == 1 and body.area() == 2_000 * d["length_nm"], tag
+        require(body.count() == 1 and body.area() == 2_000 * d["length_nm"], f"{tag}: marked body")
         # A 10 nm slice across the middle of the *drawn metal* includes
         # every leg and, only on the shielded lines, the grounded flanks.
         mid = body.bbox().center().y
@@ -43,15 +49,15 @@ def check_lines(build_dir, cell):
             cx = x + k * pitch
             expected.insert(db.Box(cx - 1_000, mid, cx + 1_000, mid + 10))
         if d["shielded"]:
-            assert (body - plane).is_empty(), f"{tag}: M2 plane missing beneath the line"
+            require((body - plane).is_empty(), f"{tag}: M2 plane missing beneath the line")
             for k in range(n + 1):
                 rx = x + k * pitch - pitch // 2
                 expected.insert(db.Box(rx - 2_000, mid, rx + 2_000, mid + 10))
                 probes.append(f"name={tag}_rail{k},layer={metal},x={rx / 1000},y={mid / 1000}")
             probes.append(f"name={tag}_plane,layer=Metal2,x={x / 1000},y={mid / 1000}")
         else:
-            assert (body & plane).is_empty(), f"{tag}: unexpected M2 under the line"
-        assert ((metals[metal] & db.Region(box)) ^ expected).is_empty(), tag
+            require((body & plane).is_empty(), f"{tag}: unexpected M2 under the line")
+        require(((metals[metal] & db.Region(box)) ^ expected).is_empty(), f"{tag}: cross-section")
         results[tag] = {
             "length_um": body.area() / 2_000_000,
             "legs": n,
@@ -79,6 +85,6 @@ def check_lines(build_dir, cell):
     for probe in probes:
         args.extend(("--probe", probe))
     hits = run_klt(args)["probes"]
-    assert len(hits) == len(probes) and all(hit["found"] for hit in hits), "missing shield or VSS"
-    assert len({hit["component_id"] for hit in hits}) == 1, "shield disconnected from VSS"
+    require(len(hits) == len(probes) and all(hit["found"] for hit in hits), "missing shield or VSS")
+    require(len({hit["component_id"] for hit in hits}) == 1, "shield disconnected from VSS")
     return results

@@ -1179,6 +1179,7 @@
           "reference": "ref_m4_s"
         }
       },
+      "supply_rail_width_nm": 800,
       "references": {
         "ref_m5_u": {
           "metal": "Metal5",
@@ -1305,16 +1306,16 @@
           366000
         ],
         "density_pct": {
-          "COMP": 46.65,
-          "Poly2": 57.319,
-          "Metal1": 33.894,
-          "Metal2": 48.59,
-          "Metal3": 32.752,
-          "Metal4": 43.047,
+          "COMP": 46.676,
+          "Poly2": 57.323,
+          "Metal1": 33.856,
+          "Metal2": 48.433,
+          "Metal3": 32.743,
+          "Metal4": 43.23,
           "Metal5": 46.886
         }
       },
-      "gds_sha256": "b7feec5e4169291dafa593bb6f487720ae5238c5eab1bd859b2ac9e24bb617d2",
+      "gds_sha256": "427a15187baf07ca03755f1cdd773d79ca1e5a064d59a280194d33f89fb70742",
       "outline_nm": [
         -34400,
         -32400,

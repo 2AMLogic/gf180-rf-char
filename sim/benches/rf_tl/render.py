@@ -91,11 +91,65 @@ Cout_r count_r 0 10f""".splitlines()
     return netlist, manifest
 
 
+def bank(blocks, cell):
+    """Read the far head and its blank through the bank's own pins and supply rails.
+
+    The far head and its adjacent blank are both selected, which draws more
+    rail current than the one-head-at-a-time operation. Both rails carry the drawn Metal3
+    resistance from the landing at the first head to every later head, taken
+    over the whole placement pitch.
+    """
+    pins = cell["pins_nm"]
+    tags = sorted((*cell["lines"], *cell["references"]), key=lambda tag: pins[f"sel_{tag}"][0])
+    width_um = cell["supply_rail_width_nm"] / 1000
+    header, *body = blocks["rf_tl"]
+    for previous, tag in zip([None, *tags], tags):
+        card = f"Xhead_{tag} vdd vss "
+        at = next(i for i, line in enumerate(body) if line.startswith(card))
+        if previous is None:
+            continue
+        body[at] = body[at].replace(card, f"Xhead_{tag} vdd_{tag} vss_{tag} ")
+        length_um = (pins[f"sel_{tag}"][0] - pins[f"sel_{previous}"][0]) / 1000
+        for rail in ("vdd", "vss"):
+            start = rail if previous == tags[0] else f"{rail}_{previous}"
+            body.insert(at, f"Xrail_{rail}_{tag} {start} {rail}_{tag} rm3 r_length={length_um:g}u r_width={width_um:g}u")
+
+    netlist = [line for name, block in blocks.items() if name != "rf_tl" for line in block]
+    netlist.extend([header, *body])
+    netlist.extend(
+        """Vdd vdd 0 PWL(0 0 100n {vdd_val})
+Vdut isup_d 0 PWL(0 0 100n {vdd_val})
+Vref isup_r 0 PWL(0 0 100n {vdd_val})
+Vphi1 phi1 0 PULSE(0 {vdd_val} 105n 0.2n 0.2n 39.8n 160n)
+Vphi2 phi2 0 PULSE(0 {vdd_val} 185n 0.2n 0.2n 39.8n 160n)
+Vmode mode 0 PWL(0 0 100n {vdd_val} 610n {vdd_val} 611n 0)
+Ccontrol tap_d 0 200f
+Cout_d count_d 0 10f
+Cout_r count_r 0 10f""".splitlines()
+    )
+    nets = {"vdd": "vdd", "vss": "0", "phi1": "phi1", "phi2": "phi2"}
+    for tag in tags:
+        nets.update({f"sel_{tag}": "0", f"analog_{tag}": "vdd", f"isup_{tag}": "vdd"})
+    for selected, suffix in ((tags[-1], "d"), (tags[-2], "r")):
+        nets.update(
+            {
+                f"sel_{selected}": "vdd",
+                f"analog_{selected}": "mode",
+                f"isup_{selected}": f"isup_{suffix}",
+                f"sense_a_{selected}": f"tap_{suffix}",
+                f"count_{selected}": f"count_{suffix}",
+            }
+        )
+    netlist.append("Xbank " + " ".join(nets.get(pin, pin) for pin in header.split()[2:]) + " rf_tl")
+    manifest = json.loads((HERE / "bank/testbench/tb.json").read_text())
+    return netlist, manifest
+
+
 def render():
     blocks = subckt_blocks((BUILD / "rf_tl.spice").read_text())
     cell = json.loads((BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
     decks = {}
-    for name, (cards, tb) in (("kelvin", kelvin(blocks, cell)), ("modes", modes(blocks))):
+    for name, (cards, tb) in (("kelvin", kelvin(blocks, cell)), ("modes", modes(blocks)), ("bank", bank(blocks, cell))):
         folder = HERE / name / "testbench"
         decks[folder / tb["netlist"]] = (
             "* Generated from the RF-TL layout netlist by render.py\n" + "\n".join(cards) + "\n"

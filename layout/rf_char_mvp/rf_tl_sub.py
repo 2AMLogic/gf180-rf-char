@@ -213,7 +213,10 @@ def build_k1_ro21_cell(
     k1_w = 10_800
     n_rem_ring = 19  # 1 NAND2 + 1 K=1 INV + 19 INV = 21 ring stages
     n_buf = 2
-    total_w = nand_w + k1_w + (n_rem_ring + n_buf) * inv_pitch + 1_600
+    # The releasable ring's first receiver is a NAND2: a released (floating)
+    # load tap must not bias a receiver into static conduction.
+    rx_extra = nand_w - inv_pitch if release_tap else 0
+    total_w = nand_w + k1_w + (n_rem_ring + n_buf) * inv_pitch + rx_extra + 1_600
 
     pins = {
         "en": (ox - 2_000, oy + 8_000),
@@ -245,7 +248,8 @@ def build_k1_ro21_cell(
             ]
             if release_tap else [f"Xinv1 n0 load_tap vdd vss {cname}_inv"]
         ),
-        f"Xinv2 load_tap n2 vdd vss {cname}_inv",
+        (f"Xrx load_tap en n2 vdd vss {cname}_nand2" if release_tap
+         else f"Xinv2 load_tap n2 vdd vss {cname}_inv"),
         *(f"Xinv{i} n{i - 1} n{i} vdd vss {cname}_inv" for i in range(3, 21)),
         f"Xbuf0 n20 b0 vdd vss {cname}_inv",
         f"Xbuf1 b0 out vdd vss {cname}_inv",
@@ -267,8 +271,13 @@ def build_k1_ro21_cell(
     stage20_out = None
     for idx in range(n_rem_ring + n_buf):
         sx = 400 + nand_w + k1_w + idx * inv_pitch
-        s_in, s_out = _draw_ro_inv(p, sx, l_nm, poly_ext)
-        p.route(L_M2, [prev_out, s_in], 400)
+        if release_tap and idx == 0:
+            s_in, rx_en, s_out = _draw_ro_nand2(p, sx, l_nm, poly_ext)
+            p.route(L_M2, [prev_out, (s_in[0], prev_out[1]), s_in], 400)
+        else:
+            sx += rx_extra
+            s_in, s_out = _draw_ro_inv(p, sx, l_nm, poly_ext)
+            p.route(L_M2, [prev_out, s_in], 400)
         prev_out = s_out
         if idx == n_rem_ring - 1:
             stage20_out = s_out
@@ -293,6 +302,8 @@ def build_k1_ro21_cell(
         _draw_poly_contact_pad(p, contact_x, 4_150)
         p.route(L_M2, [(contact_x, 4_150), (contact_x, 850), (-2_000, 850), (-2_000, 8_000)], 400)
         p.via_stack(-2_000, 8_000, 36, 42, pad=600)
+        # Extend the same Metal2 enable run to the receiver, below the tap riser.
+        p.route(L_M2, [(contact_x, 850), (rx_en[0], 850), rx_en], 400)
 
     p.via_stack(prev_out[0], prev_out[1], 36, 42, pad=600)
     p.route(L_M3, [prev_out, (total_w + 2_000, 5_000)], 500)

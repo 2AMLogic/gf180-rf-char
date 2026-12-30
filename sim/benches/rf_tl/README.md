@@ -3,7 +3,8 @@
 Both benches use the 3.3 V readout subcircuits from the [standalone RF-TL
 layout](../../../layout/rf_passives/README.md). The Kelvin bench instantiates
 the entire LVS-matched bank. The mode bench exercises the common head used
-for every line and blank, with one known capacitor.
+for every line and blank, with one known capacitor. The bank bench repeats it at
+the far end of the supply rails.
 
 ## Four-terminal resistance
 
@@ -46,10 +47,10 @@ phase clocks keep running. The CBCM PMOS gate must stay above 95% of supply
 and its NMOS gate below 5%. Each digital output period must equal 32 ring
 periods within the tolerance in the manifest.
 
-At TT, 27 °C and 3.3 V, the differential charge corresponds to 202.4 fF.
-The loaded and blank rings run at 376.5 and 586.2 MHz. Their divided
-periods span 32.000 and 32.004 ring cycles. The resulting difference of
-half-periods is 475 ps for the 200 fF fixture.
+At TT, 27 °C and 3.3 V, the differential charge corresponds to 202.7 fF.
+The loaded and blank rings run at 367.6 and 570.2 MHz. Their divided
+periods span 31.998 and 32.000 ring cycles. The resulting difference of
+half-periods is 483 ps for the 200 fF fixture.
 
 Each physical line still needs a finite-pitch capacitance extraction against
 an isolated line, a CBCM length differential and a loaded/reference transient
@@ -61,6 +62,36 @@ pending. The row marks measurements below ten times
 `|Δt_attach,sys| + 3σ_ring` unresolved. All eight geometry-specific delays
 await that classification.
 
+## Far head through the bank supply rails
+
+`bank` instantiates the whole bank and drives only its published pins. Both
+supply rails carry PDK `rm3` segments between consecutive heads over the full
+placement pitch; head internals keep ideal rails. It selects the farthest line
+head (`m4_s_3mm`, with the 200 fF fixture) and its adjacent blank together and
+leaves the other ten idle. CBCM integrates two cycles. The limits are those of
+`modes`. It is a `slow` test.
+
+**The bank does not yet meet those limits**, so the test is a strict `xfail`.
+At TT, 27 °C, 3.3 V with 0.8 µm rails:
+
+| Measure | Result | Limit |
+|---|---:|---:|
+| `control_ff` | 186.4 fF | 190–210 fF |
+| `discharged_frac` | 0.155 | ≤ 0.05 |
+| `ring_pg_min_frac` | 0.805 | ≥ 0.95 |
+| `ring_ng_max_frac` | 0.199 | ≤ 0.05 |
+
+Loaded and blank rings slow to 251 and 389 MHz. The rails need less
+resistance (`RAIL_W` in `rf_tl.py`) before the far head is readable.
+
+Idle heads are not fully quiet. A released ring draws leakage only, because its
+first receiver is gated by the ring enable. The reused dynamic divider has no
+static state: a DC operating point leaves internal nodes near mid-supply and
+conducting (the `kelvin` operating point draws about 18 mA from VDD across the
+twelve heads). The `bank` transient starts from a supply ramp and lasts under
+1 µs, so it does not bound the rail current after those nodes drift. That idle
+state needs a divider or supply-gating decision before the rails are qualified.
+
 ## Reproduce
 
 Run from the repository root with the pinned layout and simulation toolchains.
@@ -70,6 +101,7 @@ python3 layout/rf_passives/generate.py
 python3 sim/benches/rf_tl/render.py
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/kelvin --backend local --point tt,27,3.3 --no-write --num-threads 1
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/modes --backend local --point tt,27,3.3 --no-write --num-threads 1
+pytest -q verification/test_rf_tl_bench.py -k bank
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/kelvin --backend klt --unit-timeout 45
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/modes --backend klt --unit-timeout 75
 ```
@@ -78,6 +110,7 @@ The harness sends the 45 PVT points per bench to `klt sim` with a 600-second
 capacity wait. It freezes the generated SPICE fragments from LVS, validates
 worker provenance and applies the manifest limits when recording each grid.
 
+The `bank` bench is a nominal-point check.
 Both 45-point requests were composed from commit `514c7c6` and submitted to
 the batch interface with that capacity wait. The AWS CLI reported that this
 worker lacked the configured `batch-runner-submit` profile during the S3

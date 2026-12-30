@@ -71,7 +71,8 @@ head's mode and selection pins, tying unused heads to `analog=1, sel=0`.
 Change modes with both phase clocks low. The CBCM decoder drives the complement
 of `analog` onto the oscillator enable. Disabling the ring holds the loaded
 stage's PMOS off and opens its NMOS footer. Enabling it inhibits both CBCM
-phase switches. One driver drain and its following receiver are hard-wired to
+phase switches. The first receiver is a NAND2 gated by the same enable, so a
+released sense node cannot bias it into conduction. One driver drain and its following receiver are hard-wired to
 the same Kelvin sense node in every head. The reference uses the same readout
 cell and attach route with the folded conductor omitted.
 
