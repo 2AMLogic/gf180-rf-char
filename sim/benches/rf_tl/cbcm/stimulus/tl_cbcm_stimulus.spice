@@ -1,0 +1,11 @@
+** klt-netlist-inputs: {"pdk_variant": null, "rcfile": null, "xschem_version": "3.4.7"}
+** sch_path: sim/benches/rf_tl/cbcm/stimulus/tl_cbcm_stimulus.sch
+.subckt tl_cbcm_stimulus vdd phi1 phi2 vss
+*.opin vdd
+*.opin phi1
+*.opin phi2
+*.iopin vss
+Vdd vdd vss PWL(0 0 80n {vdd_val})
+Vphi1 phi1 vss PULSE(0 {vdd_val} 105n 0.2n 0.2n 39.8n 160n)
+Vphi2 phi2 vss PULSE(0 {vdd_val} 185n 0.2n 0.2n 39.8n 160n)
+.ends

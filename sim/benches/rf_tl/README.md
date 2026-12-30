@@ -1,8 +1,9 @@
 # RF-TL readout benches
 
-Both benches use the 3.3 V readout subcircuits from the [standalone RF-TL
+The electrical benches use the 3.3 V readout subcircuits from the [standalone RF-TL
 layout](../../../layout/rf_passives/README.md). The Kelvin bench instantiates
-the entire LVS-matched bank. The mode bench exercises the common head used
+the entire LVS-matched bank, as does the CBCM bench for the eight field-solved
+loads. The mode bench exercises the common head used
 for every line and blank, with one known capacitor. The bank bench repeats it at
 the far end of the supply rails.
 
@@ -37,6 +38,116 @@ The manifest requires 99–101% current return and 1% length scaling. Its
 acceptance limits on the simulated readout. Silicon accuracy requires
 packaged measurements.
 
+## Finite-pitch line capacitance
+
+The 3D field model uses the marked metal polygon from each folded line,
+including its U-turns and end faces. On shielded lines it includes the drawn
+4 µm flanks and Metal2 plane, treating the slot markers as holes. Each
+isolated control unfolds the same marked length into a straight wire. A
+shielded straight control retains the two outside flanks and the plane
+enclosure of a single leg. Its 20 µm-wide plane extends 8 µm beyond each
+end and has no interior flank or slot. The finite-pitch factor is the folded capacitance
+divided by its straight control. Only the folded line is on die.
+
+The 3D finite-volume solve holds the line at 1 V and its shields and substrate
+surface at 0 V in homogeneous oxide (assumed εᵣ = 3.9). Metal bottom height
+and thickness in µm come from the pinned GF180MCU-D Magic stack. They are
+2.38/0.55 for Metal2, 4.68/0.55 for Metal4 and 5.83/1.0025 for Metal5.
+The local model excludes dielectric interfaces, finite substrate impedance,
+attach and Kelvin leads, stitches and surrounding circuitry.
+
+The rectilinear grid places nodes on every metal face. The five outer faces
+lie 96 µm beyond the solids and are grounded. A second boundary run insulates
+those faces. Grid spacing grows away from conductor faces. The baseline uses
+an initial spacing of up to 0.35 µm with a growth factor of 1.55. The CBCM
+inputs use up to 0.18 µm and a factor of 1.45. Each record includes the
+frozen conductor prisms, mesh dimensions, solver versions, relative residual,
+electrode charge and twice the field energy at 1 V. Each `inputs.json` prism
+is `[xmin, ymin, zmin, xmax, ymax, zmax]` in µm, relative to the start of
+the first leg in plan and to the substrate surface in height. The residual target is
+10⁻⁹ for the diagonally scaled system. The charge and energy estimates must
+agree within one part per million. The parallel-plate regression checks the
+solver against `εA/d`.
+[Baseline](field/records/20261230-rf-tl-3d/results.json) ·
+[Refined](field/records/20261230-rf-tl-3d-fine/results.json) ·
+[Insulating outer faces](field/records/20261230-rf-tl-3d-insulating/results.json).
+
+Across all 16 folded and straight models, the baseline capacitances differ
+from the refined values by at most 2.29%. The largest change in folded/straight
+factor is 0.0029. On the baseline mesh, changing the outer faces from grounded
+to insulating changes capacitance by at most 1.80% and the factor by at most
+0.0112, both on the 3 mm unshielded Metal5 line.
+
+An independent FasterCap 6.0.7 boundary-element solve covers the four
+unshielded line/control pairs and the shielded 1 mm Metal5 pair. It represents
+the grounded substrate with reflected conductor surfaces and uses the full
+thickness of the shield plane. Setting the real and image lines to +1 V
+and −1 V gives `C = C[line,line] − C[line,image]`. The archived inputs use
+µm, so multiplying the difference of the raw matrix entries by 10⁹ gives
+fF. The final two matrices in each comparison satisfy the linear-solver
+criterion. The successive-matrix tolerances are 0.25% unshielded and 0.5%
+shielded. For the shielded Metal5 pair the final line-to-image coefficients
+have the wrong sign (+0.47 fF folded and +0.30 fF straight). They contribute
+less than 0.4% of the corresponding line diagonal. The logs retain those
+warnings and the batch-mode wxBase messages. Across the ten cases the largest
+charge difference between the refined volume solve and FasterCap is 2.45%,
+on the shielded 1 mm Metal5 meander.
+[Boundary-element inputs and results](field/records/20261230-fastercap).
+
+### CBCM readback
+
+The `cbcm` bench instantiates the entire LVS-matched bank. Half the folded
+field capacitance goes at each end of its PDK metal resistor. This π section
+preserves the quasi-static line load. Each head has its own current meter at
+the branch supply, open Kelvin ports and ideal head and clock rails. All twelve heads can therefore be exercised together.
+The ring enable must stay below 5% of supply. The far sense end of each
+line and the common sense node of each short must charge above 95% and
+discharge below 5%. At 6.25 MHz the differential charge over two cycles gives
+`C = (Q_DUT − Q_blank)/(2 V_DD)`, using charge delivered by the supplies.
+The bench checks each readback and each length differential against its field
+input within 5%. The two lengths share one blank within each metal and shield
+group, so its charge cancels in the length difference. The regression opens
+the far-end capacitor of the 1 mm unshielded Metal5 line and checks that
+both its readback and its length differential fail.
+
+At TT, 27 °C and 3.30 V, all 48 checks passed. The largest single-line
+readback error was +2.32% on the 1 mm unshielded Metal5 line. The four length
+differences were within 0.35% of their field inputs. Across the twelve heads,
+the ring enable stayed below 0.54% of supply and the far terminals or shorts
+reached at least 99.9998% high and at most 0.000008% low.
+[Nominal record](cbcm/records/20261230-113912-fac1dce.md) ·
+[Raw ngspice readout](cbcm/corners/20261230-113912-fac1dce/tt_27c_3.30v.log).
+
+| Line | Local blank | Folded field C (fF) | Straight control (fF) | Folded / straight | CBCM (fF/mm) |
+|---|---|---:|---:|---:|---:|
+| `m4_s_1mm` | `ref_m4_s` | 131.5 | 134.6 | 0.977 | 133.5 |
+| `m4_s_3mm` | `ref_m4_s` | 391.0 | 403.2 | 0.970 | 131.2 |
+| `m4_u_1mm` | `ref_m4_u` | 78.1 | 85.0 | 0.918 | 79.9 |
+| `m4_u_3mm` | `ref_m4_u` | 227.0 | 254.3 | 0.893 | 76.4 |
+| `m5_s_1mm` | `ref_m5_s` | 122.5 | 126.2 | 0.970 | 124.5 |
+| `m5_s_3mm` | `ref_m5_s` | 363.4 | 377.9 | 0.962 | 122.0 |
+| `m5_u_1mm` | `ref_m5_u` | 76.4 | 83.4 | 0.917 | 78.2 |
+| `m5_u_3mm` | `ref_m5_u` | 222.2 | 249.1 | 0.892 | 74.8 |
+
+The difference uses the 3 mm line minus the 1 mm line.
+
+| Local blank | Field ΔC (fF) | CBCM ΔC (fF) | CBCM ΔC / 2 mm (fF/mm) |
+|---|---:|---:|---:|
+| `ref_m4_s` | 259.5 | 260.0 | 130.0 |
+| `ref_m4_u` | 149.0 | 149.4 | 74.7 |
+| `ref_m5_s` | 240.9 | 241.5 | 120.7 |
+| `ref_m5_u` | 145.8 | 146.2 | 73.1 |
+
+The recorded run uses Gear integration, a 0.1 ns maximum step and
+`reltol=1e-4`. Repeating this point at 0.05 ns and `reltol=2e-5`
+passed the same checks. The largest readback change was 0.17 fF (0.22%)
+on the 1 mm unshielded Metal5 line.
+[Timestep comparison](cbcm/solver-check/tt_27c_3.30v.csv).
+
+The local blank removes the modeled readout contribution. Absolute on-die
+qualification still needs the additive branch mismatch floor and routed
+swing budget required by R2.
+
 ## CBCM and ring isolation
 
 `modes` loads one head with a 200 fF fixture and uses a second, unloaded
@@ -53,10 +164,8 @@ The loaded and blank rings run at 367.6 and 570.2 MHz. Their divided
 periods span 31.998 and 32.000 ring cycles. The resulting difference of
 half-periods is 483 ps for the 200 fF fixture.
 
-Each physical line still needs a finite-pitch capacitance extraction against
-an isolated line, a CBCM length differential and a loaded/reference transient
-using that geometry. The half-period difference measures the switching delay
-of the line driver and its receiver, including downstream slew. Separating
+The geometry-specific ring transients remain pending. The half-period difference
+measures the switching delay of the line driver and its receiver, including downstream slew. Separating
 intrinsic distributed line delay from that measurement requires independent
 information. The extracted attach residual and Monte Carlo mismatch are also
 pending. The row marks measurements below ten times
@@ -65,13 +174,19 @@ await that classification.
 
 ## PVT results
 
-Both grids ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
-2.97/3.30/3.63 V (45 points each) with the pinned PDK and ngspice 47.
+The Kelvin and fixture-mode grids ran on the batch fleet over tt/ff/ss/fs/sf,
+−40/27/125 °C and 2.97/3.30/3.63 V (45 points each) with the pinned PDK and ngspice 47.
 
 | Grid | Record | Verdict |
 |---|---|---|
 | `kelvin` | [`20261230-065004-a28d8d5`](kelvin/records/20261230-065004-a28d8d5.md) | pass |
 | `modes` | [`20261230-062312-6f02cac`](modes/records/20261230-062312-6f02cac.md) | pass |
+
+The geometry-specific CBCM result covers TT, 27 °C and 3.30 V. The 45-point
+submission at `2c6ab11` requested the batch backend with a 600-second capacity
+wait and a 75-second unit timeout. Staging failed before job acceptance because
+the submit host lacked the AWS profile `batch-runner-submit`. The full CBCM
+grid remains pending.
 
 For the eight Kelvin DUTs, the collected current is 99.9897–99.9927% of the
 forced current. The four short references return 99.9916–99.9942%. Both ranges
@@ -126,15 +241,45 @@ ring draws leakage only, because its first receiver is gated by the ring enable.
 ## Reproduce
 
 Run from the repository root with the pinned layout and simulation toolchains.
+The field solver's pinned Python dependencies are in
+[requirements.txt](field/requirements.txt). Generate records in new
+directories. The extractor checks the GDS digest and the PDK revision.
 
 ```sh
 python3 layout/rf_passives/generate.py
+field=sim/benches/rf_tl/field
+replay=$(mktemp -d)
+python3 -m pip install -r "$field/requirements.txt"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 "$field/extract.py" "$replay/baseline" --spacing-um 0.35 --growth 1.55
+python3 "$field/extract.py" "$replay/refined"
+python3 "$field/extract.py" "$replay/insulating" --spacing-um 0.35 --growth 1.55 --boundary insulating
+```
+
+To repeat an independent surface solve, extract a deck from the FasterCap
+record's `inputs.zip` and run `FasterCap -b -a0.005 -f0 m5_s_1mm_folded.lst`
+in that directory. Use `-a0.0025` for the unshielded cases. The recorded
+Linux build used wxBase 3.2.4 and the following source revisions.
+[FasterCap](https://github.com/ediloren/FasterCap/tree/b42179a8fdd25ab42fe45527282b4a738d7e7f87) ·
+[Geometry](https://github.com/ediloren/Geometry/tree/de03ffebfd5013b96102bd60f71c8fe8b73870e2) ·
+[LinAlgebra](https://github.com/ediloren/LinAlgebra/tree/627132d70bfd7eadd727f930286938a5a01d9914).
+
+Replay the circuit benches using the committed field record. The retained
+local deck contains absolute include paths from its run. The nominal replay
+below recomposes them from the frozen inputs for the current checkout.
+
+```sh
+stimulus=sim/benches/rf_tl/cbcm/stimulus/tl_cbcm_stimulus
+klt netlist "$stimulus.sch" -o "$stimulus.spice" --block --relative-paths --check
 python3 sim/benches/rf_tl/render.py
+frozen=sim/benches/rf_tl/cbcm/corners/20261230-113912-fac1dce/frozen
+PYTHONPATH=sim python3 -m harness.cli run "$frozen" --backend local --point tt,27,3.3 --no-write --num-threads 1 --workdir "$(mktemp -d)"
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/kelvin --backend local --point tt,27,3.3 --no-write --num-threads 1
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/modes --backend local --point tt,27,3.3 --no-write --num-threads 1
 pytest -q verification/test_rf_tl_bench.py -k bank
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/kelvin --backend klt --unit-timeout 45
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/modes --backend klt --unit-timeout 75
+PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/cbcm --backend klt --unit-timeout 75
 ```
 
 The harness sends the 45 PVT points per bench to `klt sim` with a 600-second

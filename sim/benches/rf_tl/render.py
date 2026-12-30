@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from layout.netlist import subckt_blocks
 
 BUILD = ROOT / "layout/rf_passives/build"
+FIELD_RECORD = HERE / "field/records/20261230-rf-tl-3d-fine/results.json"
 
 
 def kelvin(blocks, cell):
@@ -73,6 +74,80 @@ def kelvin(blocks, cell):
         },
     }
     return netlist, manifest
+
+
+def cbcm(blocks, cell, field):
+    """Read each marked conductor through its own bank ports against its local blank."""
+    solutions = field["lines"]
+    if field["gds_sha256"] != cell["gds_sha256"] or solutions.keys() != cell["lines"].keys():
+        raise ValueError("RF-TL field record does not cover the current bank")
+    cards = [card for block in blocks.values() for card in block]
+    stimulus = HERE / "cbcm/stimulus/tl_cbcm_stimulus.spice"
+    cards.extend(stimulus.read_text().splitlines())
+    cards.append("Xstimulus vdd phi1 phi2 0 tl_cbcm_stimulus")
+    nets = {"vss": "0"}
+    analyses = ["tran 0.1n 590n 0 0.1n", "let supply = v(vdd)[length(time)-1]"]
+    measure, checks = {}, {}
+    for tag in (*cell["lines"], *cell["references"]):
+        # Independent zero-volt sense sources observe branch supply current.
+        cards.append(f"Vread_{tag} isup_{tag} vdd 0")
+        nets.update({f"sel_{tag}": "vdd", f"analog_{tag}": "vdd"})
+        analyses.append(f"meas tran q_{tag} integ i(vread_{tag}) from=250n to=570n")
+        sense = f"sense_b_{tag}" if tag in cell["lines"] else f"sense_a_{tag}"
+        for state, time in (("high", 460), ("low", 540)):
+            analyses.append(f"meas tran {state}_{tag} find v({sense}) at={time}n")
+            measure[f"{state}_{tag}"] = f"{state}_{tag}/supply"
+        analyses.append(f"meas tran en_{tag} max v(xbank.xhead_{tag}.ring_en) from=250n to=570n")
+        measure[f"ring_en_{tag}"] = f"en_{tag}/supply"
+        checks[f"ring_en_{tag}"] = {"max": 0.05}
+        checks[f"high_{tag}"] = {"min": 0.95}
+        checks[f"low_{tag}"] = {"max": 0.05}
+
+    for tag, line in cell["lines"].items():
+        solution = solutions[tag]
+        ref = line["reference"]
+        if ref != solution["reference"] or ref not in cell["references"]:
+            raise ValueError(f"{tag}: field reference differs from layout")
+        c_ff = solution["folded"]["capacitance_fF"]
+        for side in ("a", "b"):
+            cards.append(f"Cline_{side}_{tag} sense_{side}_{tag} 0 {c_ff / 2:.9g}f")
+        measure[f"c_ff_{tag}"] = f"(q_{ref}-q_{tag})/(2*supply)*1e15"
+        length_mm = line["length_nm"] / 1e6
+        measure[f"ff_per_mm_{tag}"] = f"m_c_ff_{tag}/{length_mm:g}"
+        measure[f"read_ratio_{tag}"] = f"m_c_ff_{tag}/{c_ff:.9g}"
+        checks[f"read_ratio_{tag}"] = {"min": 0.95, "max": 1.05}
+
+    for ref in cell["references"]:
+        group = ref.removeprefix("ref_")
+        short, long = f"{group}_1mm", f"{group}_3mm"
+        delta = solutions[long]["folded"]["capacitance_fF"] - solutions[short]["folded"]["capacitance_fF"]
+        measure[f"delta_c_ff_{group}"] = f"m_c_ff_{long}-m_c_ff_{short}"
+        measure[f"delta_ff_per_mm_{group}"] = f"m_delta_c_ff_{group}/2"
+        measure[f"delta_ratio_{group}"] = f"m_delta_c_ff_{group}/{delta:.9g}"
+        checks[f"delta_ratio_{group}"] = {"min": 0.95, "max": 1.05}
+    pins = blocks["rf_tl"][0].split()[2:]
+    cards.append("Xbank " + " ".join(nets.get(pin, pin) for pin in pins) + " rf_tl")
+    manifest = {
+        "name": "rf_tl_cbcm",
+        "netlist": "cbcm.spice",
+        "netlist_provenance": "schematic (LVS-matched rf_tl bank with 3D field-solved line-body loads)",
+        "claim": "Each line charges and discharges through the released head and reads within 5% of its field-solved load against the local blank on ideal rails.",
+        "options": ["method=gear", "reltol=1e-4"],
+        "analyses": analyses,
+        "measure": measure,
+        "checks": checks,
+        "evidence": {
+            "structure_id": "RF-TL", "claim_scope": "measurability",
+            "question": "How much capacitance per millimeter does the standalone CBCM read for each finite-pitch meander?",
+            "on_die_reference": "The adjacent line-omitted head for each metal/shield pair and the 3 mm minus 1 mm differential.",
+            "notes": [
+                f"Field input: {FIELD_RECORD.relative_to(ROOT)}. A pi section splits the 3D capacitance equally between the ends of the drawn PDK resistor.",
+                "All heads stay in analog mode. Each is independently metered on ideal supplies with open Kelvin ports. Charge is integrated from 250 to 570 ns, spanning two 6.25 MHz cycles between settled dead-time points.",
+                "The 5% functional readback and 95%/5% terminal swing checks use the same tolerances as the common-head fixture. Route mismatch, local random mismatch and external bus loading remain outside this bench.",
+            ],
+        },
+    }
+    return cards, manifest
 
 
 def modes(blocks):
@@ -153,12 +228,17 @@ def render():
     blocks = subckt_blocks((BUILD / "rf_tl.spice").read_text())
     cell = json.loads((BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
     decks = {}
-    for name, (cards, tb) in (("kelvin", kelvin(blocks, cell)), ("modes", modes(blocks)), ("bank", bank(blocks, cell))):
+    for name, (cards, tb) in (
+        ("kelvin", kelvin(blocks, cell)),
+        ("modes", modes(blocks)),
+        ("bank", bank(blocks, cell)),
+        ("cbcm", cbcm(blocks, cell, json.loads(FIELD_RECORD.read_text()))),
+    ):
         folder = HERE / name / "testbench"
         decks[folder / tb["netlist"]] = (
             "* Generated from the RF-TL layout netlist by render.py\n" + "\n".join(cards) + "\n"
         )
-        if name == "kelvin":
+        if name in ("kelvin", "cbcm"):
             decks[folder / "tb.json"] = json.dumps(tb, indent=2) + "\n"
     return decks
 

@@ -98,7 +98,7 @@ runs:
       shell: bash
       run: echo "$HOME/.local/ngspice/bin" >> "$GITHUB_PATH"
 
-    - name: Install klt at the pinned commit, with pytest and ciel
+    - name: Install pinned klt, field-solver dependencies, pytest and ciel
       shell: bash
       env:
         KLT_COMMIT: ${{ inputs.klt-commit }}
@@ -109,6 +109,7 @@ runs:
         python -m pip install --disable-pip-version-check \
           "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@${KLT_COMMIT}" \
           "klayout==${KLAYOUT_VERSION}" \
+          -r sim/benches/rf_tl/field/requirements.txt \
           "pytest==${PYTEST_VERSION}" \
           "ciel==${CIEL_VERSION}"
 

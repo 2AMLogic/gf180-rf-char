@@ -1,0 +1,305 @@
+{
+  "name": "rf_tl_cbcm",
+  "netlist": "cbcm.spice",
+  "netlist_provenance": "schematic (LVS-matched rf_tl bank with 3D field-solved line-body loads)",
+  "claim": "Each line charges and discharges through the released head and reads within 5% of its field-solved load against the local blank on ideal rails.",
+  "options": [
+    "method=gear",
+    "reltol=1e-4"
+  ],
+  "analyses": [
+    "tran 0.1n 590n 0 0.1n",
+    "let supply = v(vdd)[length(time)-1]",
+    "meas tran q_m5_u_1mm integ i(vread_m5_u_1mm) from=250n to=570n",
+    "meas tran high_m5_u_1mm find v(sense_b_m5_u_1mm) at=460n",
+    "meas tran low_m5_u_1mm find v(sense_b_m5_u_1mm) at=540n",
+    "meas tran en_m5_u_1mm max v(xbank.xhead_m5_u_1mm.ring_en) from=250n to=570n",
+    "meas tran q_m5_u_3mm integ i(vread_m5_u_3mm) from=250n to=570n",
+    "meas tran high_m5_u_3mm find v(sense_b_m5_u_3mm) at=460n",
+    "meas tran low_m5_u_3mm find v(sense_b_m5_u_3mm) at=540n",
+    "meas tran en_m5_u_3mm max v(xbank.xhead_m5_u_3mm.ring_en) from=250n to=570n",
+    "meas tran q_m4_u_1mm integ i(vread_m4_u_1mm) from=250n to=570n",
+    "meas tran high_m4_u_1mm find v(sense_b_m4_u_1mm) at=460n",
+    "meas tran low_m4_u_1mm find v(sense_b_m4_u_1mm) at=540n",
+    "meas tran en_m4_u_1mm max v(xbank.xhead_m4_u_1mm.ring_en) from=250n to=570n",
+    "meas tran q_m4_u_3mm integ i(vread_m4_u_3mm) from=250n to=570n",
+    "meas tran high_m4_u_3mm find v(sense_b_m4_u_3mm) at=460n",
+    "meas tran low_m4_u_3mm find v(sense_b_m4_u_3mm) at=540n",
+    "meas tran en_m4_u_3mm max v(xbank.xhead_m4_u_3mm.ring_en) from=250n to=570n",
+    "meas tran q_m5_s_1mm integ i(vread_m5_s_1mm) from=250n to=570n",
+    "meas tran high_m5_s_1mm find v(sense_b_m5_s_1mm) at=460n",
+    "meas tran low_m5_s_1mm find v(sense_b_m5_s_1mm) at=540n",
+    "meas tran en_m5_s_1mm max v(xbank.xhead_m5_s_1mm.ring_en) from=250n to=570n",
+    "meas tran q_m5_s_3mm integ i(vread_m5_s_3mm) from=250n to=570n",
+    "meas tran high_m5_s_3mm find v(sense_b_m5_s_3mm) at=460n",
+    "meas tran low_m5_s_3mm find v(sense_b_m5_s_3mm) at=540n",
+    "meas tran en_m5_s_3mm max v(xbank.xhead_m5_s_3mm.ring_en) from=250n to=570n",
+    "meas tran q_m4_s_1mm integ i(vread_m4_s_1mm) from=250n to=570n",
+    "meas tran high_m4_s_1mm find v(sense_b_m4_s_1mm) at=460n",
+    "meas tran low_m4_s_1mm find v(sense_b_m4_s_1mm) at=540n",
+    "meas tran en_m4_s_1mm max v(xbank.xhead_m4_s_1mm.ring_en) from=250n to=570n",
+    "meas tran q_m4_s_3mm integ i(vread_m4_s_3mm) from=250n to=570n",
+    "meas tran high_m4_s_3mm find v(sense_b_m4_s_3mm) at=460n",
+    "meas tran low_m4_s_3mm find v(sense_b_m4_s_3mm) at=540n",
+    "meas tran en_m4_s_3mm max v(xbank.xhead_m4_s_3mm.ring_en) from=250n to=570n",
+    "meas tran q_ref_m5_u integ i(vread_ref_m5_u) from=250n to=570n",
+    "meas tran high_ref_m5_u find v(sense_a_ref_m5_u) at=460n",
+    "meas tran low_ref_m5_u find v(sense_a_ref_m5_u) at=540n",
+    "meas tran en_ref_m5_u max v(xbank.xhead_ref_m5_u.ring_en) from=250n to=570n",
+    "meas tran q_ref_m4_u integ i(vread_ref_m4_u) from=250n to=570n",
+    "meas tran high_ref_m4_u find v(sense_a_ref_m4_u) at=460n",
+    "meas tran low_ref_m4_u find v(sense_a_ref_m4_u) at=540n",
+    "meas tran en_ref_m4_u max v(xbank.xhead_ref_m4_u.ring_en) from=250n to=570n",
+    "meas tran q_ref_m5_s integ i(vread_ref_m5_s) from=250n to=570n",
+    "meas tran high_ref_m5_s find v(sense_a_ref_m5_s) at=460n",
+    "meas tran low_ref_m5_s find v(sense_a_ref_m5_s) at=540n",
+    "meas tran en_ref_m5_s max v(xbank.xhead_ref_m5_s.ring_en) from=250n to=570n",
+    "meas tran q_ref_m4_s integ i(vread_ref_m4_s) from=250n to=570n",
+    "meas tran high_ref_m4_s find v(sense_a_ref_m4_s) at=460n",
+    "meas tran low_ref_m4_s find v(sense_a_ref_m4_s) at=540n",
+    "meas tran en_ref_m4_s max v(xbank.xhead_ref_m4_s.ring_en) from=250n to=570n"
+  ],
+  "measure": {
+    "high_m5_u_1mm": "high_m5_u_1mm/supply",
+    "low_m5_u_1mm": "low_m5_u_1mm/supply",
+    "ring_en_m5_u_1mm": "en_m5_u_1mm/supply",
+    "high_m5_u_3mm": "high_m5_u_3mm/supply",
+    "low_m5_u_3mm": "low_m5_u_3mm/supply",
+    "ring_en_m5_u_3mm": "en_m5_u_3mm/supply",
+    "high_m4_u_1mm": "high_m4_u_1mm/supply",
+    "low_m4_u_1mm": "low_m4_u_1mm/supply",
+    "ring_en_m4_u_1mm": "en_m4_u_1mm/supply",
+    "high_m4_u_3mm": "high_m4_u_3mm/supply",
+    "low_m4_u_3mm": "low_m4_u_3mm/supply",
+    "ring_en_m4_u_3mm": "en_m4_u_3mm/supply",
+    "high_m5_s_1mm": "high_m5_s_1mm/supply",
+    "low_m5_s_1mm": "low_m5_s_1mm/supply",
+    "ring_en_m5_s_1mm": "en_m5_s_1mm/supply",
+    "high_m5_s_3mm": "high_m5_s_3mm/supply",
+    "low_m5_s_3mm": "low_m5_s_3mm/supply",
+    "ring_en_m5_s_3mm": "en_m5_s_3mm/supply",
+    "high_m4_s_1mm": "high_m4_s_1mm/supply",
+    "low_m4_s_1mm": "low_m4_s_1mm/supply",
+    "ring_en_m4_s_1mm": "en_m4_s_1mm/supply",
+    "high_m4_s_3mm": "high_m4_s_3mm/supply",
+    "low_m4_s_3mm": "low_m4_s_3mm/supply",
+    "ring_en_m4_s_3mm": "en_m4_s_3mm/supply",
+    "high_ref_m5_u": "high_ref_m5_u/supply",
+    "low_ref_m5_u": "low_ref_m5_u/supply",
+    "ring_en_ref_m5_u": "en_ref_m5_u/supply",
+    "high_ref_m4_u": "high_ref_m4_u/supply",
+    "low_ref_m4_u": "low_ref_m4_u/supply",
+    "ring_en_ref_m4_u": "en_ref_m4_u/supply",
+    "high_ref_m5_s": "high_ref_m5_s/supply",
+    "low_ref_m5_s": "low_ref_m5_s/supply",
+    "ring_en_ref_m5_s": "en_ref_m5_s/supply",
+    "high_ref_m4_s": "high_ref_m4_s/supply",
+    "low_ref_m4_s": "low_ref_m4_s/supply",
+    "ring_en_ref_m4_s": "en_ref_m4_s/supply",
+    "c_ff_m5_u_1mm": "(q_ref_m5_u-q_m5_u_1mm)/(2*supply)*1e15",
+    "ff_per_mm_m5_u_1mm": "m_c_ff_m5_u_1mm/1",
+    "read_ratio_m5_u_1mm": "m_c_ff_m5_u_1mm/76.4371262",
+    "c_ff_m5_u_3mm": "(q_ref_m5_u-q_m5_u_3mm)/(2*supply)*1e15",
+    "ff_per_mm_m5_u_3mm": "m_c_ff_m5_u_3mm/3",
+    "read_ratio_m5_u_3mm": "m_c_ff_m5_u_3mm/222.187864",
+    "c_ff_m4_u_1mm": "(q_ref_m4_u-q_m4_u_1mm)/(2*supply)*1e15",
+    "ff_per_mm_m4_u_1mm": "m_c_ff_m4_u_1mm/1",
+    "read_ratio_m4_u_1mm": "m_c_ff_m4_u_1mm/78.0925946",
+    "c_ff_m4_u_3mm": "(q_ref_m4_u-q_m4_u_3mm)/(2*supply)*1e15",
+    "ff_per_mm_m4_u_3mm": "m_c_ff_m4_u_3mm/3",
+    "read_ratio_m4_u_3mm": "m_c_ff_m4_u_3mm/227.046339",
+    "c_ff_m5_s_1mm": "(q_ref_m5_s-q_m5_s_1mm)/(2*supply)*1e15",
+    "ff_per_mm_m5_s_1mm": "m_c_ff_m5_s_1mm/1",
+    "read_ratio_m5_s_1mm": "m_c_ff_m5_s_1mm/122.489367",
+    "c_ff_m5_s_3mm": "(q_ref_m5_s-q_m5_s_3mm)/(2*supply)*1e15",
+    "ff_per_mm_m5_s_3mm": "m_c_ff_m5_s_3mm/3",
+    "read_ratio_m5_s_3mm": "m_c_ff_m5_s_3mm/363.407244",
+    "c_ff_m4_s_1mm": "(q_ref_m4_s-q_m4_s_1mm)/(2*supply)*1e15",
+    "ff_per_mm_m4_s_1mm": "m_c_ff_m4_s_1mm/1",
+    "read_ratio_m4_s_1mm": "m_c_ff_m4_s_1mm/131.526852",
+    "c_ff_m4_s_3mm": "(q_ref_m4_s-q_m4_s_3mm)/(2*supply)*1e15",
+    "ff_per_mm_m4_s_3mm": "m_c_ff_m4_s_3mm/3",
+    "read_ratio_m4_s_3mm": "m_c_ff_m4_s_3mm/391.037597",
+    "delta_c_ff_m5_u": "m_c_ff_m5_u_3mm-m_c_ff_m5_u_1mm",
+    "delta_ff_per_mm_m5_u": "m_delta_c_ff_m5_u/2",
+    "delta_ratio_m5_u": "m_delta_c_ff_m5_u/145.750738",
+    "delta_c_ff_m4_u": "m_c_ff_m4_u_3mm-m_c_ff_m4_u_1mm",
+    "delta_ff_per_mm_m4_u": "m_delta_c_ff_m4_u/2",
+    "delta_ratio_m4_u": "m_delta_c_ff_m4_u/148.953745",
+    "delta_c_ff_m5_s": "m_c_ff_m5_s_3mm-m_c_ff_m5_s_1mm",
+    "delta_ff_per_mm_m5_s": "m_delta_c_ff_m5_s/2",
+    "delta_ratio_m5_s": "m_delta_c_ff_m5_s/240.917878",
+    "delta_c_ff_m4_s": "m_c_ff_m4_s_3mm-m_c_ff_m4_s_1mm",
+    "delta_ff_per_mm_m4_s": "m_delta_c_ff_m4_s/2",
+    "delta_ratio_m4_s": "m_delta_c_ff_m4_s/259.510745"
+  },
+  "checks": {
+    "ring_en_m5_u_1mm": {
+      "max": 0.05
+    },
+    "high_m5_u_1mm": {
+      "min": 0.95
+    },
+    "low_m5_u_1mm": {
+      "max": 0.05
+    },
+    "ring_en_m5_u_3mm": {
+      "max": 0.05
+    },
+    "high_m5_u_3mm": {
+      "min": 0.95
+    },
+    "low_m5_u_3mm": {
+      "max": 0.05
+    },
+    "ring_en_m4_u_1mm": {
+      "max": 0.05
+    },
+    "high_m4_u_1mm": {
+      "min": 0.95
+    },
+    "low_m4_u_1mm": {
+      "max": 0.05
+    },
+    "ring_en_m4_u_3mm": {
+      "max": 0.05
+    },
+    "high_m4_u_3mm": {
+      "min": 0.95
+    },
+    "low_m4_u_3mm": {
+      "max": 0.05
+    },
+    "ring_en_m5_s_1mm": {
+      "max": 0.05
+    },
+    "high_m5_s_1mm": {
+      "min": 0.95
+    },
+    "low_m5_s_1mm": {
+      "max": 0.05
+    },
+    "ring_en_m5_s_3mm": {
+      "max": 0.05
+    },
+    "high_m5_s_3mm": {
+      "min": 0.95
+    },
+    "low_m5_s_3mm": {
+      "max": 0.05
+    },
+    "ring_en_m4_s_1mm": {
+      "max": 0.05
+    },
+    "high_m4_s_1mm": {
+      "min": 0.95
+    },
+    "low_m4_s_1mm": {
+      "max": 0.05
+    },
+    "ring_en_m4_s_3mm": {
+      "max": 0.05
+    },
+    "high_m4_s_3mm": {
+      "min": 0.95
+    },
+    "low_m4_s_3mm": {
+      "max": 0.05
+    },
+    "ring_en_ref_m5_u": {
+      "max": 0.05
+    },
+    "high_ref_m5_u": {
+      "min": 0.95
+    },
+    "low_ref_m5_u": {
+      "max": 0.05
+    },
+    "ring_en_ref_m4_u": {
+      "max": 0.05
+    },
+    "high_ref_m4_u": {
+      "min": 0.95
+    },
+    "low_ref_m4_u": {
+      "max": 0.05
+    },
+    "ring_en_ref_m5_s": {
+      "max": 0.05
+    },
+    "high_ref_m5_s": {
+      "min": 0.95
+    },
+    "low_ref_m5_s": {
+      "max": 0.05
+    },
+    "ring_en_ref_m4_s": {
+      "max": 0.05
+    },
+    "high_ref_m4_s": {
+      "min": 0.95
+    },
+    "low_ref_m4_s": {
+      "max": 0.05
+    },
+    "read_ratio_m5_u_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "read_ratio_m5_u_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "read_ratio_m4_u_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "read_ratio_m4_u_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "read_ratio_m5_s_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "read_ratio_m5_s_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "read_ratio_m4_s_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "read_ratio_m4_s_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m5_u": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m4_u": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m5_s": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m4_s": {
+      "min": 0.95,
+      "max": 1.05
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-TL",
+    "claim_scope": "measurability",
+    "question": "How much capacitance per millimeter does the standalone CBCM read for each finite-pitch meander?",
+    "on_die_reference": "The adjacent line-omitted head for each metal/shield pair and the 3 mm minus 1 mm differential.",
+    "notes": [
+      "Field input: sim/benches/rf_tl/field/records/20261230-rf-tl-3d-fine/results.json. A pi section splits the 3D capacitance equally between the ends of the drawn PDK resistor.",
+      "All heads stay in analog mode. Each is independently metered on ideal supplies with open Kelvin ports. Charge is integrated from 250 to 570 ns, spanning two 6.25 MHz cycles between settled dead-time points.",
+      "The 5% functional readback and 95%/5% terminal swing checks use the same tolerances as the common-head fixture. Route mismatch, local random mismatch and external bus loading remain outside this bench."
+    ]
+  }
+}
