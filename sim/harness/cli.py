@@ -128,6 +128,7 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
+from .runner import DEFAULT_TIMEOUT_S as LOCAL_TIMEOUT_S
 from .runner import NgspiceMissing, absolute_path, ngspice_version, run_grid
 from .testbench import discover, experiment_key, freeze, load
 
@@ -672,6 +673,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     backend = _resolve_backend(args, len(points))
     if backend is None:
         return 2
+    if args.unit_timeout is None:
+        args.unit_timeout = fleet_mod.DEFAULT_TIMEOUT_S if backend == "klt" else LOCAL_TIMEOUT_S
     if backend == "local" and seeded_campaign:
         print("error: a seeded campaign (evidence.monte_carlo) needs --backend klt: its seed "
               "is applied by the deck wrapper sim/harness/fleet.py writes", file=sys.stderr)
@@ -800,7 +803,8 @@ def _simulate_and_record(
             args, tb, pdk, units, log_dir, started, git, tc_summary, record_id, workdir=workdir
         )
     results = run_grid(
-        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir, num_threads=args.num_threads
+        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir, num_threads=args.num_threads,
+        timeout_s=args.unit_timeout,
     )
 
     if record_id is None:
@@ -1059,8 +1063,9 @@ def build_parser() -> argparse.ArgumentParser:
                             "local is one ngspice -b per point (one point only on a batch host); "
                             "klt ships the composed decks through `klt sim` (one unit locally, "
                             "several on the batch fleet) and records the fleet identity")
-    p_run.add_argument("--unit-timeout", type=_float_positive, default=fleet_mod.DEFAULT_TIMEOUT_S,
-                       help="per-point engine timeout in seconds for --backend klt; the batch job "
+    p_run.add_argument("--unit-timeout", type=_float_positive,
+                       help=f"per-point engine timeout in seconds (local default {LOCAL_TIMEOUT_S:g}, "
+                            f"klt default {fleet_mod.DEFAULT_TIMEOUT_S:g}); the batch job "
                             "must stay under the fleet's whole-job ceiling "
                             "(unit-timeout x units + 120 s <= 3600 s)")
     p_run.add_argument("--fleet-wait-s", type=_float_positive, default=fleet_mod.DEFAULT_WAIT_S,
