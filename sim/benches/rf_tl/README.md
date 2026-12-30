@@ -77,3 +77,9 @@ PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/modes --backend klt 
 The harness sends the 45 PVT points per bench to `klt sim` with a 600-second
 capacity wait. It freezes the generated SPICE fragments from LVS, validates
 worker provenance and applies the manifest limits when recording each grid.
+
+Both 45-point requests were composed from commit `514c7c6` and submitted to
+the batch interface with that capacity wait. The AWS CLI reported that this
+worker lacked the configured `batch-runner-submit` profile during the S3
+input upload. Neither request reached a worker. The tables above report local
+single-point checks. Fleet PVT records for both benches remain pending.
