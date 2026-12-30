@@ -46,7 +46,7 @@ def verify_report() -> dict:
 
 
 def test_standalone_cells_are_drc_clean(verify_report: dict) -> None:
-    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs"}
+    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl"}
     for cell, result in verify_report["drc"].items():
         assert result["status"] == "clean" and result["violations"] == 0, cell
         assert result["rules_checked"] >= 50, cell
@@ -149,3 +149,101 @@ def test_rf_cap_duts_and_matched_references(verify_report: dict) -> None:
             f"Xmn_{cell['duts'][tag]['branch']}",
         ], tag
     assert verify_report["lead_match"]["branches"] == 9
+
+
+def test_rf_tl_line_matrix_and_references() -> None:
+    cells = json.loads((BUILD_DIR / "manifest.json").read_text())["cells"]
+    bank = cells["rf_tl"]
+    duts = bank["lines"]
+    assert len(bank["references"]) == 4
+    assert len(bank["pins_nm"]) == 96
+    assert len(duts) == 8
+    assert {
+        (d["length_nm"], d["metal"], d["shielded"]) for d in duts.values()
+    } == {
+        (length, metal, shield)
+        for length in (1_000_000, 3_000_000)
+        for metal in ("Metal4", "Metal5")
+        for shield in (False, True)
+    }
+    for tag, dut in duts.items():
+        assert dut["width_nm"] == 2_000
+        assert dut["pitch_nm"] == (12_000 if dut["shielded"] else
+                                   {"Metal4": 18_000, "Metal5": 22_000}[dut["metal"]])
+        ref = dut["reference"]
+        assert bank["references"][ref]["metal"] == dut["metal"]
+        assert bank["references"][ref]["shielded"] == dut["shielded"]
+        group = tag.rsplit("_", 1)[0]
+        order = [bank["pins_nm"][f"sense_a_{t}"][0] for t in (group + "_1mm", ref, group + "_3mm")]
+        assert order[0] < order[1] < order[2]
+        for terminal in ("force_a", "sense_a", "force_b", "sense_b"):
+            assert f"{terminal}_{tag}" in bank["pins_nm"]
+
+    spice = (BUILD_DIR / "rf_tl.spice").read_text().splitlines()
+    heads = [line for line in spice if line.startswith("Xhead_")]
+    assert len(heads) == 12
+    for tag in (*duts, *bank["references"]):
+        assert (
+            f"Xhead_{tag} vdd vss phi1 phi2 sel_{tag} analog_{tag} isup_{tag} "
+            f"sense_a_{tag} count_{tag} rf_tl_readout"
+        ) in heads
+
+
+def test_rf_tl_extracted_devices_and_faults(verify_report: dict) -> None:
+    report = verify_report["klt_lvs"]["rf_tl"]
+    assert report["status"] == "match" and report["error_count"] == 0
+    assert report["per_class"]["RM4"] == report["per_class"]["TM11K"] == {"layout": 4, "reference": 4}
+    assert set(verify_report["rf_tl_geometry"]) == {
+        f"m{metal}_{shield}_{length}mm" for length in (1, 3) for metal in (4, 5) for shield in ("s", "u")
+    }
+    native = verify_report["native_lvs"]["rf_tl"]
+    assert native["status"] == "match"
+    assert native["fault_controls"] == {
+        "force_lead_bypassed": "mismatch", "force_via4_open": "mismatch", "line_open": "mismatch"
+    }
+
+
+@pytest.mark.parametrize("flank,via_layer", [("m5_s_1mm", 38), ("ref_m5_s", 41)])
+def test_rf_tl_cut_shield_is_rejected_under_optimized_python(
+    verify_report: dict, tmp_path: Path, flank: str, via_layer: int
+) -> None:
+    """A shield flank cut from VSS must fail even when ``assert`` is stripped."""
+    script = """
+import json, sys
+from pathlib import Path
+from klayout import db
+sys.path.insert(0, sys.argv[1])
+from layout.rf_passives.verify_tl import check_lines
+
+build, out = Path(sys.argv[2]), Path(sys.argv[3])
+cell = json.loads((build / "manifest.json").read_text())["cells"]["rf_tl"]
+tag, via_layer = sys.argv[4], int(sys.argv[5])
+if tag in cell["lines"]:
+    line = cell["lines"][tag]
+    x = line["first_leg_nm"][0] + line["pitch_nm"] // 2
+    y = line["first_leg_nm"][1] - 4_500
+else:
+    x, y = cell["references"][tag]["flanks_nm"][1]
+    y -= 4_500
+ly = db.Layout()
+ly.read(str(build / "cells/rf_tl.gds"))
+cut = db.Region(db.Box(x - 1_000, y - 1_000, x + 1_000, y + 1_000))
+top, layer = ly.cell("rf_tl"), ly.layer(via_layer, 0)
+before = db.Region(top.begin_shapes_rec(layer))
+if (before & cut).is_empty():
+    raise SystemExit("no via at the flank to cut")
+top.flatten(True)
+top.shapes(layer).clear()
+top.shapes(layer).insert(before - cut)
+(out / "cells").mkdir()
+ly.write(str(out / "cells/rf_tl.gds"))
+check_lines(out, cell)
+"""
+    proc = subprocess.run(
+        [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path), flank, str(via_layer)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert proc.returncode != 0
+    assert "shield disconnected from VSS" in proc.stderr, proc.stderr[-2000:]

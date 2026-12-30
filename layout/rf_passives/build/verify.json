@@ -2,12 +2,13 @@
   "gds_sha256": {
     "rf_cap": "e354ed7ff0516532f05faeeb496c7d862336b46df4b10e96ab58223903def1f8",
     "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
-    "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06"
+    "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06",
+    "rf_tl": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8"
   },
   "deterministic": true,
   "cob": {
     "layer_37_0_shapes": 0,
-    "files_checked": 3
+    "files_checked": 4
   },
   "drc": {
     "rf_cap": {
@@ -24,12 +25,67 @@
       "status": "clean",
       "violations": 0,
       "rules_checked": 59
+    },
+    "rf_tl": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 67
     }
   },
   "lead_match": {
     "branches": 9,
     "m2_nm2": 16620400,
     "m3_nm2": 63784000
+  },
+  "rf_tl_geometry": {
+    "m5_u_1mm": {
+      "length_um": 1000.0,
+      "legs": 4,
+      "pitch_um": 22.0,
+      "grounded_rails": 0
+    },
+    "m5_u_3mm": {
+      "length_um": 3000.0,
+      "legs": 10,
+      "pitch_um": 22.0,
+      "grounded_rails": 0
+    },
+    "m4_u_1mm": {
+      "length_um": 1000.0,
+      "legs": 4,
+      "pitch_um": 18.0,
+      "grounded_rails": 0
+    },
+    "m4_u_3mm": {
+      "length_um": 3000.0,
+      "legs": 10,
+      "pitch_um": 18.0,
+      "grounded_rails": 0
+    },
+    "m5_s_1mm": {
+      "length_um": 1000.0,
+      "legs": 4,
+      "pitch_um": 12.0,
+      "grounded_rails": 5
+    },
+    "m5_s_3mm": {
+      "length_um": 3000.0,
+      "legs": 10,
+      "pitch_um": 12.0,
+      "grounded_rails": 11
+    },
+    "m4_s_1mm": {
+      "length_um": 1000.0,
+      "legs": 4,
+      "pitch_um": 12.0,
+      "grounded_rails": 5
+    },
+    "m4_s_3mm": {
+      "length_um": 3000.0,
+      "legs": 10,
+      "pitch_um": 12.0,
+      "grounded_rails": 11
+    }
   },
   "klt_lvs": {
     "rf_cap": {
@@ -176,6 +232,49 @@
           "reference": 4
         }
       }
+    },
+    "rf_tl": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 948,
+          "reference": 948,
+          "matched": 948
+        },
+        "devices": {
+          "layout": 1712,
+          "reference": 1712,
+          "matched": 1712
+        },
+        "pins": {
+          "layout": 96,
+          "reference": 96,
+          "matched": 96
+        }
+      },
+      "per_class": {
+        "NFET": {
+          "layout": 816,
+          "reference": 816
+        },
+        "PFET": {
+          "layout": 864,
+          "reference": 864
+        },
+        "RM3": {
+          "layout": 24,
+          "reference": 24
+        },
+        "RM4": {
+          "layout": 4,
+          "reference": 4
+        },
+        "TM11K": {
+          "layout": 4,
+          "reference": 4
+        }
+      }
     }
   },
   "klt_lvs_parameter_control": "mismatch",
@@ -203,6 +302,16 @@
       "fault_controls": {
         "dut_terminal_short": "mismatch",
         "dut_lead_open": "mismatch"
+      }
+    },
+    "rf_tl": {
+      "status": "match",
+      "deck": "gf180mcu.lvs",
+      "foundry_pv_commit": "b3eb7dd810646bf8f6b570626cee62048a799c9f",
+      "fault_controls": {
+        "line_open": "mismatch",
+        "force_via4_open": "mismatch",
+        "force_lead_bypassed": "mismatch"
       }
     }
   }

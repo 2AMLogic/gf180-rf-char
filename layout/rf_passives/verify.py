@@ -30,8 +30,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
 import generate  # noqa: E402
-
-from layout.toolchain_pin import check_klt_capabilities  # noqa: E402
+from layout.rf_passives.verify_tl import check_lines  # noqa: E402
+from layout.toolchain_pin import PIN_FILE, check_klt_capabilities  # noqa: E402
 
 KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 
@@ -101,6 +101,14 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
     }
     if caps:
         request["options"]["compare_parameters"] = caps
+    if top == "rf_tl":
+        for cls in ("rm3", "rm4", "tm11k"):
+            request["reference"]["device_map"][cls] = {
+                "kind": "resistor", "class": cls, "length_param": "r_length", "width_param": "r_width"
+            }
+        request["options"]["compare_parameters"] = {
+            cls: ["L", "W"] for cls in ("nfet", "pfet", "rm3", "rm4", "tm11k")
+        }
     return request
 
 
@@ -265,14 +273,14 @@ def check_klt_parameter_control(build_dir: Path) -> str:
     return rep["status"]
 
 
-def _native_lvs(gds: Path, schematic: Path, top: str) -> bool:
+def _native_lvs(gds: Path, schematic: Path, top: str, deck: Path) -> bool:
     """True when the foundry runset reports matching netlists for `gds`."""
     proc = subprocess.run(
         [
             shutil.which("klayout") or "klayout",
             "-b",
             "-r",
-            str(NATIVE_LVS_DECK),
+            str(deck),
             "-rd",
             f"input={gds}",
             "-rd",
@@ -305,8 +313,7 @@ def _native_lvs(gds: Path, schematic: Path, top: str) -> bool:
 
 
 def check_native_lvs(build_dir: Path, names: list[str], manifest: dict) -> dict:
-    """`gf180mcu.lvs`, the foundry runset in the PDK, against the flat M/R netlist: match
-    on the clean cell, mismatch with a DUT terminal shorted and with a CBCM drain lead cut."""
+    """Compare each intact cell and its injected physical faults with the foundry runset."""
     if not NATIVE_LVS_DECK.is_file() or shutil.which("klayout") is None:
         return {
             "status": "skipped",
@@ -314,9 +321,24 @@ def check_native_lvs(build_dir: Path, names: list[str], manifest: dict) -> dict:
         }
     results = {}
     for cname in names:
+        deck = NATIVE_LVS_DECK
+        provenance = {"deck": deck.name}
+        if cname == "rf_tl":
+            # The runset bundled in open_pdks f6eeac7 disconnects tm11k
+            # from Via4. Use the upstream fix in gf180mcu_fd_pv PR 63.
+            pv = Path(os.environ.get("GF180_PV_ROOT", ROOT.parent / "gf180-foundry-pv"))
+            if not pv.is_dir():
+                raise RuntimeError("set GF180_PV_ROOT to the foundry checkout in rf_passives/README.md")
+            commit = json.loads(PIN_FILE.read_text())["rf_tl_foundry_pv_commit"]
+            actual = subprocess.check_output(["git", "-C", str(pv), "rev-parse", "HEAD"], text=True).strip()
+            if actual != commit:
+                raise RuntimeError(f"RF-TL needs foundry LVS {commit}, found {actual}")
+            subprocess.run(["git", "-C", str(pv), "diff", "--quiet", "HEAD", "--", "klayout/lvs"], check=True)
+            deck = pv / "klayout/lvs/gf180mcu.lvs"
+            provenance["foundry_pv_commit"] = commit
         gds = build_dir / "cells" / f"{cname}.gds"
         schematic = build_dir / f"{cname}.lvs.spice"
-        if not _native_lvs(gds, schematic, cname):
+        if not _native_lvs(gds, schematic, cname, deck):
             raise AssertionError(f"native LVS: {cname} does not match its reference")
         controls = {}
         with tempfile.TemporaryDirectory() as td:
@@ -335,7 +357,7 @@ def check_native_lvs(build_dir: Path, names: list[str], manifest: dict) -> dict:
                 ly.write(str(faulted))
                 controls[fault] = (
                     "mismatch"
-                    if not _native_lvs(faulted, schematic, cname)
+                    if not _native_lvs(faulted, schematic, cname, deck)
                     else "MATCH"
                 )
         if set(controls.values()) != {"mismatch"}:
@@ -344,7 +366,7 @@ def check_native_lvs(build_dir: Path, names: list[str], manifest: dict) -> dict:
             )
         results[cname] = {
             "status": "match",
-            "deck": str(NATIVE_LVS_DECK.name),
+            **provenance,
             "fault_controls": controls,
         }
     return results
@@ -363,6 +385,7 @@ def main() -> int:
         "cob": check_cob_passivation_free(build_dir),
         "drc": check_drc(build_dir, names),
         "lead_match": check_lead_match(build_dir, manifest),
+        "rf_tl_geometry": check_lines(build_dir, manifest["cells"]["rf_tl"]),
         "klt_lvs": {
             c: check_klt_lvs(
                 build_dir / "cells" / f"{c}.gds",

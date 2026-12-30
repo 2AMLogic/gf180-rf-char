@@ -1,7 +1,7 @@
 # `rf_passives` — passive-family cell generators (`GF180MCU-D`)
 
-Deterministic KLayout (`klayout.db`) generators for the resistor and capacitor
-families of the ratified [structure map](../../spec/structure-map.md), on the
+Deterministic KLayout (`klayout.db`) generators for the resistor, capacitor
+and folded transmission-line families of the ratified [structure map](../../spec/structure-map.md), on the
 `layout/rf_char_mvp` drawing helpers (Pen, CBCM pseudo-inverter branch, phase
 conditioner, density fill, MOSCAP array, option-B MIM and segmented MIM bank).
 Every cell is written standalone, bordered and density-filled, so it passes `klt drc`
@@ -12,9 +12,9 @@ on its own.
 | `rf_cap` | `RF-M`: `cap_mim_2f0_m4m5_noshield` 10×10 and 25×25 µm; `RF-S`: `cap_nmos_03v3` and `cap_nmos_06v0`, each 10×10 and 25×25 µm gate area; the 250 pF `V_b` MIM bank (200 × 25×25 µm) | branches 2, 5, 8 (no DUT): one for the MIM pair, one per MOSCAP oxide |
 | `rf_r` | `RF-R`: `npolyf_u 20×60`, `ppolyf_u 20×56`, `ppolyf_u_1k 35×35`, `nplus_u 6×95`, `pplus_u 8×43 µm`, each on its CBCM branch | branch 5 (no DUT); `short_a`/`short_b`, a 2 µm `rm2` Kelvin bus short reference |
 | `rf_r_lvs` | the same cell with only `ppolyf_u` and `ppolyf_u_1k` | branch 2 (no DUT); the same short reference |
+| `rf_tl` | Eight 2 µm-wide folded conductors, 1 and 3 mm on Metal4 and Metal5, with and without shields | One line-omitted Kelvin short, CBCM branch and reference ring between each pair of lengths |
 
-The `RF-TL` / `RF-SUB` cells are not built yet; see the `## Progress` list on
-issue #11.
+The standalone RF-SUB cell and its qualification are tracked in [#11](https://github.com/2AMLogic/gf180-rf-char/issues/11).
 
 ## How the RF-CAP cell reads
 
@@ -53,9 +53,51 @@ over the `0 → V_DD` swing. Each body is its `l × w` region under `RES_MK` wit
 salicide block running 0.3 µm beyond it on the long sides (`SB.6`/`SB.9`) and the
 conductor running on through the model's 1 µm `rt1`/`rt2` heads (`SB.7`/`SB.10`).
 
+## How the RF-TL cell reads
+
+Each line has separate Metal3 force and sense landings at both ends. Each force
+lead includes a marked 2 × 0.6 µm Metal3 segment before its own via stack. The
+sense via lands 2 µm away, on the line side of this lead. The reference for each
+metal and shield keeps both ends and shorts their conductor landings together.
+Its single sense pin reads that common potential. Drive only the selected
+head's mode and selection pins, tying unused heads to `analog=1, sel=0`.
+
+| Readout | `analog` | `sel` | Connections |
+|---|---|---|---|
+| Kelvin | 1 | 0 | Apply current between `force_a_*` and `force_b_*`, read between `sense_a_*` and `sense_b_*`. |
+| CBCM | 1 | 1 | Integrate `isup_*` under non-overlapping `phi1` and `phi2`, subtract the local blank. Leave Kelvin ports open. |
+| Delay ring | 0 | either | Leave Kelvin ports open. Read `count_*`, the twice-buffered ring output divided by 32. |
+
+Change modes with both phase clocks low. The CBCM decoder drives the complement
+of `analog` onto the oscillator enable. Disabling the ring holds the loaded
+stage's PMOS off and opens its NMOS footer. Enabling it inhibits both CBCM
+phase switches. The first receiver is a NAND2 gated by the same enable, so a
+released sense node cannot bias it into conduction. One driver drain and its following receiver are hard-wired to
+the same Kelvin sense node in every head.
+The divider is dynamic, so a 120 µm PMOS header gated by `analog` removes its
+supply while the head is parked. VDD and VSS rails are 6 µm Metal3. The reference uses the same readout
+cell and attach route with the folded conductor omitted.
+
+Unshielded lines have 18 µm pitch on Metal4 and 22 µm on Metal5. Shielded
+lines use 12 µm pitch, 4 µm grounded flanks and a Metal2 plane. Slot marks
+lie between legs. Dummy metal fill is excluded over each meander and reference.
+The generated outline measures **2.0430 × 0.4130 mm (0.844 mm²)** including
+readouts, keepouts, fill and border. Fitting the proposed 0.40 mm² allocation
+and connecting the local pins to the shared guarded bus and SPI are integration work.
+
+`verify.py` measures marked length, width and pitch from GDS, checks plane
+coverage and probes all 32 line flanks, four line planes and the flanks and planes of both
+shielded blanks for continuity to VSS.
+The electrical checks and their qualification scope are in the
+[RF-TL bench notes](../../sim/benches/rf_tl/README.md).
+
 ## Reproduce and verify
 
 ```sh
+export GF180_PV_ROOT="$PWD/../gf180-foundry-pv"
+git clone --filter=blob:none --no-checkout https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv.git "$GF180_PV_ROOT"
+git -C "$GF180_PV_ROOT" sparse-checkout set klayout/lvs/rule_decks
+git -C "$GF180_PV_ROOT" checkout --detach "$(jq -r .rf_tl_foundry_pv_commit layout/toolchain.json)"
 python3 layout/rf_passives/generate.py     # with the Python that carries klayout.db
 python3 layout/rf_passives/verify.py
 pytest -q verification/test_rf_passives_layout.py
@@ -70,10 +112,11 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 `build/verify.json`:
 
 - `drc`: `klt drc --deck gf180mcu`, 0 violations on each standalone cell.
+- `rf_tl_geometry` records each folded length, pitch, leg count and grounded flank count.
 - `lead_match`: the matched Metal2/Metal3 lead areas of `rf_cap`.
 - `klt_lvs_parameter_control`: a wrong MIM width in the `rf_cap` netlist is a
   mismatch (capacitor area and perimeter are compared on request only).
-- `klt_lvs`: against the subckt-call netlist; `rf_cap`, `rf_r_lvs` and `rf_r`
+- `klt_lvs`: against the subckt-call netlist; `rf_tl`, `rf_cap`, `rf_r_lvs` and `rf_r`
   match outright, every device class to the last device. This supersedes the earlier
   recorded verdict, where `rf_r` was a mismatch caused only by `klt`'s `gf180mcu`
   extraction deck not declaring `npolyf_u`, `nplus_u` or `pplus_u`
@@ -83,6 +126,13 @@ resistor-rule violations on `rf_r` that the pinned one does not.
   five) against the flat `M`/`R`/`C` netlist `build/*.lvs.spice`: match on every
   cell, and a shorted or cut CBCM lead (or `vb` shorted to `VSS` on `rf_cap`)
   turns it into a mismatch.
+
+For RF-TL, the runset in the pinned open_pdks release disconnects 5LM top-metal
+resistor terminals at Via4. CI stages the unmodified foundry revision in
+`layout/toolchain.json` with the Via4 fix. The verifier checks the revision,
+compares all 96 pins and 1,712 devices in `klt lvs`, and requires foundry LVS
+to reject a broken line, a cut Via4 and a bypassed force lead. The other cells
+use the open_pdks runset. [Foundry fix](https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv/pull/63)
 
 The two netlists are rendered from one element list, so the `klt` and the
 foundry comparisons describe the same circuit.

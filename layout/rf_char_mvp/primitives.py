@@ -1816,14 +1816,16 @@ def build_bank_clk_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, in
     return c, pins, spice
 
 
-def build_cbcm_sel_branch_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
+def build_cbcm_sel_branch_cell(
+    ly: db.Layout, *, export_n23: bool = False
+) -> tuple[db.Cell, dict[str, tuple[int, int]], list[str]]:
     """Build per-DUT selectable 3.3 V CBCM branch (`cbcm_sel_branch`, `44 x 20 um`, 24 transistors):
       `sel = a0 & a1 & a2 & a3` (`NAND2` + `NAND2` -> `NOR2`),
       `pg = ~(phi1 & sel)` (`NAND2` -> PMOS gate; `1` = OFF when `sel=0`),
       `ng = phi2 & sel` (`NAND2` + `INV` -> NMOS gate; `0` = OFF when `sel=0`),
       `Xmp(drain, pg, vsup, vdd)` (`L=0.54u, W=4u`) + `Xmn(drain, ng, vss, vss)` (`L=0.54u, W=2u`).
     """
-    cname = "cbcm_sel_branch"
+    cname = "cbcm_sel_branch_n23" if export_n23 else "cbcm_sel_branch"
     existing = ly.cell(cname)
     w_cell = 44_000
     vss_y, vdd_y = 2_000, 18_000
@@ -1840,8 +1842,12 @@ def build_cbcm_sel_branch_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[
         "vss": (1_200, vss_y),
         "size_nm": (w_cell, 20_000),
     }
+    if export_n23:
+        # M3 between the a2/a3 NAND output and the NOR input. RF-TL uses
+        # this exact complement to interlock the oscillator and CBCM.
+        pins["n23"] = (13_600, 8_850)
     spice = [
-        f".subckt {cname} a0 a1 a2 a3 phi1 phi2 vsup drain vdd vss",
+        f".subckt {cname} a0 a1 a2 a3 phi1 phi2 vsup drain vdd vss" + (" n23" if export_n23 else ""),
         "Xmp_01a n01 a0 vdd vdd pfet_03v3 w=4u l=0.28u",
         "Xmp_01b n01 a1 vdd vdd pfet_03v3 w=4u l=0.28u",
         "Xmn_01a m01 a0 vss vss nfet_03v3 w=2u l=0.28u",

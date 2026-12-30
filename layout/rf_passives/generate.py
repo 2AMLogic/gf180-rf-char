@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Deterministic KLayout generator for the gf180-rf-char passive families (`GF180MCU-D`).
 
-Builds the RF-R resistor family (`rf_r`) and the RF-M + RF-S capacitor families
-(`rf_cap`) of the ratified `spec/structure-map.md`: each DUT on its own CBCM
-pseudo-inverter branch beside the no-DUT reference branch it is read against.
+Builds the RF-R resistor, RF-M/RF-S capacitor and RF-TL transmission-line
+families of the ratified `spec/structure-map.md`, with their on-die references.
 Drawing helpers are the `layout/rf_char_mvp` ones (Pen, CBCM branch, phase
 conditioner, density fill, MOSCAP array, option-B MIM and segmented MIM bank);
 this module adds the poly-resistor and diffusion-resistor primitives and
@@ -59,6 +58,7 @@ from layout.rf_char_mvp.primitives import (  # noqa: E402
     draw_option_b_mim,
     moscap_spice_cards,
 )
+from layout.rf_passives.rf_tl import build_rf_tl_cell  # noqa: E402
 
 DEFAULT_OUT = HERE / "build"
 
@@ -775,6 +775,7 @@ BUILDERS = {
     "rf_cap": build_rf_cap_cell,
     "rf_r": build_rf_r_cell,
     "rf_r_lvs": lambda layout: build_rf_r_cell(layout, RF_R_KLT_DUTS),
+    "rf_tl": build_rf_tl_cell,
 }
 
 
@@ -797,11 +798,12 @@ def export_standalone_cells(out_dir: Path) -> list[str]:
             bb.left - margin, bb.bottom - margin, bb.right + margin, bb.top + margin
         )
         Pen(ly, cell).box(L_BORDER, ext.left, ext.bottom, ext.right, ext.top)
-        pin_boxes = [
+        fill_keepouts = [
             db.Box(px - 600, py - 600, px + 600, py + 600)
             for px, py in info["pins_nm"].values()
         ]
-        info["density"] = add_density_fill(ly, cell, ext, pin_boxes)
+        fill_keepouts.extend(db.Box(*box) for box in info.get("metal_fill_keepouts_nm", []))
+        info["density"] = add_density_fill(ly, cell, ext, fill_keepouts)
         info["gds_sha256"] = write_deterministic_gds(ly, cells_dir / f"{name}.gds")
         info["outline_nm"] = [ext.left, ext.bottom, ext.right, ext.top]
         names.append(name)
