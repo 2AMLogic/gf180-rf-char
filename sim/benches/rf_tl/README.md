@@ -15,7 +15,8 @@ CBCM branches deselected, with the charge clock held high. A regression test
 ties the ring footer on and requires this leakage fault to fail the return-current
 limit.
 
-Nominal schematic results at TT, 27 °C, 3.3 V using ngspice 47 are below.
+Nominal schematic results at TT, 27 °C, 3.3 V using ngspice 47 are below
+(PVT results follow [further down](#pvt-results)).
 The two shield variants use the same sheet model for a given metal.
 
 | Metal and shield | 1 mm (Ω) | 3 mm (Ω) | (3 mm − 1 mm) / 2 mm (Ω/mm) | Local reference |
@@ -62,6 +63,34 @@ pending. The row marks measurements below ten times
 `|Δt_attach,sys| + 3σ_ring` unresolved. All eight geometry-specific delays
 await that classification.
 
+## PVT results
+
+Both grids ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
+2.97/3.30/3.63 V (45 points each) with the pinned PDK and ngspice 47.
+
+| Grid | Record | Verdict |
+|---|---|---|
+| `kelvin` | [`20261230-065004-a28d8d5`](kelvin/records/20261230-065004-a28d8d5.md) | pass |
+| `modes` | [`20261230-062312-6f02cac`](modes/records/20261230-062312-6f02cac.md) | pass |
+
+Kelvin: the collected current is 99.990–99.993 % of the forced current, length
+ratios are 1 within 10⁻⁶, and the 3 mm minus 1 mm increment spans
+30.6–68.0 Ω/mm on Metal4 and 11.8–33.6 Ω/mm on Metal5.
+
+Modes: the fixture reads 201.9–204.4 fF, `ring_pg_min_frac` is at least 0.982,
+`ring_ng_max_frac` at most 0.0014, and both divide ratios are 31.99–32.02.
+The ring-mode gate levels pass with the ideal rails of this bench. The bank
+bench below, with resistive rails, has been run at the nominal point only.
+
+Two earlier Kelvin records are `fail`
+([`…062312`](kelvin/records/20261230-062312-6f02cac.md),
+[`…064048`](kelvin/records/20261230-064048-8af7a67.md)) and are superseded. The
+idle heads leave nodes with no DC path, so at some points ngspice fell through
+to its transient-op fallback, and some of those solutions returned up to 2.5 %
+more current than was forced. The deck now sets `.option rshunt=1e9`, and every
+point in the passing grid converges by gmin stepping or directly. The first
+failed record used no shunt and the second used 1 TΩ, which was not enough.
+
 ## Far head through the bank supply rails
 
 `bank` instantiates the whole bank and drives only its published pins. Both
@@ -82,7 +111,8 @@ At TT, 27 °C, 3.3 V with 6 µm VDD and VSS rails the bank meets every limit:
 | `divide_ratio`, `blank_divide_ratio` | 32.000, 32.002 | 31.9–32.1 |
 
 Loaded and blank rings run at 361.4 and 559.5 MHz. The ring-mode margin on
-`ring_pg_min_frac` is small and is not established over PVT.
+`ring_pg_min_frac` is small here and is not established over PVT with
+resistive rails.
 
 The reused dynamic divider has no static state, so each head switches the
 divider's supply with a PMOS header that is off while `analog=1`. A released
@@ -107,8 +137,5 @@ capacity wait. It freezes the generated SPICE fragments from LVS, validates
 worker provenance and applies the manifest limits when recording each grid.
 
 The `bank` bench is a nominal-point check.
-Both 45-point requests were composed from commit `514c7c6` and submitted to
-the batch interface with that capacity wait. The AWS CLI reported that this
-worker lacked the configured `batch-runner-submit` profile during the S3
-input upload. Neither request reached a worker. The tables above report local
-single-point checks. Fleet PVT records for both benches remain pending.
+The harness refuses a PDK other than the pinned one. On a host whose default
+install differs, point `GF180_PDK_PATH` at the pinned `gf180mcuD` directory.

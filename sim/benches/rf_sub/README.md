@@ -30,11 +30,54 @@ The family runner accepts one deck per PVT point. For manifests declaring
 `evidence.monte_carlo`, use the shared harness with `run --backend klt` to
 plan seeded samples and controls.
 
-**No evidence records yet.** The 45-point grids have not run: the batch fleet
-refused every submit on 2026-12-29 (`batch_no_capacity`,
-`batch_concurrency_cap`), including the attempts made after the calibrator
-divider was added. The claims in each `tb.json` are untested over PVT.
-To record them:
+## PVT results
+
+Both grids ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
+2.97/3.30/3.63 V (45 points each) with the pinned PDK and ngspice 47. They use
+the schematic circuit below, not a delivered layout.
+
+| Grid | Record | Verdict |
+|---|---|---|
+| `detector` | [`20261230-063510-8af7a67`](detector/records/20261230-063510-8af7a67.md) | **fail** (calibration ratio) |
+| `supply` | [`20261230-065532-a28d8d5`](supply/records/20261230-065532-a28d8d5.md) | pass |
+
+**Detector gain is not qualified over PVT.** Eight of the 270 checked ratios
+are below 0.9, all on the largest tone at −40 °C:
+
+| Tone | Failing points | Ratio |
+|---|---|---|
+| 100 MHz | none | — |
+| 200 MHz | `ss`, 2.97 and 3.30 V | 0.891–0.899 |
+| 500 MHz | `ss` and `sf`, all three supplies | 0.787–0.879 |
+
+The detector's baseline current is smallest at these corners (about 1.1 µA at
+`ss` and 2.2 µA at `sf`, against 143 µA at most), so the largest tone leaves
+the square-law range that the calibrator sits in. The manifest limits are
+unchanged. A fixed gate bias does not hold the detector's operating point over
+process and temperature; the `rf_sub` cell work has to address that.
+
+The smallest injected tone moves the bus current by less than the assumed
+10 nA resolution at all 45 points at 100 and 200 MHz and at 27 points at
+500 MHz. The third tone (11–46 mV at the gate) exceeds it everywhere.
+
+**Supply/return coupling** (largest magnitude over the 45 points, buffer and
+load only):
+
+| Victim and return | 100 MHz | 200 MHz | 500 MHz |
+|---|---:|---:|---:|
+| Baseline, shared | 335 nA | 541 nA | 1511 nA |
+| Baseline, separated | 93 nA | 81 nA | 54 nA |
+| Isolated (as built), shared | 223 nA | 391 nA | 1417 nA |
+| Isolated (as built), separated | 96 nA | 84 nA | 67 nA |
+
+These are upper values over the grid for this buffer, load and assumed rail
+network. The solver spread reported below (up to 16 nA at one corner) has not
+been measured at the corners that set these maxima. The isolated rows use the
+as-built well ties, not the ties in the ratified row. No substrate path is
+modelled, so nothing here bounds substrate coupling.
+
+To repeat a grid (set `GF180_PDK_PATH` to the pinned PDK if the host default
+differs):
 
 ```sh
 python3 sim/benches/rf_sub/bench.py submit detector   # then status, attach, record
@@ -150,8 +193,8 @@ The calibrator drive is divided before the `cal_en` switch so that its level at
 the gate is 47–68 mV at the nominal corner. At 200 and 500 MHz that is inside
 the transfer sweep; at 100 MHz it is above the largest tone (50 mV). Without
 the divider it was 0.67–0.96 V and the six checked ratios were 0.488–0.575. The
-nominal ratios are now 0.988–1.065 and the point passes; the other corners are
-open. The divider draws current from the drive whenever the drive is high,
+nominal ratios are now 0.988–1.065 and the point passes; the corners that do
+not are listed under [PVT results](#pvt-results). The divider draws current from the drive whenever the drive is high,
 about 0.17 mA at 3.3 V by its nominal 20 kΩ, whatever `cal_en` is, and returns
 it into the victim return. On die that drive is the aggressor's own output, so
 the current is synchronous with the measurement; `supply` includes it. The
