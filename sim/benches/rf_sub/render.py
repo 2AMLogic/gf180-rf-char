@@ -114,11 +114,10 @@ Vcar_tstart tstart 0 {%(settle)sn}
 #: `adrv` from its own aggressor buffer.
 CAL_R_TOP_UM = 38
 CAL_R_BOT_UM = 2
-#: Carried into both records: the divider is not in any layout.
-CAL_DIVIDER_NOT_DRAWN = (
-    f"The {CAL_R_TOP_UM}:{CAL_R_BOT_UM} calibrator divider is in the bench circuit only. "
-    "layout/rf_char_mvp/rf_tl_sub.py does not draw it; the rf_sub cell under "
-    "layout/rf_passives/ still has to."
+#: Provenance for new records of the replica benches.
+CAL_DIVIDER_LAYOUT = (
+    f"The standalone rf_sub layout includes the {CAL_R_TOP_UM}:{CAL_R_BOT_UM} calibrator divider. "
+    "These benches model its schematic devices. The MVP macro omits the divider."
 )
 
 READOUT = """\
@@ -384,7 +383,7 @@ def detector_manifest(tags: list[str]) -> dict:
         "gain_<f>_<k> and cal_gain_<f> are bus current shift per mean-square gate voltage about the bias (A/V^2); cal_ratio_<f>_<k> is calibrator over transfer. The calibrator recovers the gain only for tones whose ratio is within 10 % of 1. A point whose checked ratios do not is a fail, its detector gain is unresolved, and the record supports no gain claim.",
         "cal_amp_<f> is the calibrator's level at the victim gate with cal_en high; cal_off_di_<f> is its feedthrough with cal_en low.",
         f"The calibration copies are driven by an ideal V_DD square wave through a {CAL_R_TOP_UM}:{CAL_R_BOT_UM} (length ratio) poly resistor divider and the cal_en pass switch; the decoder and buffer chain ahead of it, and the divider's load on that chain, are not modelled.",
-        CAL_DIVIDER_NOT_DRAWN,
+        CAL_DIVIDER_LAYOUT,
         "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would; the cal_di_<f> check gates that margin at every point.",
         (
             "At the limiting point of detector record 20261230-085846-5eb129d (fs, -40 C, 2.97 V), "
@@ -396,7 +395,7 @@ def detector_manifest(tags: list[str]) -> dict:
         ),
         "Supersedes record 20261230-063510-8af7a67 (fail: eight ratios below 0.9 at -40 C), taken with a fixed 0.7 V detector gate bias. The check limits are unchanged.",
         BIAS_NOTE,
-        "No post-layout parasitics: the rf_sub cell is not drawn yet.",
+        "The detector replica uses schematic device models and ideal bias buffering.",
     ]
     return m
 
@@ -454,7 +453,7 @@ def supply_manifest(tags: list[str]) -> dict:
         "shifts is stated in the notes. "
         "The isolated victim keeps the as-built well ties: LVPWELL to the return, deep n-well to decoupled V_DD. Qualification "
         "of the ratified RF-SUB well bias remains open under proposed DR-0004. "
-        "Each victim carries the calibrator divider, which the layout does not have, "
+        "Each victim carries the standalone calibrator divider "
         "on its own aggressor's drive with cal_en low. "
         "Simulation only; no substrate-transfer, silicon or PDK-accuracy claim."
     )
@@ -484,7 +483,7 @@ def supply_manifest(tags: list[str]) -> dict:
         ),
         "The rail values are assumptions; a different package or PDN changes the result.",
         "Each victim's calibrator drive is its own aggressor buffer output, as on die, with cal_en low. sup_di therefore includes the effect of the clock-synchronous current the calibrator divider draws from that output and returns into the victim return; it is not separated from the rest of the supply/return coupling.",
-        CAL_DIVIDER_NOT_DRAWN,
+        CAL_DIVIDER_LAYOUT,
         BIAS_NOTE,
         (
             f"below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed "

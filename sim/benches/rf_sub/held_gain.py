@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Qualify B50 detector gain with the external tester holding its selected code."""
+
+import json
+from pathlib import Path
+
+if __package__:
+    from . import bias, render
+else:
+    import bias
+    import render
+
+HERE = Path(__file__).resolve().parent
+ARMS = ("stiff", "r50")
+# Every slot ends with two whole 100 MHz periods (4 at 200, 10 at 500).
+# The first two 100 MHz periods allow the switched readout to settle.
+SLOT_NS = 40
+SETTLE_NS = 20
+# The calibrator uses the bank's fixed-frequency buffer/decoder path. In
+# transfer slots the clock is parked and a sine couples through the 20 fF
+# fixture to the selected contact, as in the detector grid.
+STATES = ("tone1", "tone2", "tone3", "tone4", "caloff", "calon")
+
+
+def fixture():
+    cards = bias.bank_circuit(bias.layout_pairs(), fixed_clock=True)
+    cards.extend(["Vdd vdd 0 {vdd_val}", "Vcode code 0 0"])
+    save = ["v(vdd)"]
+    for arm in ARMS:
+        cards.append(
+            bias.bank_instance(
+                cards,
+                "X" + arm,
+                cal_en="cal",
+                s0="0",
+                s1="0",
+                s2="0",
+                v_sub_bias=f"pin_{arm}",
+                sub_det_out=f"bus_{arm}",
+                sub_div_out=f"count_{arm}",
+                aggr_raw="raw",
+                vc_b50=f"gate_{arm}",
+            )
+        )
+        cards.extend(
+            [
+                f"Vbus_{arm} src_{arm} 0 1.2",
+                f"Rbus_{arm} src_{arm} bus_{arm} 100",
+                f"Cinj_{arm} injection gate_{arm} 20f",
+            ]
+        )
+        save.extend(
+            [
+                f"v(pin_{arm})",
+                f"v(gate_{arm})",
+                f"i(vbus_{arm})",
+                f"v(x{arm}.adrv_0)",
+                f"v(x{arm}.ag_b50)",
+            ]
+        )
+    cards.extend(
+        [
+            f"Ecode cmd_r50 hold_r50 code 0 {{vdd_val/{bias.MAX_CODE}}}",
+            "Vhold_r50 hold_r50 0 0",
+            "Rout cmd_r50 pin_r50 50",
+            "Vhold_stiff pin_stiff 0 0",
+        ]
+    )
+    return cards, save
+
+
+def stimulus():
+    cards = []
+    cal_pwl = ["0 0"]
+    clocks, injections = [], []
+    windows = []
+    start = SLOT_NS
+    for freq in render.FREQS_MHZ:
+        period = 1000 / freq
+        for state in STATES:
+            stop = start + SLOT_NS
+            windows.append((freq, state, start + SETTLE_NS, stop))
+            if state.startswith("tone"):
+                amp = render.INJECT_V[int(state[-1])]
+                node = f"tone_{freq}_{state}"
+                cards.append(f"V{node} {node} 0 SIN(0 {amp} {freq}meg {start}n)")
+                injections.append(f"(time<{stop}n)*v({node})")
+            if state == "caloff":
+                node = f"clk_{freq}"
+                cycles = round(2 * SLOT_NS / period)
+                cards.append(
+                    f"V{node} {node} 0 PULSE(0 {{vdd_val}} {start}n 0.2n 0.2n {period / 2 - 0.2:g}n {period:g}n {cycles})"
+                )
+                clocks.append(f"v({node})")
+            if state == "calon":
+                cal_pwl += [
+                    f"{start}n 0",
+                    f"{start + 0.2:g}n {{vdd_val}}",
+                    f"{stop}n {{vdd_val}}",
+                    f"{stop + 0.2:g}n 0",
+                ]
+            start = stop
+    cards.extend(
+        [
+            "Braw raw 0 V=v(vdd)-" + "-".join(clocks),
+            "Binj injection 0 V=" + "+".join(injections),
+            "Vcal cal 0 PWL(" + " ".join(cal_pwl) + ")",
+        ]
+    )
+    return cards, windows
+
+
+def experiment():
+    cards, save = fixture()
+    stimuli, windows = stimulus()
+    cards.extend(stimuli)
+    # Match the controls at the loaded pin, including DC current from the
+    # four forward-biased pockets. Re-trimming the ideal arm independently
+    # would conflate two different DAC quantization errors with RF impedance.
+    analyses = [
+        "save " + " ".join(save),
+        f"dc Vcode 0 {bias.MAX_CODE} 1",
+        f"let order = sortorder(abs(-i(vbus_r50)-{bias.TARGET_A:g}))",
+        "let best = order[0]",
+        f"let cmd = best*v(vdd)[0]/{bias.MAX_CODE}",
+        "let loaded_pin = v(pin_r50)[best]",
+        "set selected_code = $&best",
+        "alter vhold_r50 = $&cmd",
+        "alter vhold_stiff = $&loaded_pin",
+        f"tran 10p {windows[-1][3]}n 0 10p",
+        "let mid = v(vdd)[0]/2",
+    ]
+    measure = {"code_r50": "$selected_code", "dc_match_a": "abs(i0_stiff-i0_r50)"}
+    checks = {"dc_match_a": {"max": 1e-9}}
+    for arm in ARMS:
+        bus, gate, pin = f"i(vbus_{arm})", f"v(gate_{arm})", f"v(pin_{arm})"
+        analyses.extend(
+            [
+                f"meas tran i0_{arm} avg {bus} from={SETTLE_NS}n to={SLOT_NS}n",
+                f"meas tran g0_{arm} avg {gate} from={SETTLE_NS}n to={SLOT_NS}n",
+                f"let gate2_{arm} = ({gate}-g0_{arm})^2",
+            ]
+        )
+        measure[f"bias_error_a_{arm}"] = f"-i0_{arm}-{bias.TARGET_A:g}"
+        # Within 1 µA of the assumed target before attributing the response
+        # to a nominal 30 µA operating point (fixture tolerance).
+        checks[f"bias_error_a_{arm}"] = {"min": -1e-6, "max": 1e-6}
+        for freq, state, lo, hi in windows:
+            tag = f"{arm}_{freq}_{state}"
+            window = f"from={lo}n to={hi}n"
+            analyses.extend(
+                [
+                    f"meas tran i_{tag} avg {bus} {window}",
+                    f"meas tran ms_{tag} avg gate2_{arm} {window}",
+                    f"meas tran gate_pp_{tag} pp {gate} {window}",
+                    f"meas tran pin_pp_{tag} pp {pin} {window}",
+                ]
+            )
+            measure[f"di_a_{tag}"] = f"i0_{arm}-i_{tag}"
+            measure[f"gate_pk_v_{tag}"] = f"gate_pp_{tag}/2"
+            measure[f"pin_pp_v_{tag}"] = f"pin_pp_{tag}"
+            if state == "caloff":
+                checks[f"di_a_{tag}"] = {"min": -render.I_RES_A, "max": render.I_RES_A}
+            else:
+                measure[f"gain_{tag}"] = f"m_di_a_{tag}/ms_{tag}"
+                if state in ("calon", "tone4"):
+                    checks[f"di_a_{tag}"] = {"min": 10 * render.I_RES_A}
+            if state == "calon":
+                analyses.extend(
+                    [
+                        f"meas tran contact_{tag} min v(x{arm}.ag_b50) {window}",
+                        f"meas tran swing_{tag} pp v(x{arm}.adrv_0) {window}",
+                        f"meas tran period_{tag} trig v(x{arm}.adrv_0) val=$&mid rise=1 td={lo}n "
+                        f"targ v(x{arm}.adrv_0) val=$&mid rise=2 td={lo}n",
+                    ]
+                )
+                measure[f"drive_mhz_{tag}"] = f"1e-6/period_{tag}"
+                checks[f"drive_mhz_{tag}"] = {"min": 0.99 * freq, "max": 1.01 * freq}
+                measure[f"contact_min_v_{tag}"] = f"contact_{tag}"
+                measure[f"drive_swing_frac_{tag}"] = f"swing_{tag}/v(vdd)[0]"
+                checks[f"contact_min_v_{tag}"] = {"min": 1e-6}
+                checks[f"drive_swing_frac_{tag}"] = {"min": render.MIN_DRIVE_SWING_FRAC}
+                for k in render.CAL_CHECK_TONES:
+                    ratio = f"ratio_{arm}_{freq}_{k}"
+                    measure[ratio] = f"m_gain_{tag}/m_gain_{arm}_{freq}_tone{k}"
+                    checks[ratio] = {
+                        "min": 1 - render.CAL_GAIN_TOL,
+                        "max": 1 + render.CAL_GAIN_TOL,
+                    }
+
+    manifest = {
+        "name": "rf_sub_held_gain",
+        "netlist": "held_gain.spice",
+        "claim": "At the nearest code to a 30 µA baseline, the B50 calibrator recovers the gain of the two largest tones at 100, 200 and 500 MHz with a 50 ohm bias source and a DC-matched stiff control.",
+        "netlist_provenance": "schematic (standalone rf_sub bank, clock fixture at buffered RO output)",
+        "model_families": ["diode"],
+        "options": ["klu", "method=gear", "reltol=1e-5"],
+        "analyses": analyses,
+        "measure": measure,
+        "checks": checks,
+        "evidence": {
+            "structure_id": "RF-SUB",
+            "claim_scope": "measurability",
+            "question": "How much does finite bias-source impedance and code quantization change the recovered detector gain on the selected baseline victim?",
+            "on_die_reference": "The same B50 detector parked, then driven through its implemented switched calibrator. A driven cal-off window checks feedthrough.",
+            "notes": [
+                "The two arms contain all eight victim branches. Both isolated wells go to VDD. The 10-bit, 50 ohm source holds the code closest to 30 µA on its parked bus. The zero-ohm control holds that same loaded DC pin voltage. Their parked bus currents must agree within 1 nA.",
+                "Gain is the change in average bus current from the parked baseline divided by mean-square victim gate voltage about that baseline. The gate is referred to the quiet return. Ratios compare calibrated square-wave and injected sine gain. Four sine amplitudes from 30 mV to 1 V couple through an assumed 20 fF. The six ratio checks use the 0.3 V and 1 V tones.",
+                "An ideal fixed clock drives the delivered buffer and selection path. The RO and its parallel divider load are omitted in this gain fixture. The waveform at the bank divider/pass switch includes that path. Ideal supplies and returns isolate the bias experiment. Detector sensitivity is stated at the gate. Substrate attenuation, package impedance and free-running aggressor supply coupling remain unqualified.",
+            ],
+        },
+    }
+    return {
+        "held_gain.spice": "\n".join(cards) + "\n",
+        "tb.json": json.dumps(manifest, indent=2) + "\n",
+    }
+
+
+if __name__ == "__main__":
+    out = HERE / "held_gain/testbench"
+    out.mkdir(parents=True, exist_ok=True)
+    for name, content in experiment().items():
+        (out / name).write_text(content)

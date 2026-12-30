@@ -1,0 +1,13 @@
+** klt-netlist-inputs: {"pdk_variant": null, "rcfile": null, "xschem_version": "3.4.7"}
+** sch_path: sim/benches/rf_sub/junctions/sub_isolated_contact.sch
+.subckt sub_isolated_contact vc pocket_tie dnw_tie vss_q
+*.iopin vc
+*.iopin pocket_tie
+*.iopin dnw_tie
+*.iopin vss_q
+Rpw pocket_tie pw 50 m=1
+Rdnw dnw_tie dnw 10 m=1
+Dpw pw dnw diode_pw2dw area=206.72p pj=57.6u
+Dvc pw vc diode_nd2ps_03v3 area=100p pj=40u
+Ddnw vss_q dnw diode_dw2ps area=448.8p pj=84.8u
+.ends

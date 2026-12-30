@@ -124,7 +124,7 @@ a series select switch. It follows the sub bay in
 bay does not have. The
 [`rf_sub` cell](../../../layout/rf_passives/README.md#the-rf-sub-cell) now draws
 the divider. Its parasitics have not been extracted, so the records here are of
-the schematic circuit. The statements in these records, and in `render.py`, that
+the schematic circuit. The statements in the archived replica records that
 the divider is in no layout predate that cell.
 
 `supply` also carries the as-built isolated victim. Its contact sits in an
