@@ -304,6 +304,14 @@ python3 -m harness.cli run <experiment-slug> --corners tt,ff \
     --subset-reason "bring-up: slow corners blocked on <issue>"
 ```
 
+`--temps` narrows a run to some of the manifest's temperatures, for a grid
+whose units are too long to share one fleet job by process corner alone:
+
+```
+python3 -m harness.cli run <experiment-slug> --backend klt --corners ss --temps=-40 \
+    --unit-timeout 1150 --subset-reason "One process and temperature slice."
+```
+
 The check runs after corner selection and before the scratch workspace,
 evidence bundle or any simulator worker exists, so a refused run leaves
 nothing behind. The reason is recorded verbatim as the record's

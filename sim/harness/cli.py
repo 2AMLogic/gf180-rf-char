@@ -337,6 +337,25 @@ def _resolve_backend(args: argparse.Namespace, n_points: int) -> str | None:
     return backend
 
 
+def _select_temperatures(args, tb) -> list[float] | None:
+    """The manifest's temperatures, or the ``--temps`` subset of them, in
+    manifest order. A temperature the manifest does not name is refused."""
+    if args.temps is None:
+        return list(tb.temperatures_c)
+    try:
+        wanted = {float(part) for part in args.temps.split(",")}
+    except ValueError:
+        print(f"error: --temps {args.temps!r} is not a comma-separated list of numbers",
+              file=sys.stderr)
+        return None
+    unknown = sorted(wanted - {float(t) for t in tb.temperatures_c})
+    if unknown:
+        print(f"error: --temps names {', '.join(f'{t:g}' for t in unknown)}, not in this "
+              "testbench's temperatures_c", file=sys.stderr)
+        return None
+    return [t for t in tb.temperatures_c if float(t) in wanted]
+
+
 def _narrow_to_point(args, corners, points):
     """``--point corner,temp,vdd``: the one grid point it names (``--no-write`` only)."""
     if not args.no_write:
@@ -663,7 +682,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         corners = sabotage(corners, tb.model_families)
         args.no_write = True  # a sabotaged run must never enter the evidence tree
 
-    temperatures = tb.temperatures_c
+    temperatures = _select_temperatures(args, tb)
+    if temperatures is None:
+        return 2
     supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
     points = build_grid(corners, temperatures, supplies)
     if args.point:
@@ -1042,6 +1063,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--corners", default=None,
                        help="comma-separated corner or corner-set names; overrides the "
                             "manifest's 'corners' (default: the manifest's selection)")
+    p_run.add_argument("--temps", default=None,
+                       help="comma-separated subset of the manifest's temperatures_c: a slice "
+                            "of a grid too long for one fleet job. A recorded slice needs "
+                            "--subset-reason; --attach needs the same value")
     p_run.add_argument("--jobs", type=_int_at_least(1), default=1)
     p_run.add_argument("--num-threads", type=_int_at_least(0), default=0)
     p_run.add_argument("--workdir", default="",

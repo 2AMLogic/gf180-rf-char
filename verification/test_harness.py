@@ -1262,6 +1262,17 @@ def test_point_narrowing_needs_no_write_and_a_real_point() -> None:
         assert cli_mod._narrow_to_point(args, selected, points) is None, bad
 
 
+def test_temperature_slice_is_a_subset_of_the_manifest() -> None:
+    tb = _load("bus_leakage")
+    pick = lambda *extra: cli_mod._select_temperatures(
+        cli_mod.build_parser().parse_args(["run", "x", *extra]), tb
+    )
+    assert pick() == [-40, 27, 125]
+    assert pick("--temps=125,-40") == [-40, 125]
+    for bad in ("--temps=85", "--temps=", "--temps=hot"):
+        assert pick(bad) is None, bad
+
+
 def test_grid_of_the_bus_benches_is_the_mandated_matrix() -> None:
     for slug in ("bus_leakage", "bus_on_state"):
         points = _grid(_load(slug))
