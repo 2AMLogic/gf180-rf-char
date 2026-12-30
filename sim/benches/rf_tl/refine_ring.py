@@ -39,7 +39,9 @@ def prepare(frozen, destination, variant):
     cards = (frozen / manifest["netlist"]).read_text().splitlines()
     if variant == "fine":
         analyses = manifest["analyses"]
-        analyses[analyses.index("tran 15p 390n 0 15p")] = "tran 7.5p 390n 0 7.5p"
+        tran, = (card for card in analyses if card.split(maxsplit=1)[:1] == ["tran"])
+        command, _, stop, start, _, *flags = tran.split()
+        analyses[analyses.index(tran)] = " ".join([command, "7.5p", stop, start, "7.5p", *flags])
         options = manifest["options"]
         options[options.index("reltol=1e-4")] = "reltol=2e-5"
     else:

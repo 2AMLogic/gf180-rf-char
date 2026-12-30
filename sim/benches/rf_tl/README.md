@@ -228,7 +228,8 @@ Absolute on-die qualification requires `Δt_d ≥ 10 × Δt_floor`, where
 `Δt_floor = |Δt_attach,sys| + 3σ_ring`. The line-body-omitted extracted
 timing residual and the paired ring mismatch distribution remain unmeasured.
 For example, the 1 mm unshielded Metal5 line needs a floor at or below
-20.9 ps, and the 3 mm shielded Metal4 line needs one at or below 72.1 ps.
+20.8 ps, and the 3 mm shielded Metal4 line needs one at or below 72.0 ps.
+Both limits are rounded down from the recorded nominal delays divided by 10.
 The manifests' 1 ps minimum detects a missing load. The regression removes
 both endpoint capacitors from one 3 mm line and checks that it still divides
 by 32 while failing both delay and length checks.
@@ -243,15 +244,8 @@ The Kelvin and fixture-mode grids ran on the batch fleet over tt/ff/ss/fs/sf,
 | `kelvin` | [`20261230-065004-a28d8d5`](kelvin/records/20261230-065004-a28d8d5.md) | pass |
 | `modes` | [`20261230-062312-6f02cac`](modes/records/20261230-062312-6f02cac.md) | pass |
 
-The geometry-specific CBCM result covers TT, 27 °C and 3.30 V. The 45-point
-submission at `2c6ab11` requested the batch backend with a 600-second capacity
-wait and a 75-second unit timeout. Staging failed before job acceptance because
-the submit host lacked the AWS profile `batch-runner-submit`. The full CBCM
-grid remains pending. Each live ring manifest also declares the full matrix.
-A nine-point TT process slice of `ring_m4_s` at `4a07062` requested 360 seconds
-per point and the same capacity wait. The missing submit profile stopped S3
-staging before the fleet accepted a job. The four geometry-specific ring
-records above each cover the nominal point only.
+The geometry-specific CBCM and ring grids are reported after the fixture-grid
+notes below.
 
 For the eight Kelvin DUTs, the collected current is 99.9897–99.9927% of the
 forced current. The four short references return 99.9916–99.9942%. Both ranges
@@ -275,6 +269,76 @@ more current than was forced. With `.option rshunt=1e9`, the passing grid
 converges directly at 8 points, by gmin stepping at 27 and by source stepping
 at 10. All 45 points avoid transient-op fallback. The first failed record
 used no shunt and the second used 1 TΩ.
+
+### Geometry-specific CBCM over PVT
+
+The 45-point `cbcm` grid passes
+([record](cbcm/records/20261230-142724-53509a7.md)). Readback divided by the
+field input spans 1.005–1.039. The largest value is on the 1 mm unshielded
+Metal5 line at `ff`, 125 °C, 3.63 V. The four 3 mm − 1 mm differences are
+within 0.54% of their field inputs. The ring enable stays below 0.60% of
+supply, and every far terminal or short charges above 99.999% and discharges
+below 0.0001%. The field capacitance is a fixed input, so this spread is the
+readout's own and says nothing about silicon capacitance.
+
+### Geometry-specific ring timing over PVT
+
+Each ring group ran as five nine-point process slices, 45 points per line.
+All 20 records pass. The loaded and blank rings span 200–846 MHz, the divided
+counts 31.995–32.005 ring periods, the CBCM PMOS gate stays above 97.9% of
+supply and its NMOS gate below 0.46%. Every line has its smallest delay at
+`ff`, −40 °C, 3.63 V and its largest at `ss`, 125 °C, 2.97 V.
+
+| Line | Δt_d min (ps) | Δt_d max (ps) | δt_slew / Δt_d (%) | Δt_floor must not exceed (ps) | Absolute delay |
+|---|---:|---:|---:|---:|---|
+| `m4_s_1mm` | 244.4 | 526.0 | 11.5–16.0 | 24.4 | unresolved |
+| `m4_s_3mm` | 506.8 | 1137.4 | 10.3–16.1 | 50.6 | unresolved |
+| `m4_u_1mm` | 152.4 | 327.0 | 12.7–17.5 | 15.2 | unresolved |
+| `m4_u_3mm` | 371.1 | 812.4 | 10.7–15.4 | 37.1 | unresolved |
+| `m5_s_1mm` | 230.2 | 494.6 | 11.7–16.2 | 23.0 | unresolved |
+| `m5_s_3mm` | 497.2 | 1108.4 | 10.1–15.6 | 49.7 | unresolved |
+| `m5_u_1mm` | 149.6 | 321.0 | 12.8–17.5 | 14.9 | unresolved |
+| `m5_u_3mm` | 369.5 | 806.3 | 10.6–15.2 | 36.9 | unresolved |
+
+The floor column is the smallest unrounded `Δt_d` divided by 10, rounded down.
+No floor has been measured, so every line stays unresolved. The conditions covered are ideal
+head rails and clocks, and the fixed field-solved line capacitance with PDK
+corner metal resistance.
+[Every point](ring-pvt/20261230-dd699e7/delays.csv) ·
+[Per-line extremes](ring-pvt/20261230-dd699e7/summary.csv) ·
+[Record list](ring-pvt/20261230-dd699e7/inputs.json) ·
+[Point log digests](ring-pvt/20261230-dd699e7/log-sha256.json). The digests
+pin the exact retained log bytes from the commit that introduced the records
+(`37cc9886`). Each key includes the ring group, record ID and point so a
+passing log from a timing control cannot supply a fleet row. For a new
+matrix, record the SHA-256 of each retained log under its path relative to
+`sim/benches/rf_tl/` when assembling the record list. Rebuild the tables with
+`python3 sim/benches/rf_tl/ring_pvt.py sim/benches/rf_tl/ring-pvt/20261230-dd699e7`.
+
+#### Divider start-up and the count window
+
+The ring records dated before this matrix read the divide ratio between the
+first two count edges after 130 ns, in a 390 ns run. The divider's first count
+cycle after its supply switches on is partial. At `ss`, 2.97 V that cycle or
+the missing second edge fell in the window, and the
+[Metal4 shielded](ring_m4_s/records/20261230-144821-53509a7.md) and
+[Metal4 unshielded](ring_m4_u/records/20261230-144821-53509a7.md) `ss` slices
+failed. A local rerun of the failing `ss`, 125 °C, 2.97 V point to 800 ns shows
+the loaded count settling to a 160.2 ns period, 32 periods of its 199.8 MHz
+ring, after an edge at 181.6 ns
+([edge times](ring-checks/divider-startup/ss_125c_2.97v.csv),
+[deck](ring-checks/divider-startup/ss_125c_2.97v.spice)). The live bench reads
+the ratio from 200 ns in a 560 ns run. The 31.9–32.1 limits and the frequency
+and delay windows are unchanged.
+
+Discarding only the first count cycle is not enough. In that rerun the 3 mm
+shielded Metal4 output rises at 100.189, 130.079, 181.593 and 341.834 ns, so the
+second interval is 51.514 ns, or 10.29 ring periods, and the third is the first
+to span 32. The blank also has two short intervals. The tested window starts at
+200 ns, 100 ns after ring mode is enabled at about 100 ns, and takes the next two
+rising edges. As simulation guidance for a silicon readout, wait at least that
+long after enabling ring mode before taking two successive rising edges. The
+guard has been checked only on the recorded grid with ideal head rails.
 
 ## Far head through the bank supply rails
 
@@ -399,7 +463,8 @@ python3 -m harness.cli run "$rf_tl/bank_field" --backend local --no-write --num-
 ```
 
 On a configured fleet submitter, run the geometry-specific ring matrix in
-nine-point process slices. A 360-second unit limit leaves each slice below
+nine-point process slices. Start slices of one group at least a second apart
+if they run from separate checkouts, since record ids are per second. A 360-second unit limit leaves each slice below
 the fleet's one-hour ceiling. Repeat for each of the four groups.
 
 ```sh
