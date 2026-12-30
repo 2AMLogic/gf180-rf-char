@@ -1,0 +1,109 @@
+{
+  "solver": "FasterCap 6.0.7",
+  "solver_commit": "b42179a8fdd25ab42fe45527282b4a738d7e7f87",
+  "gds_sha256": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8",
+  "pdk": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "metal_bottom_thickness_um": {
+    "Metal2": [
+      2.38,
+      0.55
+    ],
+    "Metal4": [
+      4.68,
+      0.55
+    ],
+    "Metal5": [
+      5.83,
+      1.0025
+    ]
+  },
+  "relative_permittivity": 3.9,
+  "initial_plane_panel_max_nm": 3000,
+  "lines": {
+    "m5_u_1mm": {
+      "reference": "ref_m5_u",
+      "relative_tolerance": 0.0025,
+      "folded": {
+        "capacitance_fF": 75.391,
+        "last_matrix_change": 0.00136582,
+        "last_signal_change": 0.00138080142192043,
+        "deck_sha256": "ee51b652739101e16275b3e373f3a78ef9807c21a3985f24639e253d9a12883b"
+      },
+      "isolated": {
+        "capacitance_fF": 82.3011,
+        "last_matrix_change": 0.00060971,
+        "last_signal_change": 0.0006318263060883789,
+        "deck_sha256": "ae99331781a043c2c6a9a9f65569d6a82f56f73dafdef3ecdd9145faaa7d973c"
+      },
+      "finite_pitch_factor": 0.9160387892749915
+    },
+    "m5_u_3mm": {
+      "reference": "ref_m5_u",
+      "relative_tolerance": 0.0025,
+      "folded": {
+        "capacitance_fF": 218.4047,
+        "last_matrix_change": 0.00103419,
+        "last_signal_change": 0.001037523459888945,
+        "deck_sha256": "7e0b5694780ff70d7fc49e53a086098cdc5cd771dfdc0f522534bce54ad9b313"
+      },
+      "isolated": {
+        "capacitance_fF": 244.99880000000002,
+        "last_matrix_change": 0.00218322,
+        "last_signal_change": 0.002175929024958556,
+        "deck_sha256": "2ffaf9301e4b4399dc64f5a9be9751f16605d3b98c445e51c082ffb6fbff1eeb"
+      },
+      "finite_pitch_factor": 0.8914521213981456
+    },
+    "m4_u_1mm": {
+      "reference": "ref_m4_u",
+      "relative_tolerance": 0.0025,
+      "folded": {
+        "capacitance_fF": 77.13149999999999,
+        "last_matrix_change": 0.000744424,
+        "last_signal_change": 0.0007519625574503586,
+        "deck_sha256": "d271d82ea58ef614489932f811ef73506674c965d19a6e065a22deb3c21784e0"
+      },
+      "isolated": {
+        "capacitance_fF": 84.3129,
+        "last_matrix_change": 0.00152217,
+        "last_signal_change": 0.001372269249426683,
+        "deck_sha256": "11618edfc3662b753203a7c8d4286963ed194a2f2f1bd3678ddd96354accfc75"
+      },
+      "finite_pitch_factor": 0.9148244218856187
+    },
+    "m4_u_3mm": {
+      "reference": "ref_m4_u",
+      "relative_tolerance": 0.0025,
+      "folded": {
+        "capacitance_fF": 223.66,
+        "last_matrix_change": 0.00141513,
+        "last_signal_change": 0.0014218009478673688,
+        "deck_sha256": "de1ff5e9d8f2380f1cfc7e021847207a16c45d70cf520dbb20c7bbd1f9ed07db"
+      },
+      "isolated": {
+        "capacitance_fF": 253.301,
+        "last_matrix_change": 0.000984036,
+        "last_signal_change": 0.0006869297791953777,
+        "deck_sha256": "f8fafa1f0bb7469fa9817e7c1999c0116d0092ac6f3169bbb766eebe8b8cc866"
+      },
+      "finite_pitch_factor": 0.8829811173268167
+    },
+    "m5_s_1mm": {
+      "reference": "ref_m5_s",
+      "relative_tolerance": 0.005,
+      "folded": {
+        "capacitance_fF": 119.563459,
+        "last_matrix_change": 0.00377706,
+        "last_signal_change": 0.0034201001160396594,
+        "deck_sha256": "0767123199973fdcf708627890d35cb9d92b10bcf89eaf80e4a64e45aaff2602"
+      },
+      "isolated": {
+        "capacitance_fF": 123.64502799999998,
+        "last_matrix_change": 0.0019143,
+        "last_signal_change": 0.00418268335059957,
+        "deck_sha256": "c50e151066f4fc6ca7ff4d8358ebedb9eecc002a82e1255c3b2cf757dc467434"
+      },
+      "finite_pitch_factor": 0.9669896229066325
+    }
+  }
+}

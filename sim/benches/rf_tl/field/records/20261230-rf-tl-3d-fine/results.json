@@ -1,0 +1,259 @@
+{
+  "gds_sha256": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8",
+  "inputs_sha256": "a6b376277ed3d03dd136e7a30a2b22aaff8521fb564900efb02b3a5a8689b201",
+  "pdk": "open_pdks f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+  "metal_bottom_thickness_um": {
+    "Metal2": [
+      2.38,
+      0.55
+    ],
+    "Metal4": [
+      4.68,
+      0.55
+    ],
+    "Metal5": [
+      5.83,
+      1.0025
+    ]
+  },
+  "relative_permittivity": 3.9,
+  "mesh": {
+    "face_spacing_um": 0.18,
+    "growth": 1.45,
+    "padding_um": 96
+  },
+  "outer_boundary": "grounded",
+  "relative_residual_limit": 1e-09,
+  "packages": {
+    "klayout": "0.30.14",
+    "numpy": "2.2.6",
+    "scipy": "1.15.3",
+    "pyamg": "5.3.0"
+  },
+  "lines": {
+    "m5_u_1mm": {
+      "reference": "ref_m5_u",
+      "folded": {
+        "capacitance_fF": 76.43712615382366,
+        "twice_energy_at_1V_fJ": 76.43712615382451,
+        "grid_shape": [
+          139,
+          101,
+          45
+        ],
+        "free_nodes": 567648,
+        "cg_iterations": 32,
+        "relative_residual": 6.274263867875486e-10
+      },
+      "isolated": {
+        "capacitance_fF": 83.3676030148875,
+        "twice_energy_at_1V_fJ": 83.367603014888,
+        "grid_shape": [
+          61,
+          93,
+          45
+        ],
+        "free_nodes": 228284,
+        "cg_iterations": 26,
+        "relative_residual": 9.694509120347528e-10
+      },
+      "finite_pitch_factor": 0.9168684643622749
+    },
+    "m5_u_3mm": {
+      "reference": "ref_m5_u",
+      "folded": {
+        "capacitance_fF": 222.18786371853497,
+        "twice_energy_at_1V_fJ": 222.18786371853656,
+        "grid_shape": [
+          295,
+          101,
+          45
+        ],
+        "free_nodes": 1206792,
+        "cg_iterations": 37,
+        "relative_residual": 9.077506582414856e-10
+      },
+      "isolated": {
+        "capacitance_fF": 249.1019773279158,
+        "twice_energy_at_1V_fJ": 249.1019773279163,
+        "grid_shape": [
+          61,
+          99,
+          45
+        ],
+        "free_nodes": 243128,
+        "cg_iterations": 28,
+        "relative_residual": 5.991001665233831e-10
+      },
+      "finite_pitch_factor": 0.8919554397035102
+    },
+    "m4_u_1mm": {
+      "reference": "ref_m4_u",
+      "folded": {
+        "capacitance_fF": 78.09259463768939,
+        "twice_energy_at_1V_fJ": 78.09259463768973,
+        "grid_shape": [
+          139,
+          101,
+          43
+        ],
+        "free_nodes": 544968,
+        "cg_iterations": 32,
+        "relative_residual": 7.726313646299417e-10
+      },
+      "isolated": {
+        "capacitance_fF": 85.03160639465573,
+        "twice_energy_at_1V_fJ": 85.03160639465595,
+        "grid_shape": [
+          61,
+          93,
+          43
+        ],
+        "free_nodes": 218284,
+        "cg_iterations": 26,
+        "relative_residual": 9.815114889516454e-10
+      },
+      "finite_pitch_factor": 0.9183949115960433
+    },
+    "m4_u_3mm": {
+      "reference": "ref_m4_u",
+      "folded": {
+        "capacitance_fF": 227.04633917962758,
+        "twice_energy_at_1V_fJ": 227.04633917963127,
+        "grid_shape": [
+          295,
+          101,
+          43
+        ],
+        "free_nodes": 1160352,
+        "cg_iterations": 38,
+        "relative_residual": 7.778687970234214e-10
+      },
+      "isolated": {
+        "capacitance_fF": 254.27415318160422,
+        "twice_energy_at_1V_fJ": 254.2741531816049,
+        "grid_shape": [
+          61,
+          99,
+          43
+        ],
+        "free_nodes": 232528,
+        "cg_iterations": 27,
+        "relative_residual": 7.248658671533537e-10
+      },
+      "finite_pitch_factor": 0.8929194585399706
+    },
+    "m5_s_1mm": {
+      "reference": "ref_m5_s",
+      "folded": {
+        "capacitance_fF": 122.48936680709082,
+        "twice_energy_at_1V_fJ": 122.48936680709062,
+        "grid_shape": [
+          261,
+          217,
+          55
+        ],
+        "free_nodes": 2672760,
+        "cg_iterations": 46,
+        "relative_residual": 8.801629619486717e-10
+      },
+      "isolated": {
+        "capacitance_fF": 126.21589180105644,
+        "twice_energy_at_1V_fJ": 126.21589180105704,
+        "grid_shape": [
+          117,
+          137,
+          55
+        ],
+        "free_nodes": 782607,
+        "cg_iterations": 34,
+        "relative_residual": 9.230512830517396e-10
+      },
+      "finite_pitch_factor": 0.9704749937524553
+    },
+    "m5_s_3mm": {
+      "reference": "ref_m5_s",
+      "folded": {
+        "capacitance_fF": 363.4072443804895,
+        "twice_energy_at_1V_fJ": 363.4072443804766,
+        "grid_shape": [
+          549,
+          217,
+          55
+        ],
+        "free_nodes": 5564586,
+        "cg_iterations": 52,
+        "relative_residual": 9.778867776764417e-10
+      },
+      "isolated": {
+        "capacitance_fF": 377.87812290722485,
+        "twice_energy_at_1V_fJ": 377.8781229072288,
+        "grid_shape": [
+          117,
+          143,
+          55
+        ],
+        "free_nodes": 815925,
+        "cg_iterations": 36,
+        "relative_residual": 8.105617165838815e-10
+      },
+      "finite_pitch_factor": 0.9617049052339868
+    },
+    "m4_s_1mm": {
+      "reference": "ref_m4_s",
+      "folded": {
+        "capacitance_fF": 131.52685236341136,
+        "twice_energy_at_1V_fJ": 131.5268523634151,
+        "grid_shape": [
+          261,
+          217,
+          51
+        ],
+        "free_nodes": 2481960,
+        "cg_iterations": 47,
+        "relative_residual": 7.626611349237694e-10
+      },
+      "isolated": {
+        "capacitance_fF": 134.63028809184019,
+        "twice_energy_at_1V_fJ": 134.63028809184007,
+        "grid_shape": [
+          117,
+          137,
+          51
+        ],
+        "free_nodes": 724105,
+        "cg_iterations": 35,
+        "relative_residual": 6.969399288931168e-10
+      },
+      "finite_pitch_factor": 0.976948458089076
+    },
+    "m4_s_3mm": {
+      "reference": "ref_m4_s",
+      "folded": {
+        "capacitance_fF": 391.0375970220752,
+        "twice_energy_at_1V_fJ": 391.037597022069,
+        "grid_shape": [
+          549,
+          217,
+          51
+        ],
+        "free_nodes": 5172870,
+        "cg_iterations": 53,
+        "relative_residual": 7.067655700855423e-10
+      },
+      "isolated": {
+        "capacitance_fF": 403.24148887997984,
+        "twice_energy_at_1V_fJ": 403.24148887998217,
+        "grid_shape": [
+          117,
+          143,
+          51
+        ],
+        "free_nodes": 755035,
+        "cg_iterations": 36,
+        "relative_residual": 7.673191538728611e-10
+      },
+      "finite_pitch_factor": 0.9697355252511306
+    }
+  }
+}
