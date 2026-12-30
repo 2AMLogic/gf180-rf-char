@@ -320,7 +320,7 @@ The limiting point was repeated with a 5 ps maximum step, `reltol=2e-6` and
 40 ns of settling before each 20 ns window. The 50 Ω ratio moved from 1.10991
 to 1.10976, the largest change in any checked ratio was 0.0056, and no ratio
 or 10 nA resolution verdict changed.
-[Deck, manifest and log](held_gain/solver-check/20261230-200740-fcb6db6/)
+[Deck, manifest and compressed log](held_gain/solver-check/20261230-200740-fcb6db6/)
 
 The two bias arms differ by at most 0.0010 in any checked ratio. Their parked
 currents agree within 0.34 nA and stay within 0.6 µA of 30 µA.
