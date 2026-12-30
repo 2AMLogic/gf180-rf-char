@@ -497,7 +497,7 @@ for variant in fine ladder; do
     python3 "$rf_tl/refine_ring.py" "$variant" "$frozen" "$replay/$variant/testbench"
     python3 -m harness.cli run "$replay/$variant" --backend klt --no-write --unit-timeout 900
 done
-python3 -m harness.cli run "$rf_tl/bank_field" --backend local --no-write --num-threads 1 --unit-timeout 1200
+python3 -m harness.cli run "$rf_tl/bank_field" --backend local --point tt,27,3.3 --no-write --num-threads 1 --unit-timeout 1200
 ```
 
 On a configured fleet submitter, run the geometry-specific ring matrix in
@@ -530,5 +530,6 @@ done
 python3 -m harness.cli run "$rf_tl/bank_field" --backend klt --corners fs --temps=-40 \
     --supplies=3.3,3.63 --unit-timeout 1730 --subset-reason "Slow points of the fs, -40 C slice."
 ```
+
 The harness refuses a PDK other than the pinned one. On a host whose default
 install differs, point `GF180_PDK_PATH` at the pinned `gf180mcuD` directory.
