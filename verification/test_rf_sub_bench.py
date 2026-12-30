@@ -6,6 +6,7 @@ netlist defines; every PVT deck composes self-contained."""
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 import shutil
@@ -106,18 +107,71 @@ def test_supply_victims_are_driven_by_their_own_aggressor() -> None:
         assert cal == "caloff"
 
 
+def test_detector_solver_comparison_matches_the_archived_corner() -> None:
+    detector = BENCH_DIR / "detector"
+    corner = "fs_-40c_2.97v"
+    archive = detector / "corners" / "20261230-085846-5eb129d"
+    deck = (archive / f"{corner}.spice").read_text()
+    name = "cal_ratio_500_4"
+    grid = runner.parse_measurements((archive / f"{corner}.log").read_text())[name]
+    frozen = json.loads((archive / "frozen" / "tb.json").read_text())
+    margin = frozen["checks"][name]["max"] - grid
+    notes = " ".join(testbench.load(detector).evidence.notes)
+    readme = (BENCH_DIR / "README.md").read_text()
+    with (detector / "solver-check" / f"{corner}.csv").open() as measurements:
+        rows = list(csv.DictReader(measurements))
+    assert [(row["step_ps"], row["reltol"]) for row in rows] == [
+        ("20", "1e-5"),
+        ("5", "1e-6"),
+        ("2", "1e-6"),
+    ]
+    assert float(rows[0][name]) == grid
+    for row in rows:
+        step = row["step_ps"] + "p"
+        replay = deck.replace(
+            "tran 20p 120n $tstart 20p", f"tran {step} 120n $tstart {step}"
+        ).replace(".options reltol=1e-5", ".options reltol=" + row["reltol"])
+        assert sha256(replay.encode()).hexdigest() == row["deck_sha256"]
+        ratio = float(row[name])
+        gain_ratio = float(row["cal_gain_500"]) / float(row["gain_500_4"])
+        assert ratio == pytest.approx(gain_ratio, rel=1e-10)  # Printed precision.
+        assert f"{ratio:.8f}" in notes and f"{ratio:.8f}" in readme
+    movement = max(abs(float(row[name]) - grid) for row in rows)
+    assert movement < margin
+    for value in (movement, margin):
+        assert f"{value:.8f}" in notes and f"{value:.8f}" in readme
+
+
 def test_supply_record_states_its_solver_sensitivity() -> None:
     # Notes reach the evidence record; the README does not.
     notes = " ".join(testbench.load(BENCH_DIR / "supply").evidence.notes)
-    for stated in ("15.96 nA", "15.27 nA", "5 ps trapezoidal", "2 ps Gear"):
-        assert stated in notes
     for stated in (
-        "+10.41 nA to −3.06 nA",
+        "19.99 nA",
+        "7.25 nA",
+        "5 ps trapezoidal",
+        "2 ps Gear",
+        "-0.82 nA to -12.15 nA",
         "numerically unresolved at 10 nA",
-        "+390.72 nA to +363.86 nA",
         "only to the solver settings used for that run",
     ):
         assert stated in notes
+
+
+def test_readme_swing_range_matches_the_reported_supply_grid() -> None:
+    readme = (BENCH_DIR / "README.md").read_text()
+    record = re.search(
+        r"^\| `supply` \| .*?\(supply/records/([\w-]+)\.md\)", readme, re.M
+    )
+    assert record, "missing supply record in the PVT results table"
+    archive = BENCH_DIR / "supply" / "corners" / record[1]
+    swings = [
+        value
+        for log in archive.glob("*.log")
+        for name, value in runner.parse_measurements(log.read_text()).items()
+        if name.startswith("drive_swing_frac_")
+    ]
+    assert len(swings) == 45 * 12
+    assert f"{min(swings):.4f}–{max(swings):.4f}" in readme
 
 
 @pytest.mark.parametrize(
@@ -683,3 +737,30 @@ def test_diode_models_are_opt_in() -> None:
     assert pinned.sections == with_families([CORNERS["tt"]], ("diode",))[0].sections
     for experiment in render.EXPERIMENTS:
         assert testbench.load(BENCH_DIR / experiment).model_families == ("diode",)
+
+
+@pytest.mark.parametrize("fixed_bias, status", [(False, 0), (True, 1)])
+def test_current_set_bias_keeps_cold_slow_calibration_in_band(
+    local_bench_dir: Path, monkeypatch, capsys, fixed_bias: bool, status: int
+) -> None:
+    """ss, -40 C is where a fixed 0.7 V gate bias starved the detector."""
+    monkeypatch.setattr(render, "FREQS_MHZ", (500,))
+    files = render.render("detector")
+    if fixed_bias:
+        buffered = "Ebias vbias 0 vrep 0 1\n"
+        assert buffered in files["rf_sub.spice"]
+        files["rf_sub.spice"] = files["rf_sub.spice"].replace(
+            buffered, "Vbias vbias 0 0.7\n"
+        )
+    dest = local_bench_dir / "detector" / "testbench"
+    dest.mkdir(parents=True)
+    for name, contents in files.items():
+        (dest / name).write_text(contents)
+
+    assert bench.main(["run-local", "detector", "--point", "ss:-40:3.3"]) == status
+    failed = [
+        line.split()[1]
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("FAIL:")
+    ]
+    assert failed == (["cal_ratio_500_4"] if fixed_bias else [])

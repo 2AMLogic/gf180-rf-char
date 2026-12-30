@@ -42,6 +42,17 @@ MIN_DRIVE_SWING_FRAC = 0.8
 #: aggressor-off twin. Use the same operating-current floor as the detector.
 MIN_VICTIM_CURRENT_A = 1e-6
 
+#: Current forced into the diode-connected replica that sets the detector gate
+#: bias (an assumed operating target, not a spec value).
+I_BIAS = "30u"
+#: Carried into both records.
+BIAS_NOTE = (
+    f"Detector gate bias is the gate voltage of a diode-connected copy of the detector pair carrying {I_BIAS}A, "
+    "held on v_sub_bias by an ideal unity buffer (the replica sits at global ground). It stands in for a tester "
+    "setting v_sub_bias per die and temperature; neither replica nor buffer is in a layout, and the tester "
+    "procedure's error is not modelled. It replaces the fixed 0.7 V of the earlier records."
+)
+
 #: Averaging window: 100 ns holds whole periods of every tone; the detector
 #: nodes settle in about 1 ns and the rails in a few ns.
 T_SETTLE_NS = 20
@@ -75,18 +86,24 @@ HEADER = """\
 .param r_com=0.1
 .param r_pw=50
 .param r_dnw=10
-.param v_bias=0.7
+.param i_bias=%(i_bias)s
 .param v_bus=1.2
 
 Vvdd vdd 0 vdd_val
-Vbias vbias 0 {v_bias}
+* Detector gate bias: set by current, not by a fixed voltage. A diode-connected
+* copy of the detector pair takes i_bias, and a unity buffer holds vbias at its
+* gate voltage. Stand-in for the tester driving v_sub_bias; not drawn.
+Ibias 0 vrep {i_bias}
+Xmrep0 vrep vrep 0 0 nfet_03v3 w=4u l=0.28u
+Xmrep1 vrep vrep 0 0 nfet_03v3 w=4u l=0.28u
+Ebias vbias 0 vrep 0 1
 Vpsel psel 0 {vdd_val}
 Vcalon calon 0 {vdd_val}
 Vcaloff caloff 0 0
 Vlow low 0 0
 Vcar_tstart tstart 0 {%(settle)sn}
 
-""" % {"settle": T_SETTLE_NS}
+""" % {"settle": T_SETTLE_NS, "i_bias": I_BIAS}
 
 #: Calibrator, square-law detector and select switch, the same in both victims.
 #: The calibrator's drive is divided 1:20 before the pass switch, so that the
@@ -289,7 +306,7 @@ def base_manifest(experiment: str, tags: list[str], reltol: str) -> dict:
             "structure_id": "RF-SUB",
             "claim_scope": "measurability",
             "extra": {
-                "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
+                "Assumed, not PDK data": f"injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias from a replica at {I_BIAS}A; readout difference resolution 10 nA",
             },
             "notes": [],
         },
@@ -368,7 +385,17 @@ def detector_manifest(tags: list[str]) -> dict:
         "cal_amp_<f> is the calibrator's level at the victim gate with cal_en high; cal_off_di_<f> is its feedthrough with cal_en low.",
         f"The calibration copies are driven by an ideal V_DD square wave through a {CAL_R_TOP_UM}:{CAL_R_BOT_UM} (length ratio) poly resistor divider and the cal_en pass switch; the decoder and buffer chain ahead of it, and the divider's load on that chain, are not modelled.",
         CAL_DIVIDER_NOT_DRAWN,
-        "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would. The margin at other PVT points is open.",
+        "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would; the cal_di_<f> check gates that margin at every point.",
+        (
+            "At the limiting point of detector record 20261230-085846-5eb129d (fs, -40 C, 2.97 V), "
+            "cal_ratio_500_4 was 1.09950551 with 20 ps Gear (reltol 1e-5). Local ngspice 47 repeats "
+            "with the pinned PDK and the same 20-120 ns window gave 1.09948563 at 5 ps and "
+            "1.09948575 at 2 ps (both Gear, reltol 1e-6). The largest change from the grid value "
+            "was 0.00001988 against 0.00049449 headroom below 1.1. "
+            "See the RF-SUB README for the deck and measurements."
+        ),
+        "Supersedes record 20261230-063510-8af7a67 (fail: eight ratios below 0.9 at -40 C), taken with a fixed 0.7 V detector gate bias. The check limits are unchanged.",
+        BIAS_NOTE,
         "No post-layout parasitics: the rf_sub cell is not drawn yet.",
     ]
     return m
@@ -458,20 +485,21 @@ def supply_manifest(tags: list[str]) -> dict:
         "The rail values are assumptions; a different package or PDN changes the result.",
         "Each victim's calibrator drive is its own aggressor buffer output, as on die, with cal_en low. sup_di therefore includes the effect of the clock-synchronous current the calibrator divider draws from that output and returns into the victim return; it is not separated from the rest of the supply/return coupling.",
         CAL_DIVIDER_NOT_DRAWN,
+        BIAS_NOTE,
         (
             f"below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed "
             f"{I_RES_A * 1e9:g} nA readout resolution and 0 above it. The flag applies only "
             "to the solver settings used for that run."
         ),
         (
-            "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting "
-            "(reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-5; 1e-6 did not converge) differed "
-            "by up to 15.96 nA in sup_di (200 MHz isolated victim, shared return; 15.27 nA for "
-            "the baseline there). At ss, 125 C, 3.30 V the 200 MHz baseline shared-return "
-            "shift changed from +10.41 nA to −3.06 nA and is numerically unresolved at 10 nA. "
-            "At ff, −40 C, 3.63 V the 200 MHz isolated shared-return shift changed from "
-            "+390.72 nA to +363.86 nA. See the RF-SUB README for the PVT comparisons."
+            "Solver sensitivity: the committed 5 ps trapezoidal setting (reltol 1e-4) was repeated "
+            "with 2 ps Gear (reltol 1e-5) at tt, 27 C, 3.30 V; ss, 125 C, 3.30 V; and ff, -40 C, 3.63 V. "
+            "sup_di differed by up to 19.99 nA on shared returns (200 MHz isolated victim at the ff point) "
+            "and by up to 7.25 nA on separated returns. At the ss point the 200 MHz baseline shared-return "
+            "shift changed from -0.82 nA to -12.15 nA and is numerically unresolved at 10 nA. "
+            "See the RF-SUB README for the comparisons."
         ),
+        "Supersedes record 20261230-065532-a28d8d5, taken with a fixed 0.7 V detector gate bias.",
     ]
     return m
 

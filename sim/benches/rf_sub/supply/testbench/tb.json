@@ -341,7 +341,7 @@
     "structure_id": "RF-SUB",
     "claim_scope": "measurability",
     "extra": {
-      "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
+      "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias from a replica at 30uA; readout difference resolution 10 nA",
       "Isolated victim bias": "As-built macro topology: LVPWELL to victim return, deep n-well to decoupled V_DD. The ratified structure map specifies decoupled V_DD for both wells. Qualification of that topology remains open. See spec/decision-records/DR-0004-rf-sub-well-bias.md."
     },
     "notes": [
@@ -355,8 +355,10 @@
       "The rail values are assumptions; a different package or PDN changes the result.",
       "Each victim's calibrator drive is its own aggressor buffer output, as on die, with cal_en low. sup_di therefore includes the effect of the clock-synchronous current the calibrator divider draws from that output and returns into the victim return; it is not separated from the rest of the supply/return coupling.",
       "The 38:2 calibrator divider is in the bench circuit only. layout/rf_char_mvp/rf_tl_sub.py does not draw it; the rf_sub cell under layout/rf_passives/ still has to.",
+      "Detector gate bias is the gate voltage of a diode-connected copy of the detector pair carrying 30uA, held on v_sub_bias by an ideal unity buffer (the replica sits at global ground). It stands in for a tester setting v_sub_bias per die and temperature; neither replica nor buffer is in a layout, and the tester procedure's error is not modelled. It replaces the fixed 0.7 V of the earlier records.",
       "below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed 10 nA readout resolution and 0 above it. The flag applies only to the solver settings used for that run.",
-      "Solver sensitivity: at tt, 27 C, 3.3 V the committed 5 ps trapezoidal setting (reltol 1e-4) and a 2 ps Gear repeat (reltol 1e-5; 1e-6 did not converge) differed by up to 15.96 nA in sup_di (200 MHz isolated victim, shared return; 15.27 nA for the baseline there). At ss, 125 C, 3.30 V the 200 MHz baseline shared-return shift changed from +10.41 nA to \u22123.06 nA and is numerically unresolved at 10 nA. At ff, \u221240 C, 3.63 V the 200 MHz isolated shared-return shift changed from +390.72 nA to +363.86 nA. See the RF-SUB README for the PVT comparisons."
+      "Solver sensitivity: the committed 5 ps trapezoidal setting (reltol 1e-4) was repeated with 2 ps Gear (reltol 1e-5) at tt, 27 C, 3.30 V; ss, 125 C, 3.30 V; and ff, -40 C, 3.63 V. sup_di differed by up to 19.99 nA on shared returns (200 MHz isolated victim at the ff point) and by up to 7.25 nA on separated returns. At the ss point the 200 MHz baseline shared-return shift changed from -0.82 nA to -12.15 nA and is numerically unresolved at 10 nA. See the RF-SUB README for the comparisons.",
+      "Supersedes record 20261230-065532-a28d8d5, taken with a fixed 0.7 V detector gate bias."
     ],
     "question": "How large is the RF-SUB detector's DC shift from supply/return coupling alone while the aggressor switches?",
     "on_die_reference": "aggressor-off baseline (same detector and rails, buffer input static)"
