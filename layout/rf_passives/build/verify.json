@@ -3,12 +3,13 @@
     "rf_cap": "e354ed7ff0516532f05faeeb496c7d862336b46df4b10e96ab58223903def1f8",
     "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
     "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06",
-    "rf_tl": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8"
+    "rf_tl": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8",
+    "rf_sub": "2204da3b2ac056c640c74d4c8f83ca4f1df0a618fda8687cd6c8b544d71b1aa6"
   },
   "deterministic": true,
   "cob": {
     "layer_37_0_shapes": 0,
-    "files_checked": 4
+    "files_checked": 5
   },
   "drc": {
     "rf_cap": {
@@ -30,7 +31,40 @@
       "status": "clean",
       "violations": 0,
       "rules_checked": 67
+    },
+    "rf_sub": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 82
     }
+  },
+  "rf_sub_geometry": {
+    "spacing_um": {
+      "b50": 50,
+      "b100": 100,
+      "b200": 200,
+      "b500": 500,
+      "i50": 50,
+      "i100": 100,
+      "i200": 200,
+      "i500": 500
+    },
+    "unobstructed_pairs": 8,
+    "return_terminals_on_own_metal": {
+      "vss": 9,
+      "vss_q": 52
+    },
+    "separate_pin_conductors": [
+      "vss",
+      "vss_q",
+      "vdd",
+      "v_pw_iso"
+    ],
+    "core_um": [
+      1300.0,
+      340.0
+    ],
+    "outline_mm2": 0.484
   },
   "lead_match": {
     "branches": 9,
@@ -275,6 +309,45 @@
           "reference": 4
         }
       }
+    },
+    "rf_sub": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 241,
+          "reference": 241,
+          "matched": 241
+        },
+        "devices": {
+          "layout": 488,
+          "reference": 488,
+          "matched": 488
+        },
+        "pins": {
+          "layout": 14,
+          "reference": 14,
+          "matched": 14
+        }
+      },
+      "per_class": {
+        "CAP_MIM_2F0_M4M5_NOSHIELD": {
+          "layout": 24,
+          "reference": 24
+        },
+        "NFET": {
+          "layout": 242,
+          "reference": 242
+        },
+        "PFET": {
+          "layout": 189,
+          "reference": 189
+        },
+        "PPOLYF_U_1K": {
+          "layout": 33,
+          "reference": 33
+        }
+      }
     }
   },
   "klt_lvs_parameter_control": "mismatch",
@@ -312,6 +385,14 @@
         "line_open": "mismatch",
         "force_via4_open": "mismatch",
         "force_lead_bypassed": "mismatch"
+      }
+    },
+    "rf_sub": {
+      "status": "match",
+      "deck": "gf180mcu.lvs",
+      "fault_controls": {
+        "det_to_vdd_short": "mismatch",
+        "vbias_rail_open": "mismatch"
       }
     }
   }

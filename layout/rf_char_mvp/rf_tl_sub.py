@@ -535,7 +535,7 @@ def build_rf_tl_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str
 
 
 def _draw_sub_nplus_contact(
-    p: Pen, cx: int, cy: int, isolated: bool, *, tap_side: int = -1
+    p: Pen, cx: int, cy: int, isolated: bool, *, tap_side: int = -1, split_pocket: bool = False
 ) -> dict[str, tuple[int, int] | None]:
     """Draw `10 x 10 um` `n+` diffusion substrate contact centered at `(cx, cy)`.
     When `isolated=False`, places a small `p+` substrate tap `13 um` behind the contact (`tap_side=-1`
@@ -606,19 +606,32 @@ def _draw_sub_nplus_contact(
 
     # Strap inner p+ pocket tie (`cx+6_500, cy+2_600`) to outer p+ guard ring on Metal2 at `cy + 5_000`
     gr_pt = (dnw_x1 + 3_100, cy + 5_000)
+    if split_pocket:
+        pocket_pt = (cx + 6_500, cy + 2_600)
+        p.via_stack(pocket_pt[0], pocket_pt[1], 34, 42, pad=600)
+        p.via_stack(gr_pt[0], gr_pt[1], 34, 42, pad=700)
+        return {"PAD": pad_pt, "VDD_DNW": dnw_pt, "VSS_GR": gr_pt, "VPW": pocket_pt}
     p.via_stack(cx + 6_500, cy + 2_600, 34, 36, pad=600)
     p.via_stack(gr_pt[0], gr_pt[1], 34, 42, pad=700)
     p.route(L_M2, [(cx + 6_500, cy + 2_600), (cx + 6_500, gr_pt[1]), gr_pt], 500)
     return {"PAD": pad_pt, "VDD_DNW": dnw_pt, "VSS_GR": gr_pt}
 
 
-def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str]]:
+def build_rf_sub_bay(
+    ly: db.Layout, *, standalone: bool = False
+) -> tuple[db.Cell, dict[str, object], list[str]]:
     """Build `1,300 x 228 um` `RF-SUB` bay (`8` pairs at `50, 100, 200, 500 um` spacings,
     baseline row + `p+` guard ring & `DNWELL` isolated row, CMOS aggressor RO + `/32` divider,
     per-pair `dut_sel` (`0xC0..0xC7` / `0xE0..0xE7`) aggressor gating & victim detector pass-switch
     selection, AC-coupled reverse-biased aggressors, calibrated victim envelope detectors, and MIM decap).
+
+    `standalone=True` builds the `rf_sub` cell of `layout/rf_passives` (the default output is
+    unchanged). It adds the calibrator divider, a separate victim return `vss_q`, a separate
+    isolated-pocket tie `v_pw_iso`, a dummy-load control enabled by `ctl_en`, and victim-side
+    decoupling, and it moves `i500` to a third row so that no pair's line of sight holds another
+    pair's contact.
     """
-    cname = "rf_sub_bay"
+    cname = "rf_sub" if standalone else "rf_sub_bay"
     ro_cell, ro_pins, ro_sp = build_k1_ro21_cell(ly, "3v3")
     div_cell, div_pins, div_sp = build_div32_cell(ly)
     inv4_c, inv4_p, inv4_sp = build_inv4_cell(ly)
@@ -626,7 +639,7 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
 
     c = ly.create_cell(cname)
     p = Pen(ly, c)
-    bay_w, bay_h = 1_300_000, 228_000
+    bay_w, bay_h = 1_300_000, 340_000 if standalone else 228_000
 
     # 1. Global Row-A (`y = 4k..18k`) and Row-B (`y = 138k..148k`) horizontal Metal3 rails
     #    stitched along West spine `x = 5_000..12_200`.
@@ -647,6 +660,18 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         p.route(L_M4, [(sx, ya), (sx, yb)], 600)
         p.via_stack(sx, yb, 42, 46, pad=800)
 
+    # Standalone only: quiet victim return (rows A and B joined by one Metal4 spine
+    # east of the oscillator block) and the isolated-pocket tie.
+    vssq_y, vssq_by, vpw_y = 1_000, 130_500, 133_100
+    vssq_spine_x = 383_000
+    if standalone:
+        p.route(L_M3, [(4_500, vssq_y), (bay_w - 6_000, vssq_y)], 1_400)
+        p.route(L_M3, [(vssq_spine_x, vssq_by), (bay_w - 6_000, vssq_by)], 1_400)
+        p.via_stack(vssq_spine_x, vssq_y, 42, 46, pad=800)
+        p.route(L_M4, [(vssq_spine_x, vssq_y), (vssq_spine_x, vssq_by)], 600)
+        p.via_stack(vssq_spine_x, vssq_by, 42, 46, pad=800)
+        p.route(L_M3, [(vssq_spine_x, vpw_y), (bay_w - 6_000, vpw_y)], 600)
+
     def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
         px, py = pt
         tx = px if x_jog is None else x_jog
@@ -657,6 +682,8 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         p.via_stack(tx, ty, 42, 46, pad=700)
 
     sp_body: list[str] = []
+    # Return-terminal points, probed on the drawn metal by `rf_passives/verify_sub.py`.
+    returns: dict[str, list[tuple[int, int]]] = {"vss": [], "vss_q": []}
 
     # 2. West Aggressor Tone Generator + Pre-Driver + `/32` Divider + MIM Decaps (`y = 92.5k..136k`, `x >= 26k`)
     rox, roy = 26_000, 92_500
@@ -700,7 +727,7 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
 
     c_det_flt = draw_option_b_mim(p, 350_000, 98_000, 25_000, 25_000)
     tie_m4(c_det_flt["top_m3"], det_by, x_jog=345_500)
-    tie_m4(c_det_flt["bot_m3"], vss_by, x_jog=378_500)
+    tie_m4(c_det_flt["bot_m3"], vssq_y if standalone else vss_by, x_jog=378_500)
 
     sp_body.extend(
         [
@@ -709,7 +736,8 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
             *mos_spice_cards("mabuf_n", "aggr_buf", "aggr_raw", "vss", "vss", "nfet_03v3", 10_000, 280, 4),
             *mos_spice_cards("mabuf_p", "aggr_buf", "aggr_raw", "vdd", "vdd", "pfet_03v3", 20_000, 280, 4),
             "Xc_dnw_dec vdd vss cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
-            "Xc_det_flt sub_det_out vss cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
+            f"Xc_det_flt sub_det_out {'vss_q' if standalone else 'vss'} "
+            "cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",
         ]
     )
 
@@ -737,9 +765,10 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         *(f"adrv_{k}" for k in range(4)),
         *(f"psel_{k}" for k in range(4, 8)),
         *(f"adrv_{k}" for k in range(4, 8)),
+        *(("ctl_en", "ctl_en_n", "aggr_pair", "adrv_ctl", "ctl_sel") if standalone else ()),
     ]
     dtr_y: dict[str, int] = {t: dec_oy + i * 950 for i, t in enumerate(dec_tracks)}
-    n_rows, n_cols = 2, 5
+    n_rows, n_cols = (3, 4) if standalone else (2, 5)
     left_apron = n_rows * 6 * 1_050 + 1_600
     right_apron = n_rows * 4 * 1_050 + 1_600
     pitch_x = snap5(44_000 + left_apron + right_apron)
@@ -753,8 +782,10 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         "aggr_buf": [23_200],
         "ro_en": [24_300],
     }
-    for ext_in in ("meas_en", "s0", "s1", "s2", "s6", "s7"):
+    for ext_in in ("meas_en", "s0", "s1", "s2", "s6", "s7", *(("ctl_en",) if standalone else ())):
         tr_spans[ext_in] = [4_500]
+    if standalone:
+        tr_spans["adrv_ctl"] = [25_400]
     for k in range(4):
         tr_spans[f"psel_{k}"] = [14_400 + k * 2_200]
         tr_spans[f"adrv_{k}"] = [14_400 + k * 2_200 + 1_100]
@@ -803,7 +834,7 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         p.via_stack(slot_x, ty, 42, 46, pad=580)
         tr_spans.setdefault(tname, []).append(slot_x)
 
-    for idx in range(10):
+    for idx in range(12 if standalone else 10):
         r = idx % n_rows
         col = idx // n_rows
         cx0 = grid_x0 + col * pitch_x
@@ -813,11 +844,16 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
 
         if idx == 0:
             c.insert(db.CellInstArray(inv4_c.cell_index(), db.Trans(cx0, cy0)))
-            for b_i, net_in in enumerate(("s0", "s1", "s2", "vss")):
+            fourth_in, fourth_out = ("ctl_en", "ctl_en_n") if standalone else ("vss", None)
+            for b_i, net_in in enumerate(("s0", "s1", "s2", fourth_in)):
                 drop_dec((cx0 + inv4_p[f"a{b_i}"][0], cy0 + inv4_p[f"a{b_i}"][1]), l_slots[b_i], net_in)
-            for b_i, net_out in enumerate(("s0_n", "s1_n", "s2_n")):
+            inv_outs = ("s0_n", "s1_n", "s2_n", *((fourth_out,) if standalone else ()))
+            for b_i, net_out in enumerate(inv_outs):
                 drop_dec((cx0 + inv4_p[f"y{b_i}"][0], cy0 + inv4_p[f"y{b_i}"][1]), r_slots[b_i], net_out)
-            sp_body.append("Xsub_inv s0 s1 s2 vss s0_n s1_n s2_n sub_inv_unused vdd vss rf_inv4_cell")
+            sp_body.append(
+                f"Xsub_inv s0 s1 s2 {fourth_in} s0_n s1_n s2_n {fourth_out or 'sub_inv_unused'} "
+                "vdd vss rf_inv4_cell"
+            )
         elif idx == 1:
             c.insert(db.CellInstArray(bclk_c.cell_index(), db.Trans(cx0, cy0)))
             for b_i, net_in in enumerate(("s7", "s6", "vdd", "vdd")):
@@ -827,8 +863,31 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
             drop_dec((cx0 + bclk_p["en"][0], cy0 + bclk_p["en"][1]), r_slots[0], "sub_en")
             drop_dec((cx0 + bclk_p["phi1_g"][0], cy0 + bclk_p["phi1_g"][1]), r_slots[1], "ro_en")
             sp_body.append("Xsub_en_dec s7 s6 vdd vdd meas_en vss sub_en ro_en sub_p2_unused vdd vss rf_bank_clk_cell")
+        elif idx >= 10:
+            # Standalone only. ctl_en = 0: the pair drivers get aggr_buf. ctl_en = 1: they are
+            # held off and the dummy-load driver gets aggr_buf; victim k stays selected.
+            c.insert(db.CellInstArray(bclk_c.cell_index(), db.Trans(cx0, cy0)))
+            ctl = idx == 10
+            bits = ("sub_en", "ctl_en", "vdd", "vdd") if ctl else ("ctl_en_n", "vdd", "vdd", "vdd")
+            out = "adrv_ctl" if ctl else "aggr_pair"
+            for b_i, blit in enumerate(bits):
+                drop_dec((cx0 + bclk_p[f"b{b_i}"][0], cy0 + bclk_p[f"b{b_i}"][1]), l_slots[b_i], blit)
+            drop_dec((cx0 + bclk_p["phi1"][0], cy0 + bclk_p["phi1"][1]), l_slots[4], "aggr_buf")
+            drop_dec((cx0 + bclk_p["phi2"][0], cy0 + bclk_p["phi2"][1]), l_slots[5], "aggr_buf" if ctl else "vss")
+            en_net = "ctl_sel" if ctl else "aggr_pair_en"
+            if ctl:
+                drop_dec((cx0 + bclk_p["en"][0], cy0 + bclk_p["en"][1]), r_slots[0], en_net)
+            drop_dec((cx0 + bclk_p["phi1_g"][0], cy0 + bclk_p["phi1_g"][1]), r_slots[1], out)
+            if ctl:
+                drop_dec((cx0 + bclk_p["phi2_g"][0], cy0 + bclk_p["phi2_g"][1]), r_slots[2], out)
+            phi2, g2 = ("aggr_buf", out) if ctl else ("vss", "aggr_pair_p2_unused")
+            sp_body.append(
+                f"Xsub_{'ctl' if ctl else 'pair'}_drv {' '.join(bits)} aggr_buf {phi2} "
+                f"{en_net} {out} {g2} vdd vss rf_bank_clk_cell"
+            )
         else:
             k = idx - 2
+            drive = "aggr_pair" if standalone else "aggr_buf"
             c.insert(db.CellInstArray(bclk_c.cell_index(), db.Trans(cx0, cy0)))
             plits = (
                 "sub_en",
@@ -838,13 +897,13 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
             )
             for b_i, blit in enumerate(plits):
                 drop_dec((cx0 + bclk_p[f"b{b_i}"][0], cy0 + bclk_p[f"b{b_i}"][1]), l_slots[b_i], blit)
-            drop_dec((cx0 + bclk_p["phi1"][0], cy0 + bclk_p["phi1"][1]), l_slots[4], "aggr_buf")
-            drop_dec((cx0 + bclk_p["phi2"][0], cy0 + bclk_p["phi2"][1]), l_slots[5], "aggr_buf")
+            drop_dec((cx0 + bclk_p["phi1"][0], cy0 + bclk_p["phi1"][1]), l_slots[4], drive)
+            drop_dec((cx0 + bclk_p["phi2"][0], cy0 + bclk_p["phi2"][1]), l_slots[5], drive)
             drop_dec((cx0 + bclk_p["en"][0], cy0 + bclk_p["en"][1]), r_slots[0], f"psel_{k}")
             drop_dec((cx0 + bclk_p["phi1_g"][0], cy0 + bclk_p["phi1_g"][1]), r_slots[1], f"adrv_{k}")
             drop_dec((cx0 + bclk_p["phi2_g"][0], cy0 + bclk_p["phi2_g"][1]), r_slots[2], f"adrv_{k}")
             sp_body.append(
-                f"Xsub_pdec_{k} {' '.join(plits)} aggr_buf aggr_buf psel_{k} adrv_{k} adrv_{k} vdd vss rf_bank_clk_cell"
+                f"Xsub_pdec_{k} {' '.join(plits)} {drive} {drive} psel_{k} adrv_{k} adrv_{k} vdd vss rf_bank_clk_cell"
             )
 
     for tname, xs in tr_spans.items():
@@ -879,6 +938,8 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         ("i200", 700_000, 900_000, 198_000, 106_000, True),
         ("i500", 752_000, 1_252_000, 198_000, 106_000, True),
     )
+    if standalone:
+        pair_specs = (*pair_specs[:-1], ("i500", 752_000, 1_252_000, 300_000, 255_000, True))
 
     for k, (tag, xa, xv, ypad, yinst, iso) in enumerate(pair_specs):
         r_vss = vss_by if iso else vss_y
@@ -890,7 +951,10 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         r_adrv = dtr_y[f"adrv_{k}"] if iso else rowa_adrv_y[k]
 
         # (a) 10x10 um n+ aggressor contact + 8x8 um Option-B MIM AC-coupling cap + 2x8 um ppolyf_u_1k VDD bias
+        r_ret = (vssq_by if iso else vssq_y) if standalone else r_vss  # victim return
+        ret = "vss_q" if standalone else "vss"
         ag_pad = _draw_sub_nplus_contact(p, xa, ypad, isolated=False, tap_side=-1)
+        returns["vss"].append(ag_pad["VSS_GR"])
         tie_m4(ag_pad["VSS_GR"], r_vss, x_jog=xa - 19_500)
 
         cac = draw_option_b_mim(p, xa - 12_000, yinst, 8_000, 8_000)
@@ -905,12 +969,29 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         tie_m4(rac["B"], r_vdd)
 
         # (b) 10x10 um n+ victim contact (+ DNWELL + LVPWELL + p+ guard ring when `iso=True`)
-        vc_pad = _draw_sub_nplus_contact(p, xv, ypad, isolated=iso, tap_side=1)
+        vc_pad = _draw_sub_nplus_contact(
+            p, xv, ypad, isolated=iso, tap_side=1, split_pocket=standalone
+        )
         if iso:
             tie_m4(vc_pad["VDD_DNW"], r_vdd)
-            tie_m4(vc_pad["VSS_GR"], r_vss)
+            row_c = ypad > 250_000
+            returns["vss_q"].append(vc_pad["VSS_GR"])
+            tie_m4(vc_pad["VSS_GR"], r_ret, x_jog=xv + 21_000 if row_c else None)
+            if standalone:
+                # row C: clear of the detector's body tie, which drops past here
+                tie_m4(vc_pad["VPW"], vpw_y, x_jog=xv + 12_500 if row_c else None)
+                # below the row-B devices; west of the row-C ones
+                cx_d, cy_d = (xv - 60_000, yinst) if row_c else (xv - 7_500, yinst - 24_000)
+                cdec = draw_option_b_mim(p, cx_d, cy_d, 15_000, 15_000)
+                tie_m4(cdec["top_m3"], r_vdd, x_jog=cx_d - (4_000 if row_c else 16_000))
+                returns["vss_q"].append(cdec["bot_m3"])
+                tie_m4(cdec["bot_m3"], r_ret, x_jog=cx_d + 19_000)
+                sp_body.append(
+                    f"Xc_vdec_{tag} vdd vss_q cap_mim_2f0_m4m5_noshield c_width=15u c_length=15u"
+                )
         else:
-            tie_m4(vc_pad["VSS_GR"], r_vss, x_jog=xv - 24_000)
+            returns["vss_q"].append(vc_pad["VSS_GR"])
+            tie_m4(vc_pad["VSS_GR"], r_ret, x_jog=xv - 24_000)
 
         # Victim square-law NMOS envelope detector + series `msel` pass-switch + ppolyf_u_1k gate bias + `cal_en` MIM
         ccal = draw_option_b_mim(p, xv - 18_000, yinst, 8_000, 8_000)
@@ -919,8 +1000,34 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         msel = draw_mos_array(ly, c, xv + 16_800, yinst + 2_000, "nfet_03v3", 4_000, 280, 2)
         rvb = draw_unsalicided_resistor(ly, c, xv + 24_500, yinst + 4_000, "ppolyf_u_1k", 2_000, 8_000)
 
-        tie_m4(mcal["S"], r_adrv)
-        tie_m4(mcal["B"], r_vss)
+        if standalone:
+            # 38:2 ppolyf_u_1k divider from the aggressor drive to the victim return.
+            div_y = yinst + 20_000
+            rtop = draw_unsalicided_resistor(
+                ly, c, xv - 28_000, div_y, "ppolyf_u_1k", 2_000, 38_000
+            )
+            rbot = draw_unsalicided_resistor(
+                ly, c, xv + 24_000, div_y, "ppolyf_u_1k", 2_000, 2_000
+            )
+            cdiv_y = rtop["B"][1]
+            p.route(L_M3, [rtop["B"], rbot["A"]], 500)
+            tie_m4(rtop["A"], r_adrv)
+            tie_m4(mcal["S"], cdiv_y)
+            p.route(L_M3, [(mcal["S"][0], cdiv_y), (rtop["B"][0], cdiv_y)], 500)
+            returns["vss_q"].append(rbot["B"])
+            tie_m4(rbot["B"], r_ret)
+            sp_body.extend(
+                [
+                    f"Rcdtop_{tag} adrv_{k} cdiv_{tag} vss_q ppolyf_u_1k l=38u w=2u",
+                    f"Rcdbot_{tag} cdiv_{tag} vss_q vss_q ppolyf_u_1k l=2u w=2u",
+                ]
+            )
+        else:
+            tie_m4(mcal["S"], r_adrv)
+        returns["vss_q" if standalone else "vss"].extend(
+            [mcal["B"], mdet["S"], mdet["B"], msel["B"]]
+        )
+        tie_m4(mcal["B"], r_ret)
         tie_m4(mcal["G"], r_cal)
         cal_mid_y = yinst - 3_500
         p.route(L_M3, [(ccal["bot_m3"][0], cal_mid_y), (mcal["D"][0], cal_mid_y)], 500)
@@ -940,21 +1047,53 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         tie_m4(mdet["D"], det_mid_y)
         tie_m4(msel["S"], det_mid_y)
 
-        tie_m4(mdet["S"], r_vss)
-        tie_m4(mdet["B"], r_vss)
+        tie_m4(mdet["S"], r_ret)
+        tie_m4(mdet["B"], r_ret)
         tie_m4(msel["G"], r_psel)
         tie_m4(msel["D"], r_det)
-        tie_m4(msel["B"], r_vss)
+        tie_m4(msel["B"], r_ret)
 
         sp_body.extend(
             [
                 f"Xcac_{tag} ag_{tag} adrv_{k} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
                 f"Rbias_{tag} ag_{tag} vdd vss ppolyf_u_1k l=8u w=2u",
-                *mos_spice_cards(f"mcal_{tag}", f"cmid_{tag}", "cal_en", f"adrv_{k}", "vss", "nfet_03v3", 2_000, 280, 2),
+                *mos_spice_cards(f"mcal_{tag}", f"cmid_{tag}", "cal_en", f"cdiv_{tag}" if standalone else f"adrv_{k}", ret, "nfet_03v3", 2_000, 280, 2),
                 f"Xccal_{tag} vc_{tag} cmid_{tag} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
-                f"Rvb_{tag} vc_{tag} v_sub_bias vss ppolyf_u_1k l=8u w=2u",
-                *mos_spice_cards(f"mdet_{tag}", f"det_mid_{tag}", f"vc_{tag}", "vss", "vss", "nfet_03v3", 4_000, 280, 2),
-                *mos_spice_cards(f"msel_{tag}", "sub_det_out", f"psel_{k}", f"det_mid_{tag}", "vss", "nfet_03v3", 4_000, 280, 2),
+                f"Rvb_{tag} vc_{tag} v_sub_bias {ret} ppolyf_u_1k l=8u w=2u",
+                *mos_spice_cards(f"mdet_{tag}", f"det_mid_{tag}", f"vc_{tag}", ret, ret, "nfet_03v3", 4_000, 280, 2),
+                *mos_spice_cards(f"msel_{tag}", "sub_det_out", f"psel_{k}", f"det_mid_{tag}", ret, "nfet_03v3", 4_000, 280, 2),
+            ]
+        )
+
+    if standalone:
+        # Dummy-load control: the pair aggressors' coupling capacitor and bias
+        # resistor, with a MIM to the aggressor return in place of the n+ contact.
+        xd, yd, adrv_row_y = 1_240_000, 38_000, 32_600
+        p.via_stack(25_400, dtr_y["adrv_ctl"], 42, 46, pad=640)
+        p.route(L_M4, [(25_400, dtr_y["adrv_ctl"]), (25_400, adrv_row_y)], 440)
+        p.via_stack(25_400, adrv_row_y, 42, 46, pad=640)
+        p.route(L_M3, [(25_400, adrv_row_y), (bay_w - 6_000, adrv_row_y)], 440)
+        cac = draw_option_b_mim(p, xd - 12_000, yd, 8_000, 8_000)
+        rac = draw_unsalicided_resistor(ly, c, xd + 2_000, yd + 4_000, "ppolyf_u_1k", 2_000, 8_000)
+        cdum = draw_option_b_mim(p, xd + 20_000, yd, 6_000, 6_000)
+        ag_tr_y = yd + 15_500
+        p.route(L_M3, [(xd - 15_500, ag_tr_y), (rac["A"][0], ag_tr_y)], 500)
+        tie_m4(cac["bot_m3"], adrv_row_y)
+        tie_m4(cac["top_m3"], ag_tr_y, x_jog=xd - 15_500)
+        tie_m4(rac["A"], ag_tr_y)
+        tie_m4(rac["B"], vdd_y)
+        # cdum: top plate on the driven node, bottom plate on the aggressor return
+        dum_tr_y = ag_tr_y + 4_000
+        p.route(L_M3, [(rac["A"][0], dum_tr_y), (xd + 17_000, dum_tr_y)], 500)
+        tie_m4(rac["A"], dum_tr_y)
+        tie_m4(cdum["top_m3"], dum_tr_y, x_jog=xd + 17_000)
+        returns["vss"].append(cdum["bot_m3"])
+        tie_m4(cdum["bot_m3"], vss_y, x_jog=xd + 30_000)
+        sp_body.extend(
+            [
+                "Xcac_ctl ag_ctl adrv_ctl cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
+                "Rbias_ctl ag_ctl vdd vss ppolyf_u_1k l=8u w=2u",
+                "Xc_dummy ag_ctl vss cap_mim_2f0_m4m5_noshield c_width=6u c_length=6u",
             ]
         )
 
@@ -973,6 +1112,13 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         "vss": (4_500, vss_y),
         "size_nm": (bay_w, bay_h),
     }
+    if standalone:
+        pins = {
+            "ctl_en": (4_500, dtr_y["ctl_en"]),
+            "vss_q": (4_500, vssq_y),
+            "v_pw_iso": (bay_w - 6_000, vpw_y),
+            **pins,
+        }
     port_order = [k for k in pins if k != "size_nm"]
     spice = [
         *ro_sp,
@@ -987,4 +1133,12 @@ def build_rf_sub_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[st
         *sp_body,
         ".ends",
     ]
+    if standalone:
+        pins["qualification"] = {
+            "pairs": [
+                {"tag": tag, "xa_nm": xa, "xv_nm": xv, "y_nm": ypad, "isolated": iso}
+                for tag, xa, xv, ypad, _yinst, iso in pair_specs
+            ],
+            "returns_nm": returns,
+        }
     return c, pins, spice
