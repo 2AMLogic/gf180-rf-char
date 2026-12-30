@@ -121,6 +121,23 @@ def test_supply_record_states_its_solver_sensitivity() -> None:
         assert stated in notes
 
 
+def test_readme_swing_range_matches_the_reported_supply_grid() -> None:
+    readme = (BENCH_DIR / "README.md").read_text()
+    record = re.search(
+        r"^\| `supply` \| .*?\(supply/records/([\w-]+)\.md\)", readme, re.M
+    )
+    assert record, "missing supply record in the PVT results table"
+    archive = BENCH_DIR / "supply" / "corners" / record[1]
+    swings = [
+        value
+        for log in archive.glob("*.log")
+        for name, value in runner.parse_measurements(log.read_text()).items()
+        if name.startswith("drive_swing_frac_")
+    ]
+    assert len(swings) == 45 * 12
+    assert f"{min(swings):.4f}–{max(swings):.4f}" in readme
+
+
 @pytest.mark.parametrize(
     "shift_a, flag", [(5e-9, 1), (-5e-9, 1), (2.87e-7, 0), (-1.5e-8, 0)]
 )

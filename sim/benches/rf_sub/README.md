@@ -87,9 +87,11 @@ the scope of this bench.
 
 Some shared-return shifts are at or below 10 nA at individual points: baseline
 at 1 point (100 MHz) and 4 (200 MHz), isolated at 9 and 6. All separated-return
-shifts and all 500 MHz shifts exceed it in the trapezoidal grid. All loaded
-outputs passed the swing check (1.08–1.11 times the applied supply
-peak-to-peak, including ringing).
+shifts and all 500 MHz shifts exceed it in the trapezoidal grid.
+
+Across all 540 checks, the loaded outputs' peak-to-peak swing, including
+ringing, was 1.0565–1.1824 times the applied supply voltage. All exceeded
+the bench minimum of 0.8.
 
 ### Timing correction for the superseded fleet records
 
