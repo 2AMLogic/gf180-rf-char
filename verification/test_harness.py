@@ -1273,6 +1273,17 @@ def test_temperature_slice_is_a_subset_of_the_manifest() -> None:
         assert pick(bad) is None, bad
 
 
+def test_supply_slice_is_a_subset_of_the_manifest() -> None:
+    tb = _load("bus_leakage")
+    pick = lambda *extra: cli_mod._select_supplies(
+        cli_mod.build_parser().parse_args(["run", "x", *extra]), tb
+    )
+    assert pick() == [2.97, 3.3, 3.63]
+    assert pick("--supplies=3.63,3.3") == [3.3, 3.63]
+    for bad in ("--supplies=5", "--supplies=", "--supplies=hi"):
+        assert pick(bad) is None, bad
+
+
 def test_grid_of_the_bus_benches_is_the_mandated_matrix() -> None:
     for slug in ("bus_leakage", "bus_on_state"):
         points = _grid(_load(slug))

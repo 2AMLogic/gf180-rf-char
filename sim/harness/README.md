@@ -312,6 +312,10 @@ python3 -m harness.cli run <experiment-slug> --backend klt --corners ss --temps=
     --unit-timeout 1150 --subset-reason "One process and temperature slice."
 ```
 
+`--supplies 3.3,3.63` narrows the supply points the same way, for units that
+need a longer limit than a three-unit job can give them (the fleet bounds the
+whole job at one hour).
+
 The check runs after corner selection and before the scratch workspace,
 evidence bundle or any simulator worker exists, so a refused run leaves
 nothing behind. The reason is recorded verbatim as the record's

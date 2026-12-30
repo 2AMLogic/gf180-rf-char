@@ -356,6 +356,26 @@ def _select_temperatures(args, tb) -> list[float] | None:
     return [t for t in tb.temperatures_c if float(t) in wanted]
 
 
+def _select_supplies(args, tb) -> list[float] | None:
+    """The manifest's supply points, or the ``--supplies`` subset of them, low
+    to high. A supply outside the manifest's points is refused."""
+    points = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
+    if args.supplies is None:
+        return points
+    try:
+        wanted = {round(float(part), 6) for part in args.supplies.split(",")}
+    except ValueError:
+        print(f"error: --supplies {args.supplies!r} is not a comma-separated list of numbers",
+              file=sys.stderr)
+        return None
+    unknown = sorted(wanted - set(points))
+    if unknown:
+        print(f"error: --supplies names {', '.join(f'{v:g}' for v in unknown)}, not a supply "
+              "point of this testbench", file=sys.stderr)
+        return None
+    return [v for v in points if v in wanted]
+
+
 def _narrow_to_point(args, corners, points):
     """``--point corner,temp,vdd``: the one grid point it names (``--no-write`` only)."""
     if not args.no_write:
@@ -685,7 +705,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     temperatures = _select_temperatures(args, tb)
     if temperatures is None:
         return 2
-    supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
+    supplies = _select_supplies(args, tb)
+    if supplies is None:
+        return 2
     points = build_grid(corners, temperatures, supplies)
     if args.point:
         points = _narrow_to_point(args, corners, points)
@@ -1067,6 +1089,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="comma-separated subset of the manifest's temperatures_c: a slice "
                             "of a grid too long for one fleet job. A recorded slice needs "
                             "--subset-reason; --attach needs the same value")
+    p_run.add_argument("--supplies", default=None,
+                       help="comma-separated subset of the testbench's supply points, in "
+                            "volts; a slice, under the same rules as --temps")
     p_run.add_argument("--jobs", type=_int_at_least(1), default=1)
     p_run.add_argument("--num-threads", type=_int_at_least(0), default=0)
     p_run.add_argument("--workdir", default="",
