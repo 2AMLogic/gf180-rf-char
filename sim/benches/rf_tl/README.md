@@ -291,16 +291,16 @@ supply and its NMOS gate below 0.46%. Every line has its smallest delay at
 | Line | Δt_d min (ps) | Δt_d max (ps) | δt_slew / Δt_d (%) | Δt_floor must not exceed (ps) | Absolute delay |
 |---|---:|---:|---:|---:|---|
 | `m4_s_1mm` | 244.4 | 526.0 | 11.5–16.0 | 24.4 | unresolved |
-| `m4_s_3mm` | 506.8 | 1137.4 | 10.3–16.1 | 50.7 | unresolved |
+| `m4_s_3mm` | 506.8 | 1137.4 | 10.3–16.1 | 50.6 | unresolved |
 | `m4_u_1mm` | 152.4 | 327.0 | 12.7–17.5 | 15.2 | unresolved |
 | `m4_u_3mm` | 371.1 | 812.4 | 10.7–15.4 | 37.1 | unresolved |
 | `m5_s_1mm` | 230.2 | 494.6 | 11.7–16.2 | 23.0 | unresolved |
 | `m5_s_3mm` | 497.2 | 1108.4 | 10.1–15.6 | 49.7 | unresolved |
-| `m5_u_1mm` | 149.6 | 321.0 | 12.8–17.5 | 15.0 | unresolved |
+| `m5_u_1mm` | 149.6 | 321.0 | 12.8–17.5 | 14.9 | unresolved |
 | `m5_u_3mm` | 369.5 | 806.3 | 10.6–15.2 | 36.9 | unresolved |
 
-The floor column is the smallest `Δt_d` divided by 10. No floor has been
-measured, so every line stays unresolved. The conditions covered are ideal
+The floor column is the smallest unrounded `Δt_d` divided by 10, rounded down.
+No floor has been measured, so every line stays unresolved. The conditions covered are ideal
 head rails and clocks, and the fixed field-solved line capacitance with PDK
 corner metal resistance.
 [Every point](ring-pvt/20261230-dd699e7/delays.csv) ·
@@ -322,8 +322,16 @@ ring, after an edge at 181.6 ns
 ([edge times](ring-checks/divider-startup/ss_125c_2.97v.csv),
 [deck](ring-checks/divider-startup/ss_125c_2.97v.spice)). The live bench reads
 the ratio from 200 ns in a 560 ns run. The 31.9–32.1 limits and the frequency
-and delay windows are unchanged. A readout on silicon should likewise discard
-the first count cycle after selecting a head.
+and delay windows are unchanged.
+
+Discarding only the first count cycle is not enough. In that rerun the 3 mm
+shielded Metal4 output rises at 100.189, 130.079, 181.593 and 341.834 ns, so the
+second interval is 51.514 ns, or 10.29 ring periods, and the third is the first
+to span 32. The blank also has two short intervals. The tested window starts at
+200 ns, 100 ns after ring mode is enabled at about 100 ns, and takes the next two
+rising edges. As simulation guidance for a silicon readout, wait at least that
+long after enabling ring mode before taking two successive rising edges. The
+guard has been checked only on the recorded grid with ideal head rails.
 
 ## Far head through the bank supply rails
 

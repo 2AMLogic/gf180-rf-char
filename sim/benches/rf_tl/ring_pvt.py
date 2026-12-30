@@ -3,7 +3,10 @@
 
 ``<dir>/inputs.json`` names one record per ring group and process corner. The
 script refuses a slice that did not pass, ran other inputs than the live
-testbench, or leaves a PVT point missing, then writes ``delays.csv`` (every
+testbench, or leaves a PVT point missing. It also grades each point's log, the
+source of the table rows: the log must name that point, carry no fatal
+diagnostic, report every measurement as a finite number and meet the manifest
+limits. It then writes ``delays.csv`` (every
 line at every point) and ``summary.csv`` (per-line extremes) beside it.
 
     python3 sim/benches/rf_tl/ring_pvt.py sim/benches/rf_tl/ring-pvt/<id>
@@ -11,13 +14,17 @@ line at every point) and ``summary.csv`` (per-line extremes) beside it.
 
 import csv
 import json
+import math
 import sys
+from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
-from harness.runner import parse_measurements
+from harness.report import evaluate_checks
+from harness.runner import first_fatal_diagnostic, parse_measurements
 
 GROUPS = ("m4_s", "m4_u", "m5_s", "m5_u")
 PROCESS = ("tt", "ff", "ss", "fs", "sf")
@@ -25,6 +32,29 @@ TEMPS = ("-40", "27", "125")
 SUPPLIES = ("2.97", "3.30", "3.63")
 #: R2 qualifies a delay only where it is at least this multiple of the floor.
 FLOOR_RATIO = 10.0
+
+
+def grade_log(text: str, manifest: dict, point: str) -> dict[str, float]:
+    """Measurements of one point's log, refused unless the log itself passes."""
+    header = f"Circuit: * {manifest['name']} @ {point} --"
+    circuits = [line for line in text.splitlines() if line.startswith("Circuit:")]
+    if not circuits or any(not line.lower().startswith(header.lower()) for line in circuits):
+        raise ValueError(f"log is not of {manifest['name']} at {point}")
+    diagnostic = first_fatal_diagnostic(text)
+    if diagnostic:
+        raise ValueError(f"fatal diagnostic: {diagnostic}")
+    values = parse_measurements(text)
+    missing = [n for n in manifest["measure"] if not math.isfinite(values.get(n, math.nan))]
+    if missing:
+        raise ValueError(f"missing or nonfinite measurements: {', '.join(missing)}")
+    result = SimpleNamespace(
+        status="ok", measurements=values, point=SimpleNamespace(corner_id=point)
+    )
+    failures = evaluate_checks(manifest["checks"], [result], {})
+    if failures:
+        broken = ", ".join(f"{f['measurement']}={f['value']} ({f['kind']} {f['limit']})" for f in failures)
+        raise ValueError(f"outside the manifest limits: {broken}")
+    return values
 
 
 def slice_points(bench: Path, record: str, corner: str) -> dict[str, dict[str, float]]:
@@ -36,6 +66,7 @@ def slice_points(bench: Path, record: str, corner: str) -> dict[str, dict[str, f
     for name in ("ring.spice", "tb.json"):
         if (bundle / "frozen" / name).read_bytes() != (bench / "testbench" / name).read_bytes():
             raise ValueError(f"{bench.name}/{record}: frozen {name} differs from the testbench")
+    manifest = json.loads((bundle / "frozen" / "tb.json").read_text())
     points = {}
     for temp in TEMPS:
         for supply in SUPPLIES:
@@ -43,7 +74,10 @@ def slice_points(bench: Path, record: str, corner: str) -> dict[str, dict[str, f
             log = bundle / f"{point}.log"
             if not log.is_file():
                 raise ValueError(f"{bench.name}/{record}: missing point {point}")
-            points[point] = parse_measurements(log.read_text())
+            try:
+                points[point] = grade_log(log.read_text(), manifest, point)
+            except ValueError as error:
+                raise ValueError(f"{bench.name}/{record}/{point}: {error}") from error
     return points
 
 
@@ -73,6 +107,9 @@ def tabulate(records: dict, root: Path = HERE) -> tuple[list[dict], list[dict]]:
             delays.extend(rows)
             low = min(rows, key=lambda r: float(r["delta_ps"]))
             high = max(rows, key=lambda r: float(r["delta_ps"]))
+            # An upper bound on the floor, so rounded down from the unrounded minimum.
+            smallest = min(v[f"delta_ps_{tag}"] for _, v in points.values())
+            bound = Decimal(repr(smallest)) / Decimal(repr(FLOOR_RATIO))
             shares = [100 * float(r["slew_ps"]) / float(r["delta_ps"]) for r in rows]
             summary.append(
                 {
@@ -84,7 +121,7 @@ def tabulate(records: dict, root: Path = HERE) -> tuple[list[dict], list[dict]]:
                     "max_point": high["point"],
                     "min_slew_percent": f"{min(shares):.1f}",
                     "max_slew_percent": f"{max(shares):.1f}",
-                    "floor_needed_ps": f"{float(low['delta_ps']) / FLOOR_RATIO:.1f}",
+                    "floor_needed_ps": str(bound.quantize(Decimal("0.1"), rounding=ROUND_FLOOR)),
                 }
             )
     return delays, summary
