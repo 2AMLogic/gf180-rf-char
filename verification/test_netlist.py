@@ -101,3 +101,9 @@ def test_every_cell_of_a_netlist_renders_line_for_line() -> None:
         "Xmp_a sa_a phi1 vdd vdd pfet_03v3 w=2u l=0.3u",
         ".ends cbcm_blank_pair",
     ]
+
+
+def test_simulation_form_preserves_the_poly_resistor_body() -> None:
+    assert netlist.simulation_form(["Rvb vc bias vss_q ppolyf_u_1k l=8u w=2u"]) == [
+        "Xvb vc bias vss_q ppolyf_u_1k r_length=8u r_width=2u"
+    ]

@@ -31,9 +31,9 @@ def subckt_blocks(spice_text: str) -> dict[str, list[str]]:
     return blocks
 
 
-#: An ``lvs``-form marked-resistor card: ``R<name> <a> <b> <model> l=<L> w=<W>``.
+#: An ``lvs``-form marked-resistor card: ``R<name> <a> <b> [body] <model> l=<L> w=<W>``.
 LVS_RESISTOR_RE = re.compile(
-    r"^(?P<kind>[Rr])(?P<name>\w+)\s+(?P<a>\S+)\s+(?P<b>\S+)\s+(?P<model>\w+)"
+    r"^(?P<kind>[Rr])(?P<name>\w+)\s+(?P<a>\S+)\s+(?P<b>\S+)\s+(?P<body>\S+\s+)?(?P<model>\w+)"
     r"\s+l=(?P<l>\S+)\s+w=(?P<w>\S+)\s*$"
 )
 
@@ -45,7 +45,7 @@ def simulation_form(lines: list[str]) -> list[str]:
     for line in lines:
         m = LVS_RESISTOR_RE.match(line)
         out.append(
-            f"X{m['name']} {m['a']} {m['b']} {m['model']} r_length={m['l']} r_width={m['w']}"
+            f"X{m['name']} {m['a']} {m['b']} {m['body'] or ''}{m['model']} r_length={m['l']} r_width={m['w']}"
             if m
             else line
         )

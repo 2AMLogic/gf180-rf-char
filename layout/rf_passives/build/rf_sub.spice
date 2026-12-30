@@ -119,107 +119,107 @@ Xsub_pdec_6 sub_en s2 s1 s0_n aggr_pair aggr_pair psel_6 adrv_6 adrv_6 vdd vss r
 Xsub_pdec_7 sub_en s2 s1 s0 aggr_pair aggr_pair psel_7 adrv_7 adrv_7 vdd vss rf_bank_clk_cell
 Xsub_ctl_drv sub_en ctl_en vdd vdd aggr_buf aggr_buf ctl_sel adrv_ctl adrv_ctl vdd vss rf_bank_clk_cell
 Xsub_pair_drv ctl_en_n vdd vdd vdd aggr_buf vss aggr_pair_en aggr_pair aggr_pair_p2_unused vdd vss rf_bank_clk_cell
-Rcdtop_b50 adrv_0 cdiv_b50 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_b50 cdiv_b50 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_b50 adrv_0 cdiv_b50 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_b50 cdiv_b50 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_b50 ag_b50 adrv_0 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_b50 ag_b50 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_b50 ag_b50 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_b50_f0 cmid_b50 cal_en cdiv_b50 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_b50_f1 cmid_b50 cal_en cdiv_b50 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_b50 vc_b50 cmid_b50 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_b50 vc_b50 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_b50 vc_b50 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_b50_f0 det_mid_b50 vc_b50 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_b50_f1 det_mid_b50 vc_b50 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b50_f0 sub_det_out psel_0 det_mid_b50 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b50_f1 sub_det_out psel_0 det_mid_b50 vss_q nfet_03v3 w=4u l=0.28u
-Rcdtop_b100 adrv_1 cdiv_b100 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_b100 cdiv_b100 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_b100 adrv_1 cdiv_b100 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_b100 cdiv_b100 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_b100 ag_b100 adrv_1 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_b100 ag_b100 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_b100 ag_b100 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_b100_f0 cmid_b100 cal_en cdiv_b100 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_b100_f1 cmid_b100 cal_en cdiv_b100 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_b100 vc_b100 cmid_b100 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_b100 vc_b100 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_b100 vc_b100 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_b100_f0 det_mid_b100 vc_b100 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_b100_f1 det_mid_b100 vc_b100 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b100_f0 sub_det_out psel_1 det_mid_b100 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b100_f1 sub_det_out psel_1 det_mid_b100 vss_q nfet_03v3 w=4u l=0.28u
-Rcdtop_b200 adrv_2 cdiv_b200 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_b200 cdiv_b200 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_b200 adrv_2 cdiv_b200 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_b200 cdiv_b200 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_b200 ag_b200 adrv_2 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_b200 ag_b200 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_b200 ag_b200 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_b200_f0 cmid_b200 cal_en cdiv_b200 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_b200_f1 cmid_b200 cal_en cdiv_b200 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_b200 vc_b200 cmid_b200 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_b200 vc_b200 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_b200 vc_b200 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_b200_f0 det_mid_b200 vc_b200 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_b200_f1 det_mid_b200 vc_b200 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b200_f0 sub_det_out psel_2 det_mid_b200 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b200_f1 sub_det_out psel_2 det_mid_b200 vss_q nfet_03v3 w=4u l=0.28u
-Rcdtop_b500 adrv_3 cdiv_b500 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_b500 cdiv_b500 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_b500 adrv_3 cdiv_b500 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_b500 cdiv_b500 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_b500 ag_b500 adrv_3 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_b500 ag_b500 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_b500 ag_b500 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_b500_f0 cmid_b500 cal_en cdiv_b500 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_b500_f1 cmid_b500 cal_en cdiv_b500 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_b500 vc_b500 cmid_b500 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_b500 vc_b500 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_b500 vc_b500 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_b500_f0 det_mid_b500 vc_b500 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_b500_f1 det_mid_b500 vc_b500 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b500_f0 sub_det_out psel_3 det_mid_b500 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_b500_f1 sub_det_out psel_3 det_mid_b500 vss_q nfet_03v3 w=4u l=0.28u
 Xc_vdec_i50 vdd vss_q cap_mim_2f0_m4m5_noshield c_width=15u c_length=15u
-Rcdtop_i50 adrv_4 cdiv_i50 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_i50 cdiv_i50 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_i50 adrv_4 cdiv_i50 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_i50 cdiv_i50 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_i50 ag_i50 adrv_4 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_i50 ag_i50 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_i50 ag_i50 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_i50_f0 cmid_i50 cal_en cdiv_i50 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_i50_f1 cmid_i50 cal_en cdiv_i50 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_i50 vc_i50 cmid_i50 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_i50 vc_i50 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_i50 vc_i50 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_i50_f0 det_mid_i50 vc_i50 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_i50_f1 det_mid_i50 vc_i50 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i50_f0 sub_det_out psel_4 det_mid_i50 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i50_f1 sub_det_out psel_4 det_mid_i50 vss_q nfet_03v3 w=4u l=0.28u
 Xc_vdec_i100 vdd vss_q cap_mim_2f0_m4m5_noshield c_width=15u c_length=15u
-Rcdtop_i100 adrv_5 cdiv_i100 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_i100 cdiv_i100 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_i100 adrv_5 cdiv_i100 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_i100 cdiv_i100 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_i100 ag_i100 adrv_5 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_i100 ag_i100 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_i100 ag_i100 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_i100_f0 cmid_i100 cal_en cdiv_i100 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_i100_f1 cmid_i100 cal_en cdiv_i100 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_i100 vc_i100 cmid_i100 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_i100 vc_i100 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_i100 vc_i100 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_i100_f0 det_mid_i100 vc_i100 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_i100_f1 det_mid_i100 vc_i100 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i100_f0 sub_det_out psel_5 det_mid_i100 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i100_f1 sub_det_out psel_5 det_mid_i100 vss_q nfet_03v3 w=4u l=0.28u
 Xc_vdec_i200 vdd vss_q cap_mim_2f0_m4m5_noshield c_width=15u c_length=15u
-Rcdtop_i200 adrv_6 cdiv_i200 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_i200 cdiv_i200 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_i200 adrv_6 cdiv_i200 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_i200 cdiv_i200 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_i200 ag_i200 adrv_6 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_i200 ag_i200 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_i200 ag_i200 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_i200_f0 cmid_i200 cal_en cdiv_i200 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_i200_f1 cmid_i200 cal_en cdiv_i200 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_i200 vc_i200 cmid_i200 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_i200 vc_i200 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_i200 vc_i200 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_i200_f0 det_mid_i200 vc_i200 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_i200_f1 det_mid_i200 vc_i200 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i200_f0 sub_det_out psel_6 det_mid_i200 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i200_f1 sub_det_out psel_6 det_mid_i200 vss_q nfet_03v3 w=4u l=0.28u
 Xc_vdec_i500 vdd vss_q cap_mim_2f0_m4m5_noshield c_width=15u c_length=15u
-Rcdtop_i500 adrv_7 cdiv_i500 vss_q ppolyf_u_1k l=38u w=2u
-Rcdbot_i500 cdiv_i500 vss_q vss_q ppolyf_u_1k l=2u w=2u
+Xcdtop_i500 adrv_7 cdiv_i500 vss_q ppolyf_u_1k r_length=38u r_width=2u
+Xcdbot_i500 cdiv_i500 vss_q vss_q ppolyf_u_1k r_length=2u r_width=2u
 Xcac_i500 ag_i500 adrv_7 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_i500 ag_i500 vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_i500 ag_i500 vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xmcal_i500_f0 cmid_i500 cal_en cdiv_i500 vss_q nfet_03v3 w=2u l=0.28u
 Xmcal_i500_f1 cmid_i500 cal_en cdiv_i500 vss_q nfet_03v3 w=2u l=0.28u
 Xccal_i500 vc_i500 cmid_i500 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rvb_i500 vc_i500 v_sub_bias vss_q ppolyf_u_1k l=8u w=2u
+Xvb_i500 vc_i500 v_sub_bias vss_q ppolyf_u_1k r_length=8u r_width=2u
 Xmdet_i500_f0 det_mid_i500 vc_i500 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmdet_i500_f1 det_mid_i500 vc_i500 vss_q vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i500_f0 sub_det_out psel_7 det_mid_i500 vss_q nfet_03v3 w=4u l=0.28u
 Xmsel_i500_f1 sub_det_out psel_7 det_mid_i500 vss_q nfet_03v3 w=4u l=0.28u
 Xcac_ctl ag_ctl adrv_ctl cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u
-Rbias_ctl ag_ctl vdd vss ppolyf_u_1k l=8u w=2u
+Xbias_ctl ag_ctl vdd vss ppolyf_u_1k r_length=8u r_width=2u
 Xc_dummy ag_ctl vss cap_mim_2f0_m4m5_noshield c_width=6u c_length=6u
 .ends

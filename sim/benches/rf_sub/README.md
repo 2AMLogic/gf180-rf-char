@@ -11,8 +11,11 @@ capacitor and results are stated against the amplitude at the detector gate.
 |---|---|---|
 | `detector` | What tone at the victim gate moves the DC bus current measurably, and what does the calibrator inject? | aggressor-off baseline copy; switched capacitive calibrator (`cal_en`) |
 | `supply` | How large is the DC shift from supply/return current alone for the baseline and as-built isolated victim? | aggressor-off copy on identical rails |
+| `bias` | Can an external tester set 30 µA on each of the eight standalone detectors? | Selected detector on the guarded bus, with aggressor and calibrator off |
+| `held_gain` | Does holding that setting through 50 Ω change the B50 gain verdict? | Same parked detector, driven calibrator on/off, and a second bank at the same DC bias with a stiff source |
 
-Testbenches are written by `render.py`; runs go through `bench.py`
+The replica benches come from `render.py`. The standalone benches come from
+`bias.py` and `held_gain.py` and use the LVS reference for `rf_sub`. Runs go through `bench.py`
 (`klt sim` batch fleet, `--wait-for-capacity 600`). Corners come from the
 shared harness selection, so `python3 -m harness.cli run benches/rf_sub/<bench>`
 composes the same models. `record` refuses a worker whose PDK stamp or engine
@@ -30,7 +33,7 @@ The family runner accepts one deck per PVT point. For manifests declaring
 `evidence.monte_carlo`, use the shared harness with `run --backend klt` to
 plan seeded samples and controls.
 
-## PVT results
+## Replica PVT results
 
 Both grids ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
 2.97/3.30/3.63 V (45 points each) with the pinned PDK and ngspice 47. They use
@@ -124,7 +127,7 @@ a series select switch. It follows the sub bay in
 bay does not have. The
 [`rf_sub` cell](../../../layout/rf_passives/README.md#the-rf-sub-cell) now draws
 the divider. Its parasitics have not been extracted, so the records here are of
-the schematic circuit. The statements in these records, and in `render.py`, that
+the schematic circuit. The statements in the archived replica records that
 the divider is in no layout predate that cell.
 
 `supply` also carries the as-built isolated victim. Its contact sits in an
@@ -170,15 +173,114 @@ detector's current stays nearly constant over process, temperature and supply.
 The replica and buffer are ideal-fed bench elements that stand in for a tester
 setting `v_sub_bias` for each die and temperature; neither is drawn, the replica
 sits at global ground, and the error of the tester's procedure is not modelled.
-The procedure (for example, adjusting `v_sub_bias` until the aggressor-off bus
-current reaches a target) or an on-die replica has to be chosen with the
-`rf_sub` cell. The bias node must be held stiffly at the tone frequencies: a
+The [standalone tester experiment](#standalone-detector-bias-and-gain) measures
+this setting error and the effect of finite source impedance. A
 bare diode-connected replica with no buffer or decoupling failed the ratio check
 in bring-up.
 
 30 µA is an assumed operating target. In single-point bring-up, 20 and 40 µA also
 passed at `ss` −40 °C 2.97 V, `ff` 125 °C 3.63 V and `tt` 27 °C 3.3 V.
 These probes are not evidence records.
+
+## Standalone detector bias and gain
+
+The local records below use ngspice 47 and the pinned PDK at **tt, 27 °C, 3.30 V**.
+Both fixtures include all eight shared-pin loads, the implemented 38:2
+calibrator dividers, the selection network and the dummy branch. Both isolated
+well ties go to local VDD. Models for the 10 × 10 µm contacts and surrounding
+well junctions supplement the LVS reference. Pocket and deep-well access
+resistances are assumed to be 50 Ω and 10 Ω. The supplies and returns are ideal.
+[Standalone layout](../../../layout/rf_passives/README.md#the-rf-sub-cell) ·
+[Junction schematic](junctions/sub_isolated_contact.sch)
+
+### Park, select, trim and hold
+
+Set `s7=s6=1` and `meas_en=cal_en=ctl_en=0`. Select the pair on `s2:s0`
+and measure the DC current into `sub_det_out` from 1.2 V through 100 Ω.
+Sweep the external 10-bit source from zero to VDD through its assumed 50 Ω
+output. Hold the code giving the closest bus current to 30 µA, the assumed
+operating target. All 8,192 address/code combinations produced one-hot
+selection with the RO disabled. The full bank includes the RO and divider in
+this DC sweep. Positive tester sink current means the tester must absorb
+current from the bias pin. [DC record, **fail**](bias/records/20261230-182246-f18d0a6.md)
+
+| Selected variants | Closest code | Command / loaded pin | Detector gate | Bus current | Error from 30 µA | Tester sink |
+|---|---:|---:|---:|---:|---:|---:|
+| Four baseline | 189 | 0.60968 / 0.69551 V | 0.69551 V | 29.877 µA | −0.123 µA | 1.717 mA |
+| Four isolated | 0 | 0 / 0.11323 V | 2.45589 V | 1,684.873 µA | +1,654.873 µA | 2.265 mA |
+
+The baseline currents ranged from below 0.1 nA to 1.890 mA. Each isolated
+branch ranged from 1.685 to 1.890 mA and failed its reachability check.
+Even when a baseline is selected, the four isolated pockets forward-bias
+their contact junctions and feed the common pin through the bias resistors.
+Two otherwise identical I50 control decks repeat codes 215 and 216. With the
+pocket on VDD, both drew 1.691 mA. With the pocket on the quiet return and
+the deep well still on VDD, they drew 29.150 and 30.353 µA. This comparison
+locates the DC floor for this fixture. DR-0004 proposes the pocket-to-return
+tie. Both standalone records use the ratified VDD tie.
+[Pocket on VDD](bias/controls/20261230-182246-f18d0a6/pocket-vdd/) ·
+[Pocket on return](bias/controls/20261230-182246-f18d0a6/pocket-return/) ·
+[Proposed DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
+
+### Gain with the B50 bias held
+
+The 50 Ω arm holds code 189. A 0 Ω control holds the loaded DC pin voltage
+from the same trim. Their parked bus currents agreed within 0.23 nA. Each
+gain is the change in average bus current divided by the mean-square gate
+voltage about its parked value. The implemented buffer, divider resistors and
+pass switch carry the calibration waveform. An ideal clock sets the frequency
+at the buffered RO output. Its source and the parallel /32 load are omitted
+from this gain fixture. The measured drive swing exceeded 95% of VDD and
+the driven contact stayed at least 1.508 V above its return during calibration.
+[Held-gain record, **pass**](held_gain/records/20261230-182241-f18d0a6.md)
+
+| Drive | Calibrator/transfer gain, 50 Ω | Calibrator/transfer gain, 0 Ω | Transfer gate range, 50 Ω | Calibrator gate, 50 Ω | Smallest bus shift, 50 Ω |
+|---|---:|---:|---:|---:|---:|
+| 100 MHz | 1.00397 / 1.00119 | 1.00415 / 1.00107 | 1.51–50.32 mV | 62.90 mV | 1.48 nA |
+| 200 MHz | 1.00025 / 1.02096 | 1.00030 / 1.02049 | 2.70–89.85 mV | 56.12 mV | 5.18 nA |
+| 500 MHz | 1.00392 / 1.07136 | 1.00391 / 1.07090 | 4.34–144.41 mV | 42.92 mV | 14.27 nA |
+
+The ratio columns give the 0.3 V and 1 V injection tones in order. The
+transfer range includes all four amplitudes coupled through an assumed 20 fF.
+Gate amplitudes are half peak-to-peak. At 100 MHz the calibrator exceeds
+the largest transfer tone. The smallest 100 and 200 MHz responses are
+unresolved at 10 nA. Calibration moved the 50 Ω pin by 0.95–1.40 mV
+peak-to-peak. All six ratios passed the 0.9–1.1 limits in each arm. The
+smallest nominal margin to a limit was 0.02864 on the largest 500 MHz tone.
+Changing source impedance moved any checked ratio by at most 0.00048.
+
+A second nominal run halved the maximum step from 10 to 5 ps, tightened
+Gear `reltol` from 1e-5 to 2e-6 and doubled settling to 40 ns. Both runs
+averaged over the last 20 ns of each slot. The largest ratio change was
+0.00767 on the stiff 100 MHz third tone. The limiting 50 Ω ratio moved from
+1.07136 to 1.07106. All ratio and 10 nA resolution verdicts agreed. The
+largest change in a bus-current shift was 7.43 nA. Numerical sensitivity
+therefore exceeds the small ratio change between the two impedances.
+[Refined deck, log and simulator report](held_gain/solver-check/20261230-182241-f18d0a6/)
+
+The full standalone grid, including the earlier replica's limiting
+`fs`, −40 °C, 2.97 V point, is pending. Submission of the 45-point DC
+grid and the three-supply `fs:-40` gain slice returned no fleet receipt
+because the submit host lacked the `batch-runner-submit` profile. Isolated
+RF gain, supply/return coupling from the free-running oscillator, buffer,
+divider and selection path, and spacing- or guard-dependent substrate
+attenuation remain unresolved.
+
+Run the following commands from the repository root with the pinned tools and PDK.
+
+```sh
+src=sim/benches/rf_sub
+klt netlist "$src/junctions/sub_isolated_contact.sch" -o "$src/junctions/sub_isolated_contact.spice" --block --relative-paths --check
+python3 "$src/bias.py"
+python3 "$src/held_gain.py"
+python3 "$src/bench.py" run-local bias --point tt:27:3.30       # exits 1 on the four isolated checks
+python3 "$src/bench.py" run-local held_gain --point tt:27:3.30
+python3 "$src/bench.py" submit bias
+python3 "$src/bench.py" submit held_gain --slice fs:-40
+```
+
+Use the same slice for `status`, `attach` and `record`. Each gain slice
+covers the three supplies at one process and temperature.
 
 ## Solver settings
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""RF-SUB bench runner (`detector`, `supply`): one deck per PVT point through `klt sim`.
+"""RF-SUB detector, supply and standalone-bank benches: one deck per PVT point through `klt sim`.
 
 `sim/benches/klt_decks.py` is the fleet transport and the evidence record is
 the harness's own. A single `--point` may run on the local ngspice.
@@ -35,9 +35,12 @@ from harness.corners import (  # noqa: E402
 )
 
 REPO_ROOT = SIM_DIR.parent
-EXPERIMENTS = ("detector", "supply")
+EXPERIMENTS = ("detector", "supply", "bias", "held_gain")
 
 TIMEOUT_S = 70.0
+# The two-bank transient runs over a much longer window than the replica bench.
+# Three supplies at one process and temperature fit the fleet whole-job budget.
+GAIN_TIMEOUT_S = 1100.0
 #: The justification given at `submit` for a subset of the PVT matrix, kept in
 #: the job's directory for `record`.
 SUBSET_REASON = "subset-reason.txt"
@@ -106,11 +109,21 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="for submit / record: why a subset of the PVT matrix is recorded",
     )
+    parser.add_argument(
+        "--slice",
+        metavar="PROCESS:TEMP",
+        help="held_gain fleet job over the three supplies",
+    )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
     args = parser.parse_args(argv)
     if args.point is not None and args.action != "run-local":
         parser.error("--point is only supported by run-local")
+    gain_job = args.action != "run-local" and args.experiment == "held_gain"
+    if gain_job != (args.slice is not None):
+        parser.error(
+            "held_gain fleet actions require --slice PROCESS:TEMP; other actions use their manifest or --point"
+        )
     point = None
     if args.action == "run-local":
         try:
@@ -122,13 +135,35 @@ def main(argv: list[str] | None = None) -> int:
         build = HERE / args.experiment / "_build"
         root = build / "fleet"
         tb, pdk, units = plan(args.experiment, point)
+        unit_timeout = GAIN_TIMEOUT_S if args.experiment == "held_gain" else TIMEOUT_S
+        if gain_job:
+            process, temp = args.slice.split(":")
+            temp_c = float(temp)
+            units = [
+                u
+                for u in units
+                if u.point.corner.name == process and u.point.temp_c == temp_c
+            ]
+            if (
+                not units
+                or len(units) * unit_timeout + cli.FLEET_JOB_OVERHEAD_S
+                > cli.FLEET_MAX_JOB_SECONDS
+            ):
+                raise ValueError(
+                    "slice must name a manifest process and temperature within the fleet budget"
+                )
+            root = root / f"{process}_{temp_c:g}c"
+            if not args.subset_reason:
+                args.subset_reason = f"RF-SUB held-bias gain at {process}, {temp_c:g} °C over the three supplies."
         if args.action == "run-local":
             # This probe's own request, decks, logs and report.
             workdir = cli.allocate_workspace(build, "local")
             if workdir is None:
                 return 2
-            run = fleet.write_run(units, workdir, pdk=pdk, timeout_s=600)
-            run = fleet.run_local(run, pdk, timeout=900)
+            run = fleet.write_run(
+                units, workdir, pdk=pdk, timeout_s=max(600, unit_timeout)
+            )
+            run = fleet.run_local(run, pdk, timeout=max(900, unit_timeout + 120))
             results = kd.to_results(run, tb)
             print(f"klt sim backend={run.report.get('backend', 'unreported')}")
             for res in results:
@@ -144,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
             points = [u.point for u in units]
             if not cli.subset_reason_ok(tb, points, args.subset_reason):
                 return 2
-            job = kd.submit(root, units, tb, pdk, TIMEOUT_S)
+            job = kd.submit(root, units, tb, pdk, unit_timeout)
             if args.subset_reason.strip():
                 (root / "jobs" / job / SUBSET_REASON).write_text(
                     args.subset_reason.strip(), encoding="utf-8"

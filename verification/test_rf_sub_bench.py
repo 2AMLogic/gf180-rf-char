@@ -88,10 +88,10 @@ def test_every_supply_copy_has_its_aggressor_off_twin() -> None:
 
 
 @pytest.mark.parametrize("experiment", render.EXPERIMENTS)
-def test_records_say_the_calibrator_divider_is_not_drawn(experiment: str) -> None:
+def test_new_records_identify_the_standalone_calibrator_divider(experiment: str) -> None:
     notes = " ".join(testbench.load(BENCH_DIR / experiment).evidence.notes)
-    assert "38:2 calibrator divider is in the bench circuit only" in notes
-    assert "still has to" in notes
+    assert "standalone rf_sub layout includes the 38:2 calibrator divider" in notes
+    assert "MVP macro omits the divider" in notes
     netlist = testbench.load(BENCH_DIR / experiment).captured_netlist().decode()
     assert "Xrtop adrv cdiv victim_return ppolyf_u_1k r_length=38u" in netlist
     assert "Xrbot cdiv victim_return victim_return ppolyf_u_1k r_length=2u" in netlist
