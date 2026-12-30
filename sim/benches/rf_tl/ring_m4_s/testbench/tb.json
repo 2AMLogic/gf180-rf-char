@@ -1,0 +1,127 @@
+{
+  "name": "rf_tl_ring_m4_s",
+  "netlist": "ring.spice",
+  "netlist_provenance": "schematic (LVS-matched rf_tl bank with 3D field-solved line-body loads)",
+  "claim": "On ideal rails each field-loaded line changes the ring period against its local blank, inhibits CBCM and delivers a divide-by-32 count.",
+  "options": [
+    "klu",
+    "method=gear",
+    "reltol=1e-4"
+  ],
+  "analyses": [
+    "save v(vdd) v(sense_a_m4_s_1mm) v(count_m4_s_1mm) v(xbank.xhead_m4_s_1mm.xro.n0) v(xbank.xhead_m4_s_1mm.xro.n2) v(xbank.xhead_m4_s_1mm.xcb.pg) v(xbank.xhead_m4_s_1mm.xcb.ng) v(sense_a_m4_s_3mm) v(count_m4_s_3mm) v(xbank.xhead_m4_s_3mm.xro.n0) v(xbank.xhead_m4_s_3mm.xro.n2) v(xbank.xhead_m4_s_3mm.xcb.pg) v(xbank.xhead_m4_s_3mm.xcb.ng) v(sense_a_ref_m4_s) v(count_ref_m4_s) v(xbank.xhead_ref_m4_s.xro.n0) v(xbank.xhead_ref_m4_s.xro.n2) v(xbank.xhead_ref_m4_s.xcb.pg) v(xbank.xhead_ref_m4_s.xcb.ng)",
+    "tran 15p 390n 0 15p",
+    "let supply = v(vdd)[length(time)-1]",
+    "let mid = supply/2",
+    "meas tran span_m4_s_1mm trig v(sense_a_m4_s_1mm) val=$&mid rise=1 td=130n targ v(sense_a_m4_s_1mm) val=$&mid rise=33 td=130n",
+    "meas tran div_m4_s_1mm trig v(count_m4_s_1mm) val=$&mid rise=1 td=130n targ v(count_m4_s_1mm) val=$&mid rise=2 td=130n",
+    "meas tran pg_m4_s_1mm min v(xbank.xhead_m4_s_1mm.xcb.pg) from=130n to=390n",
+    "meas tran ng_m4_s_1mm max v(xbank.xhead_m4_s_1mm.xcb.ng) from=130n to=390n",
+    "meas tran start_rise_m4_s_1mm when v(xbank.xhead_m4_s_1mm.xro.n0)=$&mid fall=4 td=155n",
+    "meas tran tap_rise_m4_s_1mm when v(sense_a_m4_s_1mm)=$&mid rise=1 td=$&start_rise_m4_s_1mm",
+    "meas tran rx_rise_m4_s_1mm when v(xbank.xhead_m4_s_1mm.xro.n2)=$&mid fall=1 td=$&start_rise_m4_s_1mm",
+    "meas tran start_fall_m4_s_1mm when v(xbank.xhead_m4_s_1mm.xro.n0)=$&mid rise=4 td=155n",
+    "meas tran tap_fall_m4_s_1mm when v(sense_a_m4_s_1mm)=$&mid fall=1 td=$&start_fall_m4_s_1mm",
+    "meas tran rx_fall_m4_s_1mm when v(xbank.xhead_m4_s_1mm.xro.n2)=$&mid rise=1 td=$&start_fall_m4_s_1mm",
+    "meas tran span_m4_s_3mm trig v(sense_a_m4_s_3mm) val=$&mid rise=1 td=130n targ v(sense_a_m4_s_3mm) val=$&mid rise=33 td=130n",
+    "meas tran div_m4_s_3mm trig v(count_m4_s_3mm) val=$&mid rise=1 td=130n targ v(count_m4_s_3mm) val=$&mid rise=2 td=130n",
+    "meas tran pg_m4_s_3mm min v(xbank.xhead_m4_s_3mm.xcb.pg) from=130n to=390n",
+    "meas tran ng_m4_s_3mm max v(xbank.xhead_m4_s_3mm.xcb.ng) from=130n to=390n",
+    "meas tran start_rise_m4_s_3mm when v(xbank.xhead_m4_s_3mm.xro.n0)=$&mid fall=4 td=155n",
+    "meas tran tap_rise_m4_s_3mm when v(sense_a_m4_s_3mm)=$&mid rise=1 td=$&start_rise_m4_s_3mm",
+    "meas tran rx_rise_m4_s_3mm when v(xbank.xhead_m4_s_3mm.xro.n2)=$&mid fall=1 td=$&start_rise_m4_s_3mm",
+    "meas tran start_fall_m4_s_3mm when v(xbank.xhead_m4_s_3mm.xro.n0)=$&mid rise=4 td=155n",
+    "meas tran tap_fall_m4_s_3mm when v(sense_a_m4_s_3mm)=$&mid fall=1 td=$&start_fall_m4_s_3mm",
+    "meas tran rx_fall_m4_s_3mm when v(xbank.xhead_m4_s_3mm.xro.n2)=$&mid rise=1 td=$&start_fall_m4_s_3mm",
+    "meas tran span_ref_m4_s trig v(sense_a_ref_m4_s) val=$&mid rise=1 td=130n targ v(sense_a_ref_m4_s) val=$&mid rise=33 td=130n",
+    "meas tran div_ref_m4_s trig v(count_ref_m4_s) val=$&mid rise=1 td=130n targ v(count_ref_m4_s) val=$&mid rise=2 td=130n",
+    "meas tran pg_ref_m4_s min v(xbank.xhead_ref_m4_s.xcb.pg) from=130n to=390n",
+    "meas tran ng_ref_m4_s max v(xbank.xhead_ref_m4_s.xcb.ng) from=130n to=390n",
+    "meas tran start_rise_ref_m4_s when v(xbank.xhead_ref_m4_s.xro.n0)=$&mid fall=4 td=155n",
+    "meas tran tap_rise_ref_m4_s when v(sense_a_ref_m4_s)=$&mid rise=1 td=$&start_rise_ref_m4_s",
+    "meas tran rx_rise_ref_m4_s when v(xbank.xhead_ref_m4_s.xro.n2)=$&mid fall=1 td=$&start_rise_ref_m4_s",
+    "meas tran start_fall_ref_m4_s when v(xbank.xhead_ref_m4_s.xro.n0)=$&mid rise=4 td=155n",
+    "meas tran tap_fall_ref_m4_s when v(sense_a_ref_m4_s)=$&mid fall=1 td=$&start_fall_ref_m4_s",
+    "meas tran rx_fall_ref_m4_s when v(xbank.xhead_ref_m4_s.xro.n2)=$&mid rise=1 td=$&start_fall_ref_m4_s"
+  ],
+  "measure": {
+    "freq_m4_s_1mm": "32/span_m4_s_1mm",
+    "divide_ratio_m4_s_1mm": "div_m4_s_1mm*m_freq_m4_s_1mm",
+    "pg_min_frac_m4_s_1mm": "pg_m4_s_1mm/supply",
+    "ng_max_frac_m4_s_1mm": "ng_m4_s_1mm/supply",
+    "rx_ps_m4_s_1mm": "((rx_rise_m4_s_1mm-tap_rise_m4_s_1mm)+(rx_fall_m4_s_1mm-tap_fall_m4_s_1mm))*0.5e12",
+    "driver_ps_m4_s_1mm": "((tap_rise_m4_s_1mm-start_rise_m4_s_1mm)+(tap_fall_m4_s_1mm-start_fall_m4_s_1mm))*0.5e12",
+    "freq_m4_s_3mm": "32/span_m4_s_3mm",
+    "divide_ratio_m4_s_3mm": "div_m4_s_3mm*m_freq_m4_s_3mm",
+    "pg_min_frac_m4_s_3mm": "pg_m4_s_3mm/supply",
+    "ng_max_frac_m4_s_3mm": "ng_m4_s_3mm/supply",
+    "rx_ps_m4_s_3mm": "((rx_rise_m4_s_3mm-tap_rise_m4_s_3mm)+(rx_fall_m4_s_3mm-tap_fall_m4_s_3mm))*0.5e12",
+    "driver_ps_m4_s_3mm": "((tap_rise_m4_s_3mm-start_rise_m4_s_3mm)+(tap_fall_m4_s_3mm-start_fall_m4_s_3mm))*0.5e12",
+    "freq_ref_m4_s": "32/span_ref_m4_s",
+    "divide_ratio_ref_m4_s": "div_ref_m4_s*m_freq_ref_m4_s",
+    "pg_min_frac_ref_m4_s": "pg_ref_m4_s/supply",
+    "ng_max_frac_ref_m4_s": "ng_ref_m4_s/supply",
+    "rx_ps_ref_m4_s": "((rx_rise_ref_m4_s-tap_rise_ref_m4_s)+(rx_fall_ref_m4_s-tap_fall_ref_m4_s))*0.5e12",
+    "driver_ps_ref_m4_s": "((tap_rise_ref_m4_s-start_rise_ref_m4_s)+(tap_fall_ref_m4_s-start_fall_ref_m4_s))*0.5e12",
+    "delta_ps_m4_s_1mm": "(1/m_freq_m4_s_1mm-1/m_freq_ref_m4_s)*0.5e12",
+    "slew_ps_m4_s_1mm": "m_rx_ps_m4_s_1mm-m_rx_ps_ref_m4_s",
+    "driver_delta_ps_m4_s_1mm": "m_driver_ps_m4_s_1mm-m_driver_ps_ref_m4_s",
+    "delta_ps_m4_s_3mm": "(1/m_freq_m4_s_3mm-1/m_freq_ref_m4_s)*0.5e12",
+    "slew_ps_m4_s_3mm": "m_rx_ps_m4_s_3mm-m_rx_ps_ref_m4_s",
+    "driver_delta_ps_m4_s_3mm": "m_driver_ps_m4_s_3mm-m_driver_ps_ref_m4_s",
+    "length_delta_ps_m4_s": "m_delta_ps_m4_s_3mm-m_delta_ps_m4_s_1mm"
+  },
+  "checks": {
+    "divide_ratio_m4_s_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "pg_min_frac_m4_s_1mm": {
+      "min": 0.95
+    },
+    "ng_max_frac_m4_s_1mm": {
+      "max": 0.05
+    },
+    "divide_ratio_m4_s_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "pg_min_frac_m4_s_3mm": {
+      "min": 0.95
+    },
+    "ng_max_frac_m4_s_3mm": {
+      "max": 0.05
+    },
+    "divide_ratio_ref_m4_s": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "pg_min_frac_ref_m4_s": {
+      "min": 0.95
+    },
+    "ng_max_frac_ref_m4_s": {
+      "max": 0.05
+    },
+    "delta_ps_m4_s_1mm": {
+      "min": 1
+    },
+    "delta_ps_m4_s_3mm": {
+      "min": 1
+    },
+    "length_delta_ps_m4_s": {
+      "min": 1
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-TL",
+    "claim_scope": "measurability",
+    "question": "How much do the driver and its first receiver contribute to the K=1 half-period shift of each line?",
+    "on_die_reference": "The adjacent line-omitted ring in the drawn bank for each metal and shield pair.",
+    "notes": [
+      "The two lines and their blank have ideal head rails, open Kelvin force ports, 10 fF count loads and active 6.25 MHz CBCM clocks. Their rings are enabled during clock dead time.",
+      "Each line has its PDK metal resistance and half its field capacitance at each end. Both driver and first receiver attach to the near sense end.",
+      "Frequency averages 32 ring periods. Receiver delay averages rising and falling input-to-output 50% delays. slew_ps is the receiver delay difference against the local blank.",
+      "The half-period difference describes CMOS stage-driving-line switching delay. Absolute qualification needs the extracted attach residual and random mismatch floor."
+    ]
+  }
+}

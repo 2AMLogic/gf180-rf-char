@@ -600,6 +600,25 @@ def test_a_local_multi_point_grid_is_refused_on_a_batch_host(
     assert "may not be launched here" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("flags, limit", [([], runner.DEFAULT_TIMEOUT_S), (["--unit-timeout", "750.5"], 750.5)])
+def test_local_engine_gets_the_requested_timeout(tmp_path, monkeypatch, flags, limit):
+    monkeypatch.setattr(cli_mod, "_resolve_pdk", _pdk)
+    monkeypatch.setattr(cli_mod, "_toolchain_preflight", lambda *_: ("ngspice-47", {}))
+    observed = []
+
+    def run_grid(tb, pdk, points, workdir, **options):
+        observed.append(options["timeout_s"])
+        return [runner.PointResult(point=points[0], status="error", message="engine timeout")]
+
+    monkeypatch.setattr(cli_mod, "run_grid", run_grid)
+    args = cli_mod.build_parser().parse_args([
+        "run", str(RF_INFRA / "bus_leakage"), "--backend", "local", "--point", "tt,27,3.3",
+        "--no-write", "--workdir", str(tmp_path), *flags,
+    ])
+    assert cli_mod.cmd_run(args) == 1
+    assert observed == [limit]
+
+
 def test_bundle_without_a_record_keeps_its_incomplete_marker(tmp_path: Path) -> None:
     """A fleet run that exits without writing a record (refused submit, job
     ceiling, a FleetError while recording) must leave the bundle marked."""

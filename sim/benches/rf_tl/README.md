@@ -1,11 +1,11 @@
 # RF-TL readout benches
 
 The electrical benches use the 3.3 V readout subcircuits from the [standalone RF-TL
-layout](../../../layout/rf_passives/README.md). The Kelvin bench instantiates
-the entire LVS-matched bank, as does the CBCM bench for the eight field-solved
-loads. The mode bench exercises the common head used
-for every line and blank, with one known capacitor. The bank bench repeats it at
-the far end of the supply rails.
+layout](../../../layout/rf_passives/README.md). The Kelvin and CBCM benches
+instantiate the entire LVS-matched bank. Four ring benches measure the two
+field-loaded lines sharing each blank. The full-bank transient selects the
+farthest line and its blank through the drawn supply rails. Separate 200 fF
+fixtures exercise the common head and the far pair against a known load.
 
 ## Four-terminal resistance
 
@@ -164,13 +164,74 @@ The loaded and blank rings run at 367.6 and 570.2 MHz. Their divided
 periods span 31.998 and 32.000 ring cycles. The resulting difference of
 half-periods is 483 ps for the 200 fF fixture.
 
-The geometry-specific ring transients remain pending. The half-period difference
-measures the switching delay of the line driver and its receiver, including downstream slew. Separating
-intrinsic distributed line delay from that measurement requires independent
-information. The extracted attach residual and Monte Carlo mismatch are also
-pending. The row marks measurements below ten times
-`|Δt_attach,sys| + 3σ_ring` unresolved. All eight geometry-specific delays
-await that classification.
+### Geometry-specific ring delay
+
+Each group uses the LVS bank's two line resistors, three readout heads and
+six Kelvin force leads. Each DUT has one loaded stage (`K = 1`). Its driver drain and
+first receiver input share the near sense landing. The local blank uses the
+same head and attach route with the line body omitted. Each group has ideal
+head supplies and clock drives, open force ports, and a 10 fF load on each
+divided output. The mode switches during clock dead time with selection
+asserted. Both 6.25 MHz phase clocks keep running.
+
+The near-landing check translates each DUT and blank to their sense via and
+compares the drawn polygons through the full metal/via stack, including the
+marked Metal3 force lead. All eight comparisons have zero polygon difference
+up to the line-body boundary. Neighboring wires and the blank's short can
+still affect the extracted timing residual.
+
+At TT, 27 °C and 3.30 V, frequency is the reciprocal of the mean of 32
+ring periods. The CMOS stage-driving-line switching delay is the difference
+of half-periods, `Δt_d = (1/f_loaded − 1/f_ref)/2`. Driver and receiver
+delays use the mean of rising and falling 50% propagation delays. Both
+receiver-edge searches start at the preceding driver input edge so a slow
+tap can cross mid-supply after the receiver output. Subtracting the blank's
+receiver delay gives the downstream slew contribution, `δt_slew`.
+
+| Line | Local blank | Loaded (MHz) | Blank (MHz) | Δt_d (ps) | Driver increase (ps) | δt_slew (ps) | Absolute delay |
+|---|---|---:|---:|---:|---:|---:|---|
+| `m4_s_1mm` | `ref_m4_s` | 417.1 | 583.3 | 341.5 | 282.8 | 50.8 | unresolved |
+| `m4_s_3mm` | `ref_m4_s` | 316.9 | 583.3 | 720.7 | 594.8 | 106.1 | unresolved |
+| `m4_u_1mm` | `ref_m4_u` | 467.5 | 583.3 | 212.4 | 173.7 | 34.2 | unresolved |
+| `m4_u_3mm` | `ref_m4_u` | 362.4 | 583.3 | 522.4 | 434.6 | 74.8 | unresolved |
+| `m5_s_1mm` | `ref_m5_s` | 424.2 | 583.2 | 321.4 | 265.8 | 48.1 | unresolved |
+| `m5_s_3mm` | `ref_m5_s` | 320.0 | 583.2 | 705.3 | 585.3 | 101.2 | unresolved |
+| `m5_u_1mm` | `ref_m5_u` | 469.2 | 583.3 | 208.5 | 170.5 | 33.4 | unresolved |
+| `m5_u_3mm` | `ref_m5_u` | 363.2 | 583.3 | 519.5 | 433.2 | 73.4 | unresolved |
+
+The 3 mm − 1 mm increments are 379.2, 310.0, 383.8 and 311.0 ps in table
+order. The receiver accounts for 14.1–16.1% of the shift. The two probed
+stage increments leave 4.6–19.9 ps of the full-loop half-period difference.
+For scale, the uniform-line estimate `0.4 R_line C_line` gives 5.4–21.3 ps
+for the 3 mm lines using the Kelvin and field values above. Separating that
+propagation component from the ring delay would require an independent
+measurement. All 12 divided outputs span 31.997–32.001 ring periods.
+The CBCM pull-up gate stays above 98.6% of supply and its pull-down gate
+below 0.30% throughout the ring measurement window.
+[Metal4 shielded](ring_m4_s/records/20261230-123134-d6867ed.md) ·
+[Metal4 unshielded](ring_m4_u/records/20261230-123134-d6867ed.md) ·
+[Metal5 shielded](ring_m5_s/records/20261230-123134-d6867ed.md) ·
+[Metal5 unshielded](ring_m5_u/records/20261230-123134-d6867ed.md).
+
+Repeating each group with a 7.5 ps maximum step and `reltol=2e-5` changed
+the half-period shifts by at most 0.60 ps and the receiver contributions by
+at most 0.15 ps against the recorded 15 ps, `reltol=1e-4` runs. A second
+control distributed each line's total resistance and capacitance over eight
+equal π sections at the recorded solver settings. Its largest change was
+−6.65 ps (−0.92%) on the 3 mm shielded Metal4 line. Its receiver contributions
+changed by at most 0.20 ps. All eight single-point probes passed the same
+timing, divider and mode-isolation checks.
+[Per-line comparison](ring-checks/20261230-123134-d6867ed/tt_27c_3.30v.csv) ·
+[Probe inputs, KLT reports and engine output](ring-checks/20261230-123134-d6867ed/single-point-probes.zip).
+
+Absolute on-die qualification requires `Δt_d ≥ 10 × Δt_floor`, where
+`Δt_floor = |Δt_attach,sys| + 3σ_ring`. The line-body-omitted extracted
+timing residual and the paired ring mismatch distribution remain unmeasured.
+For example, the 1 mm unshielded Metal5 line needs a floor at or below
+20.9 ps, and the 3 mm shielded Metal4 line needs one at or below 72.1 ps.
+The manifests' 1 ps minimum detects a missing load. The regression removes
+both endpoint capacitors from one 3 mm line and checks that it still divides
+by 32 while failing both delay and length checks.
 
 ## PVT results
 
@@ -186,7 +247,11 @@ The geometry-specific CBCM result covers TT, 27 °C and 3.30 V. The 45-point
 submission at `2c6ab11` requested the batch backend with a 600-second capacity
 wait and a 75-second unit timeout. Staging failed before job acceptance because
 the submit host lacked the AWS profile `batch-runner-submit`. The full CBCM
-grid remains pending.
+grid remains pending. Each live ring manifest also declares the full matrix.
+A nine-point TT process slice of `ring_m4_s` at `4a07062` requested 360 seconds
+per point and the same capacity wait. The missing submit profile stopped S3
+staging before the fleet accepted a job. The four geometry-specific ring
+records above each cover the nominal point only.
 
 For the eight Kelvin DUTs, the collected current is 99.9897–99.9927% of the
 forced current. The four short references return 99.9916–99.9942%. Both ranges
@@ -238,6 +303,38 @@ The reused dynamic divider has no static state, so each head switches the
 divider's supply with a PMOS header that is off while `analog=1`. A released
 ring draws leakage only, because its first receiver is gated by the ring enable.
 
+### Geometry-loaded bank
+
+`bank_field` uses the same rail segments with all eight field-derived line
+loads. Only the far 3 mm shielded Metal4 line and its blank are selected.
+The two CBCM supplies enter through independent ideal meters. The head
+supplies come through the bank rails, while the head-internal routing,
+phase clocks, mode and select drives are ideal. Two CBCM cycles (265–585 ns)
+measure the line against its 391.0 fF field target. During the mode handoff
+both clock voltages must be below 5% of supply from the 99% to 1% crossing
+of the mode input. The ring window samples both selected heads after startup.
+
+At TT, 27 °C and 3.30 V, all 16 checks passed. Both clocks measured 0 V
+during the handoff. The CBCM readback was 393.7 fF (+0.69%) and both ring
+enables stayed below 1.02% of supply during integration. The far end of the
+line reached 99.9999% high and less than 0.00004% low. Over the 660–910 ns
+ring window, the far VDD minimum was 3.226 V and VSS maximum was 65.4 mV.
+The loaded ring ran at 312.5 MHz and the blank at 572.1 MHz, giving
+`Δt_d = 726.1 ps`. Across the two heads the CBCM PMOS gates stayed above
+97.5% of the applied supply and the NMOS gates below 2.03%. The loaded and
+blank dividers spanned 32.002 and 31.996 ring periods, respectively.
+[Dead-time bank record](bank_field/records/20261230-125454-6615c60.md) ·
+[Raw rail, clock and timing measurements](bank_field/corners/20261230-125454-6615c60/tt_27c_3.30v.log).
+
+An earlier run used the existing 200 fF fixture's handoff timing with the
+391.0 fF field load installed. Its mode fell at 610–611 ns, during the
+charge clock's 585–625 ns pulse. The far line read 393.7 fF, and its loaded
+and blank dividers delivered 32.003 and 32.002 ring periods. This record
+characterizes an active-clock transition. The live bench switches at
+635–636 ns, after the charge clock falls and before the discharge clock
+rises at 665 ns.
+[Active-clock record](bank_field/records/20261230-124248-4a07062.md).
+
 ## Reproduce
 
 Run from the repository root with the pinned layout and simulation toolchains.
@@ -282,10 +379,40 @@ PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/modes --backend klt 
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/cbcm --backend klt --unit-timeout 75
 ```
 
+To repeat the nominal ring and its two sensitivity controls, substitute any
+of `m4_s`, `m4_u`, `m5_s` or `m5_u` below. The single-point KLT runs use the
+local ngspice and retain their reports under each scratch directory.
+
+```sh
+export PYTHONPATH=sim
+rf_tl=sim/benches/rf_tl
+group=m4_s
+record=20261230-123134-d6867ed
+frozen="$rf_tl/ring_$group/corners/$record/frozen"
+python3 -m harness.cli run "$frozen" --backend local --no-write --num-threads 1 --unit-timeout 900 --workdir "$(mktemp -d)"
+replay=$(mktemp -d)
+for variant in fine ladder; do
+    python3 "$rf_tl/refine_ring.py" "$variant" "$frozen" "$replay/$variant/testbench"
+    python3 -m harness.cli run "$replay/$variant" --backend klt --no-write --unit-timeout 900
+done
+python3 -m harness.cli run "$rf_tl/bank_field" --backend local --no-write --num-threads 1 --unit-timeout 1200
+```
+
+On a configured fleet submitter, run the geometry-specific ring matrix in
+nine-point process slices. A 360-second unit limit leaves each slice below
+the fleet's one-hour ceiling. Repeat for each of the four groups.
+
+```sh
+for corner in tt ff ss fs sf; do
+    python3 -m harness.cli run "$rf_tl/ring_$group" --backend klt --corners "$corner" \
+        --unit-timeout 360 --subset-reason "Nine-point $corner process slice of the RF-TL timing matrix."
+done
+```
+
 The harness sends the 45 PVT points per bench to `klt sim` with a 600-second
 capacity wait. It freezes the generated SPICE fragments from LVS, validates
 worker provenance and applies the manifest limits when recording each grid.
 
-The `bank` bench is a nominal-point check.
+The `bank` and `bank_field` benches each declare a nominal-point check.
 The harness refuses a PDK other than the pinned one. On a host whose default
 install differs, point `GF180_PDK_PATH` at the pinned `gf180mcuD` directory.
