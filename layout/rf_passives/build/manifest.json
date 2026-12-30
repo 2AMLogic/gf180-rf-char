@@ -1058,11 +1058,11 @@
         ],
         "vdd": [
           -10000,
-          -8000
+          -20000
         ],
         "vss": [
           -10000,
-          -6000
+          -12000
         ],
         "phi1": [
           -10000,
@@ -1179,7 +1179,7 @@
           "reference": "ref_m4_s"
         }
       },
-      "supply_rail_width_nm": 800,
+      "supply_rail_width_nm": 6000,
       "references": {
         "ref_m5_u": {
           "metal": "Metal5",
@@ -1191,11 +1191,39 @@
         },
         "ref_m5_s": {
           "metal": "Metal5",
-          "shielded": true
+          "shielded": true,
+          "flanks_nm": [
+            [
+              1302000,
+              43000
+            ],
+            [
+              1316000,
+              43000
+            ]
+          ],
+          "plane_nm": [
+            1308000,
+            43000
+          ]
         },
         "ref_m4_s": {
           "metal": "Metal4",
-          "shielded": true
+          "shielded": true,
+          "flanks_nm": [
+            [
+              1754000,
+              43000
+            ],
+            [
+              1768000,
+              43000
+            ]
+          ],
+          "plane_nm": [
+            1760000,
+            43000
+          ]
         }
       },
       "metal_fill_keepouts_nm": [
@@ -1300,25 +1328,25 @@
       },
       "density": {
         "extent_nm": [
-          -34400,
-          -32400,
+          -37000,
+          -47000,
           2006000,
           366000
         ],
         "density_pct": {
-          "COMP": 46.676,
-          "Poly2": 57.323,
-          "Metal1": 33.856,
-          "Metal2": 48.433,
-          "Metal3": 32.743,
-          "Metal4": 43.23,
-          "Metal5": 46.886
+          "COMP": 47.131,
+          "Poly2": 57.854,
+          "Metal1": 34.675,
+          "Metal2": 48.476,
+          "Metal3": 33.929,
+          "Metal4": 41.936,
+          "Metal5": 46.957
         }
       },
-      "gds_sha256": "427a15187baf07ca03755f1cdd773d79ca1e5a064d59a280194d33f89fb70742",
+      "gds_sha256": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8",
       "outline_nm": [
-        -34400,
-        -32400,
+        -37000,
+        -47000,
         2006000,
         366000
       ]

@@ -15,6 +15,8 @@ from layout.rf_char_mvp.primitives import (
     Pen,
     build_cbcm_sel_branch_cell,
     build_div32_cell,
+    draw_mos_array,
+    mos_spice_cards,
     spice_u,
 )
 from layout.rf_char_mvp.rf_tl_sub import (
@@ -24,9 +26,15 @@ from layout.rf_char_mvp.rf_tl_sub import (
 )
 
 # Readout pins are on M3. Each translated head taps the same four horizontal buses.
-BUS_Y = {"vdd": -8_000, "vss": -6_000, "phi1": -4_000, "phi2": -2_000}
+BUS_Y = {"vdd": -20_000, "vss": -12_000, "phi1": -4_000, "phi2": -2_000}
 LINE_Y = 43_000
-RAIL_W = 800
+# The supplies are wide: a running head draws milliamps through the whole bank.
+RAIL_W = 6_000
+CLOCK_W = 800
+BUS_W = {"vdd": RAIL_W, "vss": RAIL_W, "phi1": CLOCK_W, "phi2": CLOCK_W}
+# Divider supply header: finger width, length, fingers (120 um of pfet_03v3).
+HEADER = (12_000, 280, 10)
+HEADER_ORIGIN = (23_300, 60_000)
 
 
 def _readout(layout):
@@ -87,15 +95,33 @@ def _readout(layout):
     p.via_stack(*out, 42, 46, pad=680)
     p.via_stack(*clk, 42, 46, pad=680)
     p.route(L_M4, [out, (clk[0], out[1]), clk], 500)
-    for bus in ("vss", "vdd"):
-        pt = placed(dp, div_origin, bus)
-        to_bus(pt, pt[0], bus)
+    # The dynamic divider has no static state: a parked one conducts about
+    # 1.5 mA. Its VDD (and n-well) is switched by a header that is off while
+    # `analog` is high, the same level that stops the ring.
+    header = draw_mos_array(layout, cell, *HEADER_ORIGIN, "pfet_03v3", *HEADER)
+    pt = placed(dp, div_origin, "vss")
+    to_bus(pt, pt[0], "vss")
+    for terminal in ("S", "B"):
+        to_bus(header[terminal], header[terminal][0], "vdd")
+
+    def bridge(a, b, y):
+        """M4 risers at both ends, joined by an M3 run below the divider."""
+        for pt in (a, (a[0], y), (b[0], y), b):
+            p.via_stack(*pt, 42, 46, pad=680)
+        p.route(L_M4, [a, (a[0], y)], 500)
+        p.route(L_M3, [(a[0], y), (b[0], y)], 500)
+        p.route(L_M4, [(b[0], y), b], 500)
+
+    bridge(header["D"], placed(dp, div_origin, "vdd"), 25_200)
+    gate_tap = (-500, cp["a2"][1])
+    p.route(L_M3, [cp["a2"], gate_tap], 500)
+    bridge(header["G"], gate_tap, 23_600)
 
     # Connect the drops within the head as well as at its parent boundary.
     bus_pins = {}
     for bus, y in BUS_Y.items():
         bus_pins[bus] = (-10_000, y)
-        p.route(L_M3, [bus_pins[bus], (tap[0], y)], 800)
+        p.route(L_M3, [bus_pins[bus], (tap[0], y)], BUS_W[bus])
 
     pins = {
         **bus_pins,
@@ -112,7 +138,8 @@ def _readout(layout):
         f".subckt {cell.name} {' '.join(pins)}",
         f"Xcb sel vdd analog vdd phi1 phi2 isup tap vdd vss ring_en {cb.name}",
         f"Xro ring_en tap buffered vdd vss {ro.name}",
-        f"Xdiv buffered count vdd vss {div.name}",
+        *mos_spice_cards("hdr", "vdiv", "analog", "vdd", "vdd", "pfet_03v3", *HEADER),
+        f"Xdiv buffered count vdiv vss {div.name}",
         ".ends",
     ]
     return cell, pins, spice
@@ -182,7 +209,10 @@ def build_rf_tl_cell(layout):
                 p.box(L_M2, ax - 10_000, LINE_Y - 8_000, bx + 10_000, LINE_Y + 8_000)
                 ground = (ax - 8_000, LINE_Y - 4_500)
                 p.via_stack(*ground, 36, 42, pad=1_000)
-                for rail in (ax - 6_000, bx + 6_000):
+                rails = (ax - 6_000, bx + 6_000)
+                references[tag]["flanks_nm"] = [[origin + rail, LINE_Y] for rail in rails]
+                references[tag]["plane_nm"] = [origin + ax, LINE_Y]
+                for rail in rails:
                     p.box(metal, rail - 2_000, LINE_Y - 5_000, rail + 2_000, LINE_Y + 5_000)
                     p.via_stack(rail, LINE_Y - 4_500, 36, metal, pad=1_200)
         if ground:
@@ -215,7 +245,7 @@ def build_rf_tl_cell(layout):
 
     p = Pen(layout, cell)
     for bus, y in BUS_Y.items():
-        p.route(L_M3, [hp[bus], (last_origin + hp[bus][0], y)], RAIL_W)
+        p.route(L_M3, [hp[bus], (last_origin + hp[bus][0], y)], BUS_W[bus])
         pin(p, bus, *hp[bus])
     netlist = [*children, f".subckt rf_tl {' '.join(pins)}", *branches, ".ends"]
     # Subckt instances stay hierarchical in both references. Only the PDK

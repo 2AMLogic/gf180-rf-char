@@ -71,26 +71,22 @@ head (`m4_s_3mm`, with the 200 fF fixture) and its adjacent blank together and
 leaves the other ten idle. CBCM integrates two cycles. The limits are those of
 `modes`. It is a `slow` test.
 
-**The bank does not yet meet those limits**, so the test is a strict `xfail`.
-At TT, 27 °C, 3.3 V with 0.8 µm rails:
+At TT, 27 °C, 3.3 V with 6 µm VDD and VSS rails the bank meets every limit:
 
 | Measure | Result | Limit |
 |---|---:|---:|
-| `control_ff` | 186.4 fF | 190–210 fF |
-| `discharged_frac` | 0.155 | ≤ 0.05 |
-| `ring_pg_min_frac` | 0.805 | ≥ 0.95 |
-| `ring_ng_max_frac` | 0.199 | ≤ 0.05 |
+| `control_ff` | 202.9 fF | 190–210 fF |
+| `discharged_frac` | < 0.001 | ≤ 0.05 |
+| `ring_pg_min_frac` | 0.966 | ≥ 0.95 |
+| `ring_ng_max_frac` | 0.020 | ≤ 0.05 |
+| `divide_ratio`, `blank_divide_ratio` | 32.000, 32.002 | 31.9–32.1 |
 
-Loaded and blank rings slow to 251 and 389 MHz. The rails need less
-resistance (`RAIL_W` in `rf_tl.py`) before the far head is readable.
+Loaded and blank rings run at 361.4 and 559.5 MHz. The ring-mode margin on
+`ring_pg_min_frac` is small and is not established over PVT.
 
-Idle heads are not fully quiet. A released ring draws leakage only, because its
-first receiver is gated by the ring enable. The reused dynamic divider has no
-static state: a DC operating point leaves internal nodes near mid-supply and
-conducting (the `kelvin` operating point draws about 18 mA from VDD across the
-twelve heads). The `bank` transient starts from a supply ramp and lasts under
-1 µs, so it does not bound the rail current after those nodes drift. That idle
-state needs a divider or supply-gating decision before the rails are qualified.
+The reused dynamic divider has no static state, so each head switches the
+divider's supply with a PMOS header that is off while `analog=1`. A released
+ring draws leakage only, because its first receiver is gated by the ring enable.
 
 ## Reproduce
 

@@ -85,7 +85,17 @@ Xst4 d4 div_out vdd vss rf_div2_stage
 .subckt rf_tl_readout vdd vss phi1 phi2 sel analog isup tap count
 Xcb sel vdd analog vdd phi1 phi2 isup tap vdd vss ring_en cbcm_sel_branch_n23
 Xro ring_en tap buffered vdd vss k1_ro21_3v3_hiz
-Xdiv buffered count vdd vss rf_div32_cell
+Xhdr_f0 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f1 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f2 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f3 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f4 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f5 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f6 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f7 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f8 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f9 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xdiv buffered count vdiv vss rf_div32_cell
 .ends
 .subckt rf_tl sense_a_m5_u_1mm sense_b_m5_u_1mm force_a_m5_u_1mm force_b_m5_u_1mm sel_m5_u_1mm analog_m5_u_1mm isup_m5_u_1mm count_m5_u_1mm sense_a_ref_m5_u force_a_ref_m5_u force_b_ref_m5_u sel_ref_m5_u analog_ref_m5_u isup_ref_m5_u count_ref_m5_u sense_a_m5_u_3mm sense_b_m5_u_3mm force_a_m5_u_3mm force_b_m5_u_3mm sel_m5_u_3mm analog_m5_u_3mm isup_m5_u_3mm count_m5_u_3mm sense_a_m4_u_1mm sense_b_m4_u_1mm force_a_m4_u_1mm force_b_m4_u_1mm sel_m4_u_1mm analog_m4_u_1mm isup_m4_u_1mm count_m4_u_1mm sense_a_ref_m4_u force_a_ref_m4_u force_b_ref_m4_u sel_ref_m4_u analog_ref_m4_u isup_ref_m4_u count_ref_m4_u sense_a_m4_u_3mm sense_b_m4_u_3mm force_a_m4_u_3mm force_b_m4_u_3mm sel_m4_u_3mm analog_m4_u_3mm isup_m4_u_3mm count_m4_u_3mm sense_a_m5_s_1mm sense_b_m5_s_1mm force_a_m5_s_1mm force_b_m5_s_1mm sel_m5_s_1mm analog_m5_s_1mm isup_m5_s_1mm count_m5_s_1mm sense_a_ref_m5_s force_a_ref_m5_s force_b_ref_m5_s sel_ref_m5_s analog_ref_m5_s isup_ref_m5_s count_ref_m5_s sense_a_m5_s_3mm sense_b_m5_s_3mm force_a_m5_s_3mm force_b_m5_s_3mm sel_m5_s_3mm analog_m5_s_3mm isup_m5_s_3mm count_m5_s_3mm sense_a_m4_s_1mm sense_b_m4_s_1mm force_a_m4_s_1mm force_b_m4_s_1mm sel_m4_s_1mm analog_m4_s_1mm isup_m4_s_1mm count_m4_s_1mm sense_a_ref_m4_s force_a_ref_m4_s force_b_ref_m4_s sel_ref_m4_s analog_ref_m4_s isup_ref_m4_s count_ref_m4_s sense_a_m4_s_3mm sense_b_m4_s_3mm force_a_m4_s_3mm force_b_m4_s_3mm sel_m4_s_3mm analog_m4_s_3mm isup_m4_s_3mm count_m4_s_3mm vdd vss phi1 phi2
 Xforce_a_m5_u_1mm force_a_m5_u_1mm sense_a_m5_u_1mm rm3 r_length=2u r_width=0.6u

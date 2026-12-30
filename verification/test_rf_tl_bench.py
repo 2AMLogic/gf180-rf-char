@@ -22,10 +22,7 @@ def test_committed_fragments_use_the_lvs_matched_circuit():
         assert path.read_text() == expected, path
 
 
-@pytest.mark.parametrize("experiment,stuck_driver", [("kelvin", False), ("kelvin", True), ("modes", False), pytest.param(
-    "bank", False,
-    marks=[pytest.mark.slow, pytest.mark.xfail(strict=True, reason="0.8 um supply rails drop too far at the far head")],
-)])
+@pytest.mark.parametrize("experiment,stuck_driver", [("kelvin", False), ("kelvin", True), ("modes", False), pytest.param("bank", False, marks=pytest.mark.slow)])
 def test_nominal_readout(tmp_path, experiment, stuck_driver):
     if not shutil.which("ngspice"):
         pytest.skip("ngspice is required for the nominal RF-TL readout")

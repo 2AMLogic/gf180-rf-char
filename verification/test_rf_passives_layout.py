@@ -171,7 +171,8 @@ def test_rf_tl_line_matrix_and_references() -> None:
         assert dut["pitch_nm"] == (12_000 if dut["shielded"] else
                                    {"Metal4": 18_000, "Metal5": 22_000}[dut["metal"]])
         ref = dut["reference"]
-        assert bank["references"][ref] == {"metal": dut["metal"], "shielded": dut["shielded"]}
+        assert bank["references"][ref]["metal"] == dut["metal"]
+        assert bank["references"][ref]["shielded"] == dut["shielded"]
         group = tag.rsplit("_", 1)[0]
         order = [bank["pins_nm"][f"sense_a_{t}"][0] for t in (group + "_1mm", ref, group + "_3mm")]
         assert order[0] < order[1] < order[2]
@@ -202,7 +203,10 @@ def test_rf_tl_extracted_devices_and_faults(verify_report: dict) -> None:
     }
 
 
-def test_rf_tl_cut_shield_is_rejected_under_optimized_python(verify_report: dict, tmp_path: Path) -> None:
+@pytest.mark.parametrize("flank,via_layer", [("m5_s_1mm", 38), ("ref_m5_s", 41)])
+def test_rf_tl_cut_shield_is_rejected_under_optimized_python(
+    verify_report: dict, tmp_path: Path, flank: str, via_layer: int
+) -> None:
     """A shield flank cut from VSS must fail even when ``assert`` is stripped."""
     script = """
 import json, sys
@@ -213,16 +217,21 @@ from layout.rf_passives.verify_tl import check_lines
 
 build, out = Path(sys.argv[2]), Path(sys.argv[3])
 cell = json.loads((build / "manifest.json").read_text())["cells"]["rf_tl"]
-line = cell["lines"]["m5_s_1mm"]
-x = line["first_leg_nm"][0] + line["pitch_nm"] // 2
-y = line["first_leg_nm"][1] - 4_500
+tag, via_layer = sys.argv[4], int(sys.argv[5])
+if tag in cell["lines"]:
+    line = cell["lines"][tag]
+    x = line["first_leg_nm"][0] + line["pitch_nm"] // 2
+    y = line["first_leg_nm"][1] - 4_500
+else:
+    x, y = cell["references"][tag]["flanks_nm"][1]
+    y -= 4_500
 ly = db.Layout()
 ly.read(str(build / "cells/rf_tl.gds"))
 cut = db.Region(db.Box(x - 1_000, y - 1_000, x + 1_000, y + 1_000))
-top, layer = ly.cell("rf_tl"), ly.layer(38, 0)
+top, layer = ly.cell("rf_tl"), ly.layer(via_layer, 0)
 before = db.Region(top.begin_shapes_rec(layer))
 if (before & cut).is_empty():
-    raise SystemExit("no Via2 at the flank to cut")
+    raise SystemExit("no via at the flank to cut")
 top.flatten(True)
 top.shapes(layer).clear()
 top.shapes(layer).insert(before - cut)
@@ -231,7 +240,7 @@ ly.write(str(out / "cells/rf_tl.gds"))
 check_lines(out, cell)
 """
     proc = subprocess.run(
-        [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path)],
+        [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path), flank, str(via_layer)],
         capture_output=True,
         text=True,
         timeout=300,

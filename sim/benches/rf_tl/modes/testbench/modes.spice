@@ -85,7 +85,17 @@ Xst4 d4 div_out vdd vss rf_div2_stage
 .subckt rf_tl_readout vdd vss phi1 phi2 sel analog isup tap count
 Xcb sel vdd analog vdd phi1 phi2 isup tap vdd vss ring_en cbcm_sel_branch_n23
 Xro ring_en tap buffered vdd vss k1_ro21_3v3_hiz
-Xdiv buffered count vdd vss rf_div32_cell
+Xhdr_f0 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f1 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f2 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f3 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f4 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f5 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f6 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f7 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f8 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xhdr_f9 vdiv analog vdd vdd pfet_03v3 w=12u l=0.28u
+Xdiv buffered count vdiv vss rf_div32_cell
 .ends
 Vdd vdd 0 {vdd_val}
 Vdut isup_d 0 {vdd_val}

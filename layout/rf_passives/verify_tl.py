@@ -65,6 +65,14 @@ def check_lines(build_dir, cell):
             "grounded_rails": n + 1 if d["shielded"] else 0,
         }
 
+    for tag, ref in cell["references"].items():
+        if not ref["shielded"]:
+            continue
+        for k, (x, y) in enumerate(ref["flanks_nm"]):
+            probes.append(f"name={tag}_rail{k},layer={ref['metal']},x={x / 1000},y={y / 1000}")
+        x, y = ref["plane_nm"]
+        probes.append(f"name={tag}_plane,layer=Metal2,x={x / 1000},y={y / 1000}")
+
     stack = [("Metal2", 36), ("Metal3", 42), ("Metal4", 46), ("Metal5", 81)]
     vias = [
         {"name": f"via{i + 2}", "layer": [layer, 0], "between": [stack[i][0], stack[i + 1][0]]}

@@ -73,18 +73,21 @@ of `analog` onto the oscillator enable. Disabling the ring holds the loaded
 stage's PMOS off and opens its NMOS footer. Enabling it inhibits both CBCM
 phase switches. The first receiver is a NAND2 gated by the same enable, so a
 released sense node cannot bias it into conduction. One driver drain and its following receiver are hard-wired to
-the same Kelvin sense node in every head. The reference uses the same readout
+the same Kelvin sense node in every head.
+The divider is dynamic, so a 120 µm PMOS header gated by `analog` removes its
+supply while the head is parked. VDD and VSS rails are 6 µm Metal3. The reference uses the same readout
 cell and attach route with the folded conductor omitted.
 
 Unshielded lines have 18 µm pitch on Metal4 and 22 µm on Metal5. Shielded
 lines use 12 µm pitch, 4 µm grounded flanks and a Metal2 plane. Slot marks
 lie between legs. Dummy metal fill is excluded over each meander and reference.
-The generated outline measures **2.0404 × 0.3984 mm (0.813 mm²)** including
+The generated outline measures **2.0430 × 0.4130 mm (0.844 mm²)** including
 readouts, keepouts, fill and border. Fitting the proposed 0.40 mm² allocation
 and connecting the local pins to the shared guarded bus and SPI are integration work.
 
 `verify.py` measures marked length, width and pitch from GDS, checks plane
-coverage and probes all 32 flanks and four line planes for continuity to VSS.
+coverage and probes all 32 line flanks, four line planes and the flanks and planes of both
+shielded blanks for continuity to VSS.
 The electrical checks and their qualification scope are in the
 [RF-TL bench notes](../../sim/benches/rf_tl/README.md).
 
@@ -127,7 +130,7 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 For RF-TL, the runset in the pinned open_pdks release disconnects 5LM top-metal
 resistor terminals at Via4. CI stages the unmodified foundry revision in
 `layout/toolchain.json` with the Via4 fix. The verifier checks the revision,
-compares all 96 pins and 1,568 devices in `klt lvs`, and requires foundry LVS
+compares all 96 pins and 1,712 devices in `klt lvs`, and requires foundry LVS
 to reject a broken line, a cut Via4 and a bypassed force lead. The other cells
 use the open_pdks runset. [Foundry fix](https://github.com/fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_pv/pull/63)
 

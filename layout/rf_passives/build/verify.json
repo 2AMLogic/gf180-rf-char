@@ -3,7 +3,7 @@
     "rf_cap": "e354ed7ff0516532f05faeeb496c7d862336b46df4b10e96ab58223903def1f8",
     "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
     "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06",
-    "rf_tl": "427a15187baf07ca03755f1cdd773d79ca1e5a064d59a280194d33f89fb70742"
+    "rf_tl": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8"
   },
   "deterministic": true,
   "cob": {
@@ -238,14 +238,14 @@
       "error_count": 0,
       "counts": {
         "nets": {
-          "layout": 936,
-          "reference": 936,
-          "matched": 936
+          "layout": 948,
+          "reference": 948,
+          "matched": 948
         },
         "devices": {
-          "layout": 1592,
-          "reference": 1592,
-          "matched": 1592
+          "layout": 1712,
+          "reference": 1712,
+          "matched": 1712
         },
         "pins": {
           "layout": 96,
@@ -259,8 +259,8 @@
           "reference": 816
         },
         "PFET": {
-          "layout": 744,
-          "reference": 744
+          "layout": 864,
+          "reference": 864
         },
         "RM3": {
           "layout": 24,
