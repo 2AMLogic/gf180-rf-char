@@ -42,6 +42,17 @@ MIN_DRIVE_SWING_FRAC = 0.8
 #: aggressor-off twin. Use the same operating-current floor as the detector.
 MIN_VICTIM_CURRENT_A = 1e-6
 
+#: Current forced into the diode-connected replica that sets the detector gate
+#: bias (an assumed operating target, not a spec value).
+I_BIAS = "30u"
+#: Carried into both records.
+BIAS_NOTE = (
+    f"Detector gate bias is the gate voltage of a diode-connected copy of the detector pair carrying {I_BIAS}A, "
+    "held on v_sub_bias by an ideal unity buffer (the replica sits at global ground). It stands in for a tester "
+    "setting v_sub_bias per die and temperature; neither replica nor buffer is in a layout, and the tester "
+    "procedure's error is not modelled. It replaces the fixed 0.7 V of the earlier records."
+)
+
 #: Averaging window: 100 ns holds whole periods of every tone; the detector
 #: nodes settle in about 1 ns and the rails in a few ns.
 T_SETTLE_NS = 20
@@ -75,18 +86,24 @@ HEADER = """\
 .param r_com=0.1
 .param r_pw=50
 .param r_dnw=10
-.param v_bias=0.7
+.param i_bias=%(i_bias)s
 .param v_bus=1.2
 
 Vvdd vdd 0 vdd_val
-Vbias vbias 0 {v_bias}
+* Detector gate bias: set by current, not by a fixed voltage. A diode-connected
+* copy of the detector pair takes i_bias, and a unity buffer holds vbias at its
+* gate voltage. Stand-in for the tester driving v_sub_bias; not drawn.
+Ibias 0 vrep {i_bias}
+Xmrep0 vrep vrep 0 0 nfet_03v3 w=4u l=0.28u
+Xmrep1 vrep vrep 0 0 nfet_03v3 w=4u l=0.28u
+Ebias vbias 0 vrep 0 1
 Vpsel psel 0 {vdd_val}
 Vcalon calon 0 {vdd_val}
 Vcaloff caloff 0 0
 Vlow low 0 0
 Vcar_tstart tstart 0 {%(settle)sn}
 
-""" % {"settle": T_SETTLE_NS}
+""" % {"settle": T_SETTLE_NS, "i_bias": I_BIAS}
 
 #: Calibrator, square-law detector and select switch, the same in both victims.
 #: The calibrator's drive is divided 1:20 before the pass switch, so that the
@@ -289,7 +306,7 @@ def base_manifest(experiment: str, tags: list[str], reltol: str) -> dict:
             "structure_id": "RF-SUB",
             "claim_scope": "measurability",
             "extra": {
-                "Assumed, not PDK data": "injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias 0.7 V; readout difference resolution 10 nA",
+                "Assumed, not PDK data": f"injection capacitor 20 fF; bus 100 ohm at 1.2 V; aggressor rail 2 nH + 1 ohm; common return 0.1 nH + 0.1 ohm; isolated victim LVPWELL tie 50 ohm and deep n-well tie 10 ohm; detector gate bias from a replica at {I_BIAS}A; readout difference resolution 10 nA",
             },
             "notes": [],
         },
@@ -369,6 +386,7 @@ def detector_manifest(tags: list[str]) -> dict:
         f"The calibration copies are driven by an ideal V_DD square wave through a {CAL_R_TOP_UM}:{CAL_R_BOT_UM} (length ratio) poly resistor divider and the cal_en pass switch; the decoder and buffer chain ahead of it, and the divider's load on that chain, are not modelled.",
         CAL_DIVIDER_NOT_DRAWN,
         "The divided calibrator level leaves cal_di_<f> much closer to its floor of ten times the readout resolution than an undivided drive would. The margin at other PVT points is open.",
+        BIAS_NOTE,
         "No post-layout parasitics: the rf_sub cell is not drawn yet.",
     ]
     return m
@@ -458,6 +476,7 @@ def supply_manifest(tags: list[str]) -> dict:
         "The rail values are assumptions; a different package or PDN changes the result.",
         "Each victim's calibrator drive is its own aggressor buffer output, as on die, with cal_en low. sup_di therefore includes the effect of the clock-synchronous current the calibrator divider draws from that output and returns into the victim return; it is not separated from the rest of the supply/return coupling.",
         CAL_DIVIDER_NOT_DRAWN,
+        BIAS_NOTE,
         (
             f"below_res_<route>[_iso]_<f> is 1 where the magnitude of sup_di is at or below the assumed "
             f"{I_RES_A * 1e9:g} nA readout resolution and 0 above it. The flag applies only "

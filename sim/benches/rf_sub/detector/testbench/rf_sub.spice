@@ -22,11 +22,17 @@
 .param r_com=0.1
 .param r_pw=50
 .param r_dnw=10
-.param v_bias=0.7
+.param i_bias=30u
 .param v_bus=1.2
 
 Vvdd vdd 0 vdd_val
-Vbias vbias 0 {v_bias}
+* Detector gate bias: set by current, not by a fixed voltage. A diode-connected
+* copy of the detector pair takes i_bias, and a unity buffer holds vbias at its
+* gate voltage. Stand-in for the tester driving v_sub_bias; not drawn.
+Ibias 0 vrep {i_bias}
+Xmrep0 vrep vrep 0 0 nfet_03v3 w=4u l=0.28u
+Xmrep1 vrep vrep 0 0 nfet_03v3 w=4u l=0.28u
+Ebias vbias 0 vrep 0 1
 Vpsel psel 0 {vdd_val}
 Vcalon calon 0 {vdd_val}
 Vcaloff caloff 0 0

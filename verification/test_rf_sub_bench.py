@@ -683,3 +683,30 @@ def test_diode_models_are_opt_in() -> None:
     assert pinned.sections == with_families([CORNERS["tt"]], ("diode",))[0].sections
     for experiment in render.EXPERIMENTS:
         assert testbench.load(BENCH_DIR / experiment).model_families == ("diode",)
+
+
+@pytest.mark.parametrize("fixed_bias, status", [(False, 0), (True, 1)])
+def test_current_set_bias_keeps_cold_slow_calibration_in_band(
+    local_bench_dir: Path, monkeypatch, capsys, fixed_bias: bool, status: int
+) -> None:
+    """ss, -40 C is where a fixed 0.7 V gate bias starved the detector."""
+    monkeypatch.setattr(render, "FREQS_MHZ", (500,))
+    files = render.render("detector")
+    if fixed_bias:
+        buffered = "Ebias vbias 0 vrep 0 1\n"
+        assert buffered in files["rf_sub.spice"]
+        files["rf_sub.spice"] = files["rf_sub.spice"].replace(
+            buffered, "Vbias vbias 0 0.7\n"
+        )
+    dest = local_bench_dir / "detector" / "testbench"
+    dest.mkdir(parents=True)
+    for name, contents in files.items():
+        (dest / name).write_text(contents)
+
+    assert bench.main(["run-local", "detector", "--point", "ss:-40:3.3"]) == status
+    failed = [
+        line.split()[1]
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("FAIL:")
+    ]
+    assert failed == (["cal_ratio_500_4"] if fixed_bias else [])
