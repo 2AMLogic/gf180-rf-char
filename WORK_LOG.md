@@ -10,8 +10,21 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #124**: test: characterize detector bias in the standalone RF-SUB bank
+- **PR #122**: test(rf_tl): record CBCM and ring timing over 45 PVT points
+- **PR #119**: feat(rf_passives): standalone RF-SUB cell with DRC, LVS and geometry checks
+- **PR #116**: feat(sim): measure RF-TL ring delay against local blanks
+- **PR #114**: Measure RF-TL line capacitance against the four local blanks
+- **PR #111**: fix(rf_sub): set the detector gate bias by current; detector PVT grid passes
+- **PR #110**: test(rf): record RF-TL and RF-SUB fleet grids; fix the RF-TL Kelvin operating point
+- **PR #108**: feat: add standalone RF-TL bank with Kelvin, CBCM and ring readouts
+- **PR #107**: fix(rf_sub): bring the calibrator level into the detector's transfer range
+
 ### 2026-12-29
 
+- **PR #102**: feat(bench): add the RF-SUB detector and supply-coupling benches (no fleet records yet)
 - **PR #101**: feat(rf_passives): add the rf_cap cell (RF-M, RF-S and the V_b MIM bank)
 - **PR #14**: feat(bench): add RF-M, RF-S and RF-R CBCM benches and fleet evidence
 
