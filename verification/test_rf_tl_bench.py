@@ -129,6 +129,7 @@ def test_independent_boundary_element_charges():
         ("kelvin", None), ("kelvin", "stuck_footer"), ("modes", None),
         ("cbcm", None), ("cbcm", "open_far_cap"),
         pytest.param("bank", None, marks=pytest.mark.slow),
+        pytest.param("ring_m4_s", "omitted_line_load", marks=pytest.mark.slow),
     ],
 )
 def test_nominal_readout(tmp_path, experiment, fault):
@@ -147,12 +148,19 @@ def test_nominal_readout(tmp_path, experiment, fault):
             # A stuck-on ring footer sinks instrument current at the Kelvin terminal.
             assert cards.count("Xfooter foot en vss vss") == 1
             cards = cards.replace("Xfooter foot en vss vss", "Xfooter foot vdd vss vss")
-        else:
+        elif fault == "open_far_cap":
             # Disconnect the far half of just one π section while retaining
             # its original field target, reference and length-difference checks.
             prefix = "Cline_b_m5_u_1mm "
             assert cards.count(prefix) == 1
             cards = cards.replace(prefix, "* " + prefix)
+        else:
+            # An otherwise functional 3 mm head that sees no line capacitance
+            # should count normally but lose its half-period shift.
+            for side in ("a", "b"):
+                prefix = f"Cline_{side}_m4_s_3mm "
+                assert cards.count(prefix) == 1
+                cards = cards.replace(prefix, "* " + prefix)
         fragment.write_text(cards)
         bench = testbench.load(tmp_path)
     point = PvtPoint(CORNERS["tt"], 27, 3.3)
@@ -167,6 +175,10 @@ def test_nominal_readout(tmp_path, experiment, fault):
         assert result.measurements["read_ratio_m5_u_1mm"] == pytest.approx(0.5, abs=0.05)
         assert result.measurements["delta_ratio_m5_u"] > 1.05
         assert 0.95 <= result.measurements["read_ratio_m5_u_3mm"] <= 1.05
+    if fault == "omitted_line_load":
+        assert abs(result.measurements["delta_ps_m4_s_3mm"]) < 1
+        assert result.measurements["length_delta_ps_m4_s"] < 0
+        assert 31.9 <= result.measurements["divide_ratio_m4_s_3mm"] <= 32.1
 
 
 def test_released_ring_draws_only_leakage_with_a_mid_supply_tap(tmp_path):

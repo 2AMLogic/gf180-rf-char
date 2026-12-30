@@ -10,6 +10,7 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
 
 from layout.netlist import subckt_blocks
+from sim.benches.rf_tl.ring import ring
 
 BUILD = ROOT / "layout/rf_passives/build"
 FIELD_RECORD = HERE / "field/records/20261230-rf-tl-3d-fine/results.json"
@@ -76,11 +77,25 @@ def kelvin(blocks, cell):
     return netlist, manifest
 
 
-def cbcm(blocks, cell, field):
-    """Read each marked conductor through its own bank ports against its local blank."""
+def field_loads(cell, field):
+    """Bind the line-body capacitances to the layout and its local references."""
     solutions = field["lines"]
     if field["gds_sha256"] != cell["gds_sha256"] or solutions.keys() != cell["lines"].keys():
         raise ValueError("RF-TL field record does not cover the current bank")
+    loads = {}
+    for tag, line in cell["lines"].items():
+        if line["reference"] != solutions[tag]["reference"] or line["reference"] not in cell["references"]:
+            raise ValueError(f"{tag}: field reference differs from layout")
+        loads[tag] = solutions[tag]["folded"]["capacitance_fF"]
+    return loads
+
+
+def pi_caps(tag, c_ff):
+    return [f"Cline_{side}_{tag} sense_{side}_{tag} 0 {c_ff / 2:.9g}f" for side in ("a", "b")]
+
+
+def cbcm(blocks, cell, loads):
+    """Read each marked conductor through its own bank ports against its local blank."""
     cards = [card for block in blocks.values() for card in block]
     stimulus = HERE / "cbcm/stimulus/tl_cbcm_stimulus.spice"
     cards.extend(stimulus.read_text().splitlines())
@@ -104,13 +119,9 @@ def cbcm(blocks, cell, field):
         checks[f"low_{tag}"] = {"max": 0.05}
 
     for tag, line in cell["lines"].items():
-        solution = solutions[tag]
         ref = line["reference"]
-        if ref != solution["reference"] or ref not in cell["references"]:
-            raise ValueError(f"{tag}: field reference differs from layout")
-        c_ff = solution["folded"]["capacitance_fF"]
-        for side in ("a", "b"):
-            cards.append(f"Cline_{side}_{tag} sense_{side}_{tag} 0 {c_ff / 2:.9g}f")
+        c_ff = loads[tag]
+        cards.extend(pi_caps(tag, c_ff))
         measure[f"c_ff_{tag}"] = f"(q_{ref}-q_{tag})/(2*supply)*1e15"
         length_mm = line["length_nm"] / 1e6
         measure[f"ff_per_mm_{tag}"] = f"m_c_ff_{tag}/{length_mm:g}"
@@ -120,7 +131,7 @@ def cbcm(blocks, cell, field):
     for ref in cell["references"]:
         group = ref.removeprefix("ref_")
         short, long = f"{group}_1mm", f"{group}_3mm"
-        delta = solutions[long]["folded"]["capacitance_fF"] - solutions[short]["folded"]["capacitance_fF"]
+        delta = loads[long] - loads[short]
         measure[f"delta_c_ff_{group}"] = f"m_c_ff_{long}-m_c_ff_{short}"
         measure[f"delta_ff_per_mm_{group}"] = f"m_delta_c_ff_{group}/2"
         measure[f"delta_ratio_{group}"] = f"m_delta_c_ff_{group}/{delta:.9g}"
@@ -227,22 +238,30 @@ Cout_r count_r 0 10f""".splitlines()
 def render():
     blocks = subckt_blocks((BUILD / "rf_tl.spice").read_text())
     cell = json.loads((BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
+    loads = field_loads(cell, json.loads(FIELD_RECORD.read_text()))
+    stimulus = (HERE / "cbcm/stimulus/tl_cbcm_stimulus.spice").read_text().splitlines()
     decks = {}
-    for name, (cards, tb) in (
+    experiments = [
         ("kelvin", kelvin(blocks, cell)),
         ("modes", modes(blocks)),
         ("bank", bank(blocks, cell)),
-        ("cbcm", cbcm(blocks, cell, json.loads(FIELD_RECORD.read_text()))),
-    ):
+        ("cbcm", cbcm(blocks, cell, loads)),
+    ]
+    for ref in cell["references"]:
+        lines = [tag for tag, line in cell["lines"].items() if line["reference"] == ref]
+        caps = [card for tag in lines for card in pi_caps(tag, loads[tag])]
+        experiments.append(("ring_" + ref.removeprefix("ref_"), ring(blocks, lines, ref, caps, stimulus)))
+    for name, (cards, tb) in experiments:
         folder = HERE / name / "testbench"
         decks[folder / tb["netlist"]] = (
             "* Generated from the RF-TL layout netlist by render.py\n" + "\n".join(cards) + "\n"
         )
-        if name in ("kelvin", "cbcm"):
+        if name not in ("modes", "bank"):
             decks[folder / "tb.json"] = json.dumps(tb, indent=2) + "\n"
     return decks
 
 
 if __name__ == "__main__":
     for path, content in render().items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
