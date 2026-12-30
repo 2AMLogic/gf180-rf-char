@@ -59,9 +59,10 @@ Where ``run`` executes (``--backend``, gf180-rf-char issue #8):
               and the worker PDK stamp under ``evidence.fleet``. If the job
               is not done within ``--fleet-wait-s`` nothing is recorded, the
               reserved bundle keeps ``fleet-pending.json``, and
-              ``run ... --backend klt --attach`` collects that job into the
-              same reserved bundle. The marker binds the job to the decks
-              and staged inputs it shipped, by digest: ``--attach`` archives
+              the printed ``--attach --record-id`` command collects the job
+              with its original run options into the same reserved bundle.
+              The marker binds the job to the decks and staged inputs it
+              shipped, by digest: ``--attach`` archives
               exactly those and refuses -- nothing recorded, the bundle
               still pending -- a checkout or a fleet report that does not
               reproduce them.
@@ -88,6 +89,7 @@ import difflib
 import json
 import math
 import os
+import shlex
 import sys
 import tempfile
 from dataclasses import replace
@@ -112,6 +114,8 @@ from .corners import (
 )
 from .pdk import Pdk, PdkConfigError, PdkNotFound, find_pdk
 from .report import (
+    EVIDENCE_DIR,
+    RECORD_ID_RE,
     RECORDS_DIR,
     RecordExists,
     analyze_results,
@@ -453,30 +457,46 @@ def _fleet_units(
 
 
 def _pending_fleet_run(tb, record_id: str | None) -> dict | None:
-    """The reserved bundle whose fleet job is still pending, as written by
-    ``_fleet_run``: ``{"record_id", "job_id", "run_dir", "request_sha256",
-    "inputs"}`` -- the last one the decks and staged inputs the job was
-    shipped with, by digest, absent from a bundle marked before it was kept --
-    plus ``bundle`` (its directory), or None. ``record_id`` names one bundle;
-    without it the newest pending bundle is taken."""
-    corners_dir = tb.experiment_dir / "corners"
-    if record_id:
-        candidates = [corners_dir / record_id / FLEET_PENDING]
+    """Read the named pending bundle, or the only pending bundle of the experiment."""
+    corners_dir = tb.experiment_dir / EVIDENCE_DIR
+    if record_id is not None:
+        if not RECORD_ID_RE.fullmatch(record_id):
+            raise ValueError(f"invalid pending record ID {record_id!r}")
+        marker = corners_dir / record_id / FLEET_PENDING
+        if not marker.is_file():
+            return None
     else:
-        candidates = sorted(corners_dir.glob(f"*/{FLEET_PENDING}"))
-    candidates = [marker for marker in candidates if marker.is_file()]
-    if not candidates:
-        return None
-    pending = json.loads(candidates[-1].read_text())
-    pending["bundle"] = corners_dir / pending["record_id"]
-    if pending["bundle"] != candidates[-1].parent:
-        print(f"error: {candidates[-1]} names bundle {pending['bundle']}", file=sys.stderr)
-        return None
+        markers = sorted(p for p in corners_dir.glob(f"*/{FLEET_PENDING}") if p.is_file())
+        if not markers:
+            return None
+        if len(markers) > 1:
+            ids = ", ".join(p.parent.name for p in markers)
+            raise ValueError(f"multiple pending bundles, select one with --record-id: {ids}")
+        marker = markers[0]
+    pending = json.loads(marker.read_text())
+    if pending["record_id"] != marker.parent.name:
+        raise ValueError(f"{marker} names record {pending['record_id']!r}")
+    pending["bundle"] = marker.parent
     return pending
 
 
+def _resume_command(args, experiment_dir: Path, record_id: str) -> str:
+    """A shell command to recompose this request and finish the reserved record."""
+    command = [
+        "python3", "-m", "harness.cli", "run", str(experiment_dir), "--backend", "klt",
+        "--attach", "--record-id", record_id, f"--unit-timeout={args.unit_timeout}",
+    ]
+    for name in ("corners", "temps", "supplies", "subset_reason", "claim", "supersedes"):
+        value = getattr(args, name)
+        if value:
+            command.append(f"--{name.replace('_', '-')}={value}")
+    if args.allow_toolchain_drift:
+        command.append("--allow-toolchain-drift")
+    return shlex.join(command)
+
+
 def _fleet_run(
-    args, tb, pdk, units, record_id, bundle, workdir_name: str
+    args, tb, pdk, units, record_id, bundle, workdir_name: str, *, pending=None
 ) -> tuple[fleet_mod.Run, str] | int:
     """Submit (or finish) the fleet job and collect its report.
 
@@ -502,20 +522,7 @@ def _fleet_run(
             )
             return 2
 
-    pending = _pending_fleet_run(tb, record_id) if args.attach else None
-    if args.attach and pending is None:
-        print("error: --attach found no reserved bundle with a pending fleet job for this "
-              "experiment", file=sys.stderr)
-        return 2
-    run_dir = (
-        Path(pending["run_dir"])
-        if pending
-        # Scratch, never evidence: what the record cites is copied into the bundle.
-        else tb.experiment_dir / "_build" / f"fleet-{record_id or workdir_name}"
-    )
-    if not pending:
-        run = fleet_mod.write_run(units, run_dir, pdk=pdk, timeout_s=args.unit_timeout)
-    if pending:
+    if pending is not None:
         # Collected from inputs that reproduce the submission (fleet.reattach
         # refuses a recomposition that differs, before the fleet is asked and
         # against its report); never recomposed over the pending run.
@@ -523,7 +530,7 @@ def _fleet_run(
         print(f"reattaching fleet job {job_id}")
         try:
             run = fleet_mod.reattach(
-                run_dir,
+                Path(pending["run_dir"]),
                 units,
                 job_id=job_id,
                 request_digest=pending.get("request_sha256"),
@@ -536,41 +543,43 @@ def _fleet_run(
             print("Nothing was recorded; the job can be attached again: the pending bundle "
                   f"stays marked at {pending['bundle']}.", file=sys.stderr)
             return 2
-    elif local_probe:
-        run = fleet_mod.run_local(run, pdk)
-        job_id = ""
-    else:
-        # Bind the job to what it ships: the request names decks and staged
-        # inputs by path only, so the marker keeps their digests too.
-        binding = fleet_mod.input_digests(run)
-        receipt = fleet_mod.submit(run)
-        job_id = fleet_mod.job_id_of(receipt)
+        return run, job_id
+
+    run_dir = tb.experiment_dir / "_build" / f"fleet-{record_id or workdir_name}"
+    run = fleet_mod.write_run(units, run_dir, pdk=pdk, timeout_s=args.unit_timeout)
+    if local_probe:
+        return fleet_mod.run_local(run, pdk), ""
+
+    # Bind the job to what it ships: the request names decks and staged
+    # inputs by path only, so the marker keeps their digests too.
+    binding = fleet_mod.input_digests(run)
+    receipt = fleet_mod.submit(run)
+    job_id = fleet_mod.job_id_of(receipt)
+    if record_id:
+        resume = _resume_command(args, tb.experiment_dir, record_id)
+        marker = {
+            "record_id": record_id,
+            "job_id": job_id,
+            "run_dir": str(run_dir),
+            "request_sha256": fleet_mod.request_sha256(run),
+            "inputs": binding,
+            "resume_command": resume,
+        }
+        (bundle / FLEET_PENDING).write_text(json.dumps(marker, indent=2) + "\n")
+    print(f"fleet job {job_id} submitted ({len(units)} units); waiting up to "
+          f"{args.fleet_wait_s:g} s", flush=True)
+    state = fleet_mod.wait_for_job(run, job_id, max_wait_s=args.fleet_wait_s)
+    if state != "done":
+        print(f"fleet job {job_id} is {state} after {args.fleet_wait_s:g} s; nothing was recorded.",
+              file=sys.stderr)
         if record_id:
-            marker = {
-                "record_id": record_id,
-                "job_id": job_id,
-                "run_dir": str(run_dir),
-                "request_sha256": fleet_mod.request_sha256(run),
-                "inputs": binding,
-            }
-            (bundle / FLEET_PENDING).write_text(json.dumps(marker, indent=2) + "\n")
-        print(f"fleet job {job_id} submitted ({len(units)} units); waiting up to "
-              f"{args.fleet_wait_s:g} s", flush=True)
-        state = fleet_mod.wait_for_job(run, job_id, max_wait_s=args.fleet_wait_s)
-        if state != "done":
-            print(
-                f"fleet job {job_id} is {state} after {args.fleet_wait_s:g} s; nothing was "
-                "recorded. Finish it with: python3 -m harness.cli run "
-                f"{experiment_key(tb.experiment_dir)} --backend klt --attach",
-                file=sys.stderr,
-            )
-            return 2
-        run = fleet_mod.attach(run, job_id)
-    return run, job_id
+            print(f"Finish it with: {resume}", file=sys.stderr)
+        return 2
+    return fleet_mod.attach(run, job_id), job_id
 
 
 def _fleet_and_record(
-    args, tb, pdk, units, bundle, started, git, tc_summary, record_id, workdir=None
+    args, tb, pdk, units, bundle, started, git, tc_summary, record_id, workdir=None, *, pending=None
 ) -> int | None:
     """Run the grid on the fleet; write its record into the reserved bundle.
 
@@ -581,7 +590,7 @@ def _fleet_and_record(
     """
     try:
         outcome = _fleet_run(
-            args, tb, pdk, units, record_id, bundle, workdir.name if workdir else ""
+            args, tb, pdk, units, record_id, bundle, workdir.name if workdir else "", pending=pending
         )
     except fleet_mod.FleetError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -681,6 +690,29 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
+    if args.record_id is not None and not args.attach:
+        print("error: --record-id requires --attach", file=sys.stderr)
+        return 2
+    pending = None
+    if args.attach:
+        if args.no_write or args.sabotage:
+            print("error: --attach writes a record and cannot be used with --no-write or --sabotage",
+                  file=sys.stderr)
+            return 2
+        if args.backend == "local":
+            print("error: --attach requires a KLT fleet job", file=sys.stderr)
+            return 2
+        args.backend = "klt"
+        try:
+            pending = _pending_fleet_run(tb, args.record_id)
+        except (OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if pending is None:
+            print(f"error: no pending fleet bundle for {args.record_id or tb.experiment_dir}",
+                  file=sys.stderr)
+            return 2
+
     corners = _select_corners(args, tb)
     if corners is None:
         return 2
@@ -749,14 +781,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not args.no_write and not _supersedes_ok(tb, args.supersedes):
         return 2
 
-    if args.attach:
+    if pending is not None:
         # Finish a recorded fleet run whose job was still pending: the same
         # reserved bundle, the same start time.
-        pending = _pending_fleet_run(tb, None)
-        if pending is None:
-            print("error: --attach found no reserved bundle with a pending fleet job for this "
-                  "experiment", file=sys.stderr)
-            return 2
         record_id = pending["record_id"]
         bundle = pending["bundle"]
         started = _dt.datetime.fromisoformat(
@@ -765,7 +792,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         git = git_provenance(SIM_DIR.parent)
         try:
             rc = _fleet_and_record(
-                args, tb, pdk, units, bundle, started, git, tc_summary, record_id
+                args, tb, pdk, units, bundle, started, git, tc_summary, record_id, pending=pending
             )
         except BaseException as exc:
             mark_incomplete(bundle, f"run aborted: {type(exc).__name__}: {exc}")
@@ -1090,7 +1117,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--temps", default=None,
                        help="comma-separated subset of the manifest's temperatures_c: a slice "
                             "of a grid too long for one fleet job. A recorded slice needs "
-                            "--subset-reason; --attach needs the same value")
+                            "--subset-reason")
     p_run.add_argument("--supplies", default=None,
                        help="comma-separated subset of the testbench's supply points, in "
                             "volts; a slice, under the same rules as --temps")
@@ -1126,6 +1153,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--attach", action="store_true",
                        help="finish a recorded --backend klt run whose batch job was still "
                             "pending: collect it into its reserved bundle and write the record")
+    p_run.add_argument("--record-id", help="with --attach, select this pending record ID "
+                                           "(required if more than one bundle is pending)")
     p_run.add_argument("--point", default="", metavar="CORNER,TEMP_C,VDD",
                        help="narrow the grid to one PVT point (e.g. tt,27,3.3): the single-unit "
                             "debug probe that may run on the local ngspice; --no-write only")

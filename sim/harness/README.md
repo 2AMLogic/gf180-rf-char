@@ -234,6 +234,13 @@ This repo's one PDK-specific edit and its block-specific pieces:
   graded. If its report carries no worker job id, PDK stamp or engine
   version, no record can be made of it: the marker is renamed
   `fleet-unrecordable.json` beside the kept report.
+- **Resuming a pending slice.** Run the command printed when the wait ends.
+  The bundle also keeps it in the `resume_command` field of `fleet-pending.json`.
+  It selects the bundle with `--attach --record-id <id>` and repeats the grid
+  selectors, unit timeout and record options, including the subset justification.
+  For older bundles, supply the original options and the ID from `corners/<id>/`.
+  The ID may be omitted when exactly one bundle is pending. Attach writes a
+  record and is incompatible with `--no-write` and `--sabotage`.
 - **Seeded campaigns** need the `klt` backend: `fleet.seeded` writes a
   control-only wrapper that runs `setseed` before `source`-ing the circuit,
   because the GF180MCU models draw local mismatch at elaboration. A sample
