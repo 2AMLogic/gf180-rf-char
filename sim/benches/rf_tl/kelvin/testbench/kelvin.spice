@@ -143,6 +143,7 @@ Xforce_b_m4_s_3mm force_b_m4_s_3mm sense_b_m4_s_3mm rm3 r_length=2u r_width=0.6u
 Xline_m4_s_3mm sense_a_m4_s_3mm sense_b_m4_s_3mm rm4 r_length=3000u r_width=2u
 Xhead_m4_s_3mm vdd vss phi1 phi2 sel_m4_s_3mm analog_m4_s_3mm isup_m4_s_3mm sense_a_m4_s_3mm count_m4_s_3mm rf_tl_readout
 .ends
+.option rshunt=1e12
 Vdd vdd 0 {vdd_val}
 Iforce_m5_u_1mm 0 force_a_m5_u_1mm 100u
 Vreturn_m5_u_1mm force_b_m5_u_1mm 0 {vdd_val/2}
