@@ -177,6 +177,8 @@ def test_nominal_readout(tmp_path, experiment, fault):
         assert 0.95 <= result.measurements["read_ratio_m5_u_3mm"] <= 1.05
     if fault == "omitted_line_load":
         assert abs(result.measurements["delta_ps_m4_s_3mm"]) < 1
+        assert abs(result.measurements["slew_ps_m4_s_3mm"]) < 1
+        assert result.measurements["slew_ps_m4_s_1mm"] > 1
         assert result.measurements["length_delta_ps_m4_s"] < 0
         assert 31.9 <= result.measurements["divide_ratio_m4_s_3mm"] <= 32.1
 
