@@ -16,9 +16,17 @@ both `RF-TL` and `RF-T`:
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import klayout.db as db
 
-from primitives import (
+# The original MVP generator loads this file as a sibling script. Family
+# generators also import it as layout.rf_char_mvp.rf_tl_sub.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from layout.rf_char_mvp.primitives import (  # noqa: E402
     L_COMP,
     L_CONTACT,
     L_DNWELL,
@@ -184,7 +192,9 @@ def _draw_ro_nand2(
     return (ga, 4_600), (gb, 5_500), (x_right, 5_000)
 
 
-def build_k1_ro21_cell(ly: db.Layout, volt: str = "3v3") -> tuple[db.Cell, dict[str, object], list[str]]:
+def build_k1_ro21_cell(
+    ly: db.Layout, volt: str = "3v3", *, release_tap: bool = False
+) -> tuple[db.Cell, dict[str, object], list[str]]:
     """Return cached 21-stage `K = 1` loadable ring oscillator (`k1_ro21_3v3` or `k1_ro21_6v0`)."""
     dualgate = volt == "6v0"
     l_nm = 700 if dualgate else 280
@@ -192,6 +202,10 @@ def build_k1_ro21_cell(ly: db.Layout, volt: str = "3v3") -> tuple[db.Cell, dict[
     nfet_m = "nfet_06v0" if dualgate else "nfet_03v3"
     pfet_m = "pfet_06v0" if dualgate else "pfet_03v3"
     cname = f"k1_ro21_{volt}"
+    if release_tap:
+        if dualgate:
+            raise ValueError("the releasable RF-TL driver uses 3.3 V devices")
+        cname += "_hiz"
 
     ox, oy = 6_000, 3_000
     inv_pitch = 4_600
@@ -223,7 +237,14 @@ def build_k1_ro21_cell(ly: db.Layout, volt: str = "3v3") -> tuple[db.Cell, dict[
         ".ends",
         f".subckt {cname} en load_tap out vdd vss",
         f"Xnand n20 en n0 vdd vss {cname}_nand2",
-        f"Xinv1 n0 load_tap vdd vss {cname}_inv",
+        *(
+            [
+                f"Xpullup load_tap n0 vdd vdd {pfet_m} w=4u l={l_str}",
+                f"Xpulldown load_tap n0 foot vss {nfet_m} w=2u l={l_str}",
+                f"Xfooter foot en vss vss {nfet_m} w=2u l={l_str}",
+            ]
+            if release_tap else [f"Xinv1 n0 load_tap vdd vss {cname}_inv"]
+        ),
         f"Xinv2 load_tap n2 vdd vss {cname}_inv",
         *(f"Xinv{i} n{i - 1} n{i} vdd vss {cname}_inv" for i in range(3, 21)),
         f"Xbuf0 n20 b0 vdd vss {cname}_inv",
@@ -260,6 +281,18 @@ def build_k1_ro21_cell(ly: db.Layout, volt: str = "3v3") -> tuple[db.Cell, dict[
     # Route `en` WEST on Metal3 at y=8_000 to (-2_000, 8_000) (zero crossing of `load_tap`!)
     p.via_stack(in_en[0], in_en[1], 36, 42, pad=600)
     p.route(L_M3, [in_en, (in_en[0], 8_000), (-2_000, 8_000)], 500)
+
+    if release_tap:
+        # With en low the NAND holds n0 high (PMOS off). A second gate in
+        # the driver's source diffusion now also opens the NMOS return.
+        # The line stays hard-wired to the original K=1 drain.
+        gx = 400 + nand_w + 1_580
+        contact_x = gx - 300
+        p.box(L_POLY2, gx - 140, 1_300, gx + 140, 4_290)
+        p.box(L_POLY2, contact_x, 4_010, gx, 4_290)
+        _draw_poly_contact_pad(p, contact_x, 4_150)
+        p.route(L_M2, [(contact_x, 4_150), (contact_x, 850), (-2_000, 850), (-2_000, 8_000)], 400)
+        p.via_stack(-2_000, 8_000, 36, 42, pad=600)
 
     p.via_stack(prev_out[0], prev_out[1], 36, 42, pad=600)
     p.route(L_M3, [prev_out, (total_w + 2_000, 5_000)], 500)
@@ -310,6 +343,8 @@ def _draw_tl_meander(
     n_legs: int,
     total_len_nm: int,
     shielded: bool,
+    *,
+    continuous_shield: bool = False,
 ) -> dict[str, object]:
     """Draw folded `w = 2.0 um` meander of exact LVS-extracted resistor length `total_len_nm`.
 
@@ -349,7 +384,19 @@ def _draw_tl_meander(
         # Slotted Metal2 ground plane underneath + 4.0 um shared flanking ground rails on `metal`
         gx_min = x_start - pitch // 2
         gx_max = x_start + (n_legs - 1) * pitch + pitch // 2
-        vss_pt = _draw_slotted_m2_ground_mesh(p, gx_min - 4_000, y_bot - 8_000, gx_max + 4_000, y_top + 8_000)
+        if continuous_shield:
+            # Continuous M2 under every leg and bend. Place foundry slot
+            # marks under the intervening rails, clear of stitches and bends.
+            p.box(L_M2, gx_min - 4_000, y_bot - 8_000, gx_max + 4_000, y_top + 8_000)
+            for j in range(1, n_legs):
+                slot_x = gx_min + j * pitch
+                mid_y = snap5((y_top + y_bot) // 2)
+                for lo, hi in ((y_bot + 6_000, mid_y - 6_000), (mid_y + 6_000, y_top - 6_000)):
+                    p.box((36, 3), slot_x - 1_000, lo, slot_x + 1_000, hi)
+            vss_pt = (gx_min - 2_000, y_bot - 4_500)
+            p.via_stack(*vss_pt, 36, 42, pad=1_000)
+        else:
+            vss_pt = _draw_slotted_m2_ground_mesh(p, gx_min - 4_000, y_bot - 8_000, gx_max + 4_000, y_top + 8_000)
         ghw = 2_000  # 4.0 um flanking ground rails
         for j in range(n_legs + 1):
             gx = gx_min + j * pitch

@@ -1,0 +1,54 @@
+{
+  "name": "rf_tl_modes",
+  "description": "Exercise the identical line and blank readout heads in CBCM and ring modes. The loaded copy carries a 200 fF control capacitor.",
+  "claim": "The stopped ring releases the charge node to CBCM. The running ring inhibits both CBCM switches with their phase clocks still toggling and delivers divided digital counts.",
+  "netlist": "modes.spice",
+  "netlist_provenance": "schematic (rf_tl_readout from the LVS-matched rf_tl.spice)",
+  "options": ["method=gear", "reltol=1e-3"],
+  "analyses": [
+    "tran 50p 1.04u",
+    "meas tran qdut integ i(vdut) from=165n to=645n",
+    "meas tran qref integ i(vref) from=165n to=645n",
+    "meas tran high find v(tap_d) at=360n",
+    "meas tran low find v(tap_d) at=440n",
+    "meas tran pg_min min v(xloaded.xcb.pg) from=710n to=1.04u",
+    "meas tran ng_max max v(xloaded.xcb.ng) from=710n to=1.04u",
+    "let mid = v(vdd)[0]/2",
+    "meas tran tring trig v(tap_d) val=$&mid rise=1 td=710n targ v(tap_d) val=$&mid rise=33 td=710n",
+    "meas tran tcount trig v(count_d) val=$&mid rise=1 td=710n targ v(count_d) val=$&mid rise=2 td=710n",
+    "meas tran tcountref trig v(count_r) val=$&mid rise=1 td=710n targ v(count_r) val=$&mid rise=2 td=710n",
+    "meas tran tref trig v(tap_r) val=$&mid rise=1 td=710n targ v(tap_r) val=$&mid rise=33 td=710n"
+  ],
+  "measure": {
+    "control_ff": "(qref - qdut)/(3*v(vdd)[0])*1e15",
+    "charged_frac": "high/v(vdd)[0]",
+    "discharged_frac": "low/v(vdd)[0]",
+    "ring_pg_min_frac": "pg_min/v(vdd)[0]",
+    "ring_ng_max_frac": "ng_max/v(vdd)[0]",
+    "divide_ratio": "32*tcount/tring",
+    "blank_divide_ratio": "32*tcountref/tref",
+    "loaded_hz": "32/tring",
+    "blank_hz": "32/tref",
+    "control_delay_s": "(tring - tref)/64"
+  },
+  "checks": {
+    "control_ff": {"min": 190, "max": 210},
+    "charged_frac": {"min": 0.95},
+    "discharged_frac": {"max": 0.05},
+    "ring_pg_min_frac": {"min": 0.95},
+    "ring_ng_max_frac": {"max": 0.05},
+    "divide_ratio": {"min": 31.9, "max": 32.1},
+    "blank_divide_ratio": {"min": 31.9, "max": 32.1},
+    "control_delay_s": {"min": 1e-12}
+  },
+  "evidence": {
+    "structure_id": "RF-TL", "claim_scope": "measurability",
+    "question": "Can CBCM and the delay ring use one hard-wired K=1 load while the other driver is idle?",
+    "on_die_reference": "A second line-omitted readout head with the same branch, ring, tap and divider.",
+    "notes": [
+      "This is a mode-isolation control. The 200 fF input and the 10 fF digital-output loads are test fixtures. A line capacitance, its extracted attach mismatch and its statistical delay floor require separate evidence.",
+      "CBCM integrates three full 6.25 MHz periods against the blank. Both copies then switch to ring mode during dead time with CBCM still selected and its clocks running. The two measured switch gates must stay off.",
+      "The 5% rail and charge windows and the divider-ratio tolerance are bench checks. The reported control delay uses the difference of half-periods for one loaded stage."
+    ]
+  }
+}
