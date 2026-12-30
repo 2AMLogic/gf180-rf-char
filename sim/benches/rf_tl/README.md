@@ -110,6 +110,40 @@ group, so its charge cancels in the length difference. The regression opens
 the far-end capacitor of the 1 mm unshielded Metal5 line and checks that
 both its readback and its length differential fail.
 
+At TT, 27 °C and 3.30 V, all 48 checks passed. The largest single-line
+readback error was +2.32% on the 1 mm unshielded Metal5 line. The four length
+differences were within 0.35% of their field inputs. Across the twelve heads,
+the ring enable stayed below 0.54% of supply and the far terminals or shorts
+reached at least 99.9998% high and at most 0.000008% low.
+[Nominal record](cbcm/records/20261230-113912-fac1dce.md) ·
+[Raw ngspice readout](cbcm/corners/20261230-113912-fac1dce/tt_27c_3.30v.log).
+
+| Line | Local blank | Folded field C (fF) | Straight control (fF) | Folded / straight | CBCM (fF/mm) |
+|---|---|---:|---:|---:|---:|
+| `m4_s_1mm` | `ref_m4_s` | 131.5 | 134.6 | 0.977 | 133.5 |
+| `m4_s_3mm` | `ref_m4_s` | 391.0 | 403.2 | 0.970 | 131.2 |
+| `m4_u_1mm` | `ref_m4_u` | 78.1 | 85.0 | 0.918 | 79.9 |
+| `m4_u_3mm` | `ref_m4_u` | 227.0 | 254.3 | 0.893 | 76.4 |
+| `m5_s_1mm` | `ref_m5_s` | 122.5 | 126.2 | 0.970 | 124.5 |
+| `m5_s_3mm` | `ref_m5_s` | 363.4 | 377.9 | 0.962 | 122.0 |
+| `m5_u_1mm` | `ref_m5_u` | 76.4 | 83.4 | 0.917 | 78.2 |
+| `m5_u_3mm` | `ref_m5_u` | 222.2 | 249.1 | 0.892 | 74.8 |
+
+The difference uses the 3 mm line minus the 1 mm line.
+
+| Local blank | Field ΔC (fF) | CBCM ΔC (fF) | CBCM ΔC / 2 mm (fF/mm) |
+|---|---:|---:|---:|
+| `ref_m4_s` | 259.5 | 260.0 | 130.0 |
+| `ref_m4_u` | 149.0 | 149.4 | 74.7 |
+| `ref_m5_s` | 240.9 | 241.5 | 120.7 |
+| `ref_m5_u` | 145.8 | 146.2 | 73.1 |
+
+The recorded run uses Gear integration, a 0.1 ns maximum step and
+`reltol=1e-4`. Repeating this point at 0.05 ns and `reltol=2e-5`
+passed the same checks. The largest readback change was 0.17 fF (0.22%)
+on the 1 mm unshielded Metal5 line.
+[Timestep comparison](cbcm/solver-check/tt_27c_3.30v.csv).
+
 The local blank removes the modeled readout contribution. Absolute on-die
 qualification still needs the additive branch mismatch floor and routed
 swing budget required by R2.
@@ -230,7 +264,8 @@ Replay the circuit benches using the committed field record.
 stimulus=sim/benches/rf_tl/cbcm/stimulus/tl_cbcm_stimulus
 klt netlist "$stimulus.sch" -o "$stimulus.spice" --block --relative-paths --check
 python3 sim/benches/rf_tl/render.py
-PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/cbcm --backend local --point tt,27,3.3 --no-write --num-threads 1
+frozen=sim/benches/rf_tl/cbcm/corners/20261230-113912-fac1dce/frozen
+PYTHONPATH=sim python3 -m harness.cli run "$frozen" --backend local --point tt,27,3.3 --no-write --num-threads 1 --workdir "$(mktemp -d)"
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/kelvin --backend local --point tt,27,3.3 --no-write --num-threads 1
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/modes --backend local --point tt,27,3.3 --no-write --num-threads 1
 pytest -q verification/test_rf_tl_bench.py -k bank

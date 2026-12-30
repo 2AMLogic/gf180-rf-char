@@ -129,8 +129,6 @@ def cbcm(blocks, cell, field):
     cards.append("Xbank " + " ".join(nets.get(pin, pin) for pin in pins) + " rf_tl")
     manifest = {
         "name": "rf_tl_cbcm",
-        "temperatures_c": [27],
-        "supply_tolerance": 0,
         "netlist": "cbcm.spice",
         "netlist_provenance": "schematic (LVS-matched rf_tl bank with 3D field-solved line-body loads)",
         "claim": "Each line charges and discharges through the released head and reads within 5% of its field-solved load against the local blank on ideal rails.",
