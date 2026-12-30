@@ -764,3 +764,20 @@ def test_current_set_bias_keeps_cold_slow_calibration_in_band(
         if line.startswith("FAIL:")
     ]
     assert failed == (["cal_ratio_500_4"] if fixed_bias else [])
+
+
+@pytest.mark.parametrize("experiment", ("bias", "held_gain"))
+def test_slow_standalone_benches_are_submitted_in_slices(
+    experiment: str, monkeypatch, capsys
+) -> None:
+    """A slice is one process and temperature, and fits the fleet job ceiling."""
+    assert 3 * bench.SLICED_TIMEOUT_S[experiment] + 120 <= 3600
+
+    def unexpected_plan(*_):
+        pytest.fail("a sliced bench without --slice must stop before planning")
+
+    monkeypatch.setattr(bench, "plan", unexpected_plan)
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["submit", experiment])
+    assert exc.value.code == 2
+    assert "require --slice" in capsys.readouterr().err

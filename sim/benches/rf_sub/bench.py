@@ -38,9 +38,15 @@ REPO_ROOT = SIM_DIR.parent
 EXPERIMENTS = ("detector", "supply", "bias", "held_gain")
 
 TIMEOUT_S = 70.0
-# The two-bank transient runs over a much longer window than the replica bench.
-# Three supplies at one process and temperature fit the fleet whole-job budget.
-GAIN_TIMEOUT_S = 1100.0
+# The standalone-bank benches are slow: the two-bank gain transient, and the
+# 8192-point bias sweep, which took over 9 minutes at tt -40 C on a shared
+# 8-vCPU host. Their fleet jobs are sliced; three supplies at one process and
+# temperature fit the fleet whole-job budget.
+SLICED_TIMEOUT_S = {"bias": 1100.0, "held_gain": 1100.0}
+SLICE_REASONS = {
+    "bias": "RF-SUB bias trim sweep",
+    "held_gain": "RF-SUB held-bias gain",
+}
 #: The justification given at `submit` for a subset of the PVT matrix, kept in
 #: the job's directory for `record`.
 SUBSET_REASON = "subset-reason.txt"
@@ -112,17 +118,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--slice",
         metavar="PROCESS:TEMP",
-        help="held_gain fleet job over the three supplies",
+        help="bias / held_gain fleet job over the three supplies",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
     args = parser.parse_args(argv)
     if args.point is not None and args.action != "run-local":
         parser.error("--point is only supported by run-local")
-    gain_job = args.action != "run-local" and args.experiment == "held_gain"
-    if gain_job != (args.slice is not None):
+    sliced = args.action != "run-local" and args.experiment in SLICED_TIMEOUT_S
+    if sliced != (args.slice is not None):
         parser.error(
-            "held_gain fleet actions require --slice PROCESS:TEMP; other actions use their manifest or --point"
+            "bias and held_gain fleet actions require --slice PROCESS:TEMP; other actions use their manifest or --point"
         )
     point = None
     if args.action == "run-local":
@@ -135,8 +141,8 @@ def main(argv: list[str] | None = None) -> int:
         build = HERE / args.experiment / "_build"
         root = build / "fleet"
         tb, pdk, units = plan(args.experiment, point)
-        unit_timeout = GAIN_TIMEOUT_S if args.experiment == "held_gain" else TIMEOUT_S
-        if gain_job:
+        unit_timeout = SLICED_TIMEOUT_S.get(args.experiment, TIMEOUT_S)
+        if sliced:
             process, temp = args.slice.split(":")
             temp_c = float(temp)
             units = [
@@ -154,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             root = root / f"{process}_{temp_c:g}c"
             if not args.subset_reason:
-                args.subset_reason = f"RF-SUB held-bias gain at {process}, {temp_c:g} °C over the three supplies."
+                args.subset_reason = f"{SLICE_REASONS[args.experiment]} at {process}, {temp_c:g} °C over the three supplies."
         if args.action == "run-local":
             # This probe's own request, decks, logs and report.
             workdir = cli.allocate_workspace(build, "local")
