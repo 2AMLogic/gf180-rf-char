@@ -58,6 +58,8 @@ from layout.rf_char_mvp.primitives import (  # noqa: E402
     draw_option_b_mim,
     moscap_spice_cards,
 )
+from layout.rf_char_mvp.rf_tl_sub import build_rf_sub_bay  # noqa: E402
+from layout.netlist import simulation_form  # noqa: E402
 from layout.rf_passives.rf_tl import build_rf_tl_cell  # noqa: E402
 
 DEFAULT_OUT = HERE / "build"
@@ -769,6 +771,86 @@ def build_rf_cap_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str], list
 
 
 # ---------------------------------------------------------------------------
+# `rf_sub`: the eight RF-SUB aggressor-victim pairs
+# ---------------------------------------------------------------------------
+#: Edge-to-contact-centre reach of the isolated victim's own guard structure.
+ISO_REACH = 14_000
+CONTACT_HALF = 5_000
+
+
+def sight_corridor(pair: dict) -> db.Box:
+    """The strip between a pair's two contacts, contact-wide, ending at the victim's
+    own isolation structure when it has one."""
+    reach = ISO_REACH if pair["isolated"] else CONTACT_HALF
+    return db.Box(
+        pair["xa_nm"] + CONTACT_HALF + 1,
+        pair["y_nm"] - CONTACT_HALF,
+        pair["xv_nm"] - reach - 1,
+        pair["y_nm"] + CONTACT_HALF,
+    )
+
+
+def foundry_form(lines: list[str]) -> list[str]:
+    """The PDK primitive call syntax the foundry `gf180mcu.lvs` reader takes: `M`
+    for transistors, `C` (bottom plate first) for MIM capacitors. Marked resistors
+    are already `R` cards and the hierarchy is unchanged.
+
+    The runset has one substrate, which the taps of both returns reach, and takes
+    no tie hint, so this reference states the tie: `vss_q` is written as `vss`,
+    and the `v_pw_iso` port, which has no device, is left out. `verify_sub.py`
+    checks that the three are separate conductors in metal."""
+    out = []
+    top = False
+    for line in lines:
+        f = line.split()
+        if f[:1] == [".subckt"]:
+            top = f[1] == "rf_sub"
+            if top:
+                line = " ".join(p for p in f if p not in ("vss_q", "v_pw_iso"))
+        elif top:
+            f = ["vss" if p == "vss_q" else p for p in f]
+            line = " ".join(f)
+        if f and f[0].startswith("X") and MIM_MODEL in f:
+            top, bottom, _model, w, length = f[1:]
+            out.append(
+                f"C{f[0][1:]} {bottom} {top} cap_mim_2f0fF "
+                f"W={w.removeprefix('c_width=')} L={length.removeprefix('c_length=')}"
+            )
+        elif f and f[0].startswith("X") and " w=" in line:
+            out.append("M" + line[1:])
+        else:
+            out.append(line)
+    return out
+
+
+def build_rf_sub_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str], list[str]]:
+    cell, pins, netlist = build_rf_sub_bay(layout, standalone=True)
+    qualification = pins.pop("qualification")
+    size = pins.pop("size_nm")
+    pen = Pen(layout, cell)
+    for name, (x, y) in pins.items():
+        pen.label(name, x, y, LABEL_LAYER)
+    info = {
+        "cell": "rf_sub",
+        "size_nm": size,
+        "pins_nm": pins,
+        **qualification,
+        # foundry LVS controls: (add|cut, layer, x0, y0, x1, y1)
+        "fault_controls": {
+            # joins the detector-bus and supply rails; cuts the aggressor-gate track
+            "det_to_vdd_short": ("add", 42, 1_270_000, 7_500, 1_270_600, 18_000),
+            "vbias_rail_open": ("cut", 42, 39_000, 13_900, 40_000, 15_100),
+        },
+        # no dummy diffusion or poly between a pair's contacts
+        "feol_fill_keepouts_nm": [
+            [b.left, b.bottom, b.right, b.top]
+            for b in map(sight_corridor, qualification["pairs"])
+        ],
+    }
+    return cell, info, simulation_form(netlist), foundry_form(netlist)
+
+
+# ---------------------------------------------------------------------------
 # 6. Standalone export
 # ---------------------------------------------------------------------------
 BUILDERS = {
@@ -776,6 +858,7 @@ BUILDERS = {
     "rf_r": build_rf_r_cell,
     "rf_r_lvs": lambda layout: build_rf_r_cell(layout, RF_R_KLT_DUTS),
     "rf_tl": build_rf_tl_cell,
+    "rf_sub": build_rf_sub_cell,
 }
 
 
@@ -803,7 +886,15 @@ def export_standalone_cells(out_dir: Path) -> list[str]:
             for px, py in info["pins_nm"].values()
         ]
         fill_keepouts.extend(db.Box(*box) for box in info.get("metal_fill_keepouts_nm", []))
-        info["density"] = add_density_fill(ly, cell, ext, fill_keepouts)
+        info["density"] = add_density_fill(
+            ly,
+            cell,
+            ext,
+            fill_keepouts,
+            feol_extra_keepouts=[
+                db.Box(*box) for box in info.get("feol_fill_keepouts_nm", [])
+            ],
+        )
         info["gds_sha256"] = write_deterministic_gds(ly, cells_dir / f"{name}.gds")
         info["outline_nm"] = [ext.left, ext.bottom, ext.right, ext.top]
         names.append(name)

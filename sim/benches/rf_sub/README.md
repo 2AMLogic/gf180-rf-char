@@ -121,8 +121,11 @@ divider (2 µm wide; `38 µm` and `2 µm` long) on the calibrator drive, an `8 �
 an nfet pass switch, a two-finger `4 µm / 0.28 µm` nfet square-law detector and
 a series select switch. It follows the sub bay in
 `layout/rf_char_mvp/rf_tl_sub.py` apart from the calibrator divider, which that
-bay does not have; the `rf_sub` cell under
-`layout/rf_passives/` is not drawn yet, so there are no post-layout parasitics.
+bay does not have. The
+[`rf_sub` cell](../../../layout/rf_passives/README.md#the-rf-sub-cell) now draws
+the divider. Its parasitics have not been extracted, so the records here are of
+the schematic circuit. The statements in these records, and in `render.py`, that
+the divider is in no layout predate that cell.
 
 `supply` also carries the as-built isolated victim. Its contact sits in an
 `LVPWELL` pocket tied to the victim return inside a deep n-well on decoupled `V_DD`,
@@ -241,4 +244,4 @@ the nominal ratios are 0.989–1.060. The divider draws current from the drive w
 about 0.17 mA at 3.3 V by its nominal 20 kΩ, whatever `cal_en` is, and returns
 it into the victim return. On die that drive is the aggressor's own output, so
 the current is synchronous with the measurement; `supply` includes it. The
-`rf_sub` cell has to carry the divider or replace it with one that draws less.
+`rf_sub` cell carries this divider.

@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
 import generate  # noqa: E402
+from layout.rf_passives.verify_sub import check_sub  # noqa: E402
 from layout.rf_passives.verify_tl import check_lines  # noqa: E402
 from layout.toolchain_pin import PIN_FILE, check_klt_capabilities  # noqa: E402
 
@@ -101,6 +102,11 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
     }
     if caps:
         request["options"]["compare_parameters"] = caps
+    if top == "rf_sub":
+        # The deck has one substrate net, so the p+ taps of the aggressor return
+        # and the quiet victim return extract as one node. `verify_sub.py` checks
+        # that the two are separate in metal and that each terminal is on its own.
+        request["hints"] = {"short_nets": {"nets": [["vss", "vss_q"]]}}
     if top == "rf_tl":
         for cls in ("rm3", "rm4", "tm11k"):
             request["reference"]["device_map"][cls] = {
@@ -384,6 +390,7 @@ def main() -> int:
         "deterministic": True,
         "cob": check_cob_passivation_free(build_dir),
         "drc": check_drc(build_dir, names),
+        "rf_sub_geometry": check_sub(build_dir, manifest),
         "lead_match": check_lead_match(build_dir, manifest),
         "rf_tl_geometry": check_lines(build_dir, manifest["cells"]["rf_tl"]),
         "klt_lvs": {

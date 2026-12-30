@@ -14,7 +14,46 @@ on its own.
 | `rf_r_lvs` | the same cell with only `ppolyf_u` and `ppolyf_u_1k` | branch 2 (no DUT); the same short reference |
 | `rf_tl` | Eight 2 µm-wide folded conductors, 1 and 3 mm on Metal4 and Metal5, with and without shields | One line-omitted Kelvin short, CBCM branch and reference ring between each pair of lengths |
 
-The standalone RF-SUB cell and its qualification are tracked in [#11](https://github.com/2AMLogic/gf180-rf-char/issues/11).
+| `rf_sub` | `RF-SUB`: eight aggressor–victim pairs of 10×10 µm `n+` contacts at 50, 100, 200 and 500 µm (centre to centre), baseline and isolated (`p+` ring + deep n-well), with drive, ÷32 divider, detectors and pair selection | Aggressor-off baseline (`meas_en` low), switched calibrator (`cal_en`), dummy-load control (`ctl_en`) |
+
+RF-SUB's electrical qualification is open in [#11](https://github.com/2AMLogic/gf180-rf-char/issues/11).
+
+## The RF-SUB cell
+
+`rf_sub` is the sub bay of `layout/rf_char_mvp/rf_tl_sub.py` built with
+`standalone=True`; the MVP macro's own bay is unchanged. It adds:
+
+- the 38:2 `ppolyf_u_1k` calibrator divider that the
+  [`rf_sub` bench](../../sim/benches/rf_sub/README.md) simulates;
+- a victim return `vss_q`, separate in metal from the aggressor return `vss`,
+  for the victim taps, detector sources and bodies, divider foot and victim
+  decoupling. The two still meet through the substrate;
+- `ctl_en`: when high, the eight pair aggressor drivers are held off and an
+  identical driver switches the same coupling capacitor and bias resistor into
+  a 6×6 µm MIM instead of a substrate contact, while `s0..s2` still selects the
+  victim. The MIM standing in for the contact junction is an assumed value. The
+  dummy driver sits one gate pair fewer from the oscillator than a pair driver,
+  and its load is placed away from the pairs. `ctl_en` is a plain pin: no
+  `dut_sel` code is assigned to it;
+- 15×15 µm MIM decoupling from `vdd` to `vss_q` at each isolated victim;
+- the `LVPWELL` pocket tie of the isolated victims on its own pin, `v_pw_iso`.
+  The ratified row ties it to decoupled `V_DD`, and
+  [DR-0004](../../spec/decision-records/DR-0004-rf-sub-well-bias.md) (proposed)
+  to the victim return. The pin allows either; it settles neither;
+- `i500` on a third row. In the MVP bay the `i200` and `i500` pairs share a row
+  and overlap, so each has the other's contact between its own two.
+
+`verify_sub.py` reads the GDS back for what DRC and LVS cannot show: spacing and
+contact geometry; no diffusion, poly (drawn or dummy) or well in the
+contact-wide strip between a pair's contacts, up to the isolated victim's own
+ring; `vss`, `vss_q`, `vdd` and `v_pw_iso` as separate metal conductors; and each
+return terminal on its own one. The extraction decks have a single substrate
+net, so `klt lvs` is run with `vss_q` tied to `vss`, and the foundry reference
+states the same tie.
+
+The core is 1300 × 340 µm and the bordered outline 0.484 mm², against 0.48 mm²
+allocated to `rf-sub-near` and `rf-sub-far` together. No parasitics have been
+extracted, and the `sim/benches/rf_sub/` records are of the schematic circuit.
 
 ## How the RF-CAP cell reads
 
@@ -112,11 +151,12 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 `build/verify.json`:
 
 - `drc`: `klt drc --deck gf180mcu`, 0 violations on each standalone cell.
+- `rf_sub_geometry`: the checks of `verify_sub.py`.
 - `rf_tl_geometry` records each folded length, pitch, leg count and grounded flank count.
 - `lead_match`: the matched Metal2/Metal3 lead areas of `rf_cap`.
 - `klt_lvs_parameter_control`: a wrong MIM width in the `rf_cap` netlist is a
   mismatch (capacitor area and perimeter are compared on request only).
-- `klt_lvs`: against the subckt-call netlist; `rf_tl`, `rf_cap`, `rf_r_lvs` and `rf_r`
+- `klt_lvs`: against the subckt-call netlist (`rf_sub` with its substrate tie); `rf_sub`, `rf_tl`, `rf_cap`, `rf_r_lvs` and `rf_r`
   match outright, every device class to the last device. This supersedes the earlier
   recorded verdict, where `rf_r` was a mismatch caused only by `klt`'s `gf180mcu`
   extraction deck not declaring `npolyf_u`, `nplus_u` or `pplus_u`

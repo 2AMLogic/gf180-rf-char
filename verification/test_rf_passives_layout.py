@@ -46,7 +46,7 @@ def verify_report() -> dict:
 
 
 def test_standalone_cells_are_drc_clean(verify_report: dict) -> None:
-    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl"}
+    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub"}
     for cell, result in verify_report["drc"].items():
         assert result["status"] == "clean" and result["violations"] == 0, cell
         assert result["rules_checked"] >= 50, cell
@@ -247,3 +247,75 @@ check_lines(out, cell)
     )
     assert proc.returncode != 0
     assert "shield disconnected from VSS" in proc.stderr, proc.stderr[-2000:]
+
+
+def test_rf_sub_pairs_returns_and_lvs(verify_report: dict) -> None:
+    geometry = verify_report["rf_sub_geometry"]
+    assert geometry["unobstructed_pairs"] == 8
+    assert geometry["spacing_um"] == {
+        f"{kind}{um}": um for kind in "bi" for um in (50, 100, 200, 500)
+    }
+    # per pair: victim tap, calibrator body, two detector and one select terminal,
+    # divider foot; plus one decoupling capacitor per isolated victim
+    assert geometry["return_terminals_on_own_metal"] == {"vss": 9, "vss_q": 52}
+    report = verify_report["klt_lvs"]["rf_sub"]
+    assert report["status"] == "match" and report["error_count"] == 0
+    # 8 pairs x (coupling, calibration) + dummy coupling and load + 2 shared
+    # + 4 victim decoupling; 8 pairs x (2 bias, 2 divider) + the dummy bias
+    assert report["per_class"]["CAP_MIM_2F0_M4M5_NOSHIELD"]["layout"] == 24
+    assert report["per_class"]["PPOLYF_U_1K"]["layout"] == 33
+    native = verify_report["native_lvs"]["rf_sub"]
+    assert native["status"] == "match"
+    assert native["fault_controls"] == {
+        "det_to_vdd_short": "mismatch",
+        "vbias_rail_open": "mismatch",
+    }
+
+
+@pytest.mark.parametrize(
+    "fault,message",
+    [
+        ("diffusion_in_sight", "b200: comp between the contacts"),
+        ("returns_bridged", "pins share a conductor"),
+        ("terminal_on_wrong_return", "is not on vss_q"),
+    ],
+)
+def test_rf_sub_geometry_check_rejects_faults(
+    verify_report: dict, tmp_path: Path, fault: str, message: str
+) -> None:
+    """Faults that `klt lvs` cannot see: it has one substrate net for both returns."""
+    script = """
+import json, sys
+from pathlib import Path
+from klayout import db
+sys.path.insert(0, sys.argv[1])
+from layout.rf_passives.verify_sub import check_sub
+
+build, out, fault = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
+manifest = json.loads((build / "manifest.json").read_text())
+info = manifest["cells"]["rf_sub"]
+ly = db.Layout()
+ly.read(str(build / "cells/rf_sub.gds"))
+top = ly.cell("rf_sub")
+if fault == "diffusion_in_sight":
+    pair = next(p for p in info["pairs"] if p["tag"] == "b200")
+    x, y = pair["xa_nm"] + 100_000, pair["y_nm"]
+    top.shapes(ly.layer(22, 0)).insert(db.Box(x, y, x + 1_000, y + 1_000))
+elif fault == "returns_bridged":
+    top.shapes(ly.layer(46, 0)).insert(db.Box(4_200, 1_000, 4_800, 4_000))
+    for y in (1_000, 4_000):
+        top.shapes(ly.layer(40, 0)).insert(db.Box(4_370, y - 130, 4_630, y + 130))
+else:
+    info["returns_nm"]["vss_q"].append(info["returns_nm"]["vss"][0])
+(out / "cells").mkdir()
+ly.write(str(out / "cells/rf_sub.gds"))
+check_sub(out, manifest)
+"""
+    proc = subprocess.run(
+        [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path), fault],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert proc.returncode != 0
+    assert message in proc.stderr, proc.stderr[-2000:]
