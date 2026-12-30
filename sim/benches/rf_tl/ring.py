@@ -31,9 +31,12 @@ def ring(blocks, lines, ref, caps, stimulus):
         drive, rx = f"v({head}.xro.n0)", f"v({head}.xro.n2)"
         pg, ng = f"v({head}.xcb.pg)", f"v({head}.xcb.ng)"
         save.extend((tap, count, drive, rx, pg, ng))
+        # The divider's first count cycle after its supply switches on is
+        # partial. At slow corners it lasts past 130 ns, so read the ratio later
+        # and run long enough for two count edges at about 200 MHz.
         analyses.extend([
             f"meas tran span_{tag} trig {tap} val=$&mid rise=1 td=130n targ {tap} val=$&mid rise=33 td=130n",
-            f"meas tran div_{tag} trig {count} val=$&mid rise=1 td=130n targ {count} val=$&mid rise=2 td=130n",
+            f"meas tran div_{tag} trig {count} val=$&mid rise=1 td=200n targ {count} val=$&mid rise=2 td=200n",
             f"meas tran pg_{tag} min {pg} from=130n to=390n",
             f"meas tran ng_{tag} max {ng} from=130n to=390n",
         ])
@@ -80,7 +83,7 @@ def ring(blocks, lines, ref, caps, stimulus):
         "claim": "On ideal rails each field-loaded line changes the ring period against its local blank, inhibits CBCM and delivers a divide-by-32 count.",
         "options": ["klu", "method=gear", "reltol=1e-4"],
         "analyses": [
-            "save " + " ".join(save), "tran 15p 390n 0 15p",
+            "save " + " ".join(save), "tran 15p 560n 0 15p",
             "let supply = v(vdd)[length(time)-1]", "let mid = supply/2", *analyses,
         ],
         "measure": measure,
