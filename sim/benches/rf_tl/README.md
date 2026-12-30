@@ -182,6 +182,12 @@ The Kelvin and fixture-mode grids ran on the batch fleet over tt/ff/ss/fs/sf,
 | `kelvin` | [`20261230-065004-a28d8d5`](kelvin/records/20261230-065004-a28d8d5.md) | pass |
 | `modes` | [`20261230-062312-6f02cac`](modes/records/20261230-062312-6f02cac.md) | pass |
 
+The geometry-specific CBCM result covers TT, 27 °C and 3.30 V. The 45-point
+submission at `2c6ab11` requested the batch backend with a 600-second capacity
+wait and a 75-second unit timeout. Staging failed before job acceptance because
+the submit host lacked the AWS profile `batch-runner-submit`. The full CBCM
+grid remains pending.
+
 For the eight Kelvin DUTs, the collected current is 99.9897–99.9927% of the
 forced current. The four short references return 99.9916–99.9942%. Both ranges
 include the load from the 1 GΩ numerical shunts. At TT, 27 °C, 3.30 V the
@@ -258,7 +264,9 @@ Linux build used wxBase 3.2.4 and the following source revisions.
 [Geometry](https://github.com/ediloren/Geometry/tree/de03ffebfd5013b96102bd60f71c8fe8b73870e2) ·
 [LinAlgebra](https://github.com/ediloren/LinAlgebra/tree/627132d70bfd7eadd727f930286938a5a01d9914).
 
-Replay the circuit benches using the committed field record.
+Replay the circuit benches using the committed field record. The retained
+local deck contains absolute include paths from its run. The nominal replay
+below recomposes them from the frozen inputs for the current checkout.
 
 ```sh
 stimulus=sim/benches/rf_tl/cbcm/stimulus/tl_cbcm_stimulus
