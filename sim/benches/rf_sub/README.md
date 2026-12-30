@@ -91,9 +91,9 @@ difference.
 
 `supply` subtracts two ringing waveforms. At `tt`, `27 °C`, `3.3 V` both
 solvers passed the supply checks in ngspice 47 with the pinned PDK. The largest
-absolute difference across the twelve shifts was `14.55 nA` on the shared
-baseline at `500 MHz`. The isolated victim on that rail differed by
-`13.37 nA`. Both differences exceed the assumed `10 nA` readout resolution.
+absolute difference across the twelve shifts was `15.96 nA` on the isolated
+victim, shared return, at `200 MHz`. The baseline on that rail differed by
+`15.27 nA`. The Gear repeat used `reltol=1e-5`; at `1e-6` it did not converge. Both differences exceed the assumed `10 nA` readout resolution.
 Solver sensitivity at other corners remains open.
 The `supply` manifest notes carry this statement into each record. Each record
 also reports `below_res_*`, which is 1 where a shift's magnitude is at or below
@@ -116,20 +116,24 @@ The detector's baseline current is `31.6 µA`.
 The `supply` bench averages the difference between switching and static bus
 currents from 20 to 60 ns. Each cell gives the signed shift in nA with the
 committed 5 ps trapezoidal setting (`reltol=1e-4`) followed by the 2 ps Gear
-repeat (`reltol=1e-6`).
+repeat (`reltol=1e-5`).
 
 | Victim and return | 100 MHz | 200 MHz | 500 MHz |
 |---|---:|---:|---:|
-| Baseline, shared | +17.53 / +19.66 | +44.86 / +44.15 | +283.42 / +297.97 |
-| Baseline, separated | −3.91 / −3.70 | −7.78 / −7.50 | −15.37 / −14.50 |
-| As-built isolated, shared | −8.20 / −6.85 | −7.24 / −8.64 | +112.88 / +126.25 |
-| As-built isolated, separated | −3.10 / −2.89 | −5.96 / −5.54 | −6.18 / −5.45 |
+| Baseline, shared | +55.59 / +55.08 | +81.35 / +66.08 | +318.44 / +304.32 |
+| Baseline, separated | +32.07 / +31.72 | +28.29 / +28.11 | +21.02 / +18.84 |
+| Isolated, shared | +29.73 / +28.70 | +29.61 / +13.65 | +148.91 / +134.48 |
+| Isolated, separated | +32.95 / +32.71 | +30.10 / +30.22 | +30.15 / +28.49 |
 
-At 500 MHz the separated baseline exceeds the assumed 10 nA readout
-resolution in magnitude under both solvers. All twelve loaded outputs passed the swing check
-(1.08–1.12 times the applied supply peak-to-peak, including ringing).
-The committed deck took 40.1 s of local engine time against the 70 s fleet-unit
-budget at this corner.
+All twelve shifts exceed the assumed 10 nA readout resolution under both
+solvers, and are larger than the bus current shift for the smallest injected
+tones above. Each victim's calibrator drive is its own aggressor's output, as
+on die, so the shifts include the divider's current. With the drive held static
+low instead, every trapezoidal shift was 35–38 nA lower. All twelve loaded
+outputs passed the swing check (1.07–1.12 times the applied supply
+peak-to-peak, including ringing). Local engine time on a loaded shared host was
+above the 70 s fleet-unit budget, for this deck and the previous one; whether it
+fits a fleet unit is unconfirmed.
 
 ## Calibration qualification
 
@@ -143,10 +147,12 @@ A point that fails a ratio check fails the record, and the record then supports
 no detector gain claim.
 
 The calibrator drive is divided before the `cal_en` switch so that its level at
-the gate (47–68 mV at the nominal corner) lies inside the transfer sweep. Without
+the gate is 47–68 mV at the nominal corner. At 200 and 500 MHz that is inside
+the transfer sweep; at 100 MHz it is above the largest tone (50 mV). Without
 the divider it was 0.67–0.96 V and the six checked ratios were 0.488–0.575. The
 nominal ratios are now 0.988–1.065 and the point passes; the other corners are
 open. The divider draws current from the drive whenever the drive is high,
-about 0.17 mA at 3.3 V by its nominal 20 kΩ, whatever `cal_en` is. The `supply`
-bench holds that drive static, so its shifts exclude this current. The `rf_sub`
-cell has to carry the divider.
+about 0.17 mA at 3.3 V by its nominal 20 kΩ, whatever `cal_en` is, and returns
+it into the victim return. On die that drive is the aggressor's own output, so
+the current is synchronous with the measurement; `supply` includes it. The
+`rf_sub` cell has to carry the divider or replace it with one that draws less.

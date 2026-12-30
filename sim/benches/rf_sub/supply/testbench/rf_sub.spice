@@ -98,7 +98,7 @@ Dag_s100_shr_on vss_s100_shr_on ag_s100_shr_on diode_nd2ps_03v3 area=100p pj=40u
 Vbus_s100_shr_on src_s100_shr_on 0 {v_bus}
 Rbus_s100_shr_on src_s100_shr_on bus_s100_shr_on {r_bus}
 Xcflt_s100_shr_on bus_s100_shr_on vss_s100_shr_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_shr_on vc_s100_shr_on bus_s100_shr_on low caloff psel vbias vss_s100_shr_on victim
+Xs100_shr_on vc_s100_shr_on bus_s100_shr_on adrv_s100_shr_on caloff psel vbias vss_s100_shr_on victim
 Lcom_s100_shr_off com_s100_shr_off lc_s100_shr_off {l_com}
 Rcom_s100_shr_off lc_s100_shr_off 0 {r_com}
 Lvss_s100_shr_off vss_s100_shr_off lv_s100_shr_off {l_rail}
@@ -120,7 +120,7 @@ Dag_s100_shr_off vss_s100_shr_off ag_s100_shr_off diode_nd2ps_03v3 area=100p pj=
 Vbus_s100_shr_off src_s100_shr_off 0 {v_bus}
 Rbus_s100_shr_off src_s100_shr_off bus_s100_shr_off {r_bus}
 Xcflt_s100_shr_off bus_s100_shr_off vss_s100_shr_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_shr_off vc_s100_shr_off bus_s100_shr_off low caloff psel vbias vss_s100_shr_off victim
+Xs100_shr_off vc_s100_shr_off bus_s100_shr_off adrv_s100_shr_off caloff psel vbias vss_s100_shr_off victim
 Lcom_s100_shr_iso_on com_s100_shr_iso_on lc_s100_shr_iso_on {l_com}
 Rcom_s100_shr_iso_on lc_s100_shr_iso_on 0 {r_com}
 Lvss_s100_shr_iso_on vss_s100_shr_iso_on lv_s100_shr_iso_on {l_rail}
@@ -142,7 +142,7 @@ Dag_s100_shr_iso_on vss_s100_shr_iso_on ag_s100_shr_iso_on diode_nd2ps_03v3 area
 Vbus_s100_shr_iso_on src_s100_shr_iso_on 0 {v_bus}
 Rbus_s100_shr_iso_on src_s100_shr_iso_on bus_s100_shr_iso_on {r_bus}
 Xcflt_s100_shr_iso_on bus_s100_shr_iso_on vss_s100_shr_iso_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_shr_iso_on vc_s100_shr_iso_on bus_s100_shr_iso_on low caloff psel vbias vdd_s100_shr_iso_on vss_s100_shr_iso_on victim_iso
+Xs100_shr_iso_on vc_s100_shr_iso_on bus_s100_shr_iso_on adrv_s100_shr_iso_on caloff psel vbias vdd_s100_shr_iso_on vss_s100_shr_iso_on victim_iso
 Lcom_s100_shr_iso_off com_s100_shr_iso_off lc_s100_shr_iso_off {l_com}
 Rcom_s100_shr_iso_off lc_s100_shr_iso_off 0 {r_com}
 Lvss_s100_shr_iso_off vss_s100_shr_iso_off lv_s100_shr_iso_off {l_rail}
@@ -164,7 +164,7 @@ Dag_s100_shr_iso_off vss_s100_shr_iso_off ag_s100_shr_iso_off diode_nd2ps_03v3 a
 Vbus_s100_shr_iso_off src_s100_shr_iso_off 0 {v_bus}
 Rbus_s100_shr_iso_off src_s100_shr_iso_off bus_s100_shr_iso_off {r_bus}
 Xcflt_s100_shr_iso_off bus_s100_shr_iso_off vss_s100_shr_iso_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_shr_iso_off vc_s100_shr_iso_off bus_s100_shr_iso_off low caloff psel vbias vdd_s100_shr_iso_off vss_s100_shr_iso_off victim_iso
+Xs100_shr_iso_off vc_s100_shr_iso_off bus_s100_shr_iso_off adrv_s100_shr_iso_off caloff psel vbias vdd_s100_shr_iso_off vss_s100_shr_iso_off victim_iso
 Lcom_s100_sep_on com_s100_sep_on lc_s100_sep_on {l_com}
 Rcom_s100_sep_on lc_s100_sep_on 0 {r_com}
 Lvss_s100_sep_on vss_s100_sep_on lv_s100_sep_on {l_rail}
@@ -188,7 +188,7 @@ Rgnd_s100_sep_on lg_s100_sep_on com_s100_sep_on {r_rail}
 Vbus_s100_sep_on src_s100_sep_on 0 {v_bus}
 Rbus_s100_sep_on src_s100_sep_on bus_s100_sep_on {r_bus}
 Xcflt_s100_sep_on bus_s100_sep_on gnd_s100_sep_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_sep_on vc_s100_sep_on bus_s100_sep_on low caloff psel vbias gnd_s100_sep_on victim
+Xs100_sep_on vc_s100_sep_on bus_s100_sep_on adrv_s100_sep_on caloff psel vbias gnd_s100_sep_on victim
 Lcom_s100_sep_off com_s100_sep_off lc_s100_sep_off {l_com}
 Rcom_s100_sep_off lc_s100_sep_off 0 {r_com}
 Lvss_s100_sep_off vss_s100_sep_off lv_s100_sep_off {l_rail}
@@ -212,7 +212,7 @@ Rgnd_s100_sep_off lg_s100_sep_off com_s100_sep_off {r_rail}
 Vbus_s100_sep_off src_s100_sep_off 0 {v_bus}
 Rbus_s100_sep_off src_s100_sep_off bus_s100_sep_off {r_bus}
 Xcflt_s100_sep_off bus_s100_sep_off gnd_s100_sep_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_sep_off vc_s100_sep_off bus_s100_sep_off low caloff psel vbias gnd_s100_sep_off victim
+Xs100_sep_off vc_s100_sep_off bus_s100_sep_off adrv_s100_sep_off caloff psel vbias gnd_s100_sep_off victim
 Lcom_s100_sep_iso_on com_s100_sep_iso_on lc_s100_sep_iso_on {l_com}
 Rcom_s100_sep_iso_on lc_s100_sep_iso_on 0 {r_com}
 Lvss_s100_sep_iso_on vss_s100_sep_iso_on lv_s100_sep_iso_on {l_rail}
@@ -239,7 +239,7 @@ Xcvw_s100_sep_iso_on vw_s100_sep_iso_on gnd_s100_sep_iso_on cap_mim_2f0_m4m5_nos
 Vbus_s100_sep_iso_on src_s100_sep_iso_on 0 {v_bus}
 Rbus_s100_sep_iso_on src_s100_sep_iso_on bus_s100_sep_iso_on {r_bus}
 Xcflt_s100_sep_iso_on bus_s100_sep_iso_on gnd_s100_sep_iso_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_sep_iso_on vc_s100_sep_iso_on bus_s100_sep_iso_on low caloff psel vbias vw_s100_sep_iso_on gnd_s100_sep_iso_on victim_iso
+Xs100_sep_iso_on vc_s100_sep_iso_on bus_s100_sep_iso_on adrv_s100_sep_iso_on caloff psel vbias vw_s100_sep_iso_on gnd_s100_sep_iso_on victim_iso
 Lcom_s100_sep_iso_off com_s100_sep_iso_off lc_s100_sep_iso_off {l_com}
 Rcom_s100_sep_iso_off lc_s100_sep_iso_off 0 {r_com}
 Lvss_s100_sep_iso_off vss_s100_sep_iso_off lv_s100_sep_iso_off {l_rail}
@@ -266,7 +266,7 @@ Xcvw_s100_sep_iso_off vw_s100_sep_iso_off gnd_s100_sep_iso_off cap_mim_2f0_m4m5_
 Vbus_s100_sep_iso_off src_s100_sep_iso_off 0 {v_bus}
 Rbus_s100_sep_iso_off src_s100_sep_iso_off bus_s100_sep_iso_off {r_bus}
 Xcflt_s100_sep_iso_off bus_s100_sep_iso_off gnd_s100_sep_iso_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs100_sep_iso_off vc_s100_sep_iso_off bus_s100_sep_iso_off low caloff psel vbias vw_s100_sep_iso_off gnd_s100_sep_iso_off victim_iso
+Xs100_sep_iso_off vc_s100_sep_iso_off bus_s100_sep_iso_off adrv_s100_sep_iso_off caloff psel vbias vw_s100_sep_iso_off gnd_s100_sep_iso_off victim_iso
 * 200 MHz: supply/return coupling only (no substrate path). shr: the
 * detector return is the aggressor's rail; sep: its own return, common bond.
 * iso: as-built victim; its deep n-well uses the aggressor's vdd (shr) or its own feed (sep)
@@ -291,7 +291,7 @@ Dag_s200_shr_on vss_s200_shr_on ag_s200_shr_on diode_nd2ps_03v3 area=100p pj=40u
 Vbus_s200_shr_on src_s200_shr_on 0 {v_bus}
 Rbus_s200_shr_on src_s200_shr_on bus_s200_shr_on {r_bus}
 Xcflt_s200_shr_on bus_s200_shr_on vss_s200_shr_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_shr_on vc_s200_shr_on bus_s200_shr_on low caloff psel vbias vss_s200_shr_on victim
+Xs200_shr_on vc_s200_shr_on bus_s200_shr_on adrv_s200_shr_on caloff psel vbias vss_s200_shr_on victim
 Lcom_s200_shr_off com_s200_shr_off lc_s200_shr_off {l_com}
 Rcom_s200_shr_off lc_s200_shr_off 0 {r_com}
 Lvss_s200_shr_off vss_s200_shr_off lv_s200_shr_off {l_rail}
@@ -313,7 +313,7 @@ Dag_s200_shr_off vss_s200_shr_off ag_s200_shr_off diode_nd2ps_03v3 area=100p pj=
 Vbus_s200_shr_off src_s200_shr_off 0 {v_bus}
 Rbus_s200_shr_off src_s200_shr_off bus_s200_shr_off {r_bus}
 Xcflt_s200_shr_off bus_s200_shr_off vss_s200_shr_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_shr_off vc_s200_shr_off bus_s200_shr_off low caloff psel vbias vss_s200_shr_off victim
+Xs200_shr_off vc_s200_shr_off bus_s200_shr_off adrv_s200_shr_off caloff psel vbias vss_s200_shr_off victim
 Lcom_s200_shr_iso_on com_s200_shr_iso_on lc_s200_shr_iso_on {l_com}
 Rcom_s200_shr_iso_on lc_s200_shr_iso_on 0 {r_com}
 Lvss_s200_shr_iso_on vss_s200_shr_iso_on lv_s200_shr_iso_on {l_rail}
@@ -335,7 +335,7 @@ Dag_s200_shr_iso_on vss_s200_shr_iso_on ag_s200_shr_iso_on diode_nd2ps_03v3 area
 Vbus_s200_shr_iso_on src_s200_shr_iso_on 0 {v_bus}
 Rbus_s200_shr_iso_on src_s200_shr_iso_on bus_s200_shr_iso_on {r_bus}
 Xcflt_s200_shr_iso_on bus_s200_shr_iso_on vss_s200_shr_iso_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_shr_iso_on vc_s200_shr_iso_on bus_s200_shr_iso_on low caloff psel vbias vdd_s200_shr_iso_on vss_s200_shr_iso_on victim_iso
+Xs200_shr_iso_on vc_s200_shr_iso_on bus_s200_shr_iso_on adrv_s200_shr_iso_on caloff psel vbias vdd_s200_shr_iso_on vss_s200_shr_iso_on victim_iso
 Lcom_s200_shr_iso_off com_s200_shr_iso_off lc_s200_shr_iso_off {l_com}
 Rcom_s200_shr_iso_off lc_s200_shr_iso_off 0 {r_com}
 Lvss_s200_shr_iso_off vss_s200_shr_iso_off lv_s200_shr_iso_off {l_rail}
@@ -357,7 +357,7 @@ Dag_s200_shr_iso_off vss_s200_shr_iso_off ag_s200_shr_iso_off diode_nd2ps_03v3 a
 Vbus_s200_shr_iso_off src_s200_shr_iso_off 0 {v_bus}
 Rbus_s200_shr_iso_off src_s200_shr_iso_off bus_s200_shr_iso_off {r_bus}
 Xcflt_s200_shr_iso_off bus_s200_shr_iso_off vss_s200_shr_iso_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_shr_iso_off vc_s200_shr_iso_off bus_s200_shr_iso_off low caloff psel vbias vdd_s200_shr_iso_off vss_s200_shr_iso_off victim_iso
+Xs200_shr_iso_off vc_s200_shr_iso_off bus_s200_shr_iso_off adrv_s200_shr_iso_off caloff psel vbias vdd_s200_shr_iso_off vss_s200_shr_iso_off victim_iso
 Lcom_s200_sep_on com_s200_sep_on lc_s200_sep_on {l_com}
 Rcom_s200_sep_on lc_s200_sep_on 0 {r_com}
 Lvss_s200_sep_on vss_s200_sep_on lv_s200_sep_on {l_rail}
@@ -381,7 +381,7 @@ Rgnd_s200_sep_on lg_s200_sep_on com_s200_sep_on {r_rail}
 Vbus_s200_sep_on src_s200_sep_on 0 {v_bus}
 Rbus_s200_sep_on src_s200_sep_on bus_s200_sep_on {r_bus}
 Xcflt_s200_sep_on bus_s200_sep_on gnd_s200_sep_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_sep_on vc_s200_sep_on bus_s200_sep_on low caloff psel vbias gnd_s200_sep_on victim
+Xs200_sep_on vc_s200_sep_on bus_s200_sep_on adrv_s200_sep_on caloff psel vbias gnd_s200_sep_on victim
 Lcom_s200_sep_off com_s200_sep_off lc_s200_sep_off {l_com}
 Rcom_s200_sep_off lc_s200_sep_off 0 {r_com}
 Lvss_s200_sep_off vss_s200_sep_off lv_s200_sep_off {l_rail}
@@ -405,7 +405,7 @@ Rgnd_s200_sep_off lg_s200_sep_off com_s200_sep_off {r_rail}
 Vbus_s200_sep_off src_s200_sep_off 0 {v_bus}
 Rbus_s200_sep_off src_s200_sep_off bus_s200_sep_off {r_bus}
 Xcflt_s200_sep_off bus_s200_sep_off gnd_s200_sep_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_sep_off vc_s200_sep_off bus_s200_sep_off low caloff psel vbias gnd_s200_sep_off victim
+Xs200_sep_off vc_s200_sep_off bus_s200_sep_off adrv_s200_sep_off caloff psel vbias gnd_s200_sep_off victim
 Lcom_s200_sep_iso_on com_s200_sep_iso_on lc_s200_sep_iso_on {l_com}
 Rcom_s200_sep_iso_on lc_s200_sep_iso_on 0 {r_com}
 Lvss_s200_sep_iso_on vss_s200_sep_iso_on lv_s200_sep_iso_on {l_rail}
@@ -432,7 +432,7 @@ Xcvw_s200_sep_iso_on vw_s200_sep_iso_on gnd_s200_sep_iso_on cap_mim_2f0_m4m5_nos
 Vbus_s200_sep_iso_on src_s200_sep_iso_on 0 {v_bus}
 Rbus_s200_sep_iso_on src_s200_sep_iso_on bus_s200_sep_iso_on {r_bus}
 Xcflt_s200_sep_iso_on bus_s200_sep_iso_on gnd_s200_sep_iso_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_sep_iso_on vc_s200_sep_iso_on bus_s200_sep_iso_on low caloff psel vbias vw_s200_sep_iso_on gnd_s200_sep_iso_on victim_iso
+Xs200_sep_iso_on vc_s200_sep_iso_on bus_s200_sep_iso_on adrv_s200_sep_iso_on caloff psel vbias vw_s200_sep_iso_on gnd_s200_sep_iso_on victim_iso
 Lcom_s200_sep_iso_off com_s200_sep_iso_off lc_s200_sep_iso_off {l_com}
 Rcom_s200_sep_iso_off lc_s200_sep_iso_off 0 {r_com}
 Lvss_s200_sep_iso_off vss_s200_sep_iso_off lv_s200_sep_iso_off {l_rail}
@@ -459,7 +459,7 @@ Xcvw_s200_sep_iso_off vw_s200_sep_iso_off gnd_s200_sep_iso_off cap_mim_2f0_m4m5_
 Vbus_s200_sep_iso_off src_s200_sep_iso_off 0 {v_bus}
 Rbus_s200_sep_iso_off src_s200_sep_iso_off bus_s200_sep_iso_off {r_bus}
 Xcflt_s200_sep_iso_off bus_s200_sep_iso_off gnd_s200_sep_iso_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs200_sep_iso_off vc_s200_sep_iso_off bus_s200_sep_iso_off low caloff psel vbias vw_s200_sep_iso_off gnd_s200_sep_iso_off victim_iso
+Xs200_sep_iso_off vc_s200_sep_iso_off bus_s200_sep_iso_off adrv_s200_sep_iso_off caloff psel vbias vw_s200_sep_iso_off gnd_s200_sep_iso_off victim_iso
 * 500 MHz: supply/return coupling only (no substrate path). shr: the
 * detector return is the aggressor's rail; sep: its own return, common bond.
 * iso: as-built victim; its deep n-well uses the aggressor's vdd (shr) or its own feed (sep)
@@ -484,7 +484,7 @@ Dag_s500_shr_on vss_s500_shr_on ag_s500_shr_on diode_nd2ps_03v3 area=100p pj=40u
 Vbus_s500_shr_on src_s500_shr_on 0 {v_bus}
 Rbus_s500_shr_on src_s500_shr_on bus_s500_shr_on {r_bus}
 Xcflt_s500_shr_on bus_s500_shr_on vss_s500_shr_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_shr_on vc_s500_shr_on bus_s500_shr_on low caloff psel vbias vss_s500_shr_on victim
+Xs500_shr_on vc_s500_shr_on bus_s500_shr_on adrv_s500_shr_on caloff psel vbias vss_s500_shr_on victim
 Lcom_s500_shr_off com_s500_shr_off lc_s500_shr_off {l_com}
 Rcom_s500_shr_off lc_s500_shr_off 0 {r_com}
 Lvss_s500_shr_off vss_s500_shr_off lv_s500_shr_off {l_rail}
@@ -506,7 +506,7 @@ Dag_s500_shr_off vss_s500_shr_off ag_s500_shr_off diode_nd2ps_03v3 area=100p pj=
 Vbus_s500_shr_off src_s500_shr_off 0 {v_bus}
 Rbus_s500_shr_off src_s500_shr_off bus_s500_shr_off {r_bus}
 Xcflt_s500_shr_off bus_s500_shr_off vss_s500_shr_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_shr_off vc_s500_shr_off bus_s500_shr_off low caloff psel vbias vss_s500_shr_off victim
+Xs500_shr_off vc_s500_shr_off bus_s500_shr_off adrv_s500_shr_off caloff psel vbias vss_s500_shr_off victim
 Lcom_s500_shr_iso_on com_s500_shr_iso_on lc_s500_shr_iso_on {l_com}
 Rcom_s500_shr_iso_on lc_s500_shr_iso_on 0 {r_com}
 Lvss_s500_shr_iso_on vss_s500_shr_iso_on lv_s500_shr_iso_on {l_rail}
@@ -528,7 +528,7 @@ Dag_s500_shr_iso_on vss_s500_shr_iso_on ag_s500_shr_iso_on diode_nd2ps_03v3 area
 Vbus_s500_shr_iso_on src_s500_shr_iso_on 0 {v_bus}
 Rbus_s500_shr_iso_on src_s500_shr_iso_on bus_s500_shr_iso_on {r_bus}
 Xcflt_s500_shr_iso_on bus_s500_shr_iso_on vss_s500_shr_iso_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_shr_iso_on vc_s500_shr_iso_on bus_s500_shr_iso_on low caloff psel vbias vdd_s500_shr_iso_on vss_s500_shr_iso_on victim_iso
+Xs500_shr_iso_on vc_s500_shr_iso_on bus_s500_shr_iso_on adrv_s500_shr_iso_on caloff psel vbias vdd_s500_shr_iso_on vss_s500_shr_iso_on victim_iso
 Lcom_s500_shr_iso_off com_s500_shr_iso_off lc_s500_shr_iso_off {l_com}
 Rcom_s500_shr_iso_off lc_s500_shr_iso_off 0 {r_com}
 Lvss_s500_shr_iso_off vss_s500_shr_iso_off lv_s500_shr_iso_off {l_rail}
@@ -550,7 +550,7 @@ Dag_s500_shr_iso_off vss_s500_shr_iso_off ag_s500_shr_iso_off diode_nd2ps_03v3 a
 Vbus_s500_shr_iso_off src_s500_shr_iso_off 0 {v_bus}
 Rbus_s500_shr_iso_off src_s500_shr_iso_off bus_s500_shr_iso_off {r_bus}
 Xcflt_s500_shr_iso_off bus_s500_shr_iso_off vss_s500_shr_iso_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_shr_iso_off vc_s500_shr_iso_off bus_s500_shr_iso_off low caloff psel vbias vdd_s500_shr_iso_off vss_s500_shr_iso_off victim_iso
+Xs500_shr_iso_off vc_s500_shr_iso_off bus_s500_shr_iso_off adrv_s500_shr_iso_off caloff psel vbias vdd_s500_shr_iso_off vss_s500_shr_iso_off victim_iso
 Lcom_s500_sep_on com_s500_sep_on lc_s500_sep_on {l_com}
 Rcom_s500_sep_on lc_s500_sep_on 0 {r_com}
 Lvss_s500_sep_on vss_s500_sep_on lv_s500_sep_on {l_rail}
@@ -574,7 +574,7 @@ Rgnd_s500_sep_on lg_s500_sep_on com_s500_sep_on {r_rail}
 Vbus_s500_sep_on src_s500_sep_on 0 {v_bus}
 Rbus_s500_sep_on src_s500_sep_on bus_s500_sep_on {r_bus}
 Xcflt_s500_sep_on bus_s500_sep_on gnd_s500_sep_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_sep_on vc_s500_sep_on bus_s500_sep_on low caloff psel vbias gnd_s500_sep_on victim
+Xs500_sep_on vc_s500_sep_on bus_s500_sep_on adrv_s500_sep_on caloff psel vbias gnd_s500_sep_on victim
 Lcom_s500_sep_off com_s500_sep_off lc_s500_sep_off {l_com}
 Rcom_s500_sep_off lc_s500_sep_off 0 {r_com}
 Lvss_s500_sep_off vss_s500_sep_off lv_s500_sep_off {l_rail}
@@ -598,7 +598,7 @@ Rgnd_s500_sep_off lg_s500_sep_off com_s500_sep_off {r_rail}
 Vbus_s500_sep_off src_s500_sep_off 0 {v_bus}
 Rbus_s500_sep_off src_s500_sep_off bus_s500_sep_off {r_bus}
 Xcflt_s500_sep_off bus_s500_sep_off gnd_s500_sep_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_sep_off vc_s500_sep_off bus_s500_sep_off low caloff psel vbias gnd_s500_sep_off victim
+Xs500_sep_off vc_s500_sep_off bus_s500_sep_off adrv_s500_sep_off caloff psel vbias gnd_s500_sep_off victim
 Lcom_s500_sep_iso_on com_s500_sep_iso_on lc_s500_sep_iso_on {l_com}
 Rcom_s500_sep_iso_on lc_s500_sep_iso_on 0 {r_com}
 Lvss_s500_sep_iso_on vss_s500_sep_iso_on lv_s500_sep_iso_on {l_rail}
@@ -625,7 +625,7 @@ Xcvw_s500_sep_iso_on vw_s500_sep_iso_on gnd_s500_sep_iso_on cap_mim_2f0_m4m5_nos
 Vbus_s500_sep_iso_on src_s500_sep_iso_on 0 {v_bus}
 Rbus_s500_sep_iso_on src_s500_sep_iso_on bus_s500_sep_iso_on {r_bus}
 Xcflt_s500_sep_iso_on bus_s500_sep_iso_on gnd_s500_sep_iso_on cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_sep_iso_on vc_s500_sep_iso_on bus_s500_sep_iso_on low caloff psel vbias vw_s500_sep_iso_on gnd_s500_sep_iso_on victim_iso
+Xs500_sep_iso_on vc_s500_sep_iso_on bus_s500_sep_iso_on adrv_s500_sep_iso_on caloff psel vbias vw_s500_sep_iso_on gnd_s500_sep_iso_on victim_iso
 Lcom_s500_sep_iso_off com_s500_sep_iso_off lc_s500_sep_iso_off {l_com}
 Rcom_s500_sep_iso_off lc_s500_sep_iso_off 0 {r_com}
 Lvss_s500_sep_iso_off vss_s500_sep_iso_off lv_s500_sep_iso_off {l_rail}
@@ -652,4 +652,4 @@ Xcvw_s500_sep_iso_off vw_s500_sep_iso_off gnd_s500_sep_iso_off cap_mim_2f0_m4m5_
 Vbus_s500_sep_iso_off src_s500_sep_iso_off 0 {v_bus}
 Rbus_s500_sep_iso_off src_s500_sep_iso_off bus_s500_sep_iso_off {r_bus}
 Xcflt_s500_sep_iso_off bus_s500_sep_iso_off gnd_s500_sep_iso_off cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u
-Xs500_sep_iso_off vc_s500_sep_iso_off bus_s500_sep_iso_off low caloff psel vbias vw_s500_sep_iso_off gnd_s500_sep_iso_off victim_iso
+Xs500_sep_iso_off vc_s500_sep_iso_off bus_s500_sep_iso_off adrv_s500_sep_iso_off caloff psel vbias vw_s500_sep_iso_off gnd_s500_sep_iso_off victim_iso
