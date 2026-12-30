@@ -1,19 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 """The tester exercises the same eight branches and well pins that LVS checked."""
 
+import gzip
 import json
 import shutil
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
-from benches.rf_sub import bench, bias, held_gain
-from layout.netlist import simulation_form, subckt_blocks
+from benches.rf_sub import bench, bias, held_gain  # noqa: E402
+from harness import runner  # noqa: E402
+
+from layout.netlist import subckt_blocks  # noqa: E402
 
 TAGS = ("b50", "b100", "b200", "b500", "i50", "i100", "i200", "i500")
+BIAS_ID = "20261230-182246-f18d0a6"
+GAIN_ID = "20261230-182241-f18d0a6"
+POINT = "tt_27c_3.30v"
 
 
 @pytest.mark.parametrize(
@@ -26,7 +33,7 @@ def test_bank_benches_follow_the_verified_cell(name, render):
     deck = files[f"{name}.spice"]
     blocks = subckt_blocks(deck)
     layout = subckt_blocks((bias.BUILD / "rf_sub.spice").read_text())
-    expected = simulation_form(layout["rf_sub"][1:-1])
+    expected = layout["rf_sub"][1:-1]
     if name == "held_gain":
         # Only the two branches on the forced raw-clock node can be omitted.
         expected = [
@@ -73,6 +80,30 @@ def test_isolation_fixture_models_both_wells_and_the_contact():
     assert "Rdnw dnw_tie dnw 10 m=1" in cell
 
 
+def test_junction_model_areas_and_perimeters_follow_the_drawn_victims():
+    from klayout import db
+
+    from layout.rf_passives.generate import build_rf_sub_cell
+
+    layout = db.Layout()
+    layout.dbu = 0.001
+    cell, info, _, _ = build_rf_sub_cell(layout)
+    netlist = (bench.HERE / "junctions/sub_isolated_contact.spice").read_text()
+    for diode, layer in [("Dvc", (22, 0)), ("Dpw", (204, 0)), ("Ddnw", (12, 0))]:
+        (card,) = (
+            line for line in netlist.splitlines() if line.startswith(diode + " ")
+        )
+        shapes = db.Region(cell.begin_shapes_rec(layout.layer(*layer)))
+        for pair in info["pairs"]:
+            if pair["isolated"]:
+                x, y = pair["xv_nm"], pair["y_nm"]
+                contact = db.Region(db.Box(x - 1, y - 1, x + 1, y + 1))
+                well = shapes.interacting(contact)
+                area = well.area() * layout.dbu**2
+                perimeter = well.perimeter() * layout.dbu
+                assert f"area={area:g}p pj={perimeter:g}u" in card
+
+
 def test_held_bias_gates_each_source_and_each_frequency():
     manifest = json.loads(held_gain.experiment()["tb.json"])
     checks = manifest["checks"]
@@ -110,3 +141,82 @@ def test_gain_fleet_slice_uses_only_the_three_declared_supplies(tmp_path, monkey
     assert bench.main(["submit", "held_gain", "--slice", "fs:-40"]) == 0
     assert seen["points"] == [("fs", -40, v) for v in (2.97, 3.30, 3.63)]
     assert bench.main(["submit", "held_gain", "--slice", "fs:31"]) == 2
+
+
+def archived_point(directory, *, compressed=False):
+    deck = (directory / f"{POINT}.spice").read_bytes()
+    report = json.loads(
+        gzip.decompress((directory / "klt-sim.report.json.gz").read_bytes())
+    )
+    (entry,) = report["units"]
+    assert report["backend"] == "local" and entry["status"] == "pass"
+    assert entry["id"] == POINT and entry["engine_version"] == "47"
+    assert entry["deck_sha256"] == sha256(deck).hexdigest()
+    if compressed:
+        log = gzip.decompress((directory / f"{POINT}.log.gz").read_bytes()).decode()
+    else:
+        log = (directory / f"{POINT}.log").read_text()
+    return deck.decode(), runner.parse_measurements(log)
+
+
+@pytest.mark.parametrize(
+    ("name", "record_id"), [("bias", BIAS_ID), ("held_gain", GAIN_ID)]
+)
+def test_nominal_record_reproduces_its_electrical_verdict(name, record_id):
+    root = bench.HERE / name
+    archive = root / "corners" / record_id
+    _, values = archived_point(archive)
+    record = (root / "records" / f"{record_id}.md").read_text()
+    for file in ("tb.json", f"{name}.spice"):
+        assert sha256((archive / "frozen" / file).read_bytes()).hexdigest() in record
+    manifest = json.loads((archive / "frozen/tb.json").read_text())
+    assert values.keys() >= manifest["measure"].keys()
+    failed = {
+        key
+        for key, limits in manifest["checks"].items()
+        if not limits.get("min", -float("inf"))
+        <= values[key]
+        <= limits.get("max", float("inf"))
+    }
+    if name == "bias":
+        assert failed == {f"reachable_{tag}" for tag in TAGS if tag.startswith("i")}
+        assert "**Status**: fail" in record
+    else:
+        assert not failed and "**Status**: pass" in record
+
+
+def test_isolated_bracket_control_changes_only_the_pocket_connection():
+    controls = bench.HERE / "bias" / "controls" / BIAS_ID
+    vdd, high = archived_point(controls / "pocket-vdd", compressed=True)
+    gnd, low = archived_point(controls / "pocket-return", compressed=True)
+    assert vdd.replace("Xbank 0 0 vdd 0 0 s0", "Xbank 0 0 0 0 0 s0") == gnd != vdd
+    assert "dc Vcode 215 216 1 Vaddress 4 4 1" in vdd
+    assert low["bus_a_215"] < bias.TARGET_A < low["bus_a_216"]
+    for code in (215, 216):
+        assert high[f"bus_a_{code}"] > 1.68e-3
+        assert high[f"sink_a_{code}"] > 1.63e-3
+        assert abs(low[f"sink_a_{code}"]) < 1e-9
+
+
+def test_solver_replay_preserves_gain_and_current_resolution_verdicts():
+    root = bench.HERE / "held_gain"
+    main, nominal = archived_point(root / "corners" / GAIN_ID)
+    fine, replay = archived_point(root / "solver-check" / GAIN_ID, compressed=True)
+    # Supply, PDK, bank, bias trim circuitry and loads precede the first tone.
+    expected = main.split("Vtone_100_tone1 ", 1)[0].replace(
+        "reltol=1e-5", "reltol=2e-6"
+    )
+    assert fine.split("Vtone_100_tone1 ", 1)[0] == expected
+    assert "tran 5p 1140n 0 5p" in fine and "from=100n to=120n" in fine
+    assert replay.keys() == nominal.keys()
+    for arm in held_gain.ARMS:
+        for freq in (100, 200, 500):
+            for tone in (3, 4):
+                ratio = replay[f"ratio_{arm}_{freq}_{tone}"]
+                cal = replay[f"gain_{arm}_{freq}_calon"]
+                transfer = replay[f"gain_{arm}_{freq}_tone{tone}"]
+                assert ratio == pytest.approx(cal / transfer, rel=1e-9)
+                assert 0.9 <= ratio <= 1.1
+    for key in nominal:
+        if key.startswith("di_a_"):
+            assert (abs(replay[key]) <= 1e-8) == (abs(nominal[key]) <= 1e-8)

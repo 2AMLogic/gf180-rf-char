@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
-from layout.netlist import simulation_form, subckt_blocks
+from layout.netlist import subckt_blocks  # noqa: E402
 
 BUILD = ROOT / "layout/rf_passives/build"
 MAX_CODE = 1023  # Assumed external 10-bit source spanning [0, VDD].
@@ -46,7 +46,7 @@ def bank_circuit(pairs, *, fixed_clock=False):
         top[0] += " aggr_raw vc_b50"
     contact = HERE / "junctions/sub_isolated_contact.spice"
     return contact.read_text().splitlines() + [
-        line for block in blocks.values() for line in simulation_form(block)
+        line for block in blocks.values() for line in block
     ]
 
 

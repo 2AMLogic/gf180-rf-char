@@ -170,8 +170,10 @@ def experiment():
                     [
                         f"meas tran contact_{tag} min v(x{arm}.ag_b50) {window}",
                         f"meas tran swing_{tag} pp v(x{arm}.adrv_0) {window}",
-                        f"meas tran period_{tag} trig v(x{arm}.adrv_0) val=$&mid rise=1 td={lo}n "
-                        f"targ v(x{arm}.adrv_0) val=$&mid rise=2 td={lo}n",
+                        (
+                            f"meas tran period_{tag} trig v(x{arm}.adrv_0) val=$&mid rise=1 td={lo}n "
+                            f"targ v(x{arm}.adrv_0) val=$&mid rise=2 td={lo}n"
+                        ),
                     ]
                 )
                 measure[f"drive_mhz_{tag}"] = f"1e-6/period_{tag}"
