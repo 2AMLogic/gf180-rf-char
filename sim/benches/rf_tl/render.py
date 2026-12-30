@@ -17,6 +17,10 @@ BUILD = ROOT / "layout/rf_passives/build"
 def kelvin(blocks, cell):
     """Apply 100 µA between the two force ports of each line and its short."""
     netlist = [line for block in blocks.values() for line in block]
+    # Give idle nodes a DC path to avoid transient-op fallback. The shunts
+    # also load the force and sense nodes, contributing to the measured
+    # deficit. The passing grid returns at least 99.9897% (99% limit).
+    netlist.append(".option rshunt=1e9")
     netlist.append("Vdd vdd 0 {vdd_val}")
     nets = {"vss": "0", "vdd": "vdd", "phi1": "vdd", "phi2": "0"}
     measure, checks = {}, {}
@@ -63,7 +67,7 @@ def kelvin(blocks, cell):
             "question": "Does the Kelvin port read the resistance of the selected line with its ring driver disabled?",
             "on_die_reference": "The shorted line-omitted head for the same metal and shield and the 3 mm minus 1 mm differential.",
             "notes": [
-                "The denominator is the applied 100 µA. returned_* checks the fraction collected at the opposite force pad. The Kelvin sense ports draw zero instrument current.",
+                "The denominator is the applied 100 µA. returned_* checks the fraction collected at the opposite force pad, including the effect of the 1 GΩ numerical shunts on the force and sense nodes.",
                 "force_short_ohm_* includes both force leads. The 1% return-current and length-scaling limits are bench checks. Values use PDK sheet resistance and its temperature coefficient.",
             ],
         },

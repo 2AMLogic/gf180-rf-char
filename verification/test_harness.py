@@ -1119,7 +1119,11 @@ def test_replay_of_a_committed_run_is_recorded_only_from_its_own_decks(
         assert next(e for e in report["units"] if e["id"] == unit_id)["deck_sha256"] == _sha(
             archived
         )
-    assert len(list((experiment / report_mod.RECORDS_DIR).glob("*.md"))) == 1
+    [record] = (experiment / report_mod.RECORDS_DIR).glob("*.md")
+    markdown = record.read_text()
+    assert "**Wall time**:" in markdown
+    assert "**Summed unit durations**: 0.5s" in markdown
+    assert "**Remote elapsed time**: 32.0s" in markdown
     assert not (bundle / cli_mod.FLEET_PENDING).exists()
     assert not (bundle / report_mod.INCOMPLETE_MARKER).exists()
 

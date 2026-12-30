@@ -1,0 +1,144 @@
+{
+  "name": "rf_tl_kelvin",
+  "description": "Four-wire read of the eight lines with the ring stopped and the unselected CBCM branch presented with an active charge phase.",
+  "claim": "The four-terminal schematic returns the applied current within 1% and resolves the 3 mm minus 1 mm resistance increment in each metal and shield group.",
+  "netlist": "kelvin.spice",
+  "netlist_provenance": "schematic (rf_tl.spice, matched by LVS)",
+  "analyses": [
+    "op"
+  ],
+  "measure": {
+    "returned_m5_u_1mm": "i(vreturn_m5_u_1mm)/100u",
+    "r_m5_u_1mm": "(v(sense_a_m5_u_1mm) - v(sense_b_m5_u_1mm))/100u",
+    "ohm_per_mm_m5_u_1mm": "m_r_m5_u_1mm/1",
+    "returned_m5_u_3mm": "i(vreturn_m5_u_3mm)/100u",
+    "r_m5_u_3mm": "(v(sense_a_m5_u_3mm) - v(sense_b_m5_u_3mm))/100u",
+    "ohm_per_mm_m5_u_3mm": "m_r_m5_u_3mm/3",
+    "returned_m4_u_1mm": "i(vreturn_m4_u_1mm)/100u",
+    "r_m4_u_1mm": "(v(sense_a_m4_u_1mm) - v(sense_b_m4_u_1mm))/100u",
+    "ohm_per_mm_m4_u_1mm": "m_r_m4_u_1mm/1",
+    "returned_m4_u_3mm": "i(vreturn_m4_u_3mm)/100u",
+    "r_m4_u_3mm": "(v(sense_a_m4_u_3mm) - v(sense_b_m4_u_3mm))/100u",
+    "ohm_per_mm_m4_u_3mm": "m_r_m4_u_3mm/3",
+    "returned_m5_s_1mm": "i(vreturn_m5_s_1mm)/100u",
+    "r_m5_s_1mm": "(v(sense_a_m5_s_1mm) - v(sense_b_m5_s_1mm))/100u",
+    "ohm_per_mm_m5_s_1mm": "m_r_m5_s_1mm/1",
+    "returned_m5_s_3mm": "i(vreturn_m5_s_3mm)/100u",
+    "r_m5_s_3mm": "(v(sense_a_m5_s_3mm) - v(sense_b_m5_s_3mm))/100u",
+    "ohm_per_mm_m5_s_3mm": "m_r_m5_s_3mm/3",
+    "returned_m4_s_1mm": "i(vreturn_m4_s_1mm)/100u",
+    "r_m4_s_1mm": "(v(sense_a_m4_s_1mm) - v(sense_b_m4_s_1mm))/100u",
+    "ohm_per_mm_m4_s_1mm": "m_r_m4_s_1mm/1",
+    "returned_m4_s_3mm": "i(vreturn_m4_s_3mm)/100u",
+    "r_m4_s_3mm": "(v(sense_a_m4_s_3mm) - v(sense_b_m4_s_3mm))/100u",
+    "ohm_per_mm_m4_s_3mm": "m_r_m4_s_3mm/3",
+    "returned_ref_m5_u": "i(vreturn_ref_m5_u)/100u",
+    "force_short_ohm_ref_m5_u": "(v(force_a_ref_m5_u) - v(force_b_ref_m5_u))/100u",
+    "returned_ref_m4_u": "i(vreturn_ref_m4_u)/100u",
+    "force_short_ohm_ref_m4_u": "(v(force_a_ref_m4_u) - v(force_b_ref_m4_u))/100u",
+    "returned_ref_m5_s": "i(vreturn_ref_m5_s)/100u",
+    "force_short_ohm_ref_m5_s": "(v(force_a_ref_m5_s) - v(force_b_ref_m5_s))/100u",
+    "returned_ref_m4_s": "i(vreturn_ref_m4_s)/100u",
+    "force_short_ohm_ref_m4_s": "(v(force_a_ref_m4_s) - v(force_b_ref_m4_s))/100u",
+    "delta_ohm_per_mm_m5_u": "(m_r_m5_u_3mm - m_r_m5_u_1mm)/2",
+    "length_ratio_m5_u": "m_r_m5_u_3mm/(3*m_r_m5_u_1mm)",
+    "delta_ohm_per_mm_m4_u": "(m_r_m4_u_3mm - m_r_m4_u_1mm)/2",
+    "length_ratio_m4_u": "m_r_m4_u_3mm/(3*m_r_m4_u_1mm)",
+    "delta_ohm_per_mm_m5_s": "(m_r_m5_s_3mm - m_r_m5_s_1mm)/2",
+    "length_ratio_m5_s": "m_r_m5_s_3mm/(3*m_r_m5_s_1mm)",
+    "delta_ohm_per_mm_m4_s": "(m_r_m4_s_3mm - m_r_m4_s_1mm)/2",
+    "length_ratio_m4_s": "m_r_m4_s_3mm/(3*m_r_m4_s_1mm)"
+  },
+  "checks": {
+    "returned_m5_u_1mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_m5_u_3mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_m4_u_1mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_m4_u_3mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_m5_s_1mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_m5_s_3mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_m4_s_1mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_m4_s_3mm": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_ref_m5_u": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_ref_m4_u": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_ref_m5_s": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "returned_ref_m4_s": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "length_ratio_m5_u": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "delta_ohm_per_mm_m5_u": {
+      "min": 11,
+      "max": 35
+    },
+    "length_ratio_m4_u": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "delta_ohm_per_mm_m4_u": {
+      "min": 25,
+      "max": 70
+    },
+    "length_ratio_m5_s": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "delta_ohm_per_mm_m5_s": {
+      "min": 11,
+      "max": 35
+    },
+    "length_ratio_m4_s": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "delta_ohm_per_mm_m4_s": {
+      "min": 25,
+      "max": 70
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-TL",
+    "claim_scope": "measurability",
+    "question": "Does the Kelvin port read the resistance of the selected line with its ring driver disabled?",
+    "on_die_reference": "The shorted line-omitted head for the same metal and shield and the 3 mm minus 1 mm differential.",
+    "notes": [
+      "The denominator is the applied 100 \u00b5A. returned_* checks the fraction collected at the opposite force pad. The Kelvin sense ports draw zero instrument current.",
+      "force_short_ohm_* includes both force leads. The 1% return-current and length-scaling limits are bench checks. Values use PDK sheet resistance and its temperature coefficient."
+    ]
+  }
+}

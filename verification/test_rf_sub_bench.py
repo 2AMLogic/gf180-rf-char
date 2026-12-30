@@ -111,7 +111,13 @@ def test_supply_record_states_its_solver_sensitivity() -> None:
     notes = " ".join(testbench.load(BENCH_DIR / "supply").evidence.notes)
     for stated in ("15.96 nA", "15.27 nA", "5 ps trapezoidal", "2 ps Gear"):
         assert stated in notes
-    assert "other corners are open" in notes
+    for stated in (
+        "+10.41 nA to −3.06 nA",
+        "numerically unresolved at 10 nA",
+        "+390.72 nA to +363.86 nA",
+        "only to the solver settings used for that run",
+    ):
+        assert stated in notes
 
 
 @pytest.mark.parametrize(
@@ -365,6 +371,8 @@ def test_local_calibration_verdict_agrees_with_record(
     [record] = (experiment / "records").glob("*.md")
     markdown = record.read_text()
     assert f"**Status**: {'fail' if status else 'pass'}" in markdown
+    assert "**Wall time**:" in markdown
+    assert "**Summed unit durations**" not in markdown
     assert "**Execution**: local ngspice" in markdown
     assert "batch fleet" not in markdown and "**Fleet**" not in markdown
 
@@ -423,6 +431,7 @@ def _stub_fleet(
     ratio: float,
     *,
     evidence: dict | None = None,
+    elapsed_seconds: int | str | None = None,
     **manifest_overrides,
 ) -> tuple[Path, str, list]:
     """A one-measurement detector bench whose fleet is a stub answering `ratio`.
@@ -469,11 +478,15 @@ def _stub_fleet(
                 ).hexdigest(),
                 "status": "pass",
                 "stdout": log.name,
+                "duration_s": 12.25,
             }
             for unit in json.loads(request.read_text())["decks"]
         ]
         report = _fleet_run(pinned).report
-        report["environment"]["remote"]["job_id"] = job_id
+        remote = report["environment"]["remote"]
+        remote["job_id"] = job_id
+        if elapsed_seconds is not None:
+            remote["elapsed_seconds"] = elapsed_seconds
         report.update(
             mode="decks", units=entries, status="pass", passed=len(entries), errored=0
         )
@@ -482,6 +495,33 @@ def _stub_fleet(
 
     monkeypatch.setattr(bench.fleet, "_klt", fake_klt)
     return experiment, key, calls
+
+
+@pytest.mark.parametrize(
+    "elapsed_seconds, displayed",
+    [(16, "16.0s"), ("16", "16.0s"), (None, "unavailable")],
+)
+def test_record_distinguishes_unit_durations_from_remote_elapsed_time(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    elapsed_seconds: int | str | None,
+    displayed: str,
+) -> None:
+    experiment, _, _ = _stub_fleet(
+        tmp_path, monkeypatch, 1.0,
+        elapsed_seconds=elapsed_seconds,
+        temperatures_c=[27],
+        supply_tolerance=0,
+        corners=["tt", "ff"],
+    )
+    assert bench.main(["submit", "detector", "--subset-reason", "two timing fixtures"]) == 0
+    for action in ("attach", "record"):
+        assert bench.main([action, "detector"]) == 0
+    [record] = (experiment / "records").glob("*.md")
+    markdown = record.read_text()
+    assert "**Summed unit durations**: 24.5s" in markdown
+    assert f"**Remote elapsed time**: {displayed}" in markdown
+    assert "**Wall time**" not in markdown
 
 
 @pytest.mark.parametrize("ratio, status", [(0.5, 1), (1.0, 0)])

@@ -422,11 +422,13 @@ def _publish_record(
             repo_root,
             record_id,
             started.isoformat(),
-            sum(r.seconds for r in results),
+            None,
             subset_reason=subset_reason,
             statistical_convention=statistical_convention,
             git=git,
             evidence_dir=bundle,
+            fleet_unit_seconds=sum(r.seconds for r in results),
+            remote_elapsed_seconds=fleet.remote_elapsed_seconds(run),
         )
         report_mod.write_netlist_snapshot(recorded, tb.experiment_dir, record_id)
         write_record_text(
