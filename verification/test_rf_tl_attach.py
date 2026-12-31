@@ -355,3 +355,22 @@ def test_joined_faces_exclude_their_mutual_capacitance():
     assert landing.joined_landing_ff(caps, "ref_test") == 5
     with pytest.raises(ValueError, match="missing landing"):
         landing.joined_landing_ff({(near, "vss"): 4}, "dut")
+
+
+def test_pvt_screen_uses_the_larger_residual_and_the_same_point_mismatch():
+    from sim.benches.rf_tl import attach_pvt
+
+    row = attach_pvt.screen_row("m5_u_1mm", "ss_125c_2.97v", -7, 2, 200, 2)
+    assert row["floor_ps"] == 13
+    assert row["floor_upper95_ps"] == pytest.approx(7 + 3 * 2 * 1.1335)
+    assert row["screen"] == "meets"
+    # A positive bridged residual counts too, and the screen can fail.
+    assert attach_pvt.screen_row("m5_u_1mm", "x", -2, 20, 200, 2)["screen"] == "unresolved"
+
+
+def test_pvt_screen_reproduces_from_bound_logs(tmp_path):
+    from sim.benches.rf_tl import attach_pvt
+
+    source = attach.HERE / "attach/pvt/20261231-be6bf14"
+    attach_pvt.write(source, tmp_path)
+    assert (tmp_path / "floor.csv").read_bytes() == (source / "floor.csv").read_bytes()

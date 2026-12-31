@@ -207,8 +207,12 @@ target. Absolute capacitance qualification still needs the paired random
 mismatch, leakage and supply-swing budgets. The extracted attachment has
 ideal supply pins and models the line body with two capacitances to AC ground.
 The model omits direct meander-to-head coupling and coupling to dummy fill.
-The two-point cold FF fleet submission at 2.97 and 3.63 V returned no
-receipt because the submit host lacked the `batch-runner-submit` profile.
+At FF and −40 °C, at both 2.97 and 3.63 V, all 108 checks passed again. The
+bridged residuals were +0.342 to +0.620 fF. The largest readback error was
++1.27%, the four length differences agreed within 0.29%, and the ring gates
+stayed above 98.9% and below 0.28% of VDD.
+[Cold fast record](cbcm_attach/records/20261231-165546-be6bf14.md).
+These two points and nominal are 3 of the 45 PVT points.
 
 To regenerate the bench and replay nominal from the repository root with
 the pinned PDK and tools, run the commands below. The blank-load control
@@ -384,8 +388,9 @@ supply and its NMOS gate below 0.46%. Every line has its smallest delay at
 | `m5_u_3mm` | 369.5 | 806.3 | 10.6–15.2 | 36.9 | unresolved |
 
 The floor column is the smallest unrounded `Δt_d` divided by 10, rounded down.
-The [nominal extraction](#extracted-ring-attachment-at-nominal) covers one of
-the 45 points. Full-grid absolute qualification is still open. The conditions
+The extraction covers three of the 45 points:
+[nominal](#extracted-ring-attachment-at-nominal) and the
+[fast and slow extremes](#extracted-ring-attachment-at-the-ring-extremes). Full-grid absolute qualification is still open. The conditions
 covered by the schematic sweeps are ideal
 head rails and clocks, and the fixed field-solved line capacitance with PDK
 corner metal resistance.
@@ -456,7 +461,8 @@ The random term alone leaves room on every line at all three points. It takes
 14–29% of the `Δt_d/10` allowance at each line's worst point. The tightest
 limit on the attach residual is 11.7 ps (`m5_u_1mm`,
 ff). The [nominal floor](#extracted-ring-attachment-at-nominal) uses the TT
-campaigns. The fast and slow extracted residuals are still pending.
+campaigns. The [extracted fast and slow residuals](#extracted-ring-attachment-at-the-ring-extremes)
+meet these limits.
 
 The samples cover device mismatch only, with ideal head rails and clocks and
 fixed line capacitance and metal resistance. Three PVT points were sampled, not
@@ -562,11 +568,8 @@ reports the largest paired deviation each line could tolerate at nominal.
 
 The two full-bank settings differed by at most 0.059 ps with the faces
 open, 0.052 ps with them bridged and 0.578 ps with the load restored. Both
-settings measured all 36 divide ratios within 31.9997–32.0005. The matched
-FF request reached KLT batch submission with `--wait-for-capacity 600`.
-This host lacked the `batch-runner-submit` AWS profile and received no
-receipt. Extracted floor coverage remains one of the 45 schematic grid
-points. [Standard record](attach/records/20261231-103146-0024523.md) ·
+settings measured all 36 divide ratios within 31.9997–32.0005.
+[Standard record](attach/records/20261231-103146-0024523.md) ·
 [Fine record](attach/fine/records/20261231-103146-0024523.md) ·
 [72 timing comparisons](attach/nominal/timing.csv) ·
 [Eight floors](attach/nominal/floor.csv) ·
@@ -625,6 +628,51 @@ python3 -m harness.cli run "$scratch/group" --backend klt --no-write --point tt,
 python3 "$rf_tl/attach_group.py" --receiver m4_s loaded "$scratch/bank/testbench" "$scratch/receiver/testbench"
 python3 "$rf_tl/attach_tables.py" "$rf_tl/attach/nominal"
 ```
+
+### Extracted ring attachment at the ring extremes
+
+**All eight lines meet the 10× screen at FF, −40 °C, 3.63 V and at SS, 125 °C,
+2.97 V.** These are the points with every line's smallest and largest schematic
+`Δt_d`, and two of the three points with a mismatch campaign. The extracted
+bank and its open, bridged and loaded cases are the nominal ones, run on the
+batch fleet at the standard solver step. Each floor takes the larger of the
+open and bridged residuals and adds three times the schematic mismatch
+deviation from the same PVT point, raised to its one-sided 95% upper bound.
+
+| Line | FF open / bridge (ps) | FF shift / upper floor | SS open / bridge (ps) | SS shift / upper floor |
+|---|---:|---:|---:|---:|
+| `m4_s_1mm` | -3.59 / +0.97 | 32.3 | -7.63 / +1.93 | 25.5 |
+| `m4_s_3mm` | -3.56 / +1.03 | 64.6 | -7.55 / +2.03 | 49.6 |
+| `m4_u_1mm` | -1.46 / +0.49 | 31.9 | -3.07 / +1.12 | 23.4 |
+| `m4_u_3mm` | -1.40 / +0.54 | 64.9 | -2.91 / +1.26 | 46.6 |
+| `m5_s_1mm` | -3.11 / +1.73 | 33.0 | -6.60 / +3.54 | 25.6 |
+| `m5_s_3mm` | -3.06 / +1.77 | 66.3 | -6.53 / +3.62 | 50.2 |
+| `m5_u_1mm` | -1.51 / +0.95 | 31.3 | -3.19 / +1.92 | 22.9 |
+| `m5_u_3mm` | -1.37 / +1.12 | 64.6 | -2.80 / +2.31 | 46.4 |
+
+The weakest case is the 1 mm unshielded Metal5 line at SS, 22.9×. Unlike the
+nominal screen, these two points have no fine-step run, no selected-group
+probes and no receiver-gate delay. At nominal those controls moved the
+residuals and loaded shifts by less than 0.6 ps. The other 42 grid points have
+no extraction. The mismatch campaign is a schematic one, and ideal shared
+supplies and the fixed line-body model remain assumptions.
+[FF record](attach/records/20261231-165541-be6bf14.md) ·
+[SS record](attach/records/20261231-165544-be6bf14.md) ·
+[Floors](attach/pvt/20261231-be6bf14/floor.csv) ·
+[Input records](attach/pvt/20261231-be6bf14/inputs.json) ·
+[Log digests](attach/pvt/20261231-be6bf14/log-sha256.json).
+
+To repeat one point and rebuild the table, from the repository root:
+
+```sh
+export PYTHONPATH=sim
+rf_tl=sim/benches/rf_tl
+python3 -m harness.cli run "$rf_tl/attach" --backend klt --corners ff --temps=-40 --supplies=3.63 \
+    --unit-timeout 3450 --fleet-wait-s 6000 --subset-reason "Fast-ring extreme of the extracted delay residual."
+python3 "$rf_tl/attach_pvt.py" "$rf_tl/attach/pvt/20261231-be6bf14"
+```
+
+For the slow point use `--corners ss --temps=125 --supplies=2.97`.
 
 ## Far head through the bank supply rails
 
