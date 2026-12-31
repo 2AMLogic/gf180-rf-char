@@ -14,6 +14,7 @@ import dataclasses
 import errno
 import hashlib
 import json
+import multiprocessing
 import platform
 import shlex
 import shutil
@@ -21,9 +22,7 @@ import subprocess
 import sys
 import types
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
 
 import pytest
 
@@ -860,7 +859,8 @@ def test_overlapping_collectors_leave_one_complete_record(
 ):
     # Hold the submitter in its initial poll, or the first attach at the worker.
     # A second CLI invocation can see the same pending reservation in both cases.
-    entered, release = Event(), Event()
+    processes = multiprocessing.get_context("fork")
+    entered, release = processes.Event(), processes.Event()
     if owner == "submitter":
         def wait(*args, **kwargs):
             entered.set()
@@ -883,22 +883,31 @@ def test_overlapping_collectors_leave_one_complete_record(
         monkeypatch.setattr(fleet_mod, "reattach", hold_first)
 
     pending_bank_fleet.state = "done"
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        active = executor.submit(cli_mod.main, command)
-        try:
-            assert entered.wait(15)
-            marker, resume = _resume_slice(tmp_path)
-            reservation = marker.read_bytes()
-            assert cli_mod.main(resume) == 2
-            assert marker.read_bytes() == reservation
-            assert pending_bank_fleet.attached == 0
-        finally:
-            release.set()
-        assert active.result(timeout=15) == 0
+
+    def collect():
+        assert cli_mod.main(command) == 0
+        assert pending_bank_fleet.attached == 1
+
+    # Separate processes must contend even though they have independent Python state.
+    collector = processes.Process(target=collect)
+    collector.start()
+    try:
+        assert entered.wait(15)
+        marker, resume = _resume_slice(tmp_path)
+        reservation = marker.read_bytes()
+        assert cli_mod.main(resume) == 2
+        assert marker.read_bytes() == reservation
+        assert pending_bank_fleet.attached == 0
+    finally:
+        release.set()
+        collector.join(15)
+        if collector.is_alive():
+            collector.terminate()
+            collector.join()
+    assert collector.exitcode == 0
 
     [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
     assert record.stem == marker.parent.name and "**Status**: pass" in record.read_text()
-    assert pending_bank_fleet.attached == 1
     assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
 
 
