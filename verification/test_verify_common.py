@@ -310,3 +310,30 @@ def test_rf_lc_lvs_request_is_the_shared_request_combined_for_the_chosen_varacto
         json.dumps(verify_common.lvs_request(GDS, SPICE, "varcap_x", ["g", "b", "vss"], combine_devices=True, device_map={model: RF_LC_DEVICE_CLASSES[model]}))
         for model in RF_LC_DEVICE_CLASSES
     ]
+
+
+# ------------------------------------------------------------- subckt header pins
+MULTI_DECK = """* .subckt top commented out
+.subckt leaf a vss
+.ends leaf
+.subckt top_extra x y
+.ends top_extra
+.subckt top z b a vdd vss
+Xl a vss leaf
+.ends top
+.subckt top later
+.ends top
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        pytest.param("leaf", ["a", "vss"], id="first-subckt"),
+        pytest.param("top", ["z", "b", "a", "vdd", "vss"], id="first-match-in-header-order"),
+        pytest.param("TOP", None, id="case-sensitive"),
+        pytest.param("missing", None, id="missing-top"),
+    ],
+)
+def test_subckt_header_pins(name: str, expected: list[str] | None) -> None:
+    assert verify_common.subckt_header_pins(MULTI_DECK, name) == expected

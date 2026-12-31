@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +32,7 @@ import generate  # noqa: E402
 from layout.rf_passives.verify_sub import check_sub  # noqa: E402
 from layout.rf_passives.verify_tl import check_lines  # noqa: E402
 from layout.toolchain_pin import PIN_FILE, check_klt_capabilities  # noqa: E402
+from layout.verify_common import subckt_header_pins  # noqa: E402
 
 KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 
@@ -119,9 +119,9 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
 
 
 def pins_of(spice: Path, top: str) -> list[str]:
-    header = re.search(rf"^\.subckt\s+{top}\s+([^\n]*)", spice.read_text(), re.M)
-    assert header is not None, f"{spice}: no .subckt {top}"
-    return header.group(1).split()
+    pins = subckt_header_pins(spice.read_text(), top)
+    assert pins is not None, f"{spice}: no .subckt {top}"
+    return pins
 
 
 def check_determinism() -> str:

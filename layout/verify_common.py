@@ -9,7 +9,8 @@ invocation or the determinism check must reach every family's evidence.
 
 `lvs_request` is every family's `klt lvs` request (the `rf_char_mvp`, `rf_lc`
 and `rf_t` verifiers wrap it with their own device policy), and `drc_cell`
-also serves `rf_lc`.
+also serves `rf_lc`. `subckt_header_pins` reads a subcircuit's LVS pins from deck
+text for `rf_t`, `rf_passives` and `rf_char_mvp`.
 
 `check_determinism` builds into the caller's output directory and compares
 against a temporary second build, returning the first build's manifest, and
@@ -78,6 +79,14 @@ def lvs_request(
 
 def pins_of(block: list[str]) -> list[str]:
     return block[0].split()[2:]
+
+
+def subckt_header_pins(spice_text: str, name: str) -> list[str] | None:
+    """Ordered pins on the header of the first `.subckt <name>` in `spice_text`,
+    or `None` if there is none; the caller asserts, with its own diagnostic.
+    Case-sensitive. `pins_of` is the form for an already split block."""
+    header = re.search(rf"^\.subckt\s+{name}\s+([^\n]*)", spice_text, re.MULTILINE)
+    return None if header is None else header.group(1).split()
 
 
 def closure(blocks: dict[str, list[str]], top: str) -> list[str]:
