@@ -1743,6 +1743,14 @@
           13900,
           40000,
           15100
+        ],
+        "divider_clock_open": [
+          "cut",
+          42,
+          65000,
+          111000,
+          66000,
+          112000
         ]
       },
       "feol_fill_keepouts_nm": [
@@ -1807,12 +1815,12 @@
           "Poly2": 49.517,
           "Metal1": 61.498,
           "Metal2": 62.26,
-          "Metal3": 50.261,
-          "Metal4": 57.25,
+          "Metal3": 50.352,
+          "Metal4": 57.244,
           "Metal5": 67.47
         }
       },
-      "gds_sha256": "2204da3b2ac056c640c74d4c8f83ca4f1df0a618fda8687cd6c8b544d71b1aa6",
+      "gds_sha256": "899397f36b042b68cf6c7f52426bbaea7771161d6672706ecbe98d576cc8946e",
       "outline_nm": [
         -20200,
         -23700,

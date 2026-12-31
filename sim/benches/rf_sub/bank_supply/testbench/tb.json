@@ -199,9 +199,15 @@
     "meas tran ref_off max ref_enabled from=60n to=$stop_s",
     "meas tran ref_dummy avg i(vbus) from=$start_dummy to=$stop_dummy",
     "meas tran ref_pair avg i(vbus) from=$start_pair to=$stop_pair",
+    "let ref_dummy_driver = v(xbank.adrv_ctl)-v(vs)",
+    "let ref_pair_driver = v(xbank.adrv_0)-v(vs)",
+    "meas tran ref_dummy_pp pp ref_dummy_driver from=$start_dummy to=$stop_dummy",
+    "meas tran ref_pair_pp pp ref_pair_driver from=$start_pair to=$stop_pair",
     "set ref_off = $&ref_off",
     "set ref_dummy = $&ref_dummy",
     "set ref_pair = $&ref_pair",
+    "set ref_dummy_pp = $&ref_dummy_pp",
+    "set ref_pair_pp = $&ref_pair_pp",
     "setplot $active",
     "let ref_off = $ref_off",
     "let ref_dummy = $ref_dummy",
@@ -268,6 +274,8 @@
     "parked_drift_pair_a": "-ref_pair-m_parked_a",
     "shift_pair_a": "m_bus_pair_a-m_ref_pair_a",
     "below_res_pair": "abs(m_shift_pair_a) le 1e-08",
+    "ref_drive_dummy_pp_frac": "$ref_dummy_pp/(2*mid)",
+    "ref_drive_pair_pp_frac": "$ref_pair_pp/(2*mid)",
     "ref_enable_frac": "ref_off",
     "dummy_load_switched": "m_dummy_load_dummy_pp_v gt m_dummy_load_pair_pp_v",
     "contact_switched": "m_contact_pair_pp_v gt m_contact_dummy_pp_v",
@@ -318,6 +326,10 @@
     "bus_dummy_a": {
       "min": 1e-06
     },
+    "raw_dummy_hz": {
+      "min": 100000000.0,
+      "max": 500000000.0
+    },
     "drive_to_raw_dummy": {
       "min": 0.99,
       "max": 1.01
@@ -351,6 +363,10 @@
     "bus_pair_a": {
       "min": 1e-06
     },
+    "raw_pair_hz": {
+      "min": 100000000.0,
+      "max": 500000000.0
+    },
     "drive_to_raw_pair": {
       "min": 0.99,
       "max": 1.01
@@ -363,6 +379,12 @@
     },
     "contact_min_pair_v": {
       "min": 1e-06
+    },
+    "ref_drive_dummy_pp_frac": {
+      "max": 0.05
+    },
+    "ref_drive_pair_pp_frac": {
+      "max": 0.05
     },
     "ref_enable_frac": {
       "max": 0.05

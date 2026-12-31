@@ -139,9 +139,10 @@ ARCHIVED_WINDOWS_NS = {
 def archived_reference(control: str) -> dict[str, str]:
     """Oscillator-off bus current over the frozen record's own time windows."""
     step, reltol = ("5p", "1e-5") if control == "reference" else ("2.5p", "2e-6")
+    frozen = bias.HERE / "bank_supply/corners/20261231-053822-2963a70/frozen"
     cards = [
         "Vrun run 0 0" if card.startswith("Vrun ") else card
-        for card in fixture(clamped=False)
+        for card in (frozen / "bank_supply.spice").read_text().splitlines()
     ]
     analyses = [
         "save i(vbus) v(vd) v(vs) v(xbank.ro_en)",
@@ -240,10 +241,13 @@ def edges(node: str, name: str, state: str) -> list[str]:
 def experiment(control: str | None = None) -> dict[str, str]:
     if control in ARCHIVED_WINDOWS_NS:
         return archived_reference(control)
-    if control not in (None, "fine", "clamped", "stages"):
+    if control not in (None, "fine", "clamped", "stages", "shared-clock"):
         raise ValueError(f"Unknown bank supply control {control!r}")
-    step, reltol = ("5p", "1e-5") if control in (None, "stages") else ("2.5p", "2e-6")
+    step, reltol = ("2.5p", "2e-6") if control in ("fine", "clamped") else ("5p", "1e-5")
     cards = fixture(clamped=control == "clamped")
+    if control == "shared-clock":
+        divider = cards.index("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
+        cards[divider] = "Xaggr_div aggr_raw sub_div_out vdd vss rf_div32_cell"
     analyses = [
         (
             "save i(vbus) i(vdd) v(vdd) v(vd) v(vq) v(vs) v(count) v(xbank.aggr_raw) "
@@ -399,6 +403,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
                 f"window_slack_{state}_s": {"min": 0},
                 f"selected_{state}_frac": {"min": 0.95},
                 f"bus_{state}_a": {"min": render.MIN_VICTIM_CURRENT_A},
+                f"raw_{state}_hz": {"min": 100e6, "max": 500e6},
                 f"drive_to_raw_{state}": {"min": 0.99, "max": 1.01},
                 f"drive_{state}_frac": {"min": render.MIN_DRIVE_SWING_FRAC},
                 f"inactive_{state}_frac": {"max": 0.05},
@@ -419,14 +424,24 @@ def experiment(control: str | None = None) -> dict[str, str]:
         "meas tran ref_off max ref_enabled from=60n to=$stop_s",
         "meas tran ref_dummy avg i(vbus) from=$start_dummy to=$stop_dummy",
         "meas tran ref_pair avg i(vbus) from=$start_pair to=$stop_pair",
+        "let ref_dummy_driver = v(xbank.adrv_ctl)-v(vs)",
+        "let ref_pair_driver = v(xbank.adrv_0)-v(vs)",
+        "meas tran ref_dummy_pp pp ref_dummy_driver from=$start_dummy to=$stop_dummy",
+        "meas tran ref_pair_pp pp ref_pair_driver from=$start_pair to=$stop_pair",
         "set ref_off = $&ref_off",
         "set ref_dummy = $&ref_dummy",
         "set ref_pair = $&ref_pair",
+        "set ref_dummy_pp = $&ref_dummy_pp",
+        "set ref_pair_pp = $&ref_pair_pp",
         "setplot $active",
         "let ref_off = $ref_off",
         "let ref_dummy = $ref_dummy",
         "let ref_pair = $ref_pair",
     ]
+    for state in ("dummy", "pair"):
+        key = f"ref_drive_{state}_pp_frac"
+        measure[key] = f"$ref_{state}_pp/(2*mid)"
+        checks[key] = {"max": 0.05}
     measure["ref_enable_frac"] = "ref_off"
     checks["ref_enable_frac"] = {"max": 0.05}
     # At each load, distinguish real excitation from its idle rail ripple.
@@ -463,6 +478,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "same threshold as the output pin. Each stage period is compared with the "
             "raw clock in both steady drive windows."
         )
+    if control == "shared-clock":
+        manifest["evidence"]["notes"].append(
+            "Fault control: move only the divider clock input from the buffered RO output "
+            "onto the loaded ring tap shared with the aggressor pre-driver."
+        )
     if control == "clamped":
         manifest["evidence"]["notes"].append(
             "External 100 µohm voltage clamps track each rail's own parked level in the "
@@ -477,7 +497,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--control", choices=("fine", "clamped", "stages", *ARCHIVED_WINDOWS_NS))
+    parser.add_argument("--control", choices=("fine", "clamped", "stages", "shared-clock", *ARCHIVED_WINDOWS_NS))
     control = parser.parse_args().control
     root = Path(__file__).resolve().parent / "bank_supply"
     dest = (root / "_build" / "controls" / control if control else root) / "testbench"

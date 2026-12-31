@@ -688,11 +688,22 @@ def build_rf_sub_bay(
     ro_bus_y = 111_500
     mbuf_n = draw_mos_array(ly, c, 272_000, 94_000, "nfet_03v3", 10_000, 280, 4)
     mbuf_p = draw_mos_array(ly, c, 290_000, 109_000, "pfet_03v3", 20_000, 280, 4)
-    p.route(L_M3, [(div_in_pt[0], ro_bus_y), (mbuf_p["G"][0], ro_bus_y)], 500)
+    # In the standalone bank the 120 µm pre-driver gate load sets the tone
+    # at the K=1 ring tap. Only the divider sees the twice-buffered output.
+    if standalone:
+        tap = (rox + ro_pins["load_tap"][0], roy + ro_pins["load_tap"][1])
+        buffer_y = 113_000
+        p.wire(L_M3, (tap[0], buffer_y), (mbuf_p["G"][0], buffer_y), 500)
+        tie_m4(tap, buffer_y)
+        clock_end_x = ro_out_pt[0]
+    else:
+        buffer_y = ro_bus_y
+        clock_end_x = mbuf_p["G"][0]
+    p.wire(L_M3, (div_in_pt[0], ro_bus_y), (clock_end_x, ro_bus_y), 500)
     tie_m4(ro_out_pt, ro_bus_y)
     tie_m4(div_in_pt, ro_bus_y)
-    tie_m4(mbuf_n["G"], ro_bus_y)
-    tie_m4(mbuf_p["G"], ro_bus_y)
+    tie_m4(mbuf_n["G"], buffer_y)
+    tie_m4(mbuf_p["G"], buffer_y)
     tie_m4(mbuf_n["S"], vss_by)
     tie_m4(mbuf_n["B"], vss_by)
     tie_m4(mbuf_p["S"], vdd_by)
@@ -716,10 +727,12 @@ def build_rf_sub_bay(
     tie_m4(c_det_flt["top_m3"], det_by, x_jog=345_500)
     tie_m4(c_det_flt["bot_m3"], vssq_y if standalone else vss_by, x_jog=378_500)
 
+    tap_net = "aggr_raw" if standalone else "aggr_ro_stub"
+    count_clock = "div_clk" if standalone else "aggr_raw"
     sp_body.extend(
         [
-            "Xaggr_ro ro_en aggr_ro_stub aggr_raw vdd vss k1_ro21_3v3",
-            "Xaggr_div aggr_raw sub_div_out vdd vss rf_div32_cell",
+            f"Xaggr_ro ro_en {tap_net} {count_clock} vdd vss k1_ro21_3v3",
+            f"Xaggr_div {count_clock} sub_div_out vdd vss rf_div32_cell",
             *mos_spice_cards("mabuf_n", "aggr_buf", "aggr_raw", "vss", "vss", "nfet_03v3", 10_000, 280, 4),
             *mos_spice_cards("mabuf_p", "aggr_buf", "aggr_raw", "vdd", "vdd", "pfet_03v3", 20_000, 280, 4),
             "Xc_dnw_dec vdd vss cap_mim_2f0_m4m5_noshield c_width=25u c_length=25u",

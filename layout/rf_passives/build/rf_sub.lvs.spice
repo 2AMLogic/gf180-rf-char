@@ -95,8 +95,8 @@ Mmn_i2 phi2_g p2_n vss vss nfet_03v3 w=2u l=0.28u
 .ends
 
 .subckt rf_sub ctl_en meas_en cal_en s0 s1 s2 s6 s7 v_sub_bias sub_det_out sub_div_out vdd vss
-Xaggr_ro ro_en aggr_ro_stub aggr_raw vdd vss k1_ro21_3v3
-Xaggr_div aggr_raw sub_div_out vdd vss rf_div32_cell
+Xaggr_ro ro_en aggr_raw div_clk vdd vss k1_ro21_3v3
+Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell
 Mmabuf_n_f0 aggr_buf aggr_raw vss vss nfet_03v3 w=10u l=0.28u
 Mmabuf_n_f1 aggr_buf aggr_raw vss vss nfet_03v3 w=10u l=0.28u
 Mmabuf_n_f2 aggr_buf aggr_raw vss vss nfet_03v3 w=10u l=0.28u

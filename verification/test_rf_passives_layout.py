@@ -270,6 +270,7 @@ def test_rf_sub_pairs_returns_and_lvs(verify_report: dict) -> None:
     assert native["fault_controls"] == {
         "det_to_vdd_short": "mismatch",
         "vbias_rail_open": "mismatch",
+        "divider_clock_open": "mismatch",
     }
 
 

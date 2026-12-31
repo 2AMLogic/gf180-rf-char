@@ -840,6 +840,7 @@ def build_rf_sub_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str], list
             # joins the detector-bus and supply rails; cuts the aggressor-gate track
             "det_to_vdd_short": ("add", 42, 1_270_000, 7_500, 1_270_600, 18_000),
             "vbias_rail_open": ("cut", 42, 39_000, 13_900, 40_000, 15_100),
+            "divider_clock_open": ("cut", 42, 65_000, 111_000, 66_000, 112_000),
         },
         # no dummy diffusion or poly between a pair's contacts
         "feol_fill_keepouts_nm": [
