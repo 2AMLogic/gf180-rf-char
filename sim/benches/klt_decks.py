@@ -270,19 +270,6 @@ def engine_version(run: Run) -> str:
     return str(env.get("engine_version") or "ngspice (klt sim worker)")
 
 
-def render_record_markdown(record: dict, repo_root: Path, experiment_dir: Path) -> str:
-    """The harness's own record text, with the evidence-bundle location corrected.
-
-    `report.render_markdown` prints the bundle relative to `sim/<experiment>/`;
-    an experiment that lives deeper (here `sim/benches/<family>/<experiment>/`)
-    needs its real path relative to the repository root.
-    """
-    text = report_mod.render_markdown(record)
-    shown = f"`sim/{record['experiment']}/`"
-    actual = "`" + experiment_dir.relative_to(repo_root).as_posix() + "/`"
-    return text.replace(shown, actual) if shown in text else text
-
-
 def write_record_text(record: dict, text: str, experiment_dir: Path) -> Path:
     """Publish the complete Markdown at once, with exclusive creation."""
     records_dir = experiment_dir / report_mod.RECORDS_DIR
@@ -431,11 +418,11 @@ def _publish_record(
             remote_elapsed_seconds=fleet.remote_elapsed_seconds(run),
         )
         report_mod.write_netlist_snapshot(recorded, tb.experiment_dir, record_id)
-        write_record_text(
+        markdown = report_mod.render_markdown(
             record_dict,
-            render_record_markdown(record_dict, repo_root, tb.experiment_dir),
-            tb.experiment_dir,
+            experiment_path=tb.experiment_dir.relative_to(repo_root).as_posix(),
         )
+        write_record_text(record_dict, markdown, tb.experiment_dir)
     except BaseException as exc:
         report_mod.mark_incomplete(
             bundle, f"record aborted: {type(exc).__name__}: {exc}"

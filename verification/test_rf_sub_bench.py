@@ -582,7 +582,11 @@ def test_record_distinguishes_unit_durations_from_remote_elapsed_time(
 def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
     tmp_path: Path, monkeypatch, capsys, ratio: float, status: int
 ) -> None:
-    experiment, _, _ = _stub_fleet(tmp_path, monkeypatch, ratio)
+    # The claim quotes the default evidence base; only the header may move.
+    claim = "compare against `sim/detector/`"
+    experiment, _, _ = _stub_fleet(
+        tmp_path, monkeypatch, ratio, evidence={"notes": claim}
+    )
     assert bench.main(["submit", "detector"]) == bench.main(["attach", "detector"]) == 0
     capsys.readouterr()
     record_args = ["record", "detector", "--job-id", "judge-fixture"]
@@ -597,6 +601,12 @@ def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
     [record] = (experiment / "records").glob("*.md")
     [bundle] = (experiment / "corners").iterdir()
     assert bundle.name == record.stem
+    markdown = record.read_text()
+    assert (
+        "Per-point raw simulator logs and composed decks, relative to "
+        f"`detector/`: `corners/{record.stem}/`"
+    ) in markdown
+    assert claim in markdown
     verdict = "fail" if status else "pass"
     assert f"**Status**: {verdict}" in record.read_text()
     assert capsys.readouterr().out.splitlines() == [f"record {record.stem}: {verdict}"] * 2

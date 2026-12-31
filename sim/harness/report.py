@@ -863,8 +863,12 @@ def _coverage_line(record: dict) -> str:
             f"{cov['expected']} combinations absent (e.g. {shown}).")
 
 
-def render_markdown(record: dict) -> str:
+def render_markdown(record: dict, *, experiment_path: str | None = None) -> str:
     """Render a built record as a Markdown evidence record.
+
+    ``experiment_path`` is the experiment directory relative to the repository
+    root, shown as the base of the raw-evidence paths. It defaults to
+    ``sim/<experiment>``.
 
     Deliberately plain: a block-specific evidence convention typically wants
     a more elaborate layout (see gf180-sar-adc's harness/report.py for one
@@ -985,11 +989,14 @@ def render_markdown(record: dict) -> str:
             lines.append(f"- {describe_failure(failure)}")
 
     if record.get("evidence_dir"):
+        base = experiment_path
+        if base is None:
+            base = f"sim/{record['experiment']}"
         lines += [
             "",
             "## Raw evidence",
             f"Per-point raw simulator logs and composed decks, relative to "
-            f"`sim/{record['experiment']}/`: `{record['evidence_dir']}/`",
+            f"`{base}/`: `{record['evidence_dir']}/`",
             "",
         ]
         for point in record.get("points", []):
