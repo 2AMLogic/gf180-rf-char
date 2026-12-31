@@ -414,7 +414,9 @@ lacked the `batch-runner-submit` profile.
 
 The standalone bias and held-gain benches ran on the batch fleet over tt/ff/ss/fs/sf,
 −40/27/125 °C and 2.97/3.30/3.63 V with the pinned PDK and ngspice 47, on the
-same fixtures as the nominal records above.
+original clock wiring. The bias results describe that parked bank. In
+`held_gain`, an ideal source drives the pre-driver and the RO and divider are
+removed. Its connected circuit is identical after the clock wiring change.
 [Held gain per point](pvt/20261230-fcb6db6/held_gain.csv) ·
 [Bias per point](pvt/20261230-fcb6db6/bias.csv) ·
 [Record list](pvt/20261230-fcb6db6/inputs.json) ·
