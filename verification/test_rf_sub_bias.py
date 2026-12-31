@@ -296,3 +296,54 @@ def test_switching_bank_record_and_controls_reproduce_the_readout():
         ratios = [measurements["stages"][f"divide_d{i}_{state}"] for i in range(1, 5)]
         assert ratios == pytest.approx([1, 2, 4, 8], rel=0.01)
         assert measurements["stages"][f"divide_{state}"] == pytest.approx(16, rel=0.01)
+
+
+@pytest.mark.parametrize(
+    ("variant", "divisor", "expected_failures"),
+    [
+        ("nominal", 32, set()),
+        ("fine", 32, set()),
+        ("clamped", 32, {"selected_min_frac", "selected_pair_frac"}),
+        ("shared-clock", 16, {
+            "selected_min_frac", "divide_dummy_min", "divide_dummy_max",
+            "divide_pair_min", "divide_pair_max",
+        }),
+    ],
+)
+def test_buffered_divider_and_controls(variant, divisor, expected_failures):
+    root = bench.HERE / "bank_supply"
+    record_id = "20261231-190641-ee7d051"
+    nominal = root / "corners" / record_id
+    record = (root / "records" / f"{record_id}.md").read_text()
+    assert "**Status**: pass" in record and "20261231-184845-ad19be4" in record
+    fragment = (nominal / "frozen/bank_supply.spice").read_text()
+    manifest_file = nominal / "frozen/tb.json"
+    assert sha256(fragment.encode()).hexdigest() in record
+    assert sha256(manifest_file.read_bytes()).hexdigest() in record
+    manifest = json.loads(manifest_file.read_text())
+    if variant == "nominal":
+        values = runner.parse_measurements((nominal / f"{POINT}.log").read_text())
+    else:
+        directory = root / "controls" / record_id / variant
+        deck, values = archived_point(directory, compressed=True)
+        control = json.loads((directory / "tb.json").read_text())
+        assert manifest["checks"].items() <= control["checks"].items()
+        if variant == "shared-clock":
+            assert "Xaggr_div div_clk " in fragment
+            fragment = fragment.replace("Xaggr_div div_clk ", "Xaggr_div aggr_raw ")
+            assert control["analyses"] == manifest["analyses"]
+        assert fragment in deck
+        manifest = control
+
+    point = bench.PvtPoint(bench.resolve_corners(["tt"])[0], 27, 3.3)
+    result = runner.PointResult(point, "ok", values)
+    failures = report.evaluate_checks(manifest["checks"], [result], {})
+    assert {failure["measurement"] for failure in failures} == expected_failures
+    assert values.keys() >= manifest["measure"].keys()
+    for state in ("dummy", "pair"):
+        assert 100e6 <= values[f"raw_{state}_hz"] <= 500e6
+        assert values[f"divide_{state}_min"] == pytest.approx(divisor, rel=0.01)
+        assert values[f"divide_{state}_max"] == pytest.approx(divisor, rel=0.01)
+        shift = values[f"bus_{state}_a"] - values[f"ref_{state}_a"]
+        assert values[f"shift_{state}_a"] == pytest.approx(shift, abs=1e-12)
+        assert values[f"below_res_{state}"] == (abs(shift) <= 1e-8)

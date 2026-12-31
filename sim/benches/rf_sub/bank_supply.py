@@ -241,9 +241,13 @@ def edges(node: str, name: str, state: str) -> list[str]:
 def experiment(control: str | None = None) -> dict[str, str]:
     if control in ARCHIVED_WINDOWS_NS:
         return archived_reference(control)
-    if control not in (None, "fine", "clamped", "stages", "shared-clock"):
+    if control not in (None, "fine", "finer", "clamped", "stages", "shared-clock"):
         raise ValueError(f"Unknown bank supply control {control!r}")
-    step, reltol = ("2.5p", "2e-6") if control in ("fine", "clamped") else ("5p", "1e-5")
+    step, reltol = ("5p", "1e-5")
+    if control in ("fine", "clamped"):
+        step, reltol = ("2.5p", "2e-6")
+    elif control == "finer":
+        step, reltol = ("1.25p", "1e-6")
     cards = fixture(clamped=control == "clamped")
     if control == "shared-clock":
         divider = cards.index("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
@@ -498,7 +502,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--control", choices=("fine", "clamped", "stages", "shared-clock", *ARCHIVED_WINDOWS_NS))
+    parser.add_argument("--control", choices=("fine", "finer", "clamped", "stages", "shared-clock", *ARCHIVED_WINDOWS_NS))
     control = parser.parse_args().control
     root = Path(__file__).resolve().parent / "bank_supply"
     dest = (root / "_build" / "controls" / control if control else root) / "testbench"
