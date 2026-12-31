@@ -68,7 +68,6 @@ L_NAT = (5, 0)
 L_MVSD = (210, 0)
 L_MVPSD = (11, 39)
 L_DNWELL = (12, 0)
-L_LDMOS = (226, 0)
 
 # Gate contacted on one side only (the map drops the both-side split).
 GATE_END_NM = 1500  # poly end-cap beyond COMP on the gate-contact side
