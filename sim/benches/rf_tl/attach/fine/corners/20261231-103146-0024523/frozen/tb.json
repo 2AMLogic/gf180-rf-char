@@ -1,0 +1,523 @@
+{
+  "name": "rf_tl_attach",
+  "netlist": "attach.spice",
+  "netlist_provenance": "extracted (Magic GF180MCU-D, full bank coupling and distributed attach resistance)",
+  "claim": "Each extracted RF-TL head oscillates and divides by 32 with its line body absent or restored.",
+  "options": [
+    "klu",
+    "method=gear",
+    "reltol=2e-5"
+  ],
+  "analyses": [
+    "save v(vdd) v(sense_a_m5_u_1mm) v(count_m5_u_1mm) v(sense_a_m5_u_3mm) v(count_m5_u_3mm) v(sense_a_m4_u_1mm) v(count_m4_u_1mm) v(sense_a_m4_u_3mm) v(count_m4_u_3mm) v(sense_a_m5_s_1mm) v(count_m5_s_1mm) v(sense_a_m5_s_3mm) v(count_m5_s_3mm) v(sense_a_m4_s_1mm) v(count_m4_s_1mm) v(sense_a_m4_s_3mm) v(count_m4_s_3mm) v(sense_a_ref_m5_u) v(count_ref_m5_u) v(sense_a_ref_m4_u) v(count_ref_m4_u) v(sense_a_ref_m5_s) v(count_ref_m5_s) v(sense_a_ref_m4_s) v(count_ref_m4_s)",
+    "tran 5p 680n 0 5p uic",
+    "let mid = v(vdd)[length(time)-1]/2",
+    "meas tran raw_m5_u_1mm trig v(sense_a_m5_u_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_u_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_u_1mm trig v(count_m5_u_1mm) val=$&mid rise=1 td=240n targ v(count_m5_u_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_u_1mm = 32/raw_m5_u_1mm",
+    "let ratio_m5_u_1mm = divided_m5_u_1mm*freq_m5_u_1mm",
+    "set hz_open_m5_u_1mm = $&freq_m5_u_1mm",
+    "set ratio_open_m5_u_1mm = $&ratio_m5_u_1mm",
+    "meas tran raw_m5_u_3mm trig v(sense_a_m5_u_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_u_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_u_3mm trig v(count_m5_u_3mm) val=$&mid rise=1 td=240n targ v(count_m5_u_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_u_3mm = 32/raw_m5_u_3mm",
+    "let ratio_m5_u_3mm = divided_m5_u_3mm*freq_m5_u_3mm",
+    "set hz_open_m5_u_3mm = $&freq_m5_u_3mm",
+    "set ratio_open_m5_u_3mm = $&ratio_m5_u_3mm",
+    "meas tran raw_m4_u_1mm trig v(sense_a_m4_u_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_u_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_u_1mm trig v(count_m4_u_1mm) val=$&mid rise=1 td=240n targ v(count_m4_u_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_u_1mm = 32/raw_m4_u_1mm",
+    "let ratio_m4_u_1mm = divided_m4_u_1mm*freq_m4_u_1mm",
+    "set hz_open_m4_u_1mm = $&freq_m4_u_1mm",
+    "set ratio_open_m4_u_1mm = $&ratio_m4_u_1mm",
+    "meas tran raw_m4_u_3mm trig v(sense_a_m4_u_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_u_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_u_3mm trig v(count_m4_u_3mm) val=$&mid rise=1 td=240n targ v(count_m4_u_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_u_3mm = 32/raw_m4_u_3mm",
+    "let ratio_m4_u_3mm = divided_m4_u_3mm*freq_m4_u_3mm",
+    "set hz_open_m4_u_3mm = $&freq_m4_u_3mm",
+    "set ratio_open_m4_u_3mm = $&ratio_m4_u_3mm",
+    "meas tran raw_m5_s_1mm trig v(sense_a_m5_s_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_s_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_s_1mm trig v(count_m5_s_1mm) val=$&mid rise=1 td=240n targ v(count_m5_s_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_s_1mm = 32/raw_m5_s_1mm",
+    "let ratio_m5_s_1mm = divided_m5_s_1mm*freq_m5_s_1mm",
+    "set hz_open_m5_s_1mm = $&freq_m5_s_1mm",
+    "set ratio_open_m5_s_1mm = $&ratio_m5_s_1mm",
+    "meas tran raw_m5_s_3mm trig v(sense_a_m5_s_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_s_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_s_3mm trig v(count_m5_s_3mm) val=$&mid rise=1 td=240n targ v(count_m5_s_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_s_3mm = 32/raw_m5_s_3mm",
+    "let ratio_m5_s_3mm = divided_m5_s_3mm*freq_m5_s_3mm",
+    "set hz_open_m5_s_3mm = $&freq_m5_s_3mm",
+    "set ratio_open_m5_s_3mm = $&ratio_m5_s_3mm",
+    "meas tran raw_m4_s_1mm trig v(sense_a_m4_s_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_s_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_s_1mm trig v(count_m4_s_1mm) val=$&mid rise=1 td=240n targ v(count_m4_s_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_s_1mm = 32/raw_m4_s_1mm",
+    "let ratio_m4_s_1mm = divided_m4_s_1mm*freq_m4_s_1mm",
+    "set hz_open_m4_s_1mm = $&freq_m4_s_1mm",
+    "set ratio_open_m4_s_1mm = $&ratio_m4_s_1mm",
+    "meas tran raw_m4_s_3mm trig v(sense_a_m4_s_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_s_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_s_3mm trig v(count_m4_s_3mm) val=$&mid rise=1 td=240n targ v(count_m4_s_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_s_3mm = 32/raw_m4_s_3mm",
+    "let ratio_m4_s_3mm = divided_m4_s_3mm*freq_m4_s_3mm",
+    "set hz_open_m4_s_3mm = $&freq_m4_s_3mm",
+    "set ratio_open_m4_s_3mm = $&ratio_m4_s_3mm",
+    "meas tran raw_ref_m5_u trig v(sense_a_ref_m5_u) val=$&mid rise=1 td=240n targ v(sense_a_ref_m5_u) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m5_u trig v(count_ref_m5_u) val=$&mid rise=1 td=240n targ v(count_ref_m5_u) val=$&mid rise=2 td=240n",
+    "let freq_ref_m5_u = 32/raw_ref_m5_u",
+    "let ratio_ref_m5_u = divided_ref_m5_u*freq_ref_m5_u",
+    "set hz_open_ref_m5_u = $&freq_ref_m5_u",
+    "set ratio_open_ref_m5_u = $&ratio_ref_m5_u",
+    "meas tran raw_ref_m4_u trig v(sense_a_ref_m4_u) val=$&mid rise=1 td=240n targ v(sense_a_ref_m4_u) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m4_u trig v(count_ref_m4_u) val=$&mid rise=1 td=240n targ v(count_ref_m4_u) val=$&mid rise=2 td=240n",
+    "let freq_ref_m4_u = 32/raw_ref_m4_u",
+    "let ratio_ref_m4_u = divided_ref_m4_u*freq_ref_m4_u",
+    "set hz_open_ref_m4_u = $&freq_ref_m4_u",
+    "set ratio_open_ref_m4_u = $&ratio_ref_m4_u",
+    "meas tran raw_ref_m5_s trig v(sense_a_ref_m5_s) val=$&mid rise=1 td=240n targ v(sense_a_ref_m5_s) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m5_s trig v(count_ref_m5_s) val=$&mid rise=1 td=240n targ v(count_ref_m5_s) val=$&mid rise=2 td=240n",
+    "let freq_ref_m5_s = 32/raw_ref_m5_s",
+    "let ratio_ref_m5_s = divided_ref_m5_s*freq_ref_m5_s",
+    "set hz_open_ref_m5_s = $&freq_ref_m5_s",
+    "set ratio_open_ref_m5_s = $&ratio_ref_m5_s",
+    "meas tran raw_ref_m4_s trig v(sense_a_ref_m4_s) val=$&mid rise=1 td=240n targ v(sense_a_ref_m4_s) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m4_s trig v(count_ref_m4_s) val=$&mid rise=1 td=240n targ v(count_ref_m4_s) val=$&mid rise=2 td=240n",
+    "let freq_ref_m4_s = 32/raw_ref_m4_s",
+    "let ratio_ref_m4_s = divided_ref_m4_s*freq_ref_m4_s",
+    "set hz_open_ref_m4_s = $&freq_ref_m4_s",
+    "set ratio_open_ref_m4_s = $&ratio_ref_m4_s",
+    "destroy $curplot",
+    "alterparam line_case=1",
+    "reset",
+    "save v(vdd) v(sense_a_m5_u_1mm) v(count_m5_u_1mm) v(sense_a_m5_u_3mm) v(count_m5_u_3mm) v(sense_a_m4_u_1mm) v(count_m4_u_1mm) v(sense_a_m4_u_3mm) v(count_m4_u_3mm) v(sense_a_m5_s_1mm) v(count_m5_s_1mm) v(sense_a_m5_s_3mm) v(count_m5_s_3mm) v(sense_a_m4_s_1mm) v(count_m4_s_1mm) v(sense_a_m4_s_3mm) v(count_m4_s_3mm) v(sense_a_ref_m5_u) v(count_ref_m5_u) v(sense_a_ref_m4_u) v(count_ref_m4_u) v(sense_a_ref_m5_s) v(count_ref_m5_s) v(sense_a_ref_m4_s) v(count_ref_m4_s)",
+    "tran 5p 680n 0 5p uic",
+    "let mid = v(vdd)[length(time)-1]/2",
+    "meas tran raw_m5_u_1mm trig v(sense_a_m5_u_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_u_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_u_1mm trig v(count_m5_u_1mm) val=$&mid rise=1 td=240n targ v(count_m5_u_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_u_1mm = 32/raw_m5_u_1mm",
+    "let ratio_m5_u_1mm = divided_m5_u_1mm*freq_m5_u_1mm",
+    "set hz_bridge_m5_u_1mm = $&freq_m5_u_1mm",
+    "set ratio_bridge_m5_u_1mm = $&ratio_m5_u_1mm",
+    "meas tran raw_m5_u_3mm trig v(sense_a_m5_u_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_u_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_u_3mm trig v(count_m5_u_3mm) val=$&mid rise=1 td=240n targ v(count_m5_u_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_u_3mm = 32/raw_m5_u_3mm",
+    "let ratio_m5_u_3mm = divided_m5_u_3mm*freq_m5_u_3mm",
+    "set hz_bridge_m5_u_3mm = $&freq_m5_u_3mm",
+    "set ratio_bridge_m5_u_3mm = $&ratio_m5_u_3mm",
+    "meas tran raw_m4_u_1mm trig v(sense_a_m4_u_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_u_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_u_1mm trig v(count_m4_u_1mm) val=$&mid rise=1 td=240n targ v(count_m4_u_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_u_1mm = 32/raw_m4_u_1mm",
+    "let ratio_m4_u_1mm = divided_m4_u_1mm*freq_m4_u_1mm",
+    "set hz_bridge_m4_u_1mm = $&freq_m4_u_1mm",
+    "set ratio_bridge_m4_u_1mm = $&ratio_m4_u_1mm",
+    "meas tran raw_m4_u_3mm trig v(sense_a_m4_u_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_u_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_u_3mm trig v(count_m4_u_3mm) val=$&mid rise=1 td=240n targ v(count_m4_u_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_u_3mm = 32/raw_m4_u_3mm",
+    "let ratio_m4_u_3mm = divided_m4_u_3mm*freq_m4_u_3mm",
+    "set hz_bridge_m4_u_3mm = $&freq_m4_u_3mm",
+    "set ratio_bridge_m4_u_3mm = $&ratio_m4_u_3mm",
+    "meas tran raw_m5_s_1mm trig v(sense_a_m5_s_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_s_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_s_1mm trig v(count_m5_s_1mm) val=$&mid rise=1 td=240n targ v(count_m5_s_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_s_1mm = 32/raw_m5_s_1mm",
+    "let ratio_m5_s_1mm = divided_m5_s_1mm*freq_m5_s_1mm",
+    "set hz_bridge_m5_s_1mm = $&freq_m5_s_1mm",
+    "set ratio_bridge_m5_s_1mm = $&ratio_m5_s_1mm",
+    "meas tran raw_m5_s_3mm trig v(sense_a_m5_s_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_s_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_s_3mm trig v(count_m5_s_3mm) val=$&mid rise=1 td=240n targ v(count_m5_s_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_s_3mm = 32/raw_m5_s_3mm",
+    "let ratio_m5_s_3mm = divided_m5_s_3mm*freq_m5_s_3mm",
+    "set hz_bridge_m5_s_3mm = $&freq_m5_s_3mm",
+    "set ratio_bridge_m5_s_3mm = $&ratio_m5_s_3mm",
+    "meas tran raw_m4_s_1mm trig v(sense_a_m4_s_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_s_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_s_1mm trig v(count_m4_s_1mm) val=$&mid rise=1 td=240n targ v(count_m4_s_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_s_1mm = 32/raw_m4_s_1mm",
+    "let ratio_m4_s_1mm = divided_m4_s_1mm*freq_m4_s_1mm",
+    "set hz_bridge_m4_s_1mm = $&freq_m4_s_1mm",
+    "set ratio_bridge_m4_s_1mm = $&ratio_m4_s_1mm",
+    "meas tran raw_m4_s_3mm trig v(sense_a_m4_s_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_s_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_s_3mm trig v(count_m4_s_3mm) val=$&mid rise=1 td=240n targ v(count_m4_s_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_s_3mm = 32/raw_m4_s_3mm",
+    "let ratio_m4_s_3mm = divided_m4_s_3mm*freq_m4_s_3mm",
+    "set hz_bridge_m4_s_3mm = $&freq_m4_s_3mm",
+    "set ratio_bridge_m4_s_3mm = $&ratio_m4_s_3mm",
+    "meas tran raw_ref_m5_u trig v(sense_a_ref_m5_u) val=$&mid rise=1 td=240n targ v(sense_a_ref_m5_u) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m5_u trig v(count_ref_m5_u) val=$&mid rise=1 td=240n targ v(count_ref_m5_u) val=$&mid rise=2 td=240n",
+    "let freq_ref_m5_u = 32/raw_ref_m5_u",
+    "let ratio_ref_m5_u = divided_ref_m5_u*freq_ref_m5_u",
+    "set hz_bridge_ref_m5_u = $&freq_ref_m5_u",
+    "set ratio_bridge_ref_m5_u = $&ratio_ref_m5_u",
+    "meas tran raw_ref_m4_u trig v(sense_a_ref_m4_u) val=$&mid rise=1 td=240n targ v(sense_a_ref_m4_u) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m4_u trig v(count_ref_m4_u) val=$&mid rise=1 td=240n targ v(count_ref_m4_u) val=$&mid rise=2 td=240n",
+    "let freq_ref_m4_u = 32/raw_ref_m4_u",
+    "let ratio_ref_m4_u = divided_ref_m4_u*freq_ref_m4_u",
+    "set hz_bridge_ref_m4_u = $&freq_ref_m4_u",
+    "set ratio_bridge_ref_m4_u = $&ratio_ref_m4_u",
+    "meas tran raw_ref_m5_s trig v(sense_a_ref_m5_s) val=$&mid rise=1 td=240n targ v(sense_a_ref_m5_s) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m5_s trig v(count_ref_m5_s) val=$&mid rise=1 td=240n targ v(count_ref_m5_s) val=$&mid rise=2 td=240n",
+    "let freq_ref_m5_s = 32/raw_ref_m5_s",
+    "let ratio_ref_m5_s = divided_ref_m5_s*freq_ref_m5_s",
+    "set hz_bridge_ref_m5_s = $&freq_ref_m5_s",
+    "set ratio_bridge_ref_m5_s = $&ratio_ref_m5_s",
+    "meas tran raw_ref_m4_s trig v(sense_a_ref_m4_s) val=$&mid rise=1 td=240n targ v(sense_a_ref_m4_s) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m4_s trig v(count_ref_m4_s) val=$&mid rise=1 td=240n targ v(count_ref_m4_s) val=$&mid rise=2 td=240n",
+    "let freq_ref_m4_s = 32/raw_ref_m4_s",
+    "let ratio_ref_m4_s = divided_ref_m4_s*freq_ref_m4_s",
+    "set hz_bridge_ref_m4_s = $&freq_ref_m4_s",
+    "set ratio_bridge_ref_m4_s = $&ratio_ref_m4_s",
+    "destroy $curplot",
+    "alterparam line_case=2",
+    "reset",
+    "save v(vdd) v(sense_a_m5_u_1mm) v(count_m5_u_1mm) v(sense_a_m5_u_3mm) v(count_m5_u_3mm) v(sense_a_m4_u_1mm) v(count_m4_u_1mm) v(sense_a_m4_u_3mm) v(count_m4_u_3mm) v(sense_a_m5_s_1mm) v(count_m5_s_1mm) v(sense_a_m5_s_3mm) v(count_m5_s_3mm) v(sense_a_m4_s_1mm) v(count_m4_s_1mm) v(sense_a_m4_s_3mm) v(count_m4_s_3mm) v(sense_a_ref_m5_u) v(count_ref_m5_u) v(sense_a_ref_m4_u) v(count_ref_m4_u) v(sense_a_ref_m5_s) v(count_ref_m5_s) v(sense_a_ref_m4_s) v(count_ref_m4_s)",
+    "tran 5p 680n 0 5p uic",
+    "let mid = v(vdd)[length(time)-1]/2",
+    "meas tran raw_m5_u_1mm trig v(sense_a_m5_u_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_u_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_u_1mm trig v(count_m5_u_1mm) val=$&mid rise=1 td=240n targ v(count_m5_u_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_u_1mm = 32/raw_m5_u_1mm",
+    "let ratio_m5_u_1mm = divided_m5_u_1mm*freq_m5_u_1mm",
+    "set hz_loaded_m5_u_1mm = $&freq_m5_u_1mm",
+    "set ratio_loaded_m5_u_1mm = $&ratio_m5_u_1mm",
+    "meas tran raw_m5_u_3mm trig v(sense_a_m5_u_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_u_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_u_3mm trig v(count_m5_u_3mm) val=$&mid rise=1 td=240n targ v(count_m5_u_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_u_3mm = 32/raw_m5_u_3mm",
+    "let ratio_m5_u_3mm = divided_m5_u_3mm*freq_m5_u_3mm",
+    "set hz_loaded_m5_u_3mm = $&freq_m5_u_3mm",
+    "set ratio_loaded_m5_u_3mm = $&ratio_m5_u_3mm",
+    "meas tran raw_m4_u_1mm trig v(sense_a_m4_u_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_u_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_u_1mm trig v(count_m4_u_1mm) val=$&mid rise=1 td=240n targ v(count_m4_u_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_u_1mm = 32/raw_m4_u_1mm",
+    "let ratio_m4_u_1mm = divided_m4_u_1mm*freq_m4_u_1mm",
+    "set hz_loaded_m4_u_1mm = $&freq_m4_u_1mm",
+    "set ratio_loaded_m4_u_1mm = $&ratio_m4_u_1mm",
+    "meas tran raw_m4_u_3mm trig v(sense_a_m4_u_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_u_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_u_3mm trig v(count_m4_u_3mm) val=$&mid rise=1 td=240n targ v(count_m4_u_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_u_3mm = 32/raw_m4_u_3mm",
+    "let ratio_m4_u_3mm = divided_m4_u_3mm*freq_m4_u_3mm",
+    "set hz_loaded_m4_u_3mm = $&freq_m4_u_3mm",
+    "set ratio_loaded_m4_u_3mm = $&ratio_m4_u_3mm",
+    "meas tran raw_m5_s_1mm trig v(sense_a_m5_s_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_s_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_s_1mm trig v(count_m5_s_1mm) val=$&mid rise=1 td=240n targ v(count_m5_s_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_s_1mm = 32/raw_m5_s_1mm",
+    "let ratio_m5_s_1mm = divided_m5_s_1mm*freq_m5_s_1mm",
+    "set hz_loaded_m5_s_1mm = $&freq_m5_s_1mm",
+    "set ratio_loaded_m5_s_1mm = $&ratio_m5_s_1mm",
+    "meas tran raw_m5_s_3mm trig v(sense_a_m5_s_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m5_s_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m5_s_3mm trig v(count_m5_s_3mm) val=$&mid rise=1 td=240n targ v(count_m5_s_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m5_s_3mm = 32/raw_m5_s_3mm",
+    "let ratio_m5_s_3mm = divided_m5_s_3mm*freq_m5_s_3mm",
+    "set hz_loaded_m5_s_3mm = $&freq_m5_s_3mm",
+    "set ratio_loaded_m5_s_3mm = $&ratio_m5_s_3mm",
+    "meas tran raw_m4_s_1mm trig v(sense_a_m4_s_1mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_s_1mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_s_1mm trig v(count_m4_s_1mm) val=$&mid rise=1 td=240n targ v(count_m4_s_1mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_s_1mm = 32/raw_m4_s_1mm",
+    "let ratio_m4_s_1mm = divided_m4_s_1mm*freq_m4_s_1mm",
+    "set hz_loaded_m4_s_1mm = $&freq_m4_s_1mm",
+    "set ratio_loaded_m4_s_1mm = $&ratio_m4_s_1mm",
+    "meas tran raw_m4_s_3mm trig v(sense_a_m4_s_3mm) val=$&mid rise=1 td=240n targ v(sense_a_m4_s_3mm) val=$&mid rise=33 td=240n",
+    "meas tran divided_m4_s_3mm trig v(count_m4_s_3mm) val=$&mid rise=1 td=240n targ v(count_m4_s_3mm) val=$&mid rise=2 td=240n",
+    "let freq_m4_s_3mm = 32/raw_m4_s_3mm",
+    "let ratio_m4_s_3mm = divided_m4_s_3mm*freq_m4_s_3mm",
+    "set hz_loaded_m4_s_3mm = $&freq_m4_s_3mm",
+    "set ratio_loaded_m4_s_3mm = $&ratio_m4_s_3mm",
+    "meas tran raw_ref_m5_u trig v(sense_a_ref_m5_u) val=$&mid rise=1 td=240n targ v(sense_a_ref_m5_u) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m5_u trig v(count_ref_m5_u) val=$&mid rise=1 td=240n targ v(count_ref_m5_u) val=$&mid rise=2 td=240n",
+    "let freq_ref_m5_u = 32/raw_ref_m5_u",
+    "let ratio_ref_m5_u = divided_ref_m5_u*freq_ref_m5_u",
+    "set hz_loaded_ref_m5_u = $&freq_ref_m5_u",
+    "set ratio_loaded_ref_m5_u = $&ratio_ref_m5_u",
+    "meas tran raw_ref_m4_u trig v(sense_a_ref_m4_u) val=$&mid rise=1 td=240n targ v(sense_a_ref_m4_u) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m4_u trig v(count_ref_m4_u) val=$&mid rise=1 td=240n targ v(count_ref_m4_u) val=$&mid rise=2 td=240n",
+    "let freq_ref_m4_u = 32/raw_ref_m4_u",
+    "let ratio_ref_m4_u = divided_ref_m4_u*freq_ref_m4_u",
+    "set hz_loaded_ref_m4_u = $&freq_ref_m4_u",
+    "set ratio_loaded_ref_m4_u = $&ratio_ref_m4_u",
+    "meas tran raw_ref_m5_s trig v(sense_a_ref_m5_s) val=$&mid rise=1 td=240n targ v(sense_a_ref_m5_s) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m5_s trig v(count_ref_m5_s) val=$&mid rise=1 td=240n targ v(count_ref_m5_s) val=$&mid rise=2 td=240n",
+    "let freq_ref_m5_s = 32/raw_ref_m5_s",
+    "let ratio_ref_m5_s = divided_ref_m5_s*freq_ref_m5_s",
+    "set hz_loaded_ref_m5_s = $&freq_ref_m5_s",
+    "set ratio_loaded_ref_m5_s = $&ratio_ref_m5_s",
+    "meas tran raw_ref_m4_s trig v(sense_a_ref_m4_s) val=$&mid rise=1 td=240n targ v(sense_a_ref_m4_s) val=$&mid rise=33 td=240n",
+    "meas tran divided_ref_m4_s trig v(count_ref_m4_s) val=$&mid rise=1 td=240n targ v(count_ref_m4_s) val=$&mid rise=2 td=240n",
+    "let freq_ref_m4_s = 32/raw_ref_m4_s",
+    "let ratio_ref_m4_s = divided_ref_m4_s*freq_ref_m4_s",
+    "set hz_loaded_ref_m4_s = $&freq_ref_m4_s",
+    "set ratio_loaded_ref_m4_s = $&ratio_ref_m4_s"
+  ],
+  "measure": {
+    "hz_open_m5_u_1mm": "$hz_open_m5_u_1mm",
+    "divide_open_m5_u_1mm": "$ratio_open_m5_u_1mm",
+    "hz_open_m5_u_3mm": "$hz_open_m5_u_3mm",
+    "divide_open_m5_u_3mm": "$ratio_open_m5_u_3mm",
+    "hz_open_m4_u_1mm": "$hz_open_m4_u_1mm",
+    "divide_open_m4_u_1mm": "$ratio_open_m4_u_1mm",
+    "hz_open_m4_u_3mm": "$hz_open_m4_u_3mm",
+    "divide_open_m4_u_3mm": "$ratio_open_m4_u_3mm",
+    "hz_open_m5_s_1mm": "$hz_open_m5_s_1mm",
+    "divide_open_m5_s_1mm": "$ratio_open_m5_s_1mm",
+    "hz_open_m5_s_3mm": "$hz_open_m5_s_3mm",
+    "divide_open_m5_s_3mm": "$ratio_open_m5_s_3mm",
+    "hz_open_m4_s_1mm": "$hz_open_m4_s_1mm",
+    "divide_open_m4_s_1mm": "$ratio_open_m4_s_1mm",
+    "hz_open_m4_s_3mm": "$hz_open_m4_s_3mm",
+    "divide_open_m4_s_3mm": "$ratio_open_m4_s_3mm",
+    "hz_open_ref_m5_u": "$hz_open_ref_m5_u",
+    "divide_open_ref_m5_u": "$ratio_open_ref_m5_u",
+    "hz_open_ref_m4_u": "$hz_open_ref_m4_u",
+    "divide_open_ref_m4_u": "$ratio_open_ref_m4_u",
+    "hz_open_ref_m5_s": "$hz_open_ref_m5_s",
+    "divide_open_ref_m5_s": "$ratio_open_ref_m5_s",
+    "hz_open_ref_m4_s": "$hz_open_ref_m4_s",
+    "divide_open_ref_m4_s": "$ratio_open_ref_m4_s",
+    "delta_ps_open_m5_u_1mm": "0.5e12*(1/m_hz_open_m5_u_1mm-1/m_hz_open_ref_m5_u)",
+    "delta_ps_open_m5_u_3mm": "0.5e12*(1/m_hz_open_m5_u_3mm-1/m_hz_open_ref_m5_u)",
+    "delta_ps_open_m4_u_1mm": "0.5e12*(1/m_hz_open_m4_u_1mm-1/m_hz_open_ref_m4_u)",
+    "delta_ps_open_m4_u_3mm": "0.5e12*(1/m_hz_open_m4_u_3mm-1/m_hz_open_ref_m4_u)",
+    "delta_ps_open_m5_s_1mm": "0.5e12*(1/m_hz_open_m5_s_1mm-1/m_hz_open_ref_m5_s)",
+    "delta_ps_open_m5_s_3mm": "0.5e12*(1/m_hz_open_m5_s_3mm-1/m_hz_open_ref_m5_s)",
+    "delta_ps_open_m4_s_1mm": "0.5e12*(1/m_hz_open_m4_s_1mm-1/m_hz_open_ref_m4_s)",
+    "delta_ps_open_m4_s_3mm": "0.5e12*(1/m_hz_open_m4_s_3mm-1/m_hz_open_ref_m4_s)",
+    "hz_bridge_m5_u_1mm": "$hz_bridge_m5_u_1mm",
+    "divide_bridge_m5_u_1mm": "$ratio_bridge_m5_u_1mm",
+    "hz_bridge_m5_u_3mm": "$hz_bridge_m5_u_3mm",
+    "divide_bridge_m5_u_3mm": "$ratio_bridge_m5_u_3mm",
+    "hz_bridge_m4_u_1mm": "$hz_bridge_m4_u_1mm",
+    "divide_bridge_m4_u_1mm": "$ratio_bridge_m4_u_1mm",
+    "hz_bridge_m4_u_3mm": "$hz_bridge_m4_u_3mm",
+    "divide_bridge_m4_u_3mm": "$ratio_bridge_m4_u_3mm",
+    "hz_bridge_m5_s_1mm": "$hz_bridge_m5_s_1mm",
+    "divide_bridge_m5_s_1mm": "$ratio_bridge_m5_s_1mm",
+    "hz_bridge_m5_s_3mm": "$hz_bridge_m5_s_3mm",
+    "divide_bridge_m5_s_3mm": "$ratio_bridge_m5_s_3mm",
+    "hz_bridge_m4_s_1mm": "$hz_bridge_m4_s_1mm",
+    "divide_bridge_m4_s_1mm": "$ratio_bridge_m4_s_1mm",
+    "hz_bridge_m4_s_3mm": "$hz_bridge_m4_s_3mm",
+    "divide_bridge_m4_s_3mm": "$ratio_bridge_m4_s_3mm",
+    "hz_bridge_ref_m5_u": "$hz_bridge_ref_m5_u",
+    "divide_bridge_ref_m5_u": "$ratio_bridge_ref_m5_u",
+    "hz_bridge_ref_m4_u": "$hz_bridge_ref_m4_u",
+    "divide_bridge_ref_m4_u": "$ratio_bridge_ref_m4_u",
+    "hz_bridge_ref_m5_s": "$hz_bridge_ref_m5_s",
+    "divide_bridge_ref_m5_s": "$ratio_bridge_ref_m5_s",
+    "hz_bridge_ref_m4_s": "$hz_bridge_ref_m4_s",
+    "divide_bridge_ref_m4_s": "$ratio_bridge_ref_m4_s",
+    "delta_ps_bridge_m5_u_1mm": "0.5e12*(1/m_hz_bridge_m5_u_1mm-1/m_hz_bridge_ref_m5_u)",
+    "delta_ps_bridge_m5_u_3mm": "0.5e12*(1/m_hz_bridge_m5_u_3mm-1/m_hz_bridge_ref_m5_u)",
+    "delta_ps_bridge_m4_u_1mm": "0.5e12*(1/m_hz_bridge_m4_u_1mm-1/m_hz_bridge_ref_m4_u)",
+    "delta_ps_bridge_m4_u_3mm": "0.5e12*(1/m_hz_bridge_m4_u_3mm-1/m_hz_bridge_ref_m4_u)",
+    "delta_ps_bridge_m5_s_1mm": "0.5e12*(1/m_hz_bridge_m5_s_1mm-1/m_hz_bridge_ref_m5_s)",
+    "delta_ps_bridge_m5_s_3mm": "0.5e12*(1/m_hz_bridge_m5_s_3mm-1/m_hz_bridge_ref_m5_s)",
+    "delta_ps_bridge_m4_s_1mm": "0.5e12*(1/m_hz_bridge_m4_s_1mm-1/m_hz_bridge_ref_m4_s)",
+    "delta_ps_bridge_m4_s_3mm": "0.5e12*(1/m_hz_bridge_m4_s_3mm-1/m_hz_bridge_ref_m4_s)",
+    "hz_loaded_m5_u_1mm": "$hz_loaded_m5_u_1mm",
+    "divide_loaded_m5_u_1mm": "$ratio_loaded_m5_u_1mm",
+    "hz_loaded_m5_u_3mm": "$hz_loaded_m5_u_3mm",
+    "divide_loaded_m5_u_3mm": "$ratio_loaded_m5_u_3mm",
+    "hz_loaded_m4_u_1mm": "$hz_loaded_m4_u_1mm",
+    "divide_loaded_m4_u_1mm": "$ratio_loaded_m4_u_1mm",
+    "hz_loaded_m4_u_3mm": "$hz_loaded_m4_u_3mm",
+    "divide_loaded_m4_u_3mm": "$ratio_loaded_m4_u_3mm",
+    "hz_loaded_m5_s_1mm": "$hz_loaded_m5_s_1mm",
+    "divide_loaded_m5_s_1mm": "$ratio_loaded_m5_s_1mm",
+    "hz_loaded_m5_s_3mm": "$hz_loaded_m5_s_3mm",
+    "divide_loaded_m5_s_3mm": "$ratio_loaded_m5_s_3mm",
+    "hz_loaded_m4_s_1mm": "$hz_loaded_m4_s_1mm",
+    "divide_loaded_m4_s_1mm": "$ratio_loaded_m4_s_1mm",
+    "hz_loaded_m4_s_3mm": "$hz_loaded_m4_s_3mm",
+    "divide_loaded_m4_s_3mm": "$ratio_loaded_m4_s_3mm",
+    "hz_loaded_ref_m5_u": "$hz_loaded_ref_m5_u",
+    "divide_loaded_ref_m5_u": "$ratio_loaded_ref_m5_u",
+    "hz_loaded_ref_m4_u": "$hz_loaded_ref_m4_u",
+    "divide_loaded_ref_m4_u": "$ratio_loaded_ref_m4_u",
+    "hz_loaded_ref_m5_s": "$hz_loaded_ref_m5_s",
+    "divide_loaded_ref_m5_s": "$ratio_loaded_ref_m5_s",
+    "hz_loaded_ref_m4_s": "$hz_loaded_ref_m4_s",
+    "divide_loaded_ref_m4_s": "$ratio_loaded_ref_m4_s",
+    "delta_ps_loaded_m5_u_1mm": "0.5e12*(1/m_hz_loaded_m5_u_1mm-1/m_hz_loaded_ref_m5_u)",
+    "delta_ps_loaded_m5_u_3mm": "0.5e12*(1/m_hz_loaded_m5_u_3mm-1/m_hz_loaded_ref_m5_u)",
+    "delta_ps_loaded_m4_u_1mm": "0.5e12*(1/m_hz_loaded_m4_u_1mm-1/m_hz_loaded_ref_m4_u)",
+    "delta_ps_loaded_m4_u_3mm": "0.5e12*(1/m_hz_loaded_m4_u_3mm-1/m_hz_loaded_ref_m4_u)",
+    "delta_ps_loaded_m5_s_1mm": "0.5e12*(1/m_hz_loaded_m5_s_1mm-1/m_hz_loaded_ref_m5_s)",
+    "delta_ps_loaded_m5_s_3mm": "0.5e12*(1/m_hz_loaded_m5_s_3mm-1/m_hz_loaded_ref_m5_s)",
+    "delta_ps_loaded_m4_s_1mm": "0.5e12*(1/m_hz_loaded_m4_s_1mm-1/m_hz_loaded_ref_m4_s)",
+    "delta_ps_loaded_m4_s_3mm": "0.5e12*(1/m_hz_loaded_m4_s_3mm-1/m_hz_loaded_ref_m4_s)"
+  },
+  "checks": {
+    "divide_open_m5_u_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_m5_u_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_m4_u_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_m4_u_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_m5_s_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_m5_s_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_m4_s_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_m4_s_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_ref_m5_u": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_ref_m4_u": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_ref_m5_s": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_open_ref_m4_s": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m5_u_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m5_u_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m4_u_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m4_u_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m5_s_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m5_s_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m4_s_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_m4_s_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_ref_m5_u": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_ref_m4_u": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_ref_m5_s": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_bridge_ref_m4_s": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m5_u_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m5_u_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m4_u_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m4_u_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m5_s_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m5_s_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m4_s_1mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_m4_s_3mm": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_ref_m5_u": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_ref_m4_u": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_ref_m5_s": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "divide_loaded_ref_m4_s": {
+      "min": 31.9,
+      "max": 32.1
+    },
+    "delta_ps_loaded_m5_u_1mm": {
+      "min": 1
+    },
+    "delta_ps_loaded_m5_u_3mm": {
+      "min": 1
+    },
+    "delta_ps_loaded_m4_u_1mm": {
+      "min": 1
+    },
+    "delta_ps_loaded_m4_u_3mm": {
+      "min": 1
+    },
+    "delta_ps_loaded_m5_s_1mm": {
+      "min": 1
+    },
+    "delta_ps_loaded_m5_s_3mm": {
+      "min": 1
+    },
+    "delta_ps_loaded_m4_s_1mm": {
+      "min": 1
+    },
+    "delta_ps_loaded_m4_s_3mm": {
+      "min": 1
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-TL",
+    "claim_scope": "measurability",
+    "question": "How much half-period shift remains between each head and its adjacent reference when the marked meander is removed?",
+    "on_die_reference": "The physical line-omitted head shared by the two lengths of the same metal and shield type.",
+    "notes": [
+      "The open case disconnects the far landing (1 Tohm numerical return). The zero-volt bridge control retains both landing loads. The loaded case restores the field-solved pi capacitance and the PDK line resistor at the two cut faces.",
+      "All twelve heads have ideal supply rails, 6.25 MHz clocks and 10 fF count loads. Device geometry and coupling come from the flattened bank. Distributed routing resistance is extracted on the attachment nets. Magic treats dummy fill as non-electrical.",
+      "Each frequency averages 32 raw periods after 240 ns. The 1 ps loaded-shift check detects an absent line. Absolute screening separately compares delay to ten times the attach and mismatch floor."
+    ]
+  }
+}

@@ -6,6 +6,8 @@ instantiate the entire LVS-matched bank. Four ring benches measure the two
 field-loaded lines sharing each blank. The full-bank transient selects the
 farthest line and its blank through the drawn supply rails. Separate 200 fF
 fixtures exercise the common head and the far pair against a known load.
+The [extracted attachment experiment](#extracted-ring-attachment-at-nominal)
+measures what remains of the paired half-period shift when the meander is removed.
 
 ## Four-terminal resistance
 
@@ -188,7 +190,7 @@ receiver-edge searches start at the preceding driver input edge so a slow
 tap can cross mid-supply after the receiver output. Subtracting the blank's
 receiver delay gives the downstream slew contribution, `δt_slew`.
 
-| Line | Local blank | Loaded (MHz) | Blank (MHz) | Δt_d (ps) | Driver increase (ps) | δt_slew (ps) | Absolute delay |
+| Line | Local blank | Loaded (MHz) | Blank (MHz) | Δt_d (ps) | Driver increase (ps) | δt_slew (ps) | Schematic-only R2 verdict |
 |---|---|---:|---:|---:|---:|---:|---|
 | `m4_s_1mm` | `ref_m4_s` | 417.1 | 583.3 | 341.5 | 282.8 | 50.8 | unresolved |
 | `m4_s_3mm` | `ref_m4_s` | 316.9 | 583.3 | 720.7 | 594.8 | 106.1 | unresolved |
@@ -225,9 +227,10 @@ timing, divider and mode-isolation checks.
 [Probe inputs, KLT reports and engine output](ring-checks/20261230-123134-d6867ed/single-point-probes.zip).
 
 Absolute on-die qualification requires `Δt_d ≥ 10 × Δt_floor`, where
-`Δt_floor = |Δt_attach,sys| + 3σ_ring`. The line-body-omitted extracted
-timing residual remains unmeasured; the paired ring mismatch term is
-[simulated separately](#paired-ring-mismatch).
+`Δt_floor = |Δt_attach,sys| + 3σ_ring`. The schematic rows above give the
+signal and receiver contribution. The nominal floor combines the
+[extracted attachment](#extracted-ring-attachment-at-nominal) and the
+[paired ring mismatch](#paired-ring-mismatch).
 For example, the 1 mm unshielded Metal5 line needs a floor at or below
 20.8 ps, and the 3 mm shielded Metal4 line needs one at or below 72.0 ps.
 Both limits are rounded down from the recorded nominal delays divided by 10.
@@ -292,7 +295,7 @@ counts 31.995–32.005 ring periods, the CBCM PMOS gate stays above 97.9% of
 supply and its NMOS gate below 0.46%. Every line has its smallest delay at
 `ff`, −40 °C, 3.63 V and its largest at `ss`, 125 °C, 2.97 V.
 
-| Line | Δt_d min (ps) | Δt_d max (ps) | δt_slew / Δt_d (%) | Δt_floor must not exceed (ps) | Absolute delay |
+| Line | Δt_d min (ps) | Δt_d max (ps) | δt_slew / Δt_d (%) | Δt_floor must not exceed (ps) | Full-grid absolute delay |
 |---|---:|---:|---:|---:|---|
 | `m4_s_1mm` | 244.4 | 526.0 | 11.5–16.0 | 24.4 | unresolved |
 | `m4_s_3mm` | 506.8 | 1137.4 | 10.3–16.1 | 50.6 | unresolved |
@@ -304,8 +307,9 @@ supply and its NMOS gate below 0.46%. Every line has its smallest delay at
 | `m5_u_3mm` | 369.5 | 806.3 | 10.6–15.2 | 36.9 | unresolved |
 
 The floor column is the smallest unrounded `Δt_d` divided by 10, rounded down.
-The attach residual has not been extracted, so no full floor exists and every
-line stays unresolved. The conditions covered are ideal
+The [nominal extraction](#extracted-ring-attachment-at-nominal) covers one of
+the 45 points. Full-grid absolute qualification is still open. The conditions
+covered by the schematic sweeps are ideal
 head rails and clocks, and the fixed field-solved line capacitance with PDK
 corner metal resistance.
 [Every point](ring-pvt/20261230-dd699e7/delays.csv) ·
@@ -374,8 +378,8 @@ upper bound on `σ` (1.1335 × the estimate, assuming normal samples).
 The random term alone leaves room on every line at all three points. It takes
 14–29% of the `Δt_d/10` allowance at each line's worst point. The tightest
 limit on the attach residual is 11.7 ps (`m5_u_1mm`,
-ff). **All eight absolute delays stay unresolved** until that
-residual is extracted and shown to be inside these limits.
+ff). The [nominal floor](#extracted-ring-attachment-at-nominal) uses the TT
+campaigns. The fast and slow extracted residuals are still pending.
 
 The samples cover device mismatch only, with ideal head rails and clocks and
 fixed line capacitance and metal resistance. Three PVT points were sampled, not
@@ -405,6 +409,144 @@ about 100 s and four run at once, so state the job's wall bound:
 PYTHONPATH=sim python3 -m harness.cli run sim/benches/rf_tl/ring_mc_m4_s --backend klt \
     --corners tt --temps=27 --supplies=3.3 --unit-timeout 400 --job-timeout 3500 \
     --fleet-wait-s 3600 --subset-reason "One PVT point of the paired-ring mismatch campaign."
+```
+
+### Extracted ring attachment at nominal
+
+**All eight lines meet the 10× screen at TT, 27 °C and 3.30 V.** The smallest
+margin is 26.4× on the 1 mm unshielded Metal5 line. Its minimum signal is
+204.29 ps and its upper floor is 7.72 ps. Across the bank, the admissible
+paired deviation ranges from 6.10 to 25.78 ps.
+
+The experiment cuts the eight marked line bodies at their two landing faces in
+a flat copy of the verified bank GDS. Each head keeps its routed Kelvin leads,
+driver, receiver and CBCM switches. Each of the four physical blanks keeps its
+short. The extraction includes the slotted shields and neighboring heads in
+their drawn positions. Magic's GF180MCU-D import excludes fill on dummy-purpose
+datatypes. Power, ground and clocks have ideal sources. Only the attachment
+nets include distributed routing resistance. The deck carries the source GDS
+and PDK hashes and the extracted-view LVS counts for all 1,680 transistors,
+924 nets and 72 pins. [Generator](attach.py) · [Source layout verification](../../../layout/rf_passives/build/verify.json).
+
+For each DUT and blank the experiment averages 32 raw periods. It repeats the
+measurement with the meander removed and the far landing open (1 TΩ DC
+return), with the two landing faces bridged at 0 V, and with the PDK line
+resistor and field-solved π load restored. Its two endpoint capacitors return
+to AC ground, so direct coupling from the meander to switching head nodes is
+outside this model. Bridging the DUT's cut faces retains its far landing
+load during the omission test. Its local blank stays shorted in all three
+cases. The `bank` and `bank_fine` runs switch twelve
+heads with 10 fF count loads and active 6.25 MHz CBCM clocks. The second
+run halves the maximum step from 10 to 5 ps and tightens `reltol` from
+`1e-4` to `2e-5`. The `group` controls select the two lines and their
+shared blank, park the other nine heads, and reuse the original ring bench's
+driver, receiver and CBCM-gate probes. The period window opens at 130 ns in
+these group controls and at 240 ns in the full bank. A difference between them
+can include both the operating mode and the sampling window. All three group
+cases must divide by 32 and hold the CBCM pull-up and pull-down gates in their
+off bands. The loaded case also retains the positive delay and length checks.
+Omitted-body shifts enter the floor with either sign. [Selected-group generator](attach_group.py).
+
+The receiver contribution starts at the receiver, past the extracted route
+from the landing. On each input edge it is the NAND output's VDD/2 crossing
+minus the mean of the VDD/2 crossings at its NMOS and PMOS gates. The reported
+value averages both edges and subtracts the local blank. These crossings come
+from a second set of twelve runs of the same circuits, cut at 200 ns and run on
+the batch fleet as one `klt sim` deck list. Each also repeats the
+landing-to-output interval, which must agree with the full-window probe within
+0.25 ps before the tables accept it. The `slew_ps` value in the full-window
+probe logs is measured from the landing and is superseded as a receiver
+measure by these runs.
+
+The nominal screen takes the largest absolute open or bridged residual across
+both integration settings and the selected-group control. It adds three times
+the paired sample standard deviation from 100 nominal schematic mismatch
+samples. The conservative comparison uses the one-sided 95% upper bound on
+that standard deviation and the smallest loaded half-period shift across the
+three configurations. The confidence bound applies to the mismatch estimate
+only. The loaded-group blanks run at 322.1–324.1 MHz with extraction, versus
+583.2–583.3 MHz in the schematic runs. Transfer of the schematic mismatch
+estimate to that operating point, ideal shared supplies and the fixed
+line-body model are assumptions of the screen. The `sigma_limit_ps` column
+reports the largest paired deviation each line could tolerate at nominal.
+
+| Line | Group open / bridge (ps) | Loaded / blank (MHz)¹ | Receiver shift (ps)¹ | Smallest loaded shift (ps) | Floor / upper floor (ps) | Shift / upper floor | TT screen |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `m4_s_1mm` | -5.16 / +1.24 | 264.12 / 322.07 | 52.70 | 340.66 | 11.25 / 12.06 | 28.2 | meets |
+| `m4_s_3mm` | -5.07 / +1.34 | 210.34 / 322.07 | 121.53 | 824.20 | 13.47 / 14.60 | 56.5 | meets |
+| `m4_u_1mm` | -2.02 / +0.54 | 285.60 / 324.12 | 34.10 | 208.07 | 6.99 / 7.65 | 27.2 | meets |
+| `m4_u_3mm` | -1.93 / +0.64 | 238.81 / 324.12 | 82.30 | 551.06 | 9.09 / 10.05 | 54.9 | meets |
+| `m5_s_1mm` | -4.48 / +2.27 | 267.07 / 322.11 | 49.68 | 319.89 | 10.39 / 11.18 | 28.6 | meets |
+| `m5_s_3mm` | -4.39 / +2.38 | 213.29 / 322.11 | 115.30 | 791.53 | 12.67 / 13.77 | 57.5 | meets |
+| `m5_u_1mm` | -2.07 / +1.28 | 286.11 / 323.99 | 33.53 | 204.29 | 7.06 / 7.72 | 26.4 | meets |
+| `m5_u_3mm` | -1.91 / +1.48 | 239.52 / 323.99 | 80.83 | 544.26 | 9.03 / 9.99 | 54.5 | meets |
+
+¹ Frequencies and receiver shifts are from the selected-group loaded runs.
+
+The two full-bank settings differed by at most 0.059 ps with the faces
+open, 0.052 ps with them bridged and 0.578 ps with the load restored. Both
+settings measured all 36 divide ratios within 31.9997–32.0005. The matched
+FF request reached KLT batch submission with `--wait-for-capacity 600`.
+This host lacked the `batch-runner-submit` AWS profile and received no
+receipt. Extracted floor coverage remains one of the 45 schematic grid
+points. [Standard record](attach/records/20261231-103146-0024523.md) ·
+[Fine record](attach/fine/records/20261231-103146-0024523.md) ·
+[72 timing comparisons](attach/nominal/timing.csv) ·
+[Eight floors](attach/nominal/floor.csv) ·
+[Input records](attach/nominal/inputs.json) ·
+[Archive and log digests](attach/nominal/log-sha256.json).
+
+With one group selected, the twelve KLT probes measured divide ratios of
+31.9963–32.0029. The CBCM pull-up gate stayed at or above 98.58% of supply
+and the pull-down gate stayed below 0.156%. At the standard step, the largest
+differences from the full bank were 0.31 ps with open faces, 0.26 ps with
+bridged faces, and 0.21 ps with the load restored. The first receiver
+contributed 33.53–121.53 ps (14.6–16.4%) to the loaded
+half-period shift. The result is CMOS stage-driving-line switching delay.
+The ring measures driver, receiver and interconnect together, which prevents
+an independent estimate of intrinsic distributed line propagation.
+[Selected-group inputs, KLT reports and engine logs](attach/nominal/single-point-probes.zip) ·
+[Receiver-gate decks, KLT report and engine logs](attach/nominal/receiver-probes.zip).
+
+The fine solver control is its own bench, [`attach_fine`](attach_fine), with
+manifest name `rf_tl_attach_fine`. Its retained record under `attach/fine`
+predates that name and carries the standard bench's circuit header. For that
+record, replay checks the logged row count of each transient against the
+manifest's maximum step, so a standard-step log is refused.
+
+Magic 8.3.683's hierarchical SPICE export changed a 0.939151 fF gate load into
+0.66421 pF on one translated head. Both initial runs were stopped and retained
+as errors. The replacement uses flat SPICE and checks every one of the 4,766
+capacitance pairs against Magic's native extraction before simulation. It
+retains the native values, including sub-attofarad terms that SPICE export
+rounds to zero. The 168 extracted resistors split the driven attachment nets.
+The model allocates their substrate load once, in proportion to the
+resistance extractor's node weights. Cross-net coupling stays at the named terminals. LVS checks
+the device projection after contracting only connected resistor networks.
+The native files replay to the exact frozen SPICE fragment. Recombining its
+physical subnodes gives a maximum error of 1.2 × 10⁻¹¹ fF across all pairs.
+[Magic inputs, extraction and flat exports](attach/nominal/magic-extraction.zip) ·
+[Initial bank record](attach/records/20261231-102057-41c2432.md) ·
+[Initial fine record](attach/fine/records/20261231-102057-41c2432.md).
+
+Regenerate the physical bench with the pinned layout tools and GF180MCU-D PDK.
+For the selected-group probes, substitute any of the four groups and each of
+`open`, `bridge`, and `loaded`.
+
+```sh
+export PYTHONPATH=sim
+rf_tl=sim/benches/rf_tl
+scratch=$(mktemp -d)
+python3 layout/rf_passives/generate.py --out "$scratch/layout"
+python3 "$rf_tl/attach.py" --gds "$scratch/layout/cells/rf_tl.gds" --out "$scratch/bank/testbench"
+python3 "$rf_tl/attach.py" --fine --gds "$scratch/layout/cells/rf_tl.gds" --out "$scratch/fine/testbench"
+for bench in bank fine; do
+    python3 -m harness.cli run "$scratch/$bench" --backend local --no-write --point tt,27,3.3 --unit-timeout 8400 --num-threads 1
+done
+python3 "$rf_tl/attach_group.py" m4_s loaded "$scratch/bank/testbench" "$scratch/group/testbench"
+python3 -m harness.cli run "$scratch/group" --backend klt --no-write --point tt,27,3.3 --unit-timeout 2800 --num-threads 1
+python3 "$rf_tl/attach_group.py" --receiver m4_s loaded "$scratch/bank/testbench" "$scratch/receiver/testbench"
+python3 "$rf_tl/attach_tables.py" "$rf_tl/attach/nominal"
 ```
 
 ## Far head through the bank supply rails
