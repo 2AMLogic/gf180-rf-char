@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from layout.toolchain_pin import run_klt
@@ -99,6 +99,32 @@ def write_reference(directory: Path, blocks: dict[str, list[str]], top: str) -> 
     )
     path.write_text(text)
     return path
+
+
+def native_drc_command(
+    prefix: Sequence[str],
+    deck: Path | str,
+    gds: Path | str,
+    report: Path | str,
+    *,
+    top: str,
+    decks: str,
+    workers: int | str,
+) -> list[str]:
+    """Build the gf180mcu.drc command using paths visible to the chosen KLayout process."""
+    command = [*prefix, "-b", "-r", str(deck)]
+    for setting in (
+        f"input={gds}",
+        f"report={report}",
+        f"topcell={top}",
+        "variant=gf180mcuD",
+        f"decks={decks}",
+        "run_mode=deep",
+        f"workers={workers}",
+        "threads=2",
+    ):
+        command.extend(["-rd", setting])
+    return command
 
 
 def drc_cell(cells_dir: Path, cell: str) -> dict:
