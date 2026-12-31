@@ -3,11 +3,12 @@
 `klt drc` command on the standalone GDS, its two rejection conditions, and
 the four fields it returns), behind `check_determinism`, which hands the
 `def_arrays` and `rf_infra` verifiers the manifest their report is written
-from, and behind `lvs_request`, which is every family's `klt lvs` request: the
+from, behind `require_mismatch`, which decides whether an
+LVS fault control was caught, and behind `lvs_request`, which is every family's `klt lvs` request: the
 flat, pin-anchored GF180 fields are shared, and each family's device policy is
 spelled at its call site.
 
-`klt` is not run here: `run_klt` is replaced for the DRC checks, a stand-in
+`klt` is not run here: `run_klt` is replaced for the DRC and fault-control checks, a stand-in
 generator stands in for a family's `build`, and a request is compared as the
 `json.dumps` bytes `run_klt` writes to `klt` stdin, so key order is part of
 every family's request. The family wrappers need `klayout.db`, hence the
@@ -95,6 +96,42 @@ def _drc_report(*, status: str = "clean", violations: int = 0) -> dict:
         "coverage": {"rules_checked": ["met2.space.1", "met2.width.1", "via2.enclosing.met2.1"]},
         "provenance": {"deck": {"content_hash": DECK_HASH}},
     }
+
+
+def _stub_lvs(monkeypatch: pytest.MonkeyPatch, report: dict) -> list[tuple]:
+    calls: list[tuple] = []
+
+    def fake_run_klt(
+        args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)
+    ) -> dict:
+        calls.append((list(args), request, codes))
+        return report
+
+    monkeypatch.setattr(verify_common, "run_klt", fake_run_klt)
+    return calls
+
+
+def test_require_mismatch_returns_the_report_of_a_caught_control(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    report = {"status": "mismatch", "error_count": 2}
+    calls = _stub_lvs(monkeypatch, report)
+    request = {"layout": {}}
+    assert verify_common.require_mismatch("dropped_x", request) is report
+    assert calls == [(["lvs", "-"], request, (0, 3))]
+
+
+@pytest.mark.parametrize(
+    "report",
+    [{"status": "match", "error_count": 0}, {"status": "mismatch", "error_count": 0}],
+    ids=["match", "no-errors"],
+)
+def test_require_mismatch_names_an_escaped_control(
+    monkeypatch: pytest.MonkeyPatch, report: dict
+) -> None:
+    _stub_lvs(monkeypatch, report)
+    with pytest.raises(AssertionError, match="dropped_x fault control escaped LVS"):
+        verify_common.require_mismatch("dropped_x", {})
 
 
 def test_drc_cell_checks_the_standalone_gds_under_the_given_cells_directory(
@@ -401,3 +438,84 @@ def test_rf_passives_lvs_request_preserves_the_cell_device_policy(
     if top == "rf_sub":
         expected["hints"] = {"short_nets": {"nets": [["vss", "vss_q"]]}}
     assert seen == [json.dumps(expected)]
+
+
+# ------------------------------------------------------------- subckt header pins
+MULTI_DECK = """* .subckt top commented out
+.subckt leaf a vss
+.ends leaf
+.subckt top_extra x y
+.ends top_extra
+.subckt top z b a vdd vss
+Xl a vss leaf
+.ends top
+.subckt top later
+.ends top
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        pytest.param("leaf", ["a", "vss"], id="first-subckt"),
+        pytest.param("top", ["z", "b", "a", "vdd", "vss"], id="first-match-in-header-order"),
+        pytest.param("TOP", None, id="case-sensitive"),
+        pytest.param("missing", None, id="missing-top"),
+    ],
+)
+def test_subckt_header_pins(name: str, expected: list[str] | None) -> None:
+    assert verify_common.subckt_header_pins(MULTI_DECK, name) == expected
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+@pytest.mark.parametrize(
+    ("family", "top", "caller", "diagnostic"),
+    [
+        ("rf_t", "dut", "verify_one", "dut"),
+        ("rf_t", "dut", "fault_control", ""),
+        ("rf_passives", "rf_r_lvs", "pins_of", "{spice}: no .subckt rf_r_lvs"),
+        ("rf_char_mvp", MACRO, "macro", ""),
+    ],
+)
+def test_missing_header_stops_before_lvs_under_optimized_python(
+    tmp_path: Path, family: str, top: str, caller: str, diagnostic: str
+) -> None:
+    spice = tmp_path / f"{top}.spice"
+    spice.write_text(f".SUBCKT {top} a b\n.ends {top}\n")
+    script = """
+import importlib, sys
+from pathlib import Path
+
+family, caller, filename = sys.argv[1:]
+verify = importlib.import_module(f"layout.{family}.verify")
+spice = Path(filename)
+
+def run_klt(args, **kwargs):
+    if args[0] != "drc":
+        raise SystemExit(f"unexpected klt call: {args}")
+    return {"status": "clean", "violation_count": 0}
+
+verify.run_klt = run_klt
+try:
+    if caller == "verify_one":
+        geo = verify.gen.all_geometries()[0]
+        verify.verify_one(("dut", spice.stem, geo, spice.parent))
+    elif caller == "fault_control":
+        verify._must_mismatch("fault", spice.with_suffix(".gds"), spice, spice.stem, False)
+    elif caller == "pins_of":
+        verify.pins_of(spice, spice.stem)
+    else:
+        verify.check_lvs_and_fault_controls(spice.parent)
+except AssertionError as exc:
+    print(str(exc))
+else:
+    raise SystemExit("missing header accepted")
+"""
+    proc = subprocess.run(
+        [klt_python(), "-O", "-c", script, family, caller, str(spice)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == diagnostic.format(spice=spice)

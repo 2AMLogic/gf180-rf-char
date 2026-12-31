@@ -26,7 +26,6 @@ import gzip
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -44,7 +43,8 @@ sys.path.insert(0, str(HERE))
 from layout.rf_t import generate as gen
 from layout.toolchain_pin import KLT, check_klt_capabilities, klt_version, run_klt
 from layout.verify_common import lvs_request as shared_lvs_request
-from layout.verify_common import native_drc_command
+from layout.verify_common import native_drc_command, subckt_header_pins
+from layout.verify_common import require_mismatch
 
 DEFAULT_PDK_GF180D = (
     Path(os.environ["GF180MCUD_PDK"])
@@ -111,9 +111,9 @@ def verify_one(args: tuple[str, str, gen.Geometry, Path]) -> dict:
         raise AssertionError(
             f"{name}: klt drc reported {drc['violation_count']} violation(s): {drc.get('rule_counts')}"
         )
-    header = re.search(rf"^\.subckt\s+{name}\s+([^\n]*)", spice.read_text(), re.MULTILINE)
-    assert header is not None, name
-    pins = header.group(1).split()
+    pins = subckt_header_pins(spice.read_text(), name)
+    if pins is None:
+        raise AssertionError(name)
     rep = run_klt(
         ["lvs", "-"], request=lvs_request(gds, spice, name, pins, combine=geo.device.ldmos)
     )
@@ -162,20 +162,15 @@ def check_all_cells(cells_dir: Path) -> dict:
 
 
 def _pins_of(name: str, spice: Path) -> list[str]:
-    header = re.search(rf"^\.subckt\s+{name}\s+([^\n]*)", spice.read_text(), re.MULTILINE)
-    assert header is not None
-    return header.group(1).split()
+    pins = subckt_header_pins(spice.read_text(), name)
+    if pins is None:
+        raise AssertionError
+    return pins
 
 
 def _must_mismatch(label: str, gds: Path, spice: Path, name: str, combine: bool) -> str:
-    rep = run_klt(
-        ["lvs", "-"],
-        request=lvs_request(gds, spice, name, _pins_of(name, spice), combine=combine),
-        codes=(0, 3),
-    )
-    if rep["status"] != "mismatch" or rep["error_count"] == 0:
-        raise AssertionError(f"fault control {label} escaped LVS: status={rep['status']}")
-    return rep["status"]
+    request = lvs_request(gds, spice, name, _pins_of(name, spice), combine=combine)
+    return require_mismatch(label, request)["status"]
 
 
 def check_fault_controls(cells_dir: Path, cache_dir: Path) -> dict:

@@ -42,6 +42,7 @@ from layout.verify_common import (  # noqa: E402
     drc_cell,
     lvs_request,
     pins_of,
+    require_mismatch,
     write_reference,
 )
 
@@ -111,16 +112,8 @@ def fault_control(
     needed = [n for n in closure(blocks, cell) if n != cell]
     body = "\n".join("\n".join(blocks[n]) for n in reversed(needed))
     dropped.write_text(body + "\n" + "\n".join(dropped_lines) + "\n")
-    rep = run_klt(
-        ["lvs", "-"],
-        request=lvs_request(gds, dropped, cell, pins, classes),
-        codes=(3,),
-    )
     name = f"dropped_{removed}"
-    if rep["status"] != "mismatch" or rep["error_count"] == 0:
-        raise AssertionError(
-            f"{name} fault control escaped LVS (status {rep['status']})"
-        )
+    rep = require_mismatch(name, lvs_request(gds, dropped, cell, pins, classes))
     return {
         "injected": name,
         "status": rep["status"],

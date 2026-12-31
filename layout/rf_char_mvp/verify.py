@@ -58,6 +58,8 @@ from layout.toolchain_pin import (  # noqa: E402, I001
 from layout.verify_common import (  # noqa: E402, I001
     lvs_request as shared_lvs_request,
     native_drc_command,
+    require_mismatch,
+    subckt_header_pins,
 )
 from primitives import L_COMP_DUMMY, L_IND_MK, L_M3_LBL, insert_region_sorted  # noqa: E402, I001
 import primitives as prim_mod  # noqa: E402, I001
@@ -990,9 +992,9 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
     gds = build_dir / f"{generate.MACRO}.gds"
     spice = build_dir / f"{generate.MACRO}.spice"
     spice_txt = spice.read_text()
-    header = re.search(rf"^\.subckt\s+{generate.MACRO}\s+([^\n]*)", spice_txt, re.M)
-    assert header is not None
-    pins = header.group(1).split()
+    pins = subckt_header_pins(spice_txt, generate.MACRO)
+    if pins is None:
+        raise AssertionError
 
     # 1. Strict un-projected `klt lvs` on the full 5-resistor `rf_char_block.spice`, with per-class accounting.
     #    (`2AMLogic/klayout-tools#9403` is fixed: `npolyf_u`/`nplus_u`/`pplus_u` are declared and extract.)
@@ -1032,11 +1034,9 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
         mc3.shapes(ly_short.layer(42, 0)).insert(db.Box(12_000, 12_000, 13_000, 14_000))
         short_gds = td_path / "short.gds"
         ly_short.write(str(short_gds))
-        short_rep = run_klt(
-            ["lvs", "-"], request=lvs_request(short_gds, spice, pins, is_slot_b=is_slot_b), codes=(3,)
+        short_rep = require_mismatch(
+            "Comb-short", lvs_request(short_gds, spice, pins, is_slot_b=is_slot_b)
         )
-        if short_rep["status"] != "mismatch" or short_rep["error_count"] == 0:
-            raise AssertionError("Comb-short fault control escaped LVS!")
 
         # Fault control 2: cut a 1 um gap in `def_ms_m5` Metal5 serpentine -> must fail LVS!
         ly_open = db.Layout()
@@ -1050,20 +1050,16 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
             sh.insert(rem)
         open_gds = td_path / "open.gds"
         ly_open.write(str(open_gds))
-        open_rep = run_klt(
-            ["lvs", "-"], request=lvs_request(open_gds, spice, pins, is_slot_b=is_slot_b), codes=(3,)
+        open_rep = require_mismatch(
+            "Serpentine-open", lvs_request(open_gds, spice, pins, is_slot_b=is_slot_b)
         )
-        if open_rep["status"] != "mismatch" or open_rep["error_count"] == 0:
-            raise AssertionError("Serpentine-open fault control escaped LVS!")
 
         # Fault control 3: halve `RF-TL` 1,000 um meander length (`1000u -> 500u`) -> must fail parameter LVS!
         bad_tl_spice = td_path / "bad_tl_len.spice"
         bad_tl_spice.write_text(spice_txt.replace("tm11k l=1000u w=2u", "tm11k l=500u w=2u", 1))
-        tl_len_rep = run_klt(
-            ["lvs", "-"], request=lvs_request(gds, bad_tl_spice, pins, is_slot_b=is_slot_b), codes=(3,)
+        tl_len_rep = require_mismatch(
+            "RF-TL 1000u meander length", lvs_request(gds, bad_tl_spice, pins, is_slot_b=is_slot_b)
         )
-        if tl_len_rep["status"] != "mismatch" or tl_len_rep["error_count"] == 0:
-            raise AssertionError("RF-TL 1000u meander length fault control escaped LVS!")
 
     return {
         "status": clean["status"],

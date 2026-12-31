@@ -8,7 +8,11 @@ per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
 Families wrap `lvs_request` to apply their own device policy to the shared
-`klt lvs` request.
+`klt lvs` request. `subckt_header_pins` reads ordered LVS pins from deck text
+for `rf_t`, `rf_passives` and `rf_char_mvp`.
+
+`require_mismatch` is the one definition of "the LVS fault control was caught",
+for every family including `rf_passives`; each family injects its own fault.
 
 `check_determinism` builds into the caller's output directory and compares
 against a temporary second build, returning the first build's manifest, and
@@ -75,8 +79,30 @@ def lvs_request(
     }
 
 
+def require_mismatch(label: str, request: dict) -> dict:
+    """Run a fault-control `klt lvs` request and return its report, requiring a
+    mismatch with a nonzero `error_count`. Exit 0 is accepted from `klt` so that
+    an escaped control is reported by name here; other exit codes still raise
+    from `run_klt`."""
+    rep = run_klt(["lvs", "-"], request=request, codes=(0, 3))
+    if rep["status"] != "mismatch" or rep["error_count"] == 0:
+        raise AssertionError(
+            f"{label} fault control escaped LVS "
+            f"(status {rep['status']}, errors {rep['error_count']})"
+        )
+    return rep
+
+
 def pins_of(block: list[str]) -> list[str]:
     return block[0].split()[2:]
+
+
+def subckt_header_pins(spice_text: str, name: str) -> list[str] | None:
+    """Ordered pins on the header of the first `.subckt <name>` in `spice_text`,
+    or `None` if there is none. Callers must reject `None` before running LVS.
+    Case-sensitive. `pins_of` is the form for an already split block."""
+    header = re.search(rf"^\.subckt\s+{name}\s+([^\n]*)", spice_text, re.MULTILINE)
+    return None if header is None else header.group(1).split()
 
 
 def closure(blocks: dict[str, list[str]], top: str) -> list[str]:
