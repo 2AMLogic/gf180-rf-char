@@ -33,6 +33,7 @@ def omit_bodies(layout, top, cell):
         raise ValueError("expected nm database units")
     # Slot markers are cuts in the field model. Materialize those holes for
     # Magic, whose import style otherwise ignores GDS 36/3.
+    landings, bodies = {}, {}
     for metal, mask in ((46, (110, 14)), (81, (110, 15)), (36, (36, 3))):
         shapes = top.shapes(layout.layer(metal, 0))
         marker = top.shapes(layout.layer(*mask))
@@ -40,15 +41,18 @@ def omit_bodies(layout, top, cell):
         cuts = db.Region(marker).merged()
         if metal != 36:
             family = "Metal4" if metal == 46 else "Metal5"
-            lines = [v for v in cell["lines"].values() if v["metal"] == family]
+            lines = {t: v for t, v in cell["lines"].items() if v["metal"] == family}
             if cuts.count() != len(lines) or not (cuts - region).is_empty():
                 raise ValueError(f"{family}: missing marked body metal")
-            for line in lines:
+            for tag, line in lines.items():
                 x, y = line["first_leg_nm"]
                 body = cuts.interacting(db.Region(db.Box(x, y + 5, x + 5, y + 10)))
+                bodies[tag] = body
                 if body.area() != line["length_nm"] * line["width_nm"]:
                     raise ValueError(f"{family}: wrong marked body area at {x},{y}")
         kept = region - cuts
+        if metal != 36:
+            landings[metal] = kept.merged()
         shapes.clear()
         shapes.insert(kept)
         marker.clear()
@@ -69,11 +73,15 @@ def omit_bodies(layout, top, cell):
             name = f"sense_{side}_{tag}"
             if name in cell["pins_nm"]:
                 x, sense_y = cell["pins_nm"][name]
-                y = sense_y + 1000 - 5
-                face = db.Region(db.Box(x - 5, y - 5, x + 5, y))
-                if not (face - db.Region(top.shapes(layout.layer(metal, 0)))).is_empty():
+                sense = db.Region(db.Box(x - 5, sense_y - 5, x + 5, sense_y + 5))
+                landing = landings[metal].interacting(sense)
+                edge = landing.bbox().top
+                face = db.Region(db.Box(x - 5, edge - 10, x + 5, edge))
+                if landing.count() != 1 or not (face - landing).is_empty():
                     raise ValueError(f"{name}: missing line-end landing")
-                top.shapes(layout.layer(metal, 10)).insert(db.Text(name, x, y))
+                if tag in bodies and not (face.moved(0, 10) - bodies[tag]).is_empty():
+                    raise ValueError(f"{name}: landing does not abut the omitted body")
+                top.shapes(layout.layer(metal, 10)).insert(db.Text(name, x, edge - 5))
 
 
 def extracted_bank(spice, capacitance, resistance, pins):
@@ -147,7 +155,7 @@ def flat_capacitances(extraction, spice):
     """Read the PDK capacitances in fF and check every pair against the flat SPICE export."""
     expected = defaultdict(float)
     observed = defaultdict(float)
-    records = [line.split() for line in extraction.splitlines()]
+    records = [line.split() for line in extraction.splitlines() if line.strip()]
     _, _, cap_scale, _ = next(r for r in records if r[0] == "scale")
     substrate, = [r[1].strip('"') for r in records if r[0] == "substrate"]
     if substrate != "vss":

@@ -37,7 +37,9 @@ def probe_nodes(devices, tag):
         terminals.setdefault(terminal, set()).add(gate)
     if set(terminals) != {"xro.n0", "xro.n2", "xcb.pg", "xcb.ng"}:
         raise ValueError(f"{tag}: incomplete extracted timing probes")
-    return {role: node for role, (node,) in terminals.items()}
+    if any(len(nodes) != 1 for nodes in terminals.values()):
+        raise ValueError(f"{tag}: ambiguous extracted timing probe")
+    return {role: next(iter(nodes)) for role, nodes in terminals.items()}
 
 
 def prepare(group, case, frozen, destination):

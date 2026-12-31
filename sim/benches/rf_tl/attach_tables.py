@@ -75,13 +75,15 @@ def floor_row(timings, sigma):
         "attach_abs_ps": systematic, "attach_configuration": worst["configuration"],
         "attach_case": worst["case"], "sigma_ps": sigma, "floor_ps": floor,
         "floor_upper95_ps": upper, "min_loaded_ps": smallest["delta_ps"],
+        "sigma_limit_ps": (smallest["delta_ps"] / FLOOR_RATIO - systematic) / 3,
         "min_loaded_configuration": smallest["configuration"],
         "loaded_to_upper_floor": smallest["delta_ps"] / upper,
         "nominal_screen": "meets" if smallest["delta_ps"] >= FLOOR_RATIO * upper else "unresolved",
     }
 
 
-def write(directory):
+def write(directory, output=None):
+    directory = directory.resolve()
     inputs, hashes = pvt_tables.load_inputs(directory)
     bank = HERE / "attach"
     records = {"bank": bank, "bank_fine": bank / "fine"}
@@ -116,7 +118,7 @@ def write(directory):
         for key, value in row.items():
             if isinstance(value, float):
                 row[key] = f"{value:.6f}"
-    pvt_tables.write_tables(directory, {"timing": timing, "floor": floors})
+    pvt_tables.write_tables(output or directory, {"timing": timing, "floor": floors})
 
 
 if __name__ == "__main__":

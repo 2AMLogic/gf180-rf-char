@@ -129,6 +129,7 @@ def test_floor_uses_absolute_omission_conservative_signal_and_upper_sigma():
     result = tables.floor_row(rows, 2)
     assert result["attach_abs_ps"] == 7
     assert result["floor_ps"] == 13
+    assert result["sigma_limit_ps"] == pytest.approx((13.5 - 7) / 3)
     assert result["nominal_screen"] == "unresolved"
     rows[-1]["delta_ps"] = 10 * result["floor_upper95_ps"]
     assert tables.floor_row(rows, 2)["nominal_screen"] == "meets"
@@ -139,3 +140,67 @@ def test_half_period_crosscheck_rejects_wrong_reference():
 
     with pytest.raises(ValueError, match="half-period"):
         tables.timing_row("m5_u_1mm", "ref_m5_u", "loaded", "bank", 500e6, 400e6, 40)
+
+
+def test_nominal_tables_reproduce_from_bound_logs_and_frozen_probe_decks(tmp_path):
+    from zipfile import ZipFile
+
+    from sim.benches.rf_tl import attach_group, attach_tables
+
+    source = attach.HERE / "attach/nominal"
+    attach_tables.write(source, tmp_path)
+    for name in ("timing.csv", "floor.csv"):
+        assert (tmp_path / name).read_bytes() == (source / name).read_bytes()
+    with ZipFile(source / "single-point-probes.zip") as archive:
+        for group in attach_tables.GROUPS:
+            for case in attach_group.CASES:
+                prefix = f"{group}/{case}"
+                prepared = tmp_path / prefix
+                attach_group.prepare(group, case, attach.HERE / "attach/testbench", prepared)
+                assert archive.read(f"{prefix}/frozen/tb.json") == (prepared / "tb.json").read_bytes()
+                point = attach_tables.POINT
+                deck = archive.read(f"{prefix}/{point}/{point}.spice")
+                assert (prepared / "attach.spice").read_bytes().rstrip() in deck
+
+
+def test_landing_on_another_meander_is_refused():
+    layout = db.Layout()
+    top, info, *_ = build_rf_tl_cell(layout)
+    top.flatten(-1, True)
+    info["pins_nm"]["sense_b_m4_u_1mm"] = info["pins_nm"]["sense_b_m4_u_3mm"]
+    with pytest.raises(ValueError, match="does not abut"):
+        attach.omit_bodies(layout, top, info)
+
+
+def test_native_extraction_reproduces_the_distributed_spice_fragment():
+    from collections import defaultdict
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from sim.benches.rf_tl.attach_tables import pvt_tables
+
+    bench = attach.HERE / "attach"
+    circuit = (bench / "testbench/attach.spice").read_text().split("\n", 1)[1]
+    cell = json.loads((attach.BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
+    pins = [pin for pin in cell["pins_nm"] if not pin.startswith("force_")]
+    _, hashes = pvt_tables.load_inputs(bench / "nominal")
+    data = pvt_tables.read_pinned_log(bench / "nominal/magic-extraction.zip", attach.HERE, hashes)
+    with ZipFile(BytesIO(data)) as archive:
+        caps = attach.flat_capacitances(
+            archive.read("rf_tl_attach.ext").decode(), archive.read("caps.spice").decode()
+        )
+        _, model, _ = attach.extracted_bank(
+            archive.read("bank.spice").decode(), caps, archive.read("rf_tl_attach.res.ext").decode(), pins
+        )
+    assert circuit.startswith("\n".join(model) + "\n")
+    # Fold the physical RC subnodes back onto their taps and compare every
+    # terminal-pair budget, including cross-net coupling and the vss return.
+    collapsed = defaultdict(float)
+    for line in model:
+        if line.startswith("C"):
+            _, a, b, value = line.split()
+            pair = tuple(sorted((a.partition(".at_")[0], b.partition(".at_")[0])))
+            collapsed[pair] += float(value.removesuffix("f"))
+    assert collapsed.keys() == caps.keys()
+    for pair, value in caps.items():
+        assert collapsed[pair] == pytest.approx(value, abs=1e-9, rel=0)
