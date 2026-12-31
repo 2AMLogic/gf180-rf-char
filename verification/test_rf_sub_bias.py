@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
 from benches.rf_sub import bank_supply, bench, bias, held_gain  # noqa: E402
-from harness import runner  # noqa: E402
+from harness import report, runner  # noqa: E402
 
 from layout.netlist import subckt_blocks  # noqa: E402
 
@@ -240,3 +240,59 @@ def test_solver_replay_preserves_gain_and_current_resolution_verdicts():
     for key in nominal:
         if key.startswith("di_a_"):
             assert (abs(replay[key]) <= 1e-8) == (abs(nominal[key]) <= 1e-8)
+
+
+def test_switching_bank_record_and_controls_reproduce_the_readout():
+    root = bench.HERE / "bank_supply"
+    record_id = "20261231-053822-2963a70"
+    archive = root / "corners" / record_id
+    record = (root / "records" / f"{record_id}.md").read_text()
+    assert "**Status**: fail" in record
+    assert "20261231-051332-45fe228" in record
+    for file in ("tb.json", "bank_supply.spice"):
+        assert sha256((archive / "frozen" / file).read_bytes()).hexdigest() in record
+    measurements = {
+        "nominal": runner.parse_measurements((archive / f"{POINT}.log").read_text())
+    }
+    manifests = {"nominal": json.loads((archive / "frozen/tb.json").read_text())}
+    for variant in ("fine", "clamped", "stages"):
+        directory = root / "controls" / record_id / variant
+        _, measurements[variant] = archived_point(directory, compressed=True)
+        manifests[variant] = json.loads((directory / "tb.json").read_text())
+
+    count_errors = {"divide_dummy", "divide_pair"}
+    stage_errors = {
+        f"divide_d{i}_{state}" for i in range(1, 5) for state in ("dummy", "pair")
+    }
+    expected = {
+        "nominal": count_errors,
+        "fine": count_errors,
+        "clamped": count_errors | {"selected_min_frac", "selected_pair_frac"},
+        "stages": count_errors | stage_errors,
+    }
+    point = bench.PvtPoint(bench.resolve_corners(["tt"])[0], 27, 3.3)
+    for variant, values in measurements.items():
+        manifest = manifests[variant]
+        assert values.keys() >= manifest["measure"].keys()
+        result = runner.PointResult(point, "ok", values)
+        failures = report.evaluate_checks(manifest["checks"], [result], {})
+        failed = {check["measurement"] for check in failures}
+        assert failed == expected[variant]
+        assert values["low_a"] < bias.TARGET_A < values["high_a"]
+        assert values["held_code"] == values["low_code"] == 189
+        for state in ("dummy", "pair"):
+            shift = values[f"bus_{state}_a"] - values["parked_a"]
+            assert values[f"shift_{state}_a"] == pytest.approx(shift, abs=1e-12)
+            assert values[f"below_res_{state}"] == (abs(shift) <= 1e-8)
+            assert values[f"contact_min_{state}_v"] > 0
+        assert values["pair_minus_dummy_a"] == pytest.approx(
+            values["bus_pair_a"] - values["bus_dummy_a"], abs=1e-12
+        )
+
+    for state in ("dummy", "pair"):
+        key = f"shift_{state}_a"
+        assert abs(measurements["clamped"][key]) < 1e-8 < measurements["nominal"][key]
+        assert abs(measurements["fine"][key] - measurements["nominal"][key]) < 1e-8
+        ratios = [measurements["stages"][f"divide_d{i}_{state}"] for i in range(1, 5)]
+        assert ratios == pytest.approx([1, 2, 4, 8], rel=0.01)
+        assert measurements["stages"][f"divide_{state}"] == pytest.approx(16, rel=0.01)

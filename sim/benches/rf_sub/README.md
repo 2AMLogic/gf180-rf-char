@@ -147,11 +147,13 @@ transistor bodies, bias resistor and bus filter follow the same local return.
 The shared route uses the aggressor's `vss_*` node. The separated route uses
 `gnd_*` through its own rail impedance to the common bond.
 
-Each supply shift uses its own four-finger buffer driven by an ideal clock.
+In the replica supply experiment each shift uses its own four-finger buffer
+driven by an ideal clock.
 The load is the AC coupling capacitor, biased contact and local rail network.
 The macro's ring stages, divider and pair decoders can change the switching
-current on those rails. The shifts below apply only to the simulated buffer and
-load. A bound for the macro requires the full switching path.
+current on those rails. The replica shifts describe the buffer and its load.
+The [standalone B50 experiment](#standalone-switching-bank-supply-coupling)
+includes the full switching path.
 
 The bench checks the buffer's peak-to-peak output voltage relative to its local return over the
 current averaging window. The assumed minimum swing is 80% of that point's
@@ -314,6 +316,58 @@ SPICE model uses the drawn 8 × 8 µm MIM coupling capacitor and a 10 × 10 µm
 PDK diffusion diode for the contact. Its local substrate terminal follows
 the aggressor return. The bus sees no lateral substrate injection in this
 fixture. The divider output is sensed at the standalone pin.
+
+### B50 at tt, 27 °C and 3.30 V
+
+**The standalone detector resolves a switching-induced DC offset in both
+drive modes. The divided readout fails in both.** Code 189 delivered
+29.804 µA parked, 0.196 µA below target. Codes 189 and 190 bracketed the
+target at 29.807 and 30.971 µA. The held-code reading repeated within
+2.6 nA. The earlier parked DC sweep failed to converge and yielded zero
+completed points. [Powered-trim record](bank_supply/records/20261231-053822-2963a70.md) ·
+[Superseded DC record](bank_supply/records/20261231-051332-45fe228.md)
+
+| Nominal finite-rail measurement | Loaded dummy | B50 contact |
+|---|---:|---:|
+| Raw oscillator (MHz) | 615.72 | 615.84 |
+| Counted division at the pin | 16.000 | 16.000 |
+| Mean supply current (mA), 2.272 parked | 5.127 | 5.603 |
+| Peak-to-peak local supply minus aggressor return (mV) | 529.0 | 422.2 |
+| Peak-to-peak quiet return to external ground (mV) | 178.7 | 157.2 |
+| Peak-to-peak voltage across the dummy MIM (V) | 2.526 | 0.054 |
+| Peak-to-peak B50 contact above aggressor return (V) | 0.076 | 2.564 |
+| Minimum B50 contact above aggressor return (V) | 3.251 | 1.961 |
+| Mean detector bus current (µA) | 30.231 | 29.947 |
+| Change from parked (nA) | +426.63 | +142.64 |
+
+Both selected drivers followed the raw clock within 0.001%. Each inactive
+driver stayed below 0.61% of VDD. The B50 select remained above 95.5% of
+the instantaneous local rail from 60 to 800 ns. The oscillator exceeded
+the structure map’s approximate 100–500 MHz range. At half the applied
+supply above the aggressor return, the first divider stage repeated at the raw frequency in
+both modes. The five cumulative period ratios were 1, 2, 4, 8 and 16. A
+tester assuming ÷32 would infer twice the actual frequency. The complete
+pin-level readout therefore remains unqualified. [Stage probes and log](bank_supply/controls/20261231-053822-2963a70/stages/)
+
+At 2.5 ps maximum step and `reltol=2e-6`, the finite-rail shifts moved
+by +3.79 nA for the dummy and −0.83 nA for B50 relative to the 5 ps,
+`reltol=1e-5` run. The largest apparent offset among these two states
+and solver settings was 430.42 nA. Both modes exceeded the assumed 10 nA
+resolution at both settings. [Finer-step deck, log and report](bank_supply/controls/20261231-053822-2963a70/fine/)
+
+With the finer solver, a 100 µΩ clamp on each bank rail held it within
+0.77 µV of its own parked voltage. The shifts fell to 0.00 nA (dummy)
+and −0.31 nA (B50). This control ties the resolved offsets to rail motion
+in the fixture. The clamped run still counted ÷16. B50 selection dipped
+to 94.971% of the local rail after power-up and to 94.977% within the B50
+measurement window. Both miss the 95% limit. [Clamped-rail deck, log and report](bank_supply/controls/20261231-053822-2963a70/clamped/)
+
+At nominal settings the B50-minus-dummy offset was −283.99 nA. Driving
+the contact also drew 0.476 mA more supply current than driving the dummy.
+Their unequal loads produce different rail disturbances. Inferring relative
+substrate attenuation requires a spacing- or guard-dependent propagation
+path and matched drive. The present evidence bounds the observed electrical
+offset only for B50 under the stated fixture conditions.
 
 Reproduce the nominal point and the three controls with the pinned tools
 from the repository root. Each command runs one point. The runner returns
