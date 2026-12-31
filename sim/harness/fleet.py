@@ -211,6 +211,18 @@ def seeded(point: PvtPoint, deck: str, seed: int) -> Unit:
             f"seeded unit {point.corner_id}: corner name {point.corner.name!r} does not end in "
             f"_mc{seed} (build it with fleet.sample_point)"
         )
+    return seeded_unit(point, deck, seed, emitter="sim/harness/fleet.py")
+
+
+def seeded_unit(point: PvtPoint, deck: str, seed: int, *, emitter: str) -> Unit:
+    """The one seeded-deck constructor, with no corner-name policy of its own.
+
+    The staged circuit is named after the unit ID, so ``point``'s ID must be
+    unique across the campaign. ``emitter`` is written into the wrapper's first
+    comment line. It is part of the submitted bytes that pending and accepted
+    jobs are verified against, so changing a caller's value invalidates them.
+    Callers that want the ``_mc<seed>`` naming check use :func:`seeded`.
+    """
     marker = "\n.control\n"
     if marker not in deck or "\n.endc" not in deck:
         raise FleetError("composed deck has no control block to seed")
@@ -218,7 +230,7 @@ def seeded(point: PvtPoint, deck: str, seed: int) -> Unit:
     control, _ = control.split("\n.endc", 1)
     name = f"{point.corner_id}.dut.cir"
     wrapper = (
-        f"* seeded wrapper (sim/harness/fleet.py), seed {seed}\n"
+        f"* seeded wrapper ({emitter}), seed {seed}\n"
         "* the circuit is sourced after setseed, so model mismatch follows this seed\n"
         "\n.control\n"
         f"setseed {seed}\n"

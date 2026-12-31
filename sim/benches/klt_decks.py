@@ -78,37 +78,6 @@ def resolve_pdk() -> Pdk:
     )
 
 
-def seeded_deck(deck: str, seed: int, dut_name: str) -> tuple[str, dict[str, bytes]]:
-    """Split a complete deck into a control-only wrapper and a staged circuit file.
-
-    The GF180MCU models draw local mismatch when the circuit is elaborated, so
-    the seed must be set *before* the devices are read: the wrapper's control
-    block runs `setseed` and then `source <dut_name>` (the sibling precedent is
-    `gf180-cryo-char` `sim/switch-loading/measure_mismatch.py`). Everything the
-    composed deck runs after `.control` -- analyses and measurements -- is kept
-    verbatim. `dut_name` must be unique to the unit (it is staged into the
-    unit's own directory): a seeded campaign whose units all staged
-    `dut.cir` would ship one file for all of them. Returns
-    `(wrapper_text, {dut_name: bytes})`.
-    """
-    marker = "\n.control\n"
-    if marker not in deck or "\n.endc" not in deck:
-        raise FleetError("composed deck has no control block to seed")
-    circuit, control = deck.split(marker, 1)
-    control, _ = control.split("\n.endc", 1)
-    wrapper = (
-        f"* seeded wrapper (sim/benches/klt_decks.py), seed {seed}\n"
-        "* the circuit is sourced after setseed, so model mismatch follows this seed\n"
-        "\n.control\n"
-        f"setseed {seed}\n"
-        f"source {dut_name}\n"
-        f"{control}\n"
-        ".endc\n"
-        ".end\n"
-    )
-    return wrapper, {dut_name: (circuit.rstrip("\n") + "\n.end\n").encode("utf-8")}
-
-
 RECEIPT = "submit-receipt.json"
 SUBMITTED = "submitted-inputs.json"
 
