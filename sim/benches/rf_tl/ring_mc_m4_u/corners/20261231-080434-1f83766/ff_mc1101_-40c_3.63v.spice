@@ -1,0 +1,28 @@
+* seeded wrapper (sim/harness/fleet.py), seed 1101
+* the circuit is sourced after setseed, so model mismatch follows this seed
+
+.control
+setseed 1101
+source ff_mc1101_-40c_3.63v.dut.cir
+set numdgt=10
+set noaskquit
+set num_threads=1
+  save v(vdd) v(sense_a_m4_u_1mm) v(sense_a_m4_u_3mm) v(sense_a_ref_m4_u)
+  tran 15p 340n 0 15p
+  let supply = v(vdd)[length(time)-1]
+  let mid = supply/2
+  meas tran span_m4_u_1mm trig v(sense_a_m4_u_1mm) val=$&mid rise=1 td=130n targ v(sense_a_m4_u_1mm) val=$&mid rise=33 td=130n
+  meas tran span_m4_u_3mm trig v(sense_a_m4_u_3mm) val=$&mid rise=1 td=130n targ v(sense_a_m4_u_3mm) val=$&mid rise=33 td=130n
+  meas tran span_ref_m4_u trig v(sense_a_ref_m4_u) val=$&mid rise=1 td=130n targ v(sense_a_ref_m4_u) val=$&mid rise=33 td=130n
+  let m_freq_m4_u_1mm = 32/span_m4_u_1mm
+  let m_freq_m4_u_3mm = 32/span_m4_u_3mm
+  let m_freq_ref_m4_u = 32/span_ref_m4_u
+  let m_delta_ps_m4_u_1mm = (1/m_freq_m4_u_1mm-1/m_freq_ref_m4_u)*0.5e12
+  let m_delta_ps_m4_u_3mm = (1/m_freq_m4_u_3mm-1/m_freq_ref_m4_u)*0.5e12
+  print m_freq_m4_u_1mm
+  print m_freq_m4_u_3mm
+  print m_freq_ref_m4_u
+  print m_delta_ps_m4_u_1mm
+  print m_delta_ps_m4_u_3mm
+.endc
+.end

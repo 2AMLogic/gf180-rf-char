@@ -1,0 +1,52 @@
+{
+  "name": "rf_tl_ring_mc_m4_s",
+  "netlist": "ring.spice",
+  "netlist_provenance": "schematic (LVS-matched rf_tl bank with 3D field-solved line-body loads), local mismatch switched on",
+  "claim": "Under local device mismatch each field-loaded line still lengthens its ring period against its local blank.",
+  "options": [
+    "klu",
+    "method=gear",
+    "reltol=1e-4"
+  ],
+  "analyses": [
+    "save v(vdd) v(sense_a_m4_s_1mm) v(sense_a_m4_s_3mm) v(sense_a_ref_m4_s)",
+    "tran 15p 340n 0 15p",
+    "let supply = v(vdd)[length(time)-1]",
+    "let mid = supply/2",
+    "meas tran span_m4_s_1mm trig v(sense_a_m4_s_1mm) val=$&mid rise=1 td=130n targ v(sense_a_m4_s_1mm) val=$&mid rise=33 td=130n",
+    "meas tran span_m4_s_3mm trig v(sense_a_m4_s_3mm) val=$&mid rise=1 td=130n targ v(sense_a_m4_s_3mm) val=$&mid rise=33 td=130n",
+    "meas tran span_ref_m4_s trig v(sense_a_ref_m4_s) val=$&mid rise=1 td=130n targ v(sense_a_ref_m4_s) val=$&mid rise=33 td=130n"
+  ],
+  "measure": {
+    "freq_m4_s_1mm": "32/span_m4_s_1mm",
+    "freq_m4_s_3mm": "32/span_m4_s_3mm",
+    "freq_ref_m4_s": "32/span_ref_m4_s",
+    "delta_ps_m4_s_1mm": "(1/m_freq_m4_s_1mm-1/m_freq_ref_m4_s)*0.5e12",
+    "delta_ps_m4_s_3mm": "(1/m_freq_m4_s_3mm-1/m_freq_ref_m4_s)*0.5e12"
+  },
+  "checks": {
+    "delta_ps_m4_s_1mm": {
+      "min": 1
+    },
+    "delta_ps_m4_s_3mm": {
+      "min": 1
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-TL",
+    "claim_scope": "measurability",
+    "question": "How large is the random part of the ring delay floor of each line?",
+    "on_die_reference": "The adjacent line-omitted ring in the drawn bank for each metal and shield pair.",
+    "monte_carlo": {
+      "n": 100,
+      "controls": 1,
+      "seed": 1101,
+      "vary": "mismatch",
+      "convention": "100 seeded samples (seeds 1101 to 1200) of GF180MCU local mismatch (sw_stat_mismatch=1, sw_stat_global=0) on every device of the three heads, plus 1 mismatch-off control. sigma_ring is the sample standard deviation of delta_ps, the loaded minus blank half-period of one drawn pair."
+    },
+    "notes": [
+      "Ideal head rails and clocks, fixed field-solved line capacitance. Only device mismatch varies; line metal and capacitance do not.",
+      "The extracted attach residual is not part of this bench."
+    ]
+  }
+}
