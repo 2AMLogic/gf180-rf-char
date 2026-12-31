@@ -4,7 +4,7 @@
     "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
     "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06",
     "rf_tl": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8",
-    "rf_sub": "2204da3b2ac056c640c74d4c8f83ca4f1df0a618fda8687cd6c8b544d71b1aa6"
+    "rf_sub": "0df4bd2e1ee66a38916252bf8cbd29d773e69458e5c8b89b4340ed6c4c35f971"
   },
   "deterministic": true,
   "cob": {
@@ -392,7 +392,8 @@
       "deck": "gf180mcu.lvs",
       "fault_controls": {
         "det_to_vdd_short": "mismatch",
-        "vbias_rail_open": "mismatch"
+        "vbias_rail_open": "mismatch",
+        "divider_clock_open": "mismatch"
       }
     }
   }

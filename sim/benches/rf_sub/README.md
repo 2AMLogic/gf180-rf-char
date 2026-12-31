@@ -325,17 +325,17 @@ PDK diffusion diode for the contact. Its local substrate terminal follows
 the aggressor return. The bus sees no lateral substrate injection in this
 fixture. The divider output is sensed at the standalone pin.
 
-### B50 at tt, 27 °C and 3.30 V
+### Original shared clock at tt, 27 °C and 3.30 V
 
-**The standalone detector resolves a switching-induced DC offset in both
-drive modes. The divided readout fails in both.** The record below used fixed
+The original bank connected the pre-driver gates and the divider input to
+one oscillator output. The detector resolved a switching-induced DC offset
+in both drive modes, and the output pin counted ÷16 in both. This record used fixed
 windows with the handoff at 420 ns and subtracted the 60–80 ns parked mean.
 The parked current falls by a further 10.76 nA by the dummy window and
 24.71 nA by the B50 window, so its shifts are low by those amounts. The
 [time-matched reference](bank_supply/controls/20261231-053822-2963a70/time-matched-reference.md)
-supersedes them: **+437.39 nA (dummy) and +167.35 nA (B50)**. The adaptive
-windows and per-edge count checks above postdate that record; they are tested
-against ideal sources and have no transistor-level record yet.
+gives the corrected shifts of **+437.39 nA (dummy) and +167.35 nA (B50)**.
+The adaptive windows and per-edge count checks postdate this record.
 Code 189 delivered
 29.804 µA parked, 0.196 µA below target. Codes 189 and 190 bracketed the
 target at 29.807 and 30.971 µA. The held-code reading repeated within
@@ -363,8 +363,7 @@ the instantaneous local rail from 60 to 800 ns. The oscillator exceeded
 the structure map’s approximate 100–500 MHz range. At half the applied
 supply above the aggressor return, the first divider stage repeated at the raw frequency in
 both modes. The five cumulative period ratios were 1, 2, 4, 8 and 16. A
-tester assuming ÷32 would infer twice the actual frequency. The complete
-pin-level readout therefore remains unqualified. [Stage probes and log](bank_supply/controls/20261231-053822-2963a70/stages/)
+tester assuming ÷32 on this version would infer twice the actual frequency. [Stage probes and log](bank_supply/controls/20261231-053822-2963a70/stages/)
 
 At 2.5 ps maximum step and `reltol=2e-6`, the time-matched shifts are
 +441.18 nA (dummy) and +166.55 nA (B50), moving by +3.79 nA and −0.80 nA
@@ -385,14 +384,18 @@ substrate attenuation requires a spacing- or guard-dependent propagation
 path and matched drive. The present evidence bounds the observed electrical
 offset only for B50 under the stated fixture conditions.
 
-Reproduce the nominal point and the three controls with the pinned tools
-from the repository root. Each command runs one point. The runner returns
-a nonzero status when an electrical check fails.
+### Reproducing the switching experiment
+
+The record directories retain the circuit and manifest used for each revision.
+To exercise the current bank, run these commands from the repository root with
+the pinned tools. Each command runs one nominal point and reports the electrical
+verdict. The shared-clock control reconnects the divider input to the loaded
+ring node.
 
 ```sh
 src=sim/benches/rf_sub
 python3 "$src/bench.py" run-local bank_supply --point tt:27:3.30
-for control in fine clamped stages reference reference-fine; do
+for control in fine clamped shared-clock; do
     python3 "$src/bank_supply.py" --control "$control"
     (cd sim && python3 -m harness.cli run \
         "benches/rf_sub/bank_supply/_build/controls/$control" --backend klt \

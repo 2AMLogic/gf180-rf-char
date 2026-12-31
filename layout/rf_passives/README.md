@@ -28,7 +28,7 @@ RF-SUB's electrical qualification is open in [#11](https://github.com/2AMLogic/g
   final ring stage at its Metal3 feedback wire. With the oscillator disabled
   the feedback node is high and the pre-driver output is low. The existing
   two output inverters drive the first divider stage on a dedicated wire.
-  Foundry LVS checks a cut in that wire as a fault control;
+  Foundry LVS detects a cut in that wire.
 - the 38:2 `ppolyf_u_1k` calibrator divider that the
   [`rf_sub` bench](../../sim/benches/rf_sub/README.md) simulates;
 - a victim return `vss_q`, separate in metal from the aggressor return `vss`,
