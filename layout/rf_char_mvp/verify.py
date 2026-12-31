@@ -59,6 +59,7 @@ from layout.verify_common import (  # noqa: E402, I001
     lvs_request as shared_lvs_request,
     native_drc_command,
     require_mismatch,
+    subckt_header_pins,
 )
 from primitives import L_COMP_DUMMY, L_IND_MK, L_M3_LBL, insert_region_sorted  # noqa: E402, I001
 import primitives as prim_mod  # noqa: E402, I001
@@ -991,9 +992,9 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
     gds = build_dir / f"{generate.MACRO}.gds"
     spice = build_dir / f"{generate.MACRO}.spice"
     spice_txt = spice.read_text()
-    header = re.search(rf"^\.subckt\s+{generate.MACRO}\s+([^\n]*)", spice_txt, re.M)
-    assert header is not None
-    pins = header.group(1).split()
+    pins = subckt_header_pins(spice_txt, generate.MACRO)
+    if pins is None:
+        raise AssertionError
 
     # 1. Strict un-projected `klt lvs` on the full 5-resistor `rf_char_block.spice`, with per-class accounting.
     #    (`2AMLogic/klayout-tools#9403` is fixed: `npolyf_u`/`nplus_u`/`pplus_u` are declared and extract.)

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +35,7 @@ from layout.toolchain_pin import PIN_FILE, check_klt_capabilities, run_klt  # no
 from layout.verify_common import drc_cell  # noqa: E402
 from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402
 from layout.verify_common import require_mismatch  # noqa: E402
+from layout.verify_common import subckt_header_pins  # noqa: E402
 
 
 #: Capacitor classes whose area and perimeter `klt lvs` is asked to compare (it
@@ -73,9 +73,10 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
 
 
 def pins_of(spice: Path, top: str) -> list[str]:
-    header = re.search(rf"^\.subckt\s+{top}\s+([^\n]*)", spice.read_text(), re.M)
-    assert header is not None, f"{spice}: no .subckt {top}"
-    return header.group(1).split()
+    pins = subckt_header_pins(spice.read_text(), top)
+    if pins is None:
+        raise AssertionError(f"{spice}: no .subckt {top}")
+    return pins
 
 
 def check_determinism() -> str:

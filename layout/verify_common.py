@@ -8,7 +8,8 @@ per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
 Families wrap `lvs_request` to apply their own device policy to the shared
-`klt lvs` request.
+`klt lvs` request. `subckt_header_pins` reads ordered LVS pins from deck text
+for `rf_t`, `rf_passives` and `rf_char_mvp`.
 
 `require_mismatch` is the one definition of "the LVS fault control was caught",
 for every family including `rf_passives`; each family injects its own fault.
@@ -94,6 +95,14 @@ def require_mismatch(label: str, request: dict) -> dict:
 
 def pins_of(block: list[str]) -> list[str]:
     return block[0].split()[2:]
+
+
+def subckt_header_pins(spice_text: str, name: str) -> list[str] | None:
+    """Ordered pins on the header of the first `.subckt <name>` in `spice_text`,
+    or `None` if there is none. Callers must reject `None` before running LVS.
+    Case-sensitive. `pins_of` is the form for an already split block."""
+    header = re.search(rf"^\.subckt\s+{name}\s+([^\n]*)", spice_text, re.MULTILINE)
+    return None if header is None else header.group(1).split()
 
 
 def closure(blocks: dict[str, list[str]], top: str) -> list[str]:
