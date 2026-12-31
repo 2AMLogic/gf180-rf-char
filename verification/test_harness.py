@@ -1694,3 +1694,33 @@ def test_sim_toolchain_pins_are_satisfied_on_this_host(
         toolchain_mod.validate_pins({**pins, "ngspice_min_major": True})
     config = json.loads((SIM_DIR / "pdk.json").read_text())
     assert config["default_variant"] == pdk.variant == "gf180mcuD"
+
+
+def test_stated_job_timeout_replaces_the_serial_bound(one_point_slice, tmp_path, monkeypatch):
+    unit_id = "tt_27c_3.30v"
+    fleet = _FakeFleet(logs={unit_id: (_REAL_RUN / f"{unit_id}.log").read_text()})
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+
+    args = [*one_point_slice, "--subset-reason", "retry", "--unit-timeout", "4000",
+            "--job-timeout", "3500"]
+    assert cli_mod.main(args) == 0
+    [request] = (tmp_path / "_build").glob("fleet-*/request.json")
+    assert json.loads(request.read_text())["batch"]["job_timeout_s"] == 3500
+
+
+def test_stated_job_timeout_stays_under_the_ceiling(one_point_slice, monkeypatch, capsys):
+    monkeypatch.setattr(fleet_mod, "_klt", lambda *a, **kw: pytest.fail("job launched"))
+    args = [*one_point_slice, "--subset-reason", "retry", "--job-timeout", "3601"]
+    assert cli_mod.main(args) == 2
+    assert "whole-job ceiling" in capsys.readouterr().err
+
+
+def test_samples_csv_keeps_every_measurement_it_is_given(tmp_path) -> None:
+    point = fleet_mod.sample_point(
+        corners_mod.PvtPoint(corners_mod.Corner("tt", ("typical",), "typical"), 27.0, 3.3), 0, 7
+    )
+    result = runner.PointResult(point, "ok", measurements={"a": 1.5, "b": 2.0})
+    fleet_mod._write_samples_csv(tmp_path, [result], ["a", "b"])
+    header, row = (tmp_path / "samples.csv").read_text().splitlines()
+    assert header == "base_corner,seed,control,corner_id,status,a,b"
+    assert row == "tt,7,0,tt_mc7_27c_3.30v,ok,1.5,2.0"

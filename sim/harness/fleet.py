@@ -1118,7 +1118,11 @@ def record(
                 for base, values in stats.items()
             },
         }
-        _write_samples_csv(bundle, results_list, str(monte_carlo["measurement"]))
+        _write_samples_csv(bundle, results_list, [str(monte_carlo["measurement"])])
+    elif monte_carlo is not None:
+        # No single measurement to reduce over: keep every declared one, so the
+        # record's per-sample table exists whatever the bench measures.
+        _write_samples_csv(bundle, results_list, list(tb.measure))
     evidence = replace(
         tb.evidence,
         fleet=fleet,
@@ -1174,14 +1178,14 @@ def _statistics_line(values: dict) -> str:
 
 
 def _write_samples_csv(
-    bundle: Path, results_list: list[runner.PointResult], measurement: str
+    bundle: Path, results_list: list[runner.PointResult], measurements: list[str]
 ) -> None:
-    """Every sample's value (and its controls') as ``samples.csv`` in the bundle."""
-    lines = ["base_corner,seed,control,corner_id,status," + measurement]
+    """Every sample's values (and its controls') as ``samples.csv`` in the bundle."""
+    lines = [",".join(["base_corner", "seed", "control", "corner_id", "status", *measurements])]
     for result in results_list:
         corner = result.point.corner
         match = _SEED_RE.match(corner.name)
-        value = result.measurements.get(measurement)
+        values = (result.measurements.get(name) for name in measurements)
         lines.append(
             ",".join(
                 (
@@ -1190,7 +1194,7 @@ def _write_samples_csv(
                     "1" if "control" in corner.description else "0",
                     result.point.corner_id,
                     result.status,
-                    "" if value is None else repr(value),
+                    *("" if value is None else repr(value) for value in values),
                 )
             )
         )
