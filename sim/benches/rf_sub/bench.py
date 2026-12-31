@@ -35,19 +35,18 @@ from harness.corners import (  # noqa: E402
 )
 
 REPO_ROOT = SIM_DIR.parent
-EXPERIMENTS = ("detector", "supply", "bias", "held_gain")
+EXPERIMENTS = ("detector", "supply", "bias", "held_gain", "bank_supply")
 
 TIMEOUT_S = 70.0
-# The standalone-bank benches are slow: the two-bank gain transient, and the
-# 8192-point bias sweep, which took over 9 minutes at tt -40 C on a shared
-# 8-vCPU host. Their fleet jobs are sliced; three supplies at one process and
-# temperature fit the fleet whole-job budget.
-SLICED_TIMEOUT_S = {"bias": 1100.0, "held_gain": 1100.0}
+# Run the standalone transients and the 8192-point trim in fleet slices.
+# Three supplies at one process and temperature fit the whole-job budget.
+SLICED_TIMEOUT_S = {"bias": 1100.0, "held_gain": 1100.0, "bank_supply": 1100.0}
 #: One supply of a slice, for a bias point the three-supply job cannot finish.
 BIAS_POINT_TIMEOUT_S = 3400.0
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
     "held_gain": "RF-SUB held-bias gain",
+    "bank_supply": "RF-SUB switching-bank supply coupling",
 }
 #: The justification given at `submit` for a subset of the PVT matrix, kept in
 #: the job's directory for `record`.
@@ -120,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--slice",
         metavar="PROCESS:TEMP[:VDD]",
-        help="bias / held_gain fleet job over the three supplies; "
+        help="standalone bank fleet job over the three supplies; "
         "bias also takes one supply, with a longer unit limit",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")
@@ -131,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     sliced = args.action != "run-local" and args.experiment in SLICED_TIMEOUT_S
     if sliced != (args.slice is not None):
         parser.error(
-            "bias and held_gain fleet actions require --slice PROCESS:TEMP; other actions use their manifest or --point"
+            "standalone bank fleet actions require --slice PROCESS:TEMP; other actions use their manifest or --point"
         )
     point = None
     if args.action == "run-local":

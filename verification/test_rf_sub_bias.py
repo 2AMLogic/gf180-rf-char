@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
-from benches.rf_sub import bench, bias, held_gain  # noqa: E402
+from benches.rf_sub import bank_supply, bench, bias, held_gain  # noqa: E402
 from harness import runner  # noqa: E402
 
 from layout.netlist import subckt_blocks  # noqa: E402
@@ -24,7 +24,12 @@ POINT = "tt_27c_3.30v"
 
 
 @pytest.mark.parametrize(
-    ("name", "render"), [("bias", bias.render), ("held_gain", held_gain.experiment)]
+    ("name", "render"),
+    [
+        ("bias", bias.render),
+        ("held_gain", held_gain.experiment),
+        ("bank_supply", bank_supply.experiment),
+    ],
 )
 def test_bank_benches_follow_the_verified_cell(name, render):
     files = render()
@@ -62,11 +67,17 @@ def test_bank_benches_follow_the_verified_cell(name, render):
         for s in deck.splitlines()
         if s.endswith(" rf_sub") and s.startswith("X")
     ]
-    assert len(copies) == (1 if name == "bias" else 2)
+    assert len(copies) == (2 if name == "held_gain" else 1)
     for copy in copies:
         pins = dict(zip(header, copy[1:-1], strict=True))
-        assert pins["v_pw_iso"] == pins["vdd"] == "vdd"
-        assert pins["vss"] == pins["vss_q"] == pins["meas_en"] == "0"
+        assert pins["v_pw_iso"] == pins["vdd"]
+        if name == "bank_supply":
+            assert pins["vss"] == pins["cal_en"] == "vs"
+            assert pins["vss_q"] == "vq" and pins["vdd"] == "vd"
+            assert pins["meas_en"] == "enable" and pins["ctl_en"] == "control"
+        else:
+            assert pins["vdd"] == "vdd"
+            assert pins["vss"] == pins["vss_q"] == pins["meas_en"] == "0"
 
 
 def test_isolation_fixture_models_both_wells_and_the_contact():

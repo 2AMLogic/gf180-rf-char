@@ -766,7 +766,7 @@ def test_current_set_bias_keeps_cold_slow_calibration_in_band(
     assert failed == (["cal_ratio_500_4"] if fixed_bias else [])
 
 
-@pytest.mark.parametrize("experiment", ("bias", "held_gain"))
+@pytest.mark.parametrize("experiment", ("bias", "held_gain", "bank_supply"))
 def test_slow_standalone_benches_are_submitted_in_slices(
     experiment: str, monkeypatch, capsys
 ) -> None:

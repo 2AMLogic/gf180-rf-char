@@ -53,18 +53,19 @@ def bank_circuit(pairs, *, fixed_clock=False):
 def bank_instance(circuit, instance, **ports):
     header = next(line for line in circuit if line.startswith(".subckt rf_sub "))
     pins = header.split()[2:]
-    # Both benches select this bank, park its RO, and wire the two well
-    # ties to the local supply. Each fixture supplies the pair address.
-    ports.update(
-        ctl_en="0",
-        vss_q="0",
-        v_pw_iso="vdd",
-        meas_en="0",
-        s6="vdd",
-        s7="vdd",
-        vdd="vdd",
-        vss="0",
-    )
+    # The DC trim and held-gain fixtures park the RO on ideal rails. A
+    # switching fixture supplies its local rails and external enable signals.
+    ports = {
+        "ctl_en": "0",
+        "vss_q": "0",
+        "v_pw_iso": "vdd",
+        "meas_en": "0",
+        "s6": "vdd",
+        "s7": "vdd",
+        "vdd": "vdd",
+        "vss": "0",
+        **ports,
+    }
     if set(pins) != ports.keys():
         raise ValueError("Fixture and standalone rf_sub ports differ")
     return " ".join([instance, *(ports[pin] for pin in pins), "rf_sub"])
