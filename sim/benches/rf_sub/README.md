@@ -363,6 +363,19 @@ high by inversion and B50 select fell to 94.68% at handoff.
 [Shared-clock deck, log and report](bank_supply/controls/20261231-190641-ee7d051/shared-clock/) ·
 [Intermediate record](bank_supply/records/20261231-184845-ad19be4.md)
 
+The detector resolved both time-matched offsets at each solver setting.
+The first refinement moved the offsets by 16.98 nA (dummy) and 13.82 nA
+(B50), exceeding the assumed 10 nA resolution. The second moved them by
+2.31 nA and 4.10 nA. The two finest settings give a B50-minus-dummy
+difference of −69.43 to −71.22 nA for these electrically unequal loads.
+All three runs counted ÷32 and passed the same 34 checks.
+
+| Maximum step | `reltol` | Dummy shift (nA) | B50 shift (nA) |
+|---:|---:|---:|---:|
+| 5 ps | 1e-5 | +117.35 | +44.76 |
+| [2.5 ps](bank_supply/controls/20261231-190641-ee7d051/fine/) | 2e-6 | +100.37 | +30.94 |
+| [1.25 ps](bank_supply/controls/20261231-190641-ee7d051/finer/) | 1e-6 | +98.06 | +26.84 |
+
 Clamping the three rails through 100 µΩ held each within 0.67 µV of its
 parked level. Both count checks still passed. The shifts fell to −0.05 nA
 (dummy) and −0.24 nA (B50), below the assumed 10 nA resolution. In this

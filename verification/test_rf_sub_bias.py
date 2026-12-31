@@ -303,6 +303,7 @@ def test_switching_bank_record_and_controls_reproduce_the_readout():
     [
         ("nominal", 32, set()),
         ("fine", 32, set()),
+        ("finer", 32, set()),
         ("clamped", 32, {"selected_min_frac", "selected_pair_frac"}),
         ("shared-clock", 16, {
             "selected_min_frac", "divide_dummy_min", "divide_dummy_max",
@@ -332,6 +333,12 @@ def test_buffered_divider_and_controls(variant, divisor, expected_failures):
             assert "Xaggr_div div_clk " in fragment
             fragment = fragment.replace("Xaggr_div div_clk ", "Xaggr_div aggr_raw ")
             assert control["analyses"] == manifest["analyses"]
+        if variant == "finer":
+            fine, previous = archived_point(directory.parent / "fine", compressed=True)
+            assert deck == fine.replace("2.5p", "1.25p").replace("reltol=2e-6", "reltol=1e-6")
+            for state in ("dummy", "pair"):
+                shift = f"shift_{state}_a"
+                assert abs(values[shift] - previous[shift]) < 1e-8 < values[shift]
         assert fragment in deck
         manifest = control
 
