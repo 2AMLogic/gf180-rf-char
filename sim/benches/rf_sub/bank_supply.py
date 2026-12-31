@@ -1,0 +1,486 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Measure B50 supply/return feedthrough with the standalone bank switching."""
+
+import argparse
+import json
+from pathlib import Path
+
+if __package__:
+    from . import bias, render
+else:
+    import bias
+    import render
+
+
+def fixture(*, clamped: bool) -> list[str]:
+    cards = bias.bank_circuit(bias.layout_pairs())
+    cards.append(
+        bias.bank_instance(
+            cards,
+            "Xbank",
+            vdd="vd",
+            vss="vs",
+            vss_q="vq",
+            v_pw_iso="vd",
+            s0="vs",
+            s1="vs",
+            s2="vs",
+            s6="vd",
+            s7="vd",
+            meas_en="enable",
+            cal_en="vs",
+            ctl_en="control",
+            v_sub_bias="bias",
+            sub_det_out="bus",
+            sub_div_out="count",
+        )
+    )
+    cards.extend(
+        [
+            "Vdd vdd 0 PWL(0 0 10n {vdd_val})",
+            # Same assumed branch and bond impedances as the replica supply bench.
+            "Ldd vdd ld 2n",
+            "Rdd ld vd 1",
+            "Lss vs ls 2n",
+            "Rss ls common 1",
+            "Lquiet vq lq 2n",
+            "Rquiet lq common 1",
+            "Lbond common lb 0.1n",
+            "Rbond lb 0 0.1",
+            "Vbus vread 0 PWL(0 0 10n 1.2)",
+            "Rbus vread bus 100",
+            "Vcode code 0 0",
+            f"Bcmd cmd 0 V=v(code)*v(vdd)/{bias.MAX_CODE}",
+            "Rout cmd bias 50",
+            "Vrun run 0 PWL(0 0 80n 0 80.2n 1)",
+            # The final transient moves the dummy-to-B50 handoff to suit the
+            # measured clock, then repeats with the oscillator gated off.
+            "Vgate gate 0 1",
+            "Vhand hand 0 420n",
+            "Bdummy dummy 0 V=max(0,min(1,(v(hand)+0.2n-time)/0.2n))",
+            "Benable enable vs V=v(run)*v(gate)*v(vd,vs)",
+            "Bcontrol control vs V=v(dummy)*v(vd,vs)",
+        ]
+    )
+    if clamped:
+        # Only the final transient arms these external clamps. At its start
+        # each reference ramps with VDD to the rail voltage sampled at trim.
+        cards.append("Varm arm 0 0")
+        for rail in ("vd", "vs", "vq"):
+            cards.extend(
+                [
+                    f"Vgoal_{rail} goal_{rail} 0 0",
+                    f"Bclamp_{rail} {rail} 0 I=v(arm)*1e4*(v({rail})-v(goal_{rail})*v(vdd)/{{vdd_val}})",
+                ]
+            )
+    return cards
+
+
+def trim(clamped: bool) -> list[str]:
+    # The parked dynamic divider has floating storage nodes at DC. Power up
+    # the intact bank for each tester trial and sample the settled bus.
+    read = [
+        "tran 0.25n 60n 0 0.25n uic",
+        "meas tran reading avg i(vbus) from=50n to=60n",
+        "let amps = -reading",
+    ]
+    search = [
+        "set low = 0",
+        f"set high = {bias.MAX_CODE}",
+        f"repeat {bias.MAX_CODE.bit_length()}",
+        "let midcode = floor(($low + $high)/2)",
+        "set trial = $&midcode",
+        "alter vcode = $trial",
+        *read,
+        f"if amps le {bias.TARGET_A:g}",
+        "set low = $trial",
+        "else",
+        "set high = $trial",
+        "end",
+        "destroy $curplot",
+        "end",
+    ]
+    for side in ("low", "high"):
+        search += [
+            f"alter vcode = ${side}",
+            *read,
+            f"set i_{side} = $&amps",
+            "destroy $curplot",
+        ]
+    search += [
+        f"if abs($i_low - {bias.TARGET_A:g}) le abs($i_high - {bias.TARGET_A:g})",
+        "set held_code = $low",
+        "set held_a = $i_low",
+        "else",
+        "set held_code = $high",
+        "set held_a = $i_high",
+        "end",
+        "alter vcode = $held_code",
+    ]
+    if clamped:
+        search += read
+        for rail in ("vd", "vs", "vq"):
+            search += [
+                f"meas tran goal_{rail} avg v({rail}) from=50n to=60n",
+                f"alter vgoal_{rail} = $&goal_{rail}",
+            ]
+        search += ["destroy $curplot", "alter varm = 1"]
+    return search
+
+
+# Absolute averaging windows (ns) of record 20261231-053822-2963a70, from its
+# retained logs: that run subtracted an earlier parked mean from these.
+ARCHIVED_WINDOWS_NS = {
+    "reference": {"dummy": (135.921, 239.864), "pair": (480.204, 584.127)},
+    "reference-fine": {"dummy": (135.877, 239.737), "pair": (481.510, 585.350)},
+}
+
+
+def archived_reference(control: str) -> dict[str, str]:
+    """Oscillator-off bus current over the frozen record's own time windows."""
+    step, reltol = ("5p", "1e-5") if control == "reference" else ("2.5p", "2e-6")
+    cards = [
+        "Vrun run 0 0" if card.startswith("Vrun ") else card
+        for card in fixture(clamped=False)
+    ]
+    analyses = [
+        "save i(vbus) v(vd) v(vs) v(xbank.ro_en)",
+        *trim(False),
+        f"tran {step} 590n 0 {step} uic",
+        "let enabled = (v(xbank.ro_en)-v(vs))/(v(vd)-v(vs))",
+        "meas tran parked avg i(vbus) from=60n to=80n",
+        "meas tran off max enabled from=60n to=590n",
+    ]
+    measure = {"held_code": "$held_code", "parked_a": "-parked", "enable_frac": "off"}
+    for state, (start, stop) in ARCHIVED_WINDOWS_NS[control].items():
+        analyses.append(
+            f"meas tran current_{state} avg i(vbus) from={start}n to={stop}n"
+        )
+        measure[f"ref_{state}_a"] = f"-current_{state}"
+        measure[f"drift_{state}_a"] = f"-current_{state}+parked"
+    manifest = {
+        "name": "rf_sub_bank_supply_reference",
+        "netlist": "bank_supply.spice",
+        "claim": "Oscillator-off detector bus current over the windows of the frozen switching record.",
+        "netlist_provenance": "schematic (standalone RF-SUB LVS reference with junction models and assumed external rail impedances)",
+        "model_families": ["diode"],
+        "options": ["klu", "method=gear", f"reltol={reltol}"],
+        "analyses": analyses,
+        "measure": measure,
+        "checks": {"enable_frac": {"max": 0.05}},
+        "evidence": {
+            "structure_id": "RF-SUB",
+            "claim_scope": "measurability",
+            "question": "How much does the parked detector bus current move by the time of each switching window?",
+            "on_die_reference": "The same bank and held code with meas_en held low throughout.",
+        },
+    }
+    return {
+        "bank_supply.spice": "\n".join(cards) + "\n",
+        "tb.json": json.dumps(manifest, indent=2) + "\n",
+    }
+
+
+# Window sizing in ns, or in raw clock periods where marked. Each mode settles,
+# then is observed for long enough to hold two divided periods at any phase.
+RUN_NS = 80
+SETTLE_NS = {"dummy": 55, "pair": 60}
+OBSERVE_PERIODS = 100
+# Raw period assumed if the lead-in cannot measure one: the slowest intended.
+SLOWEST_PERIOD_NS = 10
+
+
+def edges(node: str, name: str, state: str) -> list[str]:
+    """Walk every rising edge of ``node`` in one mode's observation span.
+
+    Yields the shortest and longest successive period and the longest stretch
+    without an edge (including both ends of the span), all in raw periods. A
+    stopped node gives zero periods and a gap of the whole span. The edges are
+    counted first: a ``meas`` that finds nothing is a fatal diagnostic.
+    """
+    t0, t1, raw = f"begin_{state}", f"end_{state}", f"period_{state}"
+    return [
+        "let points = length(time)",
+        f"let high = {node} gt mid",
+        "let up = high[1,points-1]*(1-high[0,points-2])",
+        f"let span_mask = (time[0,points-2] ge {t0})*(time[1,points-1] le {t1})",
+        f"let n_{name} = floor(mean(up*span_mask)*length(up)+0.5)",
+        f"let last_{name} = {t0}",
+        f"let min_{name} = 1e9",
+        f"let max_{name} = 0",
+        f"let gap_{name} = 0",
+        "let k = 1",
+        f"while k le n_{name}",
+        f"meas tran edge when {node}=$&mid rise=$&k td=$&{t0}",
+        f"let cycles = (edge-last_{name})/{raw}",
+        f"if cycles gt gap_{name}",
+        f"let gap_{name} = cycles",
+        "end",
+        "if k gt 1",
+        f"if cycles lt min_{name}",
+        f"let min_{name} = cycles",
+        "end",
+        f"if cycles gt max_{name}",
+        f"let max_{name} = cycles",
+        "end",
+        "end",
+        f"let last_{name} = edge",
+        "let k = k+1",
+        "end",
+        f"let cycles = ({t1}-last_{name})/{raw}",
+        f"if cycles gt gap_{name}",
+        f"let gap_{name} = cycles",
+        "end",
+        f"if n_{name} lt 2",
+        f"let min_{name} = 0",
+        "end",
+    ]
+
+
+def experiment(control: str | None = None) -> dict[str, str]:
+    if control in ARCHIVED_WINDOWS_NS:
+        return archived_reference(control)
+    if control not in (None, "fine", "clamped", "stages"):
+        raise ValueError(f"Unknown bank supply control {control!r}")
+    step, reltol = ("5p", "1e-5") if control in (None, "stages") else ("2.5p", "2e-6")
+    cards = fixture(clamped=control == "clamped")
+    analyses = [
+        (
+            "save i(vbus) i(vdd) v(vdd) v(vd) v(vq) v(vs) v(count) v(xbank.aggr_raw) "
+            "v(xbank.adrv_ctl) v(xbank.adrv_0) v(xbank.ag_b50) v(xbank.ag_ctl) "
+            "v(xbank.ro_en) v(xbank.psel_0)"
+        ),
+        *trim(control == "clamped"),
+        # A short lead-in measures the raw period that sizes both modes.
+        f"tran {step} 200n 0 {step} uic",
+        "let mid = vecmax(v(vdd))/2",
+        "let raw = v(xbank.aggr_raw)-v(vs)",
+        f"let lead = {8 * SLOWEST_PERIOD_NS}n",
+        "meas tran lead trig raw val=$&mid rise=1 td=100n targ raw val=$&mid rise=9 td=100n",
+        f"let span = {OBSERVE_PERIODS}*lead/8",
+        f"set handoff = $&span",
+        "destroy $curplot",
+        f"let end_dummy_s = {RUN_NS + SETTLE_NS['dummy']}n+$handoff",
+        "set handoff = $&end_dummy_s",
+        "alter vhand = $handoff",
+        f"let stop_s = $handoff+{SETTLE_NS['pair']}n+(end_dummy_s-{RUN_NS + SETTLE_NS['dummy']}n)",
+        "set stop_s = $&stop_s",
+        f"tran {step} $stop_s 0 {step} uic",
+        "let mid = vecmax(v(vdd))/2",
+        "let raw = v(xbank.aggr_raw)-v(vs)",
+        "let divided = v(count)-v(vs)",
+        "let dummy = v(xbank.adrv_ctl)-v(vs)",
+        "let pair = v(xbank.adrv_0)-v(vs)",
+        "let contact = v(xbank.ag_b50)-v(vs)",
+        "let dummy_load = v(xbank.ag_ctl)-v(vs)",
+        "let rail = v(vd)-v(vs)",
+        "let selected = (v(xbank.psel_0)-v(vs))/rail",
+        "let enabled = (v(xbank.ro_en)-v(vs))/rail",
+        "meas tran parked avg i(vbus) from=60n to=80n",
+        "meas tran supply_off avg i(vdd) from=60n to=80n",
+        "meas tran off max enabled from=60n to=80n",
+        "meas tran select_min min selected from=60n to=$stop_s",
+        "let begin_dummy = %dn" % (RUN_NS + SETTLE_NS["dummy"]),
+        "let end_dummy = $handoff",
+        "let begin_pair = $handoff+%dn" % SETTLE_NS["pair"],
+        "let end_pair = $stop_s",
+    ]
+    measure = {
+        "held_code": "$held_code",
+        "low_code": "$low",
+        "high_code": "$high",
+        "code_spacing": "$high - $low",
+        "low_a": "$i_low",
+        "high_a": "$i_high",
+        "hold_repeat_error_a": "-parked - $held_a",
+        "parked_a": "-parked",
+        "parked_supply_a": "-supply_off",
+        "trim_error_a": f"-parked-{bias.TARGET_A:g}",
+        "parked_enable_frac": "off",
+        "selected_min_frac": "select_min",
+    }
+    checks = {
+        "code_spacing": {"min": 1, "max": 1},
+        "low_a": {"max": bias.TARGET_A},
+        "high_a": {"min": bias.TARGET_A},
+        "hold_repeat_error_a": {"min": -render.I_RES_A, "max": render.I_RES_A},
+        "trim_error_a": {"min": -1e-6, "max": 1e-6},
+        "parked_enable_frac": {"max": 0.05},
+        "selected_min_frac": {"min": 0.95},
+    }
+    for rail in ("vd", "vs", "vq"):
+        key = f"{rail}_excursion_v"
+        analyses += [
+            f"meas tran parked_{rail} avg v({rail}) from=60n to=80n",
+            f"let offset_{rail} = abs(v({rail})-parked_{rail})",
+            f"meas tran excursion_{rail} max offset_{rail} from=80n to=$stop_s",
+        ]
+        measure[f"parked_{rail}_v"] = f"parked_{rail}"
+        measure[key] = f"excursion_{rail}"
+        if control == "clamped":
+            checks[key] = {"max": 1e-5}
+    if control == "stages":
+        analyses[0] += "".join(f" v(xbank.xaggr_div.d{i})" for i in range(1, 5))
+    # Average 64 raw periods even if the divided output stops or glitches. The
+    # edge walk judges the divider separately, over the whole settled span.
+    for state, inactive in (("dummy", "pair"), ("pair", "dummy")):
+        start, stop = f"start_{state}", f"stop_{state}"
+        window = f"from=$&{start} to=$&{stop}"
+        analyses += [
+            f"meas tran {start} when raw=$&mid rise=1 td=$&begin_{state}",
+            f"meas tran {stop} when raw=$&mid rise=65 td=$&begin_{state}",
+            f"let raw64_{state} = {stop}-{start}",
+            f"let period_{state} = raw64_{state}/64",
+            (
+                f"meas tran drive64_{state} trig {state} val=$&mid rise=1 td=$&begin_{state} "
+                f"targ {state} val=$&mid rise=65 td=$&begin_{state}"
+            ),
+            f"meas tran current_{state} avg i(vbus) {window}",
+            f"meas tran supply_{state} avg i(vdd) {window}",
+            f"meas tran swing_{state} pp {state} {window}",
+            f"meas tran inactive_{state} max {inactive} {window}",
+            f"meas tran rail_{state} pp rail {window}",
+            f"meas tran quiet_{state} pp v(vq) {window}",
+            f"meas tran junction_{state} min contact {window}",
+            f"meas tran contact_pp_{state} pp contact {window}",
+            f"meas tran select_{state} min selected {window}",
+            f"meas tran load_{state} pp dummy_load {window}",
+        ]
+        outputs = [("divided", state, "", 32)]
+        # Localize a count failure without loading any internal divider node.
+        if control == "stages":
+            for i in range(1, 5):
+                node = f"d{i}_{state}"
+                analyses.append(f"let {node} = v(xbank.xaggr_div.d{i})-v(vs)")
+                outputs.append((node, node, f"_d{i}", 2**i))
+        for node, name, tag, ratio in outputs:
+            analyses += edges(node, name, state)
+            key = f"{tag}_{state}"
+            measure.update(
+                {
+                    f"edges{key}": f"n_{name}",
+                    f"divide{key}_min": f"min_{name}",
+                    f"divide{key}_max": f"max_{name}",
+                    f"gap{key}_periods": f"gap_{name}",
+                }
+            )
+            band = {"min": 0.99 * ratio, "max": 1.01 * ratio}
+            checks.update(
+                {
+                    f"divide{key}_min": band,
+                    f"divide{key}_max": band,
+                    f"gap{key}_periods": {"max": 1.01 * ratio},
+                }
+            )
+        shift = f"shift_{state}_a"
+        measure.update(
+            {
+                f"window_slack_{state}_s": f"end_{state}-{stop}",
+                f"raw_{state}_hz": f"64/raw64_{state}",
+                f"drive_to_raw_{state}": f"raw64_{state}/drive64_{state}",
+                f"drive_{state}_frac": f"swing_{state}/(2*mid)",
+                f"inactive_{state}_frac": f"inactive_{state}/(2*mid)",
+                f"supply_{state}_a": f"-supply_{state}",
+                f"rail_{state}_pp_v": f"rail_{state}",
+                f"quiet_{state}_pp_v": f"quiet_{state}",
+                f"contact_min_{state}_v": f"junction_{state}",
+                f"contact_{state}_pp_v": f"contact_pp_{state}",
+                f"selected_{state}_frac": f"select_{state}",
+                f"dummy_load_{state}_pp_v": f"load_{state}",
+                f"bus_{state}_a": f"-current_{state}",
+                f"ref_{state}_a": f"-ref_{state}",
+                f"parked_drift_{state}_a": f"-ref_{state}-m_parked_a",
+                shift: f"m_bus_{state}_a-m_ref_{state}_a",
+                f"below_res_{state}": f"abs(m_{shift}) le {render.I_RES_A:g}",
+            }
+        )
+        checks.update(
+            {
+                f"window_slack_{state}_s": {"min": 0},
+                f"selected_{state}_frac": {"min": 0.95},
+                f"bus_{state}_a": {"min": render.MIN_VICTIM_CURRENT_A},
+                f"drive_to_raw_{state}": {"min": 0.99, "max": 1.01},
+                f"drive_{state}_frac": {"min": render.MIN_DRIVE_SWING_FRAC},
+                f"inactive_{state}_frac": {"max": 0.05},
+                f"contact_min_{state}_v": {"min": 1e-6},
+            }
+        )
+    # The parked bus keeps drifting, so each shift subtracts the same bank's
+    # current over the same absolute window with the oscillator never enabled.
+    analyses += [
+        "set active = $curplot",
+        "set start_dummy = $&start_dummy",
+        "set stop_dummy = $&stop_dummy",
+        "set start_pair = $&start_pair",
+        "set stop_pair = $&stop_pair",
+        "alter vgate = 0",
+        f"tran {step} $stop_s 0 {step} uic",
+        "let ref_enabled = (v(xbank.ro_en)-v(vs))/(v(vd)-v(vs))",
+        "meas tran ref_off max ref_enabled from=60n to=$stop_s",
+        "meas tran ref_dummy avg i(vbus) from=$start_dummy to=$stop_dummy",
+        "meas tran ref_pair avg i(vbus) from=$start_pair to=$stop_pair",
+        "set ref_off = $&ref_off",
+        "set ref_dummy = $&ref_dummy",
+        "set ref_pair = $&ref_pair",
+        "setplot $active",
+        "let ref_off = $ref_off",
+        "let ref_dummy = $ref_dummy",
+        "let ref_pair = $ref_pair",
+    ]
+    measure["ref_enable_frac"] = "ref_off"
+    checks["ref_enable_frac"] = {"max": 0.05}
+    # At each load, distinguish real excitation from its idle rail ripple.
+    measure["dummy_load_switched"] = "m_dummy_load_dummy_pp_v gt m_dummy_load_pair_pp_v"
+    measure["contact_switched"] = "m_contact_pair_pp_v gt m_contact_dummy_pp_v"
+    checks["dummy_load_switched"] = {"min": 1}
+    checks["contact_switched"] = {"min": 1}
+    measure["pair_minus_dummy_a"] = "m_shift_pair_a-m_shift_dummy_a"
+    manifest = {
+        "name": "rf_sub_bank_supply",
+        "netlist": "bank_supply.spice",
+        "claim": "The selected B50 detector stays biased while the standalone oscillator drives its loaded dummy or the B50 contact, with a countable /32 output and reverse-biased B50 contact.",
+        "netlist_provenance": "schematic (standalone RF-SUB LVS reference with junction models and assumed external rail impedances)",
+        "model_families": ["diode"],
+        "options": ["klu", "method=gear", f"reltol={reltol}"],
+        "analyses": analyses,
+        "measure": measure,
+        "checks": checks,
+        "evidence": {
+            "structure_id": "RF-SUB",
+            "claim_scope": "measurability",
+            "question": "How much does the selected detector bus current change when the complete bank switches into the dummy or B50 contact?",
+            "on_die_reference": "Aggressor-off B50 detector, then ctl_en selects the bank's loaded dummy with B50 still addressed. cal_en stays low throughout.",
+            "notes": [
+                "The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. Both isolated well pins follow local VDD. The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 µA and holds the closer one. Each trial powers up from zero over 10 ns. Its 50–60 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
+                "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result averages 64 raw RO periods and subtracts the oscillator-off current over the same absolute window. The handoff and end time follow the measured raw period. Every successive divided-output period in each settled span is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
+                "The dummy switches into the implemented 6 x 6 µm MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
+            ],
+        },
+    }
+    if control == "stages":
+        manifest["evidence"]["notes"].append(
+            "The d1 through d4 probes measure the first four divider stages at the "
+            "same threshold as the output pin. Each stage period is compared with the "
+            "raw clock in both steady drive windows."
+        )
+    if control == "clamped":
+        manifest["evidence"]["notes"].append(
+            "External 100 µohm voltage clamps track each rail's own parked level in the "
+            "final transient. The unclamped trim measures these levels at the held code. "
+            "Each rail must move at most 10 µV from its parked voltage while switching."
+        )
+    return {
+        "bank_supply.spice": "\n".join(cards) + "\n",
+        "tb.json": json.dumps(manifest, indent=2) + "\n",
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--control", choices=("fine", "clamped", "stages", *ARCHIVED_WINDOWS_NS))
+    control = parser.parse_args().control
+    root = Path(__file__).resolve().parent / "bank_supply"
+    dest = (root / "_build" / "controls" / control if control else root) / "testbench"
+    dest.mkdir(parents=True, exist_ok=True)
+    for name, content in experiment(control).items():
+        (dest / name).write_text(content)

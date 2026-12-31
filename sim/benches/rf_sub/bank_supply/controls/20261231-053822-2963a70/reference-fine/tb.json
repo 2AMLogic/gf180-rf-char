@@ -1,0 +1,79 @@
+{
+  "name": "rf_sub_bank_supply_reference",
+  "netlist": "bank_supply.spice",
+  "claim": "Oscillator-off detector bus current over the windows of the frozen switching record.",
+  "netlist_provenance": "schematic (standalone RF-SUB LVS reference with junction models and assumed external rail impedances)",
+  "model_families": [
+    "diode"
+  ],
+  "options": [
+    "klu",
+    "method=gear",
+    "reltol=2e-6"
+  ],
+  "analyses": [
+    "save i(vbus) v(vd) v(vs) v(xbank.ro_en)",
+    "set low = 0",
+    "set high = 1023",
+    "repeat 10",
+    "let midcode = floor(($low + $high)/2)",
+    "set trial = $&midcode",
+    "alter vcode = $trial",
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+    "if amps le 3e-05",
+    "set low = $trial",
+    "else",
+    "set high = $trial",
+    "end",
+    "destroy $curplot",
+    "end",
+    "alter vcode = $low",
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+    "set i_low = $&amps",
+    "destroy $curplot",
+    "alter vcode = $high",
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+    "set i_high = $&amps",
+    "destroy $curplot",
+    "if abs($i_low - 3e-05) le abs($i_high - 3e-05)",
+    "set held_code = $low",
+    "set held_a = $i_low",
+    "else",
+    "set held_code = $high",
+    "set held_a = $i_high",
+    "end",
+    "alter vcode = $held_code",
+    "tran 2.5p 590n 0 2.5p uic",
+    "let enabled = (v(xbank.ro_en)-v(vs))/(v(vd)-v(vs))",
+    "meas tran parked avg i(vbus) from=60n to=80n",
+    "meas tran off max enabled from=60n to=590n",
+    "meas tran current_dummy avg i(vbus) from=135.877n to=239.737n",
+    "meas tran current_pair avg i(vbus) from=481.51n to=585.35n"
+  ],
+  "measure": {
+    "held_code": "$held_code",
+    "parked_a": "-parked",
+    "enable_frac": "off",
+    "ref_dummy_a": "-current_dummy",
+    "drift_dummy_a": "-current_dummy+parked",
+    "ref_pair_a": "-current_pair",
+    "drift_pair_a": "-current_pair+parked"
+  },
+  "checks": {
+    "enable_frac": {
+      "max": 0.05
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-SUB",
+    "claim_scope": "measurability",
+    "question": "How much does the parked detector bus current move by the time of each switching window?",
+    "on_die_reference": "The same bank and held code with meas_en held low throughout."
+  }
+}
