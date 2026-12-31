@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The shared policies in `layout/verify_common.py` behind `drc_cell`, which the
-`def_arrays`, `rf_infra` and `rf_lc` verifiers call (the `klt drc` command on
-the standalone GDS, its two rejection conditions, and the four fields a
-family's evidence records), behind `check_determinism`, which hands the
+"""The shared policies in `layout/verify_common.py` behind `drc_cell` (the
+`klt drc` command on the standalone GDS, its two rejection conditions, and
+the four fields it returns), behind `check_determinism`, which hands the
 `def_arrays` and `rf_infra` verifiers the manifest their report is written
 from, and behind `lvs_request`, which is every family's `klt lvs` request: the
 flat, pin-anchored GF180 fields are shared, and each family's device policy is
@@ -11,8 +10,8 @@ spelled at its call site.
 `klt` is not run here: `run_klt` is replaced for the DRC checks, a stand-in
 generator stands in for a family's `build`, and a request is compared as the
 `json.dumps` bytes `run_klt` writes to `klt` stdin, so key order is part of
-every family's request. The `rf_char_mvp`, `rf_t` and `rf_lc` wrappers need
-`klayout.db`, hence the `klt` interpreter.
+every family's request. The family wrappers need `klayout.db`, hence the
+`klt` interpreter.
 """
 
 from __future__ import annotations
@@ -249,14 +248,14 @@ def test_lvs_request_serializes_each_family_policy_and_leaves_the_rest_absent(
     assert json.dumps(request) == json.dumps(expected)
 
 
-def _family_requests(verify: str, calls: list[tuple[tuple, dict]]) -> list[str]:
+def _family_requests(verify: str, calls: list[tuple[tuple, dict]], *, spice: Path = SPICE) -> list[str]:
     """`json.dumps` of each request a wrapping verifier's `lvs_request` returns
     for `(gds, spice, *args, **kwargs)` in `calls`."""
     config = {
         "root": str(ROOT),
         "verify": verify,
         "gds": str(GDS),
-        "spice": str(SPICE),
+        "spice": str(spice),
         "calls": [[list(args), kwargs] for args, kwargs in calls],
     }
     script = """
@@ -310,3 +309,42 @@ def test_rf_lc_lvs_request_is_the_shared_request_combined_for_the_chosen_varacto
         json.dumps(verify_common.lvs_request(GDS, SPICE, "varcap_x", ["g", "b", "vss"], combine_devices=True, device_map={model: RF_LC_DEVICE_CLASSES[model]}))
         for model in RF_LC_DEVICE_CLASSES
     ]
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+@pytest.mark.parametrize(
+    ("top", "classes"),
+    [
+        ("rf_cap", {
+            "cap_mim_2f0_m4m5_noshield": ["A", "P"],
+            "cap_nmos_03v3": ["A", "P"],
+            "cap_nmos_06v0": ["A", "P"],
+        }),
+        ("rf_r", None),
+        ("rf_r_lvs", None),
+        ("rf_sub", {"cap_mim_2f0_m4m5_noshield": ["A", "P"]}),
+        ("rf_tl", {**NFET_PFET, "rm3": ["L", "W"], "rm4": ["L", "W"], "tm11k": ["L", "W"]}),
+    ],
+)
+def test_rf_passives_lvs_request_preserves_the_cell_device_policy(
+    top: str, classes: dict[str, list[str]] | None
+) -> None:
+    spice = ROOT / "layout" / "rf_passives" / "build" / f"{top}.spice"
+    seen = _family_requests("layout/rf_passives/verify.py", [((top, PINS), {})], spice=spice)
+    device_map = {
+        "nfet_03v3": "nfet",
+        "pfet_03v3": "pfet",
+        **{
+            name: {"kind": "resistor", "class": name}
+            for name in ("rm2", "npolyf_u", "ppolyf_u", "ppolyf_u_1k", "nplus_u", "pplus_u")
+        },
+    }
+    if top == "rf_tl":
+        for metal in ("rm3", "rm4", "tm11k"):
+            device_map[metal] = {
+                "kind": "resistor", "class": metal, "length_param": "r_length", "width_param": "r_width"
+            }
+    expected = verify_common.lvs_request(GDS, spice, top, PINS, classes, device_map=device_map)
+    if top == "rf_sub":
+        expected["hints"] = {"short_nets": {"nets": [["vss", "vss_q"]]}}
+    assert seen == [json.dumps(expected)]

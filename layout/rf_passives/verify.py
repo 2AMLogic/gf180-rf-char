@@ -32,26 +32,9 @@ sys.path.insert(0, str(HERE))
 import generate  # noqa: E402
 from layout.rf_passives.verify_sub import check_sub  # noqa: E402
 from layout.rf_passives.verify_tl import check_lines  # noqa: E402
-from layout.toolchain_pin import PIN_FILE, check_klt_capabilities  # noqa: E402
-
-KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
-
-
-def run_klt(
-    args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)
-) -> dict:
-    proc = subprocess.run(
-        [KLT, *args, "--format", "json"],
-        input=json.dumps(request) if request is not None else None,
-        text=True,
-        capture_output=True,
-    )
-    if proc.returncode not in codes:
-        raise RuntimeError(
-            f"klt {args} exited {proc.returncode} (expected {codes}):\n"
-            f"STDOUT: {proc.stdout[-1500:]}\nSTDERR: {proc.stderr[-800:]}"
-        )
-    return json.loads(proc.stdout)
+from layout.toolchain_pin import PIN_FILE, check_klt_capabilities, run_klt  # noqa: E402
+from layout.verify_common import drc_cell  # noqa: E402
+from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402
 
 
 #: Capacitor classes whose area and perimeter `klt lvs` is asked to compare (it
@@ -61,60 +44,30 @@ CAP_CLASSES = ("cap_mim_2f0_m4m5_noshield", "cap_nmos_03v3", "cap_nmos_06v0")
 
 def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
     text = spice.read_text()
-    caps = {c: ["A", "P"] for c in CAP_CLASSES if f" {c} " in text}
-    request = {
-        "layout": {
-            "file": str(gds),
-            "top": top,
-            "deck": "gf180mcu",
-            "deck_options": {"metal_top": "11K"},
-            "declared_pins": pins,
-        },
-        "reference": {
-            "netlist": str(spice),
-            "top": top,
-            "form": "subckt-call",
-            "deck": "gf180mcu",
-            # MOS-shaped models map by name; the resistor subcircuits need the
-            # object form (a 3-terminal subckt is not a MOS-shaped override)
-            "device_map": {
-                "nfet_03v3": "nfet",
-                "pfet_03v3": "pfet",
-                **{
-                    name: {"kind": "resistor", "class": name}
-                    for name in (
-                        "rm2",
-                        "npolyf_u",
-                        "ppolyf_u",
-                        "ppolyf_u_1k",
-                        "nplus_u",
-                        "pplus_u",
-                    )
-                },
-            },
-        },
-        "options": {
-            "flatten_layout": True,
-            "flatten_reference": True,
-            "combine_devices": False,
-            "anchor_top_level_pins": True,
+    classes = {c: ["A", "P"] for c in CAP_CLASSES if f" {c} " in text}
+    # MOS-shaped models map by name; the resistor subcircuits need the
+    # object form (a 3-terminal subckt is not a MOS-shaped override)
+    device_map = {
+        "nfet_03v3": "nfet",
+        "pfet_03v3": "pfet",
+        **{
+            name: {"kind": "resistor", "class": name}
+            for name in ("rm2", "npolyf_u", "ppolyf_u", "ppolyf_u_1k", "nplus_u", "pplus_u")
         },
     }
-    if caps:
-        request["options"]["compare_parameters"] = caps
+    if top == "rf_tl":
+        line_metals = ("rm3", "rm4", "tm11k")
+        for cls in line_metals:
+            device_map[cls] = {
+                "kind": "resistor", "class": cls, "length_param": "r_length", "width_param": "r_width"
+            }
+        classes = {cls: ["L", "W"] for cls in ("nfet", "pfet", *line_metals)}
+    request = shared_lvs_request(gds, spice, top, pins, classes=classes or None, device_map=device_map)
     if top == "rf_sub":
         # The deck has one substrate net, so the p+ taps of the aggressor return
         # and the quiet victim return extract as one node. `verify_sub.py` checks
         # that the two are separate in metal and that each terminal is on its own.
         request["hints"] = {"short_nets": {"nets": [["vss", "vss_q"]]}}
-    if top == "rf_tl":
-        for cls in ("rm3", "rm4", "tm11k"):
-            request["reference"]["device_map"][cls] = {
-                "kind": "resistor", "class": cls, "length_param": "r_length", "width_param": "r_width"
-            }
-        request["options"]["compare_parameters"] = {
-            cls: ["L", "W"] for cls in ("nfet", "pfet", "rm3", "rm4", "tm11k")
-        }
     return request
 
 
@@ -160,23 +113,9 @@ def check_cob_passivation_free(build_dir: Path) -> dict:
 def check_drc(build_dir: Path, names: list[str]) -> dict:
     results = {}
     for cname in names:
-        rep = run_klt(
-            [
-                "drc",
-                str(build_dir / "cells" / f"{cname}.gds"),
-                "--deck",
-                "gf180mcu",
-                "--top",
-                cname,
-            ]
-        )
-        if rep["status"] != "clean" or rep["violation_count"] != 0:
-            raise AssertionError(f"Cell {cname} failed DRC: {rep.get('rule_counts')}")
-        results[cname] = {
-            "status": rep["status"],
-            "violations": rep["violation_count"],
-            "rules_checked": len(rep["coverage"]["rules_checked"]),
-        }
+        entry = drc_cell(build_dir / "cells", cname)
+        del entry["deck_hash"]  # The rf_passives report records three DRC fields.
+        results[cname] = entry
     return results
 
 

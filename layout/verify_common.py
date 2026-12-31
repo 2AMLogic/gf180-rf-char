@@ -7,9 +7,8 @@ Each verifier carried a byte-identical copy of these; they live here because a
 per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
-`lvs_request` is every family's `klt lvs` request (the `rf_char_mvp`, `rf_lc`
-and `rf_t` verifiers wrap it with their own device policy), and `drc_cell`
-also serves `rf_lc`.
+Families wrap `lvs_request` to apply their own device policy to the shared
+`klt lvs` request.
 
 `check_determinism` builds into the caller's output directory and compares
 against a temporary second build, returning the first build's manifest, and
