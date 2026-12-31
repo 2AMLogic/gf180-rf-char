@@ -212,8 +212,10 @@ This repo's one PDK-specific edit and its block-specific pieces:
   (`--submit-only --wait-for-capacity 600`), polled, attached, and turned
   back into `PointResult`s, so the record is `report.build_record`'s either
   way, with the batch job id and the worker PDK stamp under `evidence.fleet`.
-  One unit runs on the local `ngspice` through `klt sim`; several go to the
-  fleet. `--point CORNER,TEMP,VDD` (`--no-write` only) is that probe.
+  A recorded slice goes to the fleet even when it contains just one unit.
+  A single-unit `--no-write` probe runs on the local `ngspice` through
+  `klt sim`. Use `--point CORNER,TEMP,VDD` with `--no-write` to select a
+  probe point.
 - **A pending fleet job is bound to what it shipped.** The request names
   decks and staged inputs by path only, so `fleet-pending.json` — left in
   the reserved bundle when the job outlives `--fleet-wait-s` — also keeps
@@ -232,6 +234,22 @@ This repo's one PDK-specific edit and its block-specific pieces:
   graded. If its report carries no worker job id, PDK stamp or engine
   version, no record can be made of it: the marker is renamed
   `fleet-unrecordable.json` beside the kept report.
+- **Resuming a pending slice.** Run the command printed when the wait ends.
+  The bundle also keeps it in the `resume_command` field of `fleet-pending.json`.
+  It names the input `tb.json`, selects the bundle with `--attach --record-id <id>`,
+  and repeats the grid selectors, unit timeout and record options, including the
+  subset justification. Before collecting the job, attach compares the manifest
+  and netlist fragment byte for byte with the bundle's `frozen/` copies. If
+  either differs, the bundle stays pending. Restore the submitted inputs to
+  resume with the original grading limits.
+  For older bundles, supply the original options and the ID from `corners/<id>/`.
+  The ID may be omitted when exactly one bundle is pending. Attach writes a
+  record and is incompatible with `--no-write` and `--sabotage`.
+  While the submitter or another attach holds the bundle, a second attach
+  exits 2. If a write fails, rerun the saved command after correcting the
+  error. It uses the reserved ID and reuses a snapshot only when its bytes
+  match. If the Markdown was published before cleanup stopped, the command
+  verifies it and clears the outstanding markers.
 - **Seeded campaigns** need the `klt` backend: `fleet.seeded` writes a
   control-only wrapper that runs `setseed` before `source`-ing the circuit,
   because the GF180MCU models draw local mismatch at elaboration. A sample
@@ -303,6 +321,18 @@ unless it carries a nonblank justification:
 python3 -m harness.cli run <experiment-slug> --corners tt,ff \
     --subset-reason "bring-up: slow corners blocked on <issue>"
 ```
+
+`--temps` narrows a run to some of the manifest's temperatures, for a grid
+whose units are too long to share one fleet job by process corner alone:
+
+```
+python3 -m harness.cli run <experiment-slug> --backend klt --corners ss --temps=-40 \
+    --unit-timeout 1150 --subset-reason "One process and temperature slice."
+```
+
+`--supplies 3.3,3.63` narrows the supply points the same way, for units that
+need a longer limit than a three-unit job can give them (the fleet bounds the
+whole job at one hour).
 
 The check runs after corner selection and before the scratch workspace,
 evidence bundle or any simulator worker exists, so a refused run leaves

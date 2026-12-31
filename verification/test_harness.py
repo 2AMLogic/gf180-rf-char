@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import errno
 import hashlib
 import json
+import multiprocessing
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -639,16 +642,17 @@ def test_bundle_without_a_record_keeps_its_incomplete_marker(tmp_path: Path) -> 
 def test_pending_fleet_marker_is_found_only_when_present(tmp_path: Path) -> None:
     tb = _load("bus_leakage")
     fake = dataclasses.replace(tb, directory=tmp_path / "testbench")
-    assert cli_mod._pending_fleet_run(fake, None) is None
+    assert cli_mod._pending_bundle(fake, None) is None
     bundle = tmp_path / "corners" / "20261208-000000-abcdef0"
     bundle.mkdir(parents=True)
     marker = {"record_id": "20261208-000000-abcdef0", "job_id": "klt-sim-x",
               "run_dir": str(tmp_path / "run"), "request_sha256": "00"}
     (bundle / cli_mod.FLEET_PENDING).write_text(json.dumps(marker))
-    pending = cli_mod._pending_fleet_run(fake, None)
-    assert pending["job_id"] == "klt-sim-x" and pending["bundle"] == bundle
-    assert cli_mod._pending_fleet_run(fake, "20261208-000000-abcdef0") == pending
-    assert cli_mod._pending_fleet_run(fake, "20261208-000000-other00") is None
+    assert cli_mod._pending_bundle(fake, None) == bundle
+    pending = cli_mod._read_pending(bundle)
+    assert pending == marker
+    assert cli_mod._pending_bundle(fake, "20261208-000000-abcdef0") == bundle
+    assert cli_mod._pending_bundle(fake, "20261208-000000-other00") is None
 
 
 # ---------------------------------------------------------------------------
@@ -708,14 +712,19 @@ class _FakeFleet:
             return {"schema_version": 1, "status": "submitted", "job_id": self.job_id}
         if "--job-status" in flags:
             return {"status": "valid", "job": {"state": self.state}}
-        assert "--attach" in flags, args
-        self.attached += 1
+        local = flags[flags.index("--backend") + 1] == "local"
+        if not local:
+            assert "--attach" in flags, args
+            self.attached += 1
         outdir = Path(flags[flags.index("-o") + 1])
         report_path = Path(flags[flags.index("--report-out") + 1])
         template = json.loads((_REAL_RUN / "klt-sim-report.json").read_text())
         units = []
         for entry in request["decks"]:
-            shipped = self.shipped[entry["id"]]
+            shipped = (
+                (request_path.parent / entry["deck"]).read_bytes()
+                if local else self.shipped[entry["id"]]
+            )
             ran = shipped if self.ran is None else self.ran(entry["id"], shipped)
             (outdir / entry["id"]).mkdir(parents=True, exist_ok=True)
             (outdir / entry["id"] / "stdout.bin").write_bytes(
@@ -732,7 +741,8 @@ class _FakeFleet:
                     "stderr": f"{entry['id']}/stderr.bin",
                 }
             )
-        remote = {**template["environment"]["remote"], "job_id": self.job_id}
+        job_id = "" if local else flags[flags.index("--attach") + 1]
+        remote = {**template["environment"]["remote"], "job_id": job_id}
         report = {
             **template,
             "unit_count": len(units),
@@ -740,6 +750,9 @@ class _FakeFleet:
             "units": units,
             "environment": {**template["environment"], "remote": remote},
         }
+        if local:
+            report["backend"] = "local"
+            del report["environment"]["remote"]
         if self.dead:
             report.update(status="error", passed=0, errored=len(units))
             for unit in units:
@@ -759,6 +772,354 @@ class _FakeFleet:
         return report
 
 
+@pytest.fixture
+def one_point_slice(tmp_path, monkeypatch):
+    shutil.copytree(RF_INFRA / "bus_leakage" / "testbench", tmp_path / "testbench")
+    monkeypatch.setattr(cli_mod, "_resolve_pdk", _pdk)
+    monkeypatch.setattr(cli_mod, "_toolchain_preflight", lambda *_: ("ngspice-47", {}))
+    return [
+        "run", str(tmp_path), "--backend", "klt", "--corners", "tt", "--temps=27", "--supplies=3.3",
+    ]
+
+
+def test_recorded_one_point_slice_writes_batch_evidence(one_point_slice, tmp_path, monkeypatch):
+    unit_id = "tt_27c_3.30v"
+    fleet = _FakeFleet(logs={unit_id: (_REAL_RUN / f"{unit_id}.log").read_text()})
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+
+    args = [*one_point_slice, "--subset-reason", "retry", "--unit-timeout", "3480"]
+    assert cli_mod.main(args) == 0
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    markdown = record.read_text()
+    assert "1 of 1 requested points completed" in markdown
+    assert "Justification: retry" in markdown
+    assert f"batch job(s) {fleet.job_id}, worker PDK stamp" in markdown
+    bundle = tmp_path / report_mod.EVIDENCE_DIR / record.stem
+    assert (bundle / f"{unit_id}.spice").read_bytes() == fleet.shipped[unit_id]
+    assert not (bundle / report_mod.INCOMPLETE_MARKER).exists()
+    assert not (bundle / cli_mod.FLEET_PENDING).exists()
+
+
+def test_no_write_cannot_collect_a_pending_slice(one_point_slice, tmp_path, monkeypatch, capsys):
+    unit = "tt_27c_3.30v"
+    fleet = _FakeFleet(state="pending", logs={unit: (_REAL_RUN / f"{unit}.log").read_text()})
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+    monkeypatch.setattr(fleet_mod, "wait_for_job", lambda *a, **kw: fleet.state)
+    args = [*one_point_slice, "--subset-reason", "retry"]
+    assert cli_mod.main(args) == 2
+    [marker] = tmp_path.glob(f"corners/*/{cli_mod.FLEET_PENDING}")
+    original = marker.read_bytes()
+    incomplete = marker.with_name(report_mod.INCOMPLETE_MARKER)
+    reservation = incomplete.read_bytes()
+
+    fleet.state = "done"
+    assert cli_mod.main([*one_point_slice, "--attach", "--no-write"]) == 2
+    assert "--no-write" in capsys.readouterr().err
+    assert fleet.attached == 0
+    assert marker.read_bytes() == original and incomplete.read_bytes() == reservation
+    assert not (tmp_path / report_mod.RECORDS_DIR).exists()
+
+    assert cli_mod.main([*args, "--attach"]) == 0
+    record = tmp_path / report_mod.RECORDS_DIR / f"{marker.parent.name}.md"
+    assert "Justification: retry" in record.read_text()
+    assert not marker.exists() and not incomplete.exists()
+
+
+_BANK_RETRY = SIM_DIR / "benches/rf_tl/bank_field/corners/20261230-223853-bc53c1f"
+
+
+@pytest.fixture
+def pending_bank_fleet(monkeypatch):
+    logs = {p.stem: p.read_text() for p in _BANK_RETRY.glob("*.log")}
+    fleet = _FakeFleet(state="pending", logs=logs)
+    monkeypatch.setattr(cli_mod, "_resolve_pdk", _pdk)
+    monkeypatch.setattr(cli_mod, "_toolchain_preflight", lambda *_: ("ngspice-47", {}))
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+    monkeypatch.setattr(fleet_mod, "wait_for_job", lambda *a, **kw: fleet.state)
+    return fleet
+
+
+@pytest.fixture
+def bank_slice(tmp_path, pending_bank_fleet):
+    shutil.copytree(_BANK_RETRY / "frozen", tmp_path / "testbench")
+    return [
+        "run", str(tmp_path), "--backend", "klt", "--corners", "fs", "--temps=-40",
+        "--supplies=3.3", "--unit-timeout", "1730", "--subset-reason", "retry",
+    ]
+
+
+def _resume_slice(experiment):
+    [marker] = experiment.glob(f"corners/*/{cli_mod.FLEET_PENDING}")
+    return marker, shlex.split(json.loads(marker.read_bytes())["resume_command"])[3:]
+
+
+@pytest.mark.parametrize("owner", ["submitter", "attach"])
+def test_overlapping_collectors_leave_one_complete_record(
+    tmp_path, bank_slice, pending_bank_fleet, monkeypatch, owner
+):
+    # Hold the submitter in its initial poll, or the first attach at the worker.
+    # A second CLI invocation can see the same pending reservation in both cases.
+    processes = multiprocessing.get_context("fork")
+    entered, release = processes.Event(), processes.Event()
+    if owner == "submitter":
+        def wait(*args, **kwargs):
+            entered.set()
+            assert release.wait(15)
+            return "done"
+
+        monkeypatch.setattr(fleet_mod, "wait_for_job", wait)
+        command = bank_slice
+    else:
+        assert cli_mod.main(bank_slice) == 2
+        _, command = _resume_slice(tmp_path)
+        reattach = fleet_mod.reattach
+
+        def hold_first(*args, **kwargs):
+            if not entered.is_set():
+                entered.set()
+                assert release.wait(15)
+            return reattach(*args, **kwargs)
+
+        monkeypatch.setattr(fleet_mod, "reattach", hold_first)
+
+    pending_bank_fleet.state = "done"
+
+    def collect():
+        assert cli_mod.main(command) == 0
+        assert pending_bank_fleet.attached == 1
+
+    # Separate processes must contend even though they have independent Python state.
+    collector = processes.Process(target=collect)
+    collector.start()
+    try:
+        assert entered.wait(15)
+        marker, resume = _resume_slice(tmp_path)
+        reservation = marker.read_bytes()
+        assert cli_mod.main(resume) == 2
+        assert marker.read_bytes() == reservation
+        assert pending_bank_fleet.attached == 0
+    finally:
+        release.set()
+        collector.join(15)
+        if collector.is_alive():
+            collector.terminate()
+            collector.join()
+    assert collector.exitcode == 0
+
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    assert record.stem == marker.parent.name and "**Status**: pass" in record.read_text()
+    assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
+
+
+def test_retry_after_markdown_write_failure_reuses_original_snapshot(
+    tmp_path, bank_slice, pending_bank_fleet, monkeypatch
+):
+    assert cli_mod.main(bank_slice) == 2
+    marker, resume = _resume_slice(tmp_path)
+    pending_bank_fleet.state = "done"
+
+    write_bytes = Path.write_bytes
+
+    def out_of_space(path, data):
+        if path.name == f"{marker.parent.name}.md":
+            write_bytes(path, data[:20])
+            raise OSError(errno.ENOSPC, "no space for the record")
+        return write_bytes(path, data)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(Path, "write_bytes", out_of_space)
+        assert cli_mod.main(resume) == 1
+
+    [snapshot] = (tmp_path / report_mod.SNAPSHOT_DIR).glob("*.spice")
+    original = snapshot.read_bytes()
+    stat = snapshot.stat()
+    assert snapshot.stem == marker.parent.name
+    assert original.endswith((_BANK_RETRY / "frozen/bank_field.spice").read_bytes())
+    assert marker.is_file() and marker.with_name(report_mod.INCOMPLETE_MARKER).is_file()
+    assert not list((tmp_path / report_mod.RECORDS_DIR).glob("*.md"))
+
+    assert cli_mod.main(resume) == 0
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    assert record.stem == snapshot.stem
+    assert "**Status**: pass" in record.read_text()
+    assert pending_bank_fleet.job_id in record.read_text()
+    assert snapshot.read_bytes() == original
+    assert (snapshot.stat().st_ino, snapshot.stat().st_mtime_ns) == (stat.st_ino, stat.st_mtime_ns)
+    assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
+
+
+def test_attach_rechecks_a_reservation_completed_after_lookup(
+    tmp_path, bank_slice, pending_bank_fleet, monkeypatch
+):
+    assert cli_mod.main(bank_slice) == 2
+    marker, command = _resume_slice(tmp_path)
+    pending_bank_fleet.state = "done"
+    lookup = cli_mod._pending_bundle
+
+    def complete_after_lookup(tb, record_id):
+        selected = lookup(tb, record_id)
+        monkeypatch.setattr(cli_mod, "_pending_bundle", lookup)
+        assert cli_mod.main(command) == 0
+        return selected
+
+    monkeypatch.setattr(cli_mod, "_pending_bundle", complete_after_lookup)
+    assert cli_mod.main(command) == 2
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    assert "**Status**: pass" in record.read_text() and pending_bank_fleet.attached == 1
+    assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
+
+
+@pytest.mark.parametrize("foreign_file", ["snapshot", "record"])
+def test_pending_publication_preserves_a_conflicting_file(
+    tmp_path, bank_slice, pending_bank_fleet, foreign_file
+):
+    assert cli_mod.main(bank_slice) == 2
+    marker, command = _resume_slice(tmp_path)
+    record_id = marker.parent.name
+    record = tmp_path / report_mod.RECORDS_DIR / f"{record_id}.md"
+    snapshot = tmp_path / report_mod.SNAPSHOT_DIR / f"{record_id}.spice"
+    collision = snapshot if foreign_file == "snapshot" else record
+    collision.parent.mkdir()
+    collision.write_bytes(b"another writer's artifact")
+    pending_bank_fleet.state = "done"
+    assert cli_mod.main(command) != 0
+    assert collision.read_bytes() == b"another writer's artifact"
+    assert marker.is_file() and marker.with_name(report_mod.INCOMPLETE_MARKER).is_file()
+    assert not (record if foreign_file == "snapshot" else snapshot).exists()
+
+
+@pytest.mark.parametrize("interrupted_marker", [report_mod.INCOMPLETE_MARKER, cli_mod.FLEET_PENDING])
+def test_resume_after_publication_only_finishes_marker_cleanup(
+    tmp_path, bank_slice, pending_bank_fleet, monkeypatch, interrupted_marker
+):
+    # A failing measurement keeps its electrical verdict when only cleanup is retried.
+    manifest = tmp_path / "testbench/tb.json"
+    spec = json.loads(manifest.read_bytes())
+    spec["checks"]["blank_pg_min_frac"]["min"] = 0.99
+    manifest.write_text(json.dumps(spec))
+    assert cli_mod.main(bank_slice) == 2
+    marker, command = _resume_slice(tmp_path)
+    pending_bank_fleet.state = "done"
+    unlink = Path.unlink
+
+    def fail_cleanup(path, *args, **kwargs):
+        if path == marker.with_name(interrupted_marker):
+            raise OSError(errno.EIO, "interrupted marker cleanup")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(Path, "unlink", fail_cleanup)
+        assert cli_mod.main(command) == 1
+
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    published = record.read_bytes()
+    assert b"**Status**: fail" in published and marker.is_file()
+    assert cli_mod.main([*command, "--supplies=3.63"]) == 2
+    assert marker.exists()
+    assert cli_mod.main(command) == 1
+    assert record.read_bytes() == published
+    assert pending_bank_fleet.attached == 1
+    assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
+
+
+def test_attach_checks_the_reserved_grading_limit(tmp_path, bank_slice, pending_bank_fleet, capsys):
+    manifest = tmp_path / "testbench/tb.json"
+    limits = json.loads(manifest.read_bytes())
+    limits["checks"]["blank_pg_min_frac"]["min"] = 0.99
+    manifest.write_text(json.dumps(limits))
+    assert cli_mod.main(bank_slice) == 2
+    [marker] = tmp_path.glob(f"corners/*/{cli_mod.FLEET_PENDING}")
+    original = marker.read_bytes()
+    command = shlex.split(json.loads(original)["resume_command"])[3:]
+    frozen = marker.parent / "frozen" / "tb.json"
+    assert json.loads(frozen.read_bytes())["checks"]["blank_pg_min_frac"]["min"] == 0.99
+
+    limits["checks"]["blank_pg_min_frac"]["min"] = 0.95
+    manifest.write_text(json.dumps(limits))
+    pending_bank_fleet.state = "done"
+    assert cli_mod.main(command) == 2
+    assert str(frozen) in capsys.readouterr().err
+    assert pending_bank_fleet.attached == 0
+    assert marker.read_bytes() == original
+    assert not (tmp_path / report_mod.RECORDS_DIR).exists()
+
+    manifest.write_bytes(frozen.read_bytes())
+    assert cli_mod.main(command) == 1  # 0.970946 fails the submitted 0.99 limit
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    assert record.stem == marker.parent.name
+    markdown = record.read_text()
+    assert "**Status**: fail" in markdown
+    assert "blank_pg_min_frac min=0.99 (got 0.970946)" in markdown
+    assert f"**Manifest SHA-256**: `{_sha(frozen.read_bytes())}`" in markdown
+    assert f"**Retained manifest**: `{frozen.relative_to(tmp_path)}`" in markdown
+    assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
+
+
+@pytest.mark.parametrize("input_dir", ["testbench", "frozen"])
+def test_printed_commands_resume_each_pending_slice(tmp_path, pending_bank_fleet, capsys, input_dir):
+    source = shutil.copytree(_BANK_RETRY / "frozen", tmp_path / input_dir)
+    experiment_arg = str(tmp_path if input_dir == "testbench" else source)
+    fleet = pending_bank_fleet
+    submissions = []
+    for supply in ("3.30", "3.63"):
+        reason = f"Retry the worker's {supply} V point"
+        assert cli_mod.main([
+            "run", experiment_arg, "--backend", "klt", "--corners", "fs", "--temps=-40",
+            f"--supplies={supply}", "--unit-timeout", "1730", "--subset-reason", reason,
+        ]) == 2
+        command = shlex.split(capsys.readouterr().err.split("Finish it with: ", 1)[1])
+        assert command[:3] == ["python3", "-m", "harness.cli"]
+        submissions.append((supply, fleet.job_id, command[3:]))
+
+    older, newer = sorted(tmp_path.glob(f"corners/*/{cli_mod.FLEET_PENDING}"))
+    newer_marker = newer.read_bytes()
+    assert cli_mod.main(["run", experiment_arg, "--attach"]) == 2
+    assert "multiple pending bundles" in capsys.readouterr().err
+    assert fleet.attached == 0
+
+    # An explicit resume path must still select the submitted manifest if a
+    # nested testbench appears while the jobs are pending.
+    shutil.copytree(_BANK_RETRY / "frozen", source / "testbench")
+    fleet.state = "done"
+    for (supply, job_id, command), marker in zip(submissions, (older, newer), strict=True):
+        pending = json.loads(marker.read_bytes())
+        assert pending["job_id"] == job_id
+        assert shlex.split(pending["resume_command"])[3:] == command
+        assert cli_mod.main(command) == 0
+        record = tmp_path / report_mod.RECORDS_DIR / f"{marker.parent.name}.md"
+        markdown = record.read_text()
+        assert f"Justification: Retry the worker's {supply} V point" in markdown
+        assert f"batch job(s) {job_id}, worker PDK stamp" in markdown
+        assert "1 of 1 requested points completed" in markdown
+        deck = f"fs_-40c_{supply}v.spice"
+        assert marker.with_name(deck).read_bytes() == (_BANK_RETRY / deck).read_bytes()
+        assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
+        if marker == older:
+            assert cli_mod.main(command) == 2  # a completed ID cannot fall through to the other job
+            assert newer.read_bytes() == newer_marker
+    assert fleet.attached == 2
+
+
+def test_disposable_one_point_slice_runs_locally(one_point_slice, tmp_path, monkeypatch):
+    unit_id = "tt_27c_3.30v"
+    fleet = _FakeFleet(logs={unit_id: (_REAL_RUN / f"{unit_id}.log").read_text()})
+    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+
+    assert cli_mod.main([*one_point_slice, "--no-write", "--unit-timeout", "3600"]) == 0
+    [report] = (tmp_path / "_build").glob("fleet-*/report.json")
+    assert json.loads(report.read_text())["backend"] == "local"
+    assert not fleet.shipped
+    assert not (tmp_path / report_mod.EVIDENCE_DIR).exists()
+    assert not (tmp_path / report_mod.RECORDS_DIR).exists()
+
+
+def test_recorded_one_point_slice_enforces_job_ceiling(one_point_slice, monkeypatch, capsys):
+    monkeypatch.setattr(fleet_mod, "_klt", lambda *a, **kw: pytest.fail("job launched"))
+    args = [*one_point_slice, "--subset-reason", "retry", "--unit-timeout", "3481"]
+    assert cli_mod.main(args) == 2
+    assert "whole-job ceiling" in capsys.readouterr().err
+
+
 def _args(*extra: str) -> argparse.Namespace:
     return cli_mod.build_parser().parse_args(
         ["run", "x", "--backend", "klt", "--unit-timeout", "30", "--fleet-wait-s", "1", *extra]
@@ -766,8 +1127,7 @@ def _args(*extra: str) -> argparse.Namespace:
 
 
 def _units() -> list[fleet_mod.Unit]:
-    """Two plain units and a seeded one (a wrapper plus its staged circuit);
-    a one-unit grid runs locally and is never pending."""
+    """Two plain units and a seeded one (a wrapper plus its staged circuit)."""
     tt, ff = (corners_mod.CORNERS[name] for name in ("tt", "ff"))
     plain = [corners_mod.PvtPoint(corner, 27.0, 3.3) for corner in (tt, ff)]
     units = [
@@ -781,18 +1141,20 @@ def _units() -> list[fleet_mod.Unit]:
 
 def _submitted(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fleet: _FakeFleet, units: list
-) -> tuple[dict, Path, types.SimpleNamespace]:
+) -> tuple[dict, Path, tb_mod.Testbench]:
     """Submit ``units`` by the real submit path against ``fleet`` and leave the
     job pending: its marker, the reserved bundle and a tb owning the
     experiment (the scratch run directory lives under the experiment too)."""
     monkeypatch.setattr(fleet_mod, "_klt", fleet)
     monkeypatch.setattr(fleet_mod, "wait_for_job", lambda run, job_id, max_wait_s: fleet.state)
-    tb = types.SimpleNamespace(experiment_dir=tmp_path / "experiment", measure={"i_leak": "A"})
+    tb = dataclasses.replace(
+        _load("bus_leakage"), directory=tmp_path / "experiment" / "testbench", measure={"i_leak": "A"}
+    )
     bundle = tb.experiment_dir / report_mod.EVIDENCE_DIR / _RECORD
     bundle.mkdir(parents=True)
     (bundle / report_mod.INCOMPLETE_MARKER).write_text("reserved\n")
     assert cli_mod._fleet_run(_args(), tb, _PDK_STANDIN, units, _RECORD, bundle, "run") == 2
-    return cli_mod._pending_fleet_run(tb, _RECORD), bundle, tb
+    return cli_mod._read_pending(bundle), bundle, tb
 
 
 def _reattach(tb, bundle: Path, units: list, capsys) -> tuple[object, str]:
@@ -800,7 +1162,8 @@ def _reattach(tb, bundle: Path, units: list, capsys) -> tuple[object, str]:
     what ``_fleet_run`` returned (the collected run and job id, or its exit
     code) and the run's stderr."""
     outcome = cli_mod._fleet_run(
-        _args("--attach"), tb, _PDK_STANDIN, units, _RECORD, bundle, "run"
+        _args("--attach"), tb, _PDK_STANDIN, units, _RECORD, bundle, "run",
+        pending=cli_mod._read_pending(bundle),
     )
     return outcome, capsys.readouterr().err
 
@@ -816,7 +1179,7 @@ def _staged(run_dir: Path) -> bytes:
 def _unbound(pending: dict, bundle: Path) -> None:
     """Rewrite the marker the way a bundle marked before the binding was
     written looks: record id, job, run directory and request digest only."""
-    marker = {k: v for k, v in pending.items() if k not in ("inputs", "bundle")}
+    marker = {k: v for k, v in pending.items() if k not in ("inputs", "resume_command")}
     (bundle / cli_mod.FLEET_PENDING).write_text(json.dumps(marker))
 
 
@@ -858,7 +1221,7 @@ def test_reattach_of_an_unchanged_run_archives_the_submitted_bytes(
         shutil.rmtree(pending["run_dir"])
     fleet.state = "done"
     run, job_id = cli_mod._fleet_run(
-        _args("--attach"), tb, _PDK_STANDIN, units, _RECORD, bundle, "run"
+        _args("--attach"), tb, _PDK_STANDIN, units, _RECORD, bundle, "run", pending=pending
     )
     assert job_id == pending["job_id"] == fleet.job_id and fleet.attached == 1
     results = fleet_mod.results(run, tb, log_dir=bundle)
@@ -889,7 +1252,7 @@ def test_reattach_refuses_an_edited_deck_with_the_same_unit_id(
     assert "tt_27c_3.30v" in err and "stays marked" in err and bundle.as_posix() in err
     assert fleet.attached == 0
     assert _deck(Path(pending["run_dir"]), units[0]) == submitted
-    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    assert cli_mod._read_pending(bundle) == pending
     assert (bundle / report_mod.INCOMPLETE_MARKER).read_text() == "reserved\n"
     outcome, err = _reattach(tb, bundle, units, capsys)
     assert not isinstance(outcome, int), err
@@ -920,7 +1283,7 @@ def test_reattach_refuses_an_edited_staged_circuit_behind_an_unchanged_wrapper(
     assert "tt_mc1001_27c_3.30v" in err and _STAGED in err and "stays marked" in err
     assert fleet.attached == 0
     assert _staged(Path(pending["run_dir"])) == submitted
-    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    assert cli_mod._read_pending(bundle) == pending
 
 
 def test_reopening_a_seeded_run_refuses_an_edited_circuit(
@@ -960,7 +1323,7 @@ def test_reattach_refuses_a_report_that_ran_another_deck(
     outcome, err = _reattach(tb, bundle, units, capsys)
     assert outcome == 2, err
     assert fleet.attached == 1 and "the fleet ran" in err and "stays marked" in err
-    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    assert cli_mod._read_pending(bundle) == pending
     with pytest.raises(fleet_mod.FleetError, match="the fleet ran"):
         fleet_mod.read_run(Path(pending["run_dir"]), units)
 
@@ -997,7 +1360,7 @@ def test_an_old_pending_bundle_is_tied_to_its_submission_by_the_fleet_digest_alo
     )
     pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
     _unbound(pending, bundle)
-    pending = cli_mod._pending_fleet_run(tb, _RECORD)
+    pending = cli_mod._read_pending(bundle)
     assert "inputs" not in pending
     submitted = _deck(Path(pending["run_dir"]), units[0])
     fleet.state = "done"
@@ -1005,7 +1368,7 @@ def test_an_old_pending_bundle_is_tied_to_its_submission_by_the_fleet_digest_alo
     assert outcome == 2 and "the fleet ran" in err, err
     assert fleet.attached == 1
     assert _deck(Path(pending["run_dir"]), units[0]) == submitted
-    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    assert cli_mod._read_pending(bundle) == pending
     fleet.ran = None
     outcome, err = _reattach(tb, bundle, units, capsys)
     assert not isinstance(outcome, int), err
@@ -1028,7 +1391,7 @@ def test_an_old_pending_bundle_whose_run_directory_is_gone_is_rebuilt_for_the_ch
     fleet.ran = lambda _id, shipped: b"* another deck\n" + shipped
     outcome, err = _reattach(tb, bundle, units, capsys)
     assert outcome == 2 and "the fleet ran" in err, err
-    assert cli_mod._pending_fleet_run(tb, _RECORD)["job_id"] == pending["job_id"]
+    assert cli_mod._read_pending(bundle)["job_id"] == pending["job_id"]
     fleet.ran = None
     outcome, err = _reattach(tb, bundle, units, capsys)
     assert not isinstance(outcome, int), err
@@ -1046,14 +1409,14 @@ def test_an_old_pending_bundle_needs_a_worker_digest_for_every_deck(
     fleet = _FakeFleet(state="pending", dead=True)
     pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
     _unbound(pending, bundle)
-    pending = cli_mod._pending_fleet_run(tb, _RECORD)
+    pending = cli_mod._read_pending(bundle)
     submitted = _deck(Path(pending["run_dir"]), units[0])
     fleet.state = "done"
     edited = [dataclasses.replace(units[0], deck="* edited\n" + units[0].deck), units[1]]
     outcome, err = _reattach(tb, bundle, edited, capsys)
     assert outcome == 2 and "does not name the deck" in err, err
     assert _deck(Path(pending["run_dir"]), units[0]) == submitted
-    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    assert cli_mod._read_pending(bundle) == pending
     assert not list(bundle.glob("*.spice"))
 
 
@@ -1066,7 +1429,7 @@ def test_an_old_seeded_pending_bundle_cannot_be_tied_to_its_circuits(
     fleet = _FakeFleet(state="pending")
     pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
     _unbound(pending, bundle)
-    pending = cli_mod._pending_fleet_run(tb, _RECORD)
+    pending = cli_mod._read_pending(bundle)
     circuit = _staged(Path(pending["run_dir"]))
     fleet.state = "done"
     outcome, err = _reattach(tb, bundle, units, capsys)
@@ -1074,7 +1437,7 @@ def test_an_old_seeded_pending_bundle_cannot_be_tied_to_its_circuits(
     assert "staged" in err and "stays marked" in err
     assert fleet.attached == 0
     assert _staged(Path(pending["run_dir"])) == circuit
-    assert cli_mod._pending_fleet_run(tb, _RECORD) == pending
+    assert cli_mod._read_pending(bundle) == pending
 
 
 def test_replay_of_a_committed_run_is_recorded_only_from_its_own_decks(
@@ -1260,6 +1623,28 @@ def test_point_narrowing_needs_no_write_and_a_real_point() -> None:
     for bad in ("tt,27", "zz,27,3.3", "tt,27,4.0"):
         args = cli_mod.build_parser().parse_args(["run", "x", "--point", bad, "--no-write"])
         assert cli_mod._narrow_to_point(args, selected, points) is None, bad
+
+
+def test_temperature_slice_is_a_subset_of_the_manifest() -> None:
+    tb = _load("bus_leakage")
+    pick = lambda *extra: cli_mod._select_temperatures(
+        cli_mod.build_parser().parse_args(["run", "x", *extra]), tb
+    )
+    assert pick() == [-40, 27, 125]
+    assert pick("--temps=125,-40") == [-40, 125]
+    for bad in ("--temps=85", "--temps=", "--temps=hot"):
+        assert pick(bad) is None, bad
+
+
+def test_supply_slice_is_a_subset_of_the_manifest() -> None:
+    tb = _load("bus_leakage")
+    pick = lambda *extra: cli_mod._select_supplies(
+        cli_mod.build_parser().parse_args(["run", "x", *extra]), tb
+    )
+    assert pick() == [2.97, 3.3, 3.63]
+    assert pick("--supplies=3.63,3.3") == [3.3, 3.63]
+    for bad in ("--supplies=5", "--supplies=", "--supplies=hi"):
+        assert pick(bad) is None, bad
 
 
 def test_grid_of_the_bus_benches_is_the_mandated_matrix() -> None:

@@ -752,6 +752,28 @@ def check_unbound(run: Run) -> Run:
     return run
 
 
+def checked_request(
+    units: list[Unit], pdk: Pdk, timeout_s: float, request_digest: str | None, binding: dict | None
+) -> dict:
+    """Recompose the request and verify the inputs bound to the reservation."""
+    request = request_document(units, pdk=pdk, timeout_s=timeout_s)
+    recomposed = document_sha256(request)
+    if request_digest is None or recomposed != request_digest:
+        raise FleetError(
+            "the recomposed request differs from the one the pending job was submitted "
+            f"from ({request_digest} != {recomposed}): the testbench, its netlist or the "
+            "grid changed"
+        )
+    if binding is not None:
+        check_inputs(units, binding)
+    elif any(unit.inputs for unit in units):
+        raise FleetError(
+            "the pending bundle predates the input binding, so its staged inputs cannot "
+            "be tied to the submission"
+        )
+    return request
+
+
 def reattach(
     directory: Path,
     units: list[Unit],
@@ -783,22 +805,8 @@ def reattach(
     staged input cannot be verified and is refused.
     """
     run = _open(directory, units)
-    request = request_document(units, pdk=pdk, timeout_s=timeout_s)
-    recomposed = document_sha256(request)
-    if request_digest is None or recomposed != request_digest:
-        raise FleetError(
-            "the recomposed request differs from the one the pending job was submitted "
-            f"from ({request_digest} != {recomposed}): the testbench, its netlist or the "
-            "grid changed"
-        )
+    request = checked_request(units, pdk, timeout_s, request_digest, binding)
     verified = binding is not None
-    if verified:
-        check_inputs(units, binding)
-    elif any(unit.inputs for unit in units):
-        raise FleetError(
-            "the pending bundle predates the input binding, so its staged inputs cannot "
-            "be tied to the submission"
-        )
     _write_decks(run.directory, units, overwrite=verified)
     if request_digest != _file_digest(run.request):
         run.request.write_bytes(request_bytes(request))
@@ -1156,11 +1164,46 @@ def _write_samples_csv(
     (bundle / "samples.csv").write_text("\n".join(lines) + "\n")
 
 
-def write_record(tb: Testbench, record_dict: dict) -> Path:
-    """Append a fleet run's netlist snapshot and Markdown record (never
-    overwrites; raises ``report.RecordExists``)."""
-    report_mod.write_netlist_snapshot(tb, tb.experiment_dir, record_dict["record_id"])
-    return report_mod.write_record(record_dict, tb.experiment_dir)
+def write_pending(marker: Path, state: dict) -> None:
+    """Replace the job state atomically while the collector owns the bundle."""
+    staged = marker.with_suffix(".tmp")
+    try:
+        staged.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        staged.replace(marker)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def write_record(tb: Testbench, record_dict: dict, *, pending_marker: Path | None = None) -> Path:
+    """Publish the snapshot and Markdown. A pending bundle can finish an interrupted write."""
+    report_mod.write_netlist_snapshot(
+        tb, tb.experiment_dir, record_dict["record_id"], reuse_identical=pending_marker is not None
+    )
+    markdown = report_mod.render_markdown(record_dict)
+    if pending_marker is not None:
+        # If the process dies between linking the Markdown and clearing the
+        # markers, the next collector can recognize exactly what was published.
+        state = json.loads(pending_marker.read_bytes())
+        state["publication"] = {
+            "sha256": _sha256(markdown.encode("utf-8")),
+            "status": record_dict["status"],
+        }
+        write_pending(pending_marker, state)
+    return report_mod.write_record(record_dict, tb.experiment_dir, markdown=markdown)
+
+
+def published_status(path: Path, pending: dict) -> str | None:
+    """Recover a committed verdict only if the pending job prepared these exact bytes."""
+    if not path.exists():
+        return None
+    publication = pending.get("publication")
+    if not (
+        isinstance(publication, dict)
+        and publication.get("status") in ("pass", "characterized", "fail", "error")
+        and publication.get("sha256") == _sha256(path.read_bytes())
+    ):
+        raise report_mod.RecordExists(f"{path} already exists and does not match the pending job")
+    return publication["status"]
 
 
 def _representatives(

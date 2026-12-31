@@ -44,11 +44,13 @@ import hashlib
 import json
 import math
 import operator
+import os
 import platform
 import re
 import socket
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
 
@@ -810,14 +812,28 @@ class RecordExists(RuntimeError):
     """Refused to overwrite an existing append-only record."""
 
 
-def write_netlist_snapshot(tb: Testbench, experiment_dir: Path, record_id: str) -> Path:
-    """Freeze the DUT netlist for this record, so a later edit under
-    ``testbench/`` never changes what an existing record refers to."""
-    out_dir = experiment_dir / SNAPSHOT_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{record_id}.spice"
-    if path.exists():
-        raise RecordExists(f"{path} already exists; append-only evidence is never rewritten")
+def _append_bytes(path: Path, data: bytes, *, reuse_identical: bool = False) -> Path:
+    """Link a complete file into the append-only tree, even if a write fails midway."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".publish-") as scratch:
+            staged = Path(scratch) / path.name
+            staged.write_bytes(data)
+            try:
+                os.link(staged, path)
+                return path
+            except FileExistsError:
+                pass  # Another writer published after the lookup.
+    if reuse_identical and path.is_file() and path.read_bytes() == data:
+        return path
+    raise RecordExists(f"refusing to overwrite existing evidence at {path}")
+
+
+def write_netlist_snapshot(
+    tb: Testbench, experiment_dir: Path, record_id: str, *, reuse_identical: bool = False
+) -> Path:
+    """Freeze the DUT netlist. A reserved fleet retry may reuse an exact snapshot."""
+    path = experiment_dir / SNAPSHOT_DIR / f"{record_id}.spice"
     # One buffer feeds both the header hash and the body, so they cannot
     # disagree; it is the captured fragment every point was simulated from.
     body = tb.captured_netlist()
@@ -829,14 +845,7 @@ def write_netlist_snapshot(tb: Testbench, experiment_dir: Path, record_id: str) 
             "",
         ]
     )
-    try:
-        with open(path, "xb") as fh:
-            fh.write(header.encode("utf-8") + body)
-    except FileExistsError as exc:
-        raise RecordExists(
-            f"{path} already exists; append-only evidence is never rewritten"
-        ) from exc
-    return path
+    return _append_bytes(path, header.encode("utf-8") + body, reuse_identical=reuse_identical)
 
 
 def _coverage_line(record: dict) -> str:
@@ -1021,21 +1030,8 @@ def render_markdown(record: dict) -> str:
     return "\n".join(lines)
 
 
-def write_record(record: dict, experiment_dir: Path) -> Path:
-    """Append-only write of the Markdown record. Never overwrites."""
-    records_dir = experiment_dir / RECORDS_DIR
-    records_dir.mkdir(parents=True, exist_ok=True)
-    path = records_dir / f"{record['record_id']}.md"
-    if path.exists():
-        raise RecordExists(f"{path} already exists; append-only evidence is never rewritten")
-    text = render_markdown(record)
-    # Exclusive create is the real protection: the exists() check above is
-    # only a friendly early diagnostic and cannot stop a concurrent writer.
-    try:
-        with open(path, "x", encoding="utf-8") as fh:
-            fh.write(text)
-    except FileExistsError as exc:
-        raise RecordExists(
-            f"{path} already exists; append-only evidence is never rewritten"
-        ) from exc
-    return path
+def write_record(record: dict, experiment_dir: Path, *, markdown: str | None = None) -> Path:
+    """Append the complete Markdown record. Never overwrites."""
+    path = experiment_dir / RECORDS_DIR / f"{record['record_id']}.md"
+    text = render_markdown(record) if markdown is None else markdown
+    return _append_bytes(path, text.encode("utf-8"))

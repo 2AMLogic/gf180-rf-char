@@ -257,8 +257,10 @@ unshunted deck to 8.26 nA in the passing deck. Length ratios are 1 within
 
 Modes: the fixture reads 201.9–204.4 fF, `ring_pg_min_frac` is at least 0.982,
 `ring_ng_max_frac` at most 0.0014, and both divide ratios are 31.99–32.02.
-The ring-mode gate levels pass with the ideal rails of this bench. The bank
-bench below, with resistive rails, has been run at the nominal point only.
+The ring-mode gate levels pass with the ideal rails of this bench. With
+resistive rails, the fixture-loaded `bank` bench has been run at the nominal
+point only; the field-loaded `bank_field` bench has been run
+[over PVT](#geometry-loaded-bank-over-pvt).
 
 Two earlier Kelvin records are `fail`
 ([`…062312`](kelvin/records/20261230-062312-6f02cac.md),
@@ -360,8 +362,8 @@ At TT, 27 °C, 3.3 V with 6 µm VDD and VSS rails the bank meets every limit:
 | `divide_ratio`, `blank_divide_ratio` | 32.000, 32.002 | 31.9–32.1 |
 
 Loaded and blank rings run at 361.4 and 559.5 MHz. The ring-mode margin on
-`ring_pg_min_frac` is small here and is not established over PVT with
-resistive rails.
+`ring_pg_min_frac` is small here. The field-loaded bank below covers it over
+PVT for the far 3 mm shielded Metal4 pair.
 
 The reused dynamic divider has no static state, so each head switches the
 divider's supply with a PMOS header that is off while `analog=1`. A released
@@ -398,6 +400,42 @@ characterizes an active-clock transition. The live bench switches at
 635–636 ns, after the charge clock falls and before the discharge clock
 rises at 665 ns.
 [Active-clock record](bank_field/records/20261230-124248-4a07062.md).
+
+### Geometry-loaded bank over PVT
+
+The dead-time bench ran over tt/ff/ss/fs/sf, −40/27/125 °C and
+2.97/3.30/3.63 V with the same limits. For this grid the ring window is
+660–1150 ns for gate and rail extrema, and periods and count edges are read
+from 735 ns, past the divider's partial first count cycle. All 45 points pass.
+
+| Measure | Range over 45 points | Limit |
+|---|---:|---:|
+| `line_ff` | 393.1–395.1 fF (+0.5 to +1.0 % of 391.0 fF) | 371.5–410.6 fF |
+| `ring_pg_min_frac` | 0.9545 (fs, 125 °C, 3.63 V) – 0.9753 | ≥ 0.95 |
+| `blank_pg_min_frac` | 0.9544 (tt, 125 °C, 3.30 V) – 0.9749 | ≥ 0.95 |
+| `ring_ng_max_frac`, `blank_ng_max_frac` | at most 0.0284 | ≤ 0.05 |
+| `ring_en_*` during CBCM | at most 0.0121 | ≤ 0.05 |
+| `divide_ratio`, `blank_divide_ratio` | 31.991–32.006 | 31.9–32.1 |
+| Loaded ring | 196–452 MHz | reported |
+| Blank ring | 358–834 MHz | reported |
+| `line_delay_s` (`Δt_d`) | 507–1153 ps | ≥ 1 ps (positive shift) |
+| Far VDD minimum | 2.891 V at a 2.97 V supply | reported |
+| Far VSS maximum | 99.9 mV | reported |
+
+Both clocks read 0 V through the mode handoff at every point. The smallest
+ring gate margin is 0.0044 of the supply. These results cover the selected far
+pair with field loads, 6 µm rails, ideal head-internal routing and ideal
+drives. The other line geometries have not been run through the bank rails over
+PVT, and `Δt_d` here is not compared with `Δt_floor`.
+
+The grid ran as 15 process and temperature slices,
+[`20261230-220850`](bank_field/records/20261230-220850-33d4440.md) to
+[`20261230-220946`](bank_field/records/20261230-220946-33d4440.md). Fourteen
+pass. The
+[fs, −40 °C slice](bank_field/records/20261230-220926-33d4440.md) is `error`:
+its 3.30 and 3.63 V units hit the 1150 s limit. Those two points were
+[rerun with a longer limit](bank_field/records/20261230-223853-bc53c1f.md)
+and pass.
 
 ## Reproduce
 
@@ -459,7 +497,7 @@ for variant in fine ladder; do
     python3 "$rf_tl/refine_ring.py" "$variant" "$frozen" "$replay/$variant/testbench"
     python3 -m harness.cli run "$replay/$variant" --backend klt --no-write --unit-timeout 900
 done
-python3 -m harness.cli run "$rf_tl/bank_field" --backend local --no-write --num-threads 1 --unit-timeout 1200
+python3 -m harness.cli run "$rf_tl/bank_field" --backend local --point tt,27,3.3 --no-write --num-threads 1 --unit-timeout 1200
 ```
 
 On a configured fleet submitter, run the geometry-specific ring matrix in
@@ -478,6 +516,20 @@ The harness sends the 45 PVT points per bench to `klt sim` with a 600-second
 capacity wait. It freezes the generated SPICE fragments from LVS, validates
 worker provenance and applies the manifest limits when recording each grid.
 
-The `bank` and `bank_field` benches each declare a nominal-point check.
+The `bank` bench declares a nominal-point check. `bank_field` declares the
+45-point grid, and its units need the fleet. Run it in process and temperature
+slices; the slow fs, −40 °C points also need the supply slice:
+
+```sh
+for corner in tt ff ss fs sf; do
+    for temp in -40 27 125; do
+        python3 -m harness.cli run "$rf_tl/bank_field" --backend klt --corners "$corner" \
+            --temps="$temp" --unit-timeout 1150 --subset-reason "One slice of the loaded-bank PVT grid."
+    done
+done
+python3 -m harness.cli run "$rf_tl/bank_field" --backend klt --corners fs --temps=-40 \
+    --supplies=3.3,3.63 --unit-timeout 1730 --subset-reason "Slow points of the fs, -40 C slice."
+```
+
 The harness refuses a PDK other than the pinned one. On a host whose default
 install differs, point `GF180_PDK_PATH` at the pinned `gf180mcuD` directory.
