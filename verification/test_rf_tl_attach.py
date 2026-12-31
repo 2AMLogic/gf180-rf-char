@@ -302,3 +302,56 @@ def test_cbcm_integrates_two_selected_cycles_on_each_extracted_branch():
     assert len(windows) == 12
     windows.sort()
     assert all(end < following for (_, end), (following, _) in zip(windows, windows[1:]))
+
+
+def test_cbcm_reference_load_changes_only_its_two_absolute_reads():
+    from hashlib import sha256
+    from zipfile import ZipFile
+
+    from sim.benches.rf_tl import cbcm_attach
+    from sim.harness.corners import CORNERS, PvtPoint
+    from sim.harness.report import evaluate_checks
+    from sim.harness.runner import PointResult, first_fatal_diagnostic, parse_measurements
+
+    bench = attach.HERE / "cbcm_attach"
+    record = "20261231-160153-c7ad910"
+    point = "tt_27c_3.30v"
+    normal = parse_measurements((bench / "corners" / record / f"{point}.log").read_text())
+    with ZipFile(bench / "controls" / record / "probes.zip") as archive:
+        for control in ("fine", "blank-load"):
+            files = cbcm_attach.experiment(control)
+            assert archive.read(f"{control}/frozen/tb.json") == files["tb.json"].encode()
+            report = json.loads(archive.read(f"{control}/report.json"))
+            [unit] = report["units"]
+            assert unit["id"] == point and unit["status"] == "pass"
+            deck = archive.read(f"{control}/{point}/{unit['deck']}")
+            assert sha256(deck).hexdigest() == unit["deck_sha256"]
+            assert files["cbcm_attach.spice"].rstrip().encode() in deck
+            log = b"\n".join(archive.read(f"{control}/{unit[s]}") for s in ("stdout", "stderr")).decode()
+            assert not first_fatal_diagnostic(log)
+            values = parse_measurements(log)
+            manifest = json.loads(files["tb.json"])
+            assert manifest["measure"].keys() <= values.keys()
+            result = PointResult(PvtPoint(CORNERS["tt"], 27, 3.3), "ok", values)
+            failures = {f["measurement"] for f in evaluate_checks(manifest["checks"], [result], {})}
+            assert failures == ({"ratio_m5_u_1mm", "ratio_m5_u_3mm"} if control == "blank-load" else set())
+            if control == "blank-load":
+                cell = json.loads((attach.BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
+                for tag, line in cell["lines"].items():
+                    expected = -20 if line["reference"] == "ref_m5_u" else 0
+                    for case in ("loaded", "bridge"):
+                        key = f"c_ff_{case}_{tag}"
+                        # The CBCM bench allows 5% readback error: 1 fF on the injected load.
+                        assert values[key] - normal[key] == pytest.approx(expected, abs=1)
+
+
+def test_joined_faces_exclude_their_mutual_capacitance():
+    from module_loader import load_module
+
+    landing = load_module("landing_caps", attach.HERE / "cbcm_attach/landing_caps.py")
+    near, far, blank = "sense_a_dut", "sense_b_dut", "sense_a_ref_test"
+    caps = {(near, far): 10, (near, "vss"): 4, (far, blank): 3, ("vss", blank): 2}
+    assert landing.joined_landing_ff(caps, "dut") == 7
+    assert landing.joined_landing_ff(caps, "ref_test") == 5
+    with pytest.raises(ValueError, match="missing landing"):
+        landing.joined_landing_ff({(near, "vss"): 4}, "dut")

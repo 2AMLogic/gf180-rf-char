@@ -8,6 +8,8 @@ farthest line and its blank through the drawn supply rails. Separate 200 fF
 fixtures exercise the common head and the far pair against a known load.
 The [extracted attachment experiment](#extracted-ring-attachment-at-nominal)
 measures what remains of the paired half-period shift when the meander is removed.
+The [extracted CBCM scan](#extracted-cbcm-readout-with-one-selected-head)
+measures the charge difference between each routed line and its local blank.
 
 ## Four-terminal resistance
 
@@ -149,6 +151,81 @@ on the 1 mm unshielded Metal5 line.
 The local blank removes the modeled readout contribution. Absolute on-die
 qualification still needs the additive branch mismatch floor and routed
 swing budget required by R2.
+
+### Extracted CBCM readout with one selected head
+
+`cbcm_attach` scans the eight lines and their four physical blanks on the
+[extracted bank](#extracted-ring-attachment-at-nominal). Only one select pin is
+high. All heads stay in analog mode, with open Kelvin ports, ideal supplies and
+6.25 MHz phase clocks. Each handoff takes place with both clocks low. The
+selected head gets one settling cycle and two measured cycles. The meter
+integrates the current delivered to its own `isup` pin. Subtracting the local
+blank's charge and dividing by `2 V_DD` gives the readback. The bench also
+samples the far terminal (the common terminal on a blank) and checks the gate of
+the ring's output PMOS and its series NMOS footer throughout integration.
+
+The first scan restores the PDK line resistors and field-solved π loads. The
+second shorts the two routed landing faces of each DUT with the meander
+removed. The **bridged residual** is the differential CBCM reading from that
+second scan. A separate **static route difference** comes from summing the
+extracted capacitances between the joined faces and all other nodes, then
+subtracting the same sum for the local blank. This assumes a 1 V step at both
+faces with the other nodes fixed. The switched residual also includes the
+response of the instrument and its coupled neighbors.
+[Static calculation from the native Magic extraction](cbcm_attach/landing_caps.py).
+
+At TT, 27 °C and 3.30 V all 108 checks passed. The largest single-line
+readback error was +1.22% on the 1 mm unshielded Metal5 line. All four
+length differences agreed with the field loads within 0.22%. The minimum
+ring pull-up gate voltage was 98.92% of VDD and the maximum footer gate
+voltage was 0.28% of VDD across the loaded and bridged scans. All twelve
+sampled terminals reached above 99.99% high and below 0.01% low in both scans.
+[Nominal record](cbcm_attach/records/20261231-160153-c7ad910.md) ·
+[Raw measurements](cbcm_attach/corners/20261231-160153-c7ad910/tt_27c_3.30v.log).
+
+Paired entries give the 1 mm and 3 mm lines in that order.
+
+| Local blank | Loaded readback (fF/mm) | (3 mm − 1 mm) / 2 mm (fF/mm) | Static route difference (fF) | Bridged residual (fF) |
+|---|---:|---:|---:|---:|
+| `ref_m4_s` | 132.57 / 130.74 | 129.83 | +0.411 / +0.407 | +0.413 / +0.406 |
+| `ref_m4_u` | 78.83 / 76.04 | 74.64 | +0.337 / +0.345 | +0.349 / +0.364 |
+| `ref_m5_s` | 123.71 / 121.60 | 120.55 | +0.616 / +0.614 | +0.646 / +0.643 |
+| `ref_m5_u` | 77.37 / 74.47 | 73.02 | +0.482 / +0.479 | +0.486 / +0.484 |
+
+Reducing the maximum time step from 100 to 50 ps and tightening relative
+tolerance from 10⁻⁴ to 2 × 10⁻⁵ preserved all 108 checks. The largest change
+was 0.078 fF on a loaded line and 0.018 fF on a bridged residual.
+
+Adding 20 fF to the unshielded Metal5 blank reduced its two loaded reads by
+20.17 and 20.16 fF. Both absolute readback checks failed and all four length
+differences still passed. The control also moved both corresponding bridged
+residuals by −20.16 fF.
+[Control decks, KLT reports and ngspice logs](cbcm_attach/controls/20261231-160153-c7ad910/probes.zip).
+
+These nominal routing residuals fall below the proposed 1 fF systematic
+target. Absolute capacitance qualification still needs the paired random
+mismatch, leakage and supply-swing budgets. The extracted attachment has
+ideal supply pins and models the line body with two capacitances to AC ground.
+The model omits direct meander-to-head coupling and coupling to dummy fill.
+The two-point cold FF fleet submission at 2.97 and 3.63 V returned no
+receipt because the submit host lacked the `batch-runner-submit` profile.
+
+To regenerate the bench and replay nominal from the repository root with
+the pinned PDK and tools, run the commands below. The blank-load control
+exits 1 on its two failed checks.
+
+```sh
+export PYTHONPATH=sim
+tl=sim/benches/rf_tl
+klt netlist "$tl/cbcm/stimulus/tl_cbcm_stimulus.sch" -o "$tl/cbcm/stimulus/tl_cbcm_stimulus.spice" --block --relative-paths --check
+python3 "$tl/cbcm_attach.py"
+python3 "$tl/cbcm_attach/landing_caps.py"
+python3 -m harness.cli run "$tl/cbcm_attach" --backend local --no-write --point tt,27,3.30 --unit-timeout 3400 --num-threads 1
+for control in fine blank-load; do
+    python3 "$tl/cbcm_attach.py" --control "$control"
+    python3 -m harness.cli run "$tl/cbcm_attach/_build/controls/$control" --backend klt --no-write --point tt,27,3.30 --unit-timeout 7200
+done
+```
 
 ## CBCM and ring isolation
 
