@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The shared policies in `layout/verify_common.py` behind `drc_cell`, which the
-`def_arrays`, `rf_infra` and `rf_lc` verifiers call (the `klt drc` command on
-the standalone GDS, its two rejection conditions, and the four fields a
-family's evidence records), behind `check_determinism`, which hands the
+"""The shared policies in `layout/verify_common.py` behind `drc_cell` (the
+`klt drc` command on the standalone GDS, its two rejection conditions, and
+the four fields it returns), behind `check_determinism`, which hands the
 `def_arrays` and `rf_infra` verifiers the manifest their report is written
 from, behind `require_mismatch`, which decides whether an
 LVS fault control was caught, and behind `lvs_request`, which is every family's `klt lvs` request: the
@@ -12,8 +11,8 @@ spelled at its call site.
 `klt` is not run here: `run_klt` is replaced for the DRC and fault-control checks, a stand-in
 generator stands in for a family's `build`, and a request is compared as the
 `json.dumps` bytes `run_klt` writes to `klt` stdin, so key order is part of
-every family's request. The `rf_char_mvp`, `rf_t` and `rf_lc` wrappers need
-`klayout.db`, hence the `klt` interpreter.
+every family's request. The family wrappers need `klayout.db`, hence the
+`klt` interpreter.
 """
 
 from __future__ import annotations
@@ -33,6 +32,59 @@ import layout.verify_common as verify_common  # noqa: I001
 from layout.toolchain_pin import klt_python  # noqa: I001
 
 DECK_HASH = "sha256:" + "ab" * 32
+HOST_PDK = Path("/PDK install/gf180mcuD")
+HOST_RUN = Path("/scratch/DRC run")
+DRC_DECK = Path("libs.tech/klayout/tech/drc/gf180mcu.drc")
+HOST = (["/KLayout app/klayout"], HOST_PDK / DRC_DECK, HOST_RUN)
+DOCKER = (
+    ["docker", "run", "--rm", "-v", f"{HOST_PDK}:/pdk:ro", "-v", f"{HOST_RUN}:/work", "klayout-drc:0.30.12", "klayout"],
+    Path("/pdk") / DRC_DECK,
+    Path("/work"),
+)
+MACRO = "rf_char_block"
+PCELL = "pcell_pfet_10v0_asym_w5_l0p6"
+
+
+@pytest.mark.parametrize(
+    ("runner", "gds_stem", "report_stem", "top", "decks", "workers"),
+    [
+        (HOST, MACRO, "native_drc", MACRO, "all,-cup", "max"),
+        (HOST, "precheck_mapped", "precheck_mapped_drc", MACRO, "all,-cup", "max"),
+        (DOCKER, MACRO, "native_drc", MACRO, "all,-cup", "max"),
+        (HOST, "rf_t_10v", "rf_t_10v", "rf_t_10v", "all,-density,-cup", 2),
+        (HOST, PCELL, PCELL, PCELL, "all,-density,-cup", 2),
+    ],
+    ids=["macro-host", "macro-mapped", "macro-docker", "rf-t-bank", "rf-t-pcell"],
+)
+def test_native_drc_command(
+    runner: tuple[list[str], Path, Path], gds_stem: str, report_stem: str, top: str, decks: str, workers: int | str
+) -> None:
+    prefix, deck, work = runner
+    gds = work / f"{gds_stem}.gds"
+    report = work / f"{report_stem}.lyrdb"
+    cmd = verify_common.native_drc_command(prefix, deck, gds, report, top=top, decks=decks, workers=workers)
+    assert cmd == [
+        *prefix,
+        "-b",
+        "-r",
+        str(deck),
+        "-rd",
+        f"input={gds}",
+        "-rd",
+        f"report={report}",
+        "-rd",
+        f"topcell={top}",
+        "-rd",
+        "variant=gf180mcuD",
+        "-rd",
+        f"decks={decks}",
+        "-rd",
+        "run_mode=deep",
+        "-rd",
+        f"workers={workers}",
+        "-rd",
+        "threads=2",
+    ]
 
 
 def _drc_report(*, status: str = "clean", violations: int = 0) -> dict:
@@ -286,14 +338,14 @@ def test_lvs_request_serializes_each_family_policy_and_leaves_the_rest_absent(
     assert json.dumps(request) == json.dumps(expected)
 
 
-def _family_requests(verify: str, calls: list[tuple[tuple, dict]]) -> list[str]:
+def _family_requests(verify: str, calls: list[tuple[tuple, dict]], *, spice: Path = SPICE) -> list[str]:
     """`json.dumps` of each request a wrapping verifier's `lvs_request` returns
     for `(gds, spice, *args, **kwargs)` in `calls`."""
     config = {
         "root": str(ROOT),
         "verify": verify,
         "gds": str(GDS),
-        "spice": str(SPICE),
+        "spice": str(spice),
         "calls": [[list(args), kwargs] for args, kwargs in calls],
     }
     script = """
@@ -347,3 +399,42 @@ def test_rf_lc_lvs_request_is_the_shared_request_combined_for_the_chosen_varacto
         json.dumps(verify_common.lvs_request(GDS, SPICE, "varcap_x", ["g", "b", "vss"], combine_devices=True, device_map={model: RF_LC_DEVICE_CLASSES[model]}))
         for model in RF_LC_DEVICE_CLASSES
     ]
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+@pytest.mark.parametrize(
+    ("top", "classes"),
+    [
+        ("rf_cap", {
+            "cap_mim_2f0_m4m5_noshield": ["A", "P"],
+            "cap_nmos_03v3": ["A", "P"],
+            "cap_nmos_06v0": ["A", "P"],
+        }),
+        ("rf_r", None),
+        ("rf_r_lvs", None),
+        ("rf_sub", {"cap_mim_2f0_m4m5_noshield": ["A", "P"]}),
+        ("rf_tl", {**NFET_PFET, "rm3": ["L", "W"], "rm4": ["L", "W"], "tm11k": ["L", "W"]}),
+    ],
+)
+def test_rf_passives_lvs_request_preserves_the_cell_device_policy(
+    top: str, classes: dict[str, list[str]] | None
+) -> None:
+    spice = ROOT / "layout" / "rf_passives" / "build" / f"{top}.spice"
+    seen = _family_requests("layout/rf_passives/verify.py", [((top, PINS), {})], spice=spice)
+    device_map = {
+        "nfet_03v3": "nfet",
+        "pfet_03v3": "pfet",
+        **{
+            name: {"kind": "resistor", "class": name}
+            for name in ("rm2", "npolyf_u", "ppolyf_u", "ppolyf_u_1k", "nplus_u", "pplus_u")
+        },
+    }
+    if top == "rf_tl":
+        for metal in ("rm3", "rm4", "tm11k"):
+            device_map[metal] = {
+                "kind": "resistor", "class": metal, "length_param": "r_length", "width_param": "r_width"
+            }
+    expected = verify_common.lvs_request(GDS, spice, top, PINS, classes, device_map=device_map)
+    if top == "rf_sub":
+        expected["hints"] = {"short_nets": {"nets": [["vss", "vss_q"]]}}
+    assert seen == [json.dumps(expected)]

@@ -373,8 +373,8 @@ class SerpentineBank(Bank):
             p.route(L_M2, [(x, 5_100), (x, DUT_END)], STRAP_W)
             return
         y_r_hi, y_r_lo = Y_DUT + 3_000, Y_DUT + 1_000
-        # The marked body is `LEAD_L` long; the `Metal2` runs 400 nm past each
-        # end of it so both terminals sit outside the marker (`rm2_lead` form).
+        # The resistor marker spans `LEAD_L`. Metal2 extends 400 nm beyond each
+        # end so both terminals land on unmarked metal.
         p.route(L_M2, [(x, 5_100), (x, y_r_hi + 500)], STRAP_W)
         p.box(L_M2, x - LEAD_W // 2, y_r_lo - 400, x + LEAD_W // 2, y_r_hi + 400)
         p.box(L_M2_RES, x - LEAD_W // 2, y_r_lo, x + LEAD_W // 2, y_r_hi)

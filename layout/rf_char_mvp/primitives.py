@@ -39,7 +39,6 @@ L_CONTACT = (33, 0)
 L_M1 = (34, 0)
 L_VIA1 = (35, 0)
 L_M2 = (36, 0)
-L_VIA2 = (38, 0)
 L_M3 = (42, 0)
 L_VIA3 = (40, 0)
 L_M4 = (46, 0)
@@ -94,13 +93,6 @@ BEOL_RULES = {
     "m3": (42, L_M3_RES, "rm3", 280, 280),
     "m4": (46, L_M4_RES, "rm4", 280, 280),
     "m5": (81, L_M5_RES, "tm11k", 440, 460),
-}
-
-LADDER_FROM_M2 = {
-    36: (),
-    42: ((38, 36, 42),),
-    46: ((38, 36, 42), (40, 42, 46)),
-    81: ((38, 36, 42), (40, 42, 46), (41, 46, 81)),
 }
 
 
@@ -213,6 +205,25 @@ class Pen:
             if idx < i1:
                 self.square((vias[idx], 0), cx, cy, 260)
 
+    def tie_m4(
+        self,
+        pt: tuple[int, int],
+        ty: int,
+        x_jog: int | None = None,
+        *,
+        m3_width: int,
+        m4_width: int,
+        pad: int,
+    ) -> None:
+        """Connect an M3 point to M3 at ty via M4, optionally jogging to x_jog first."""
+        px, py = pt
+        tx = px if x_jog is None else x_jog
+        if tx != px:
+            self.wire(L_M3, pt, (tx, py), m3_width)
+        self.via_stack(tx, py, 42, 46, pad=pad)
+        self.wire(L_M4, (tx, py), (tx, ty), m4_width)
+        self.via_stack(tx, ty, 42, 46, pad=pad)
+
     def contacts_col(self, cx: int, y0: int, y1: int, pitch: int = 500) -> None:
         span = max(0, (y1 - y0) - 220)
         n = max(1, span // pitch + 1)
@@ -230,22 +241,6 @@ class Pen:
         for i in range(n):
             cx = start + i * pitch
             self.box(L_CONTACT, cx - 110, cy - 110, cx + 110, cy + 110)
-
-    def rm2_lead(
-        self,
-        x0: int,
-        y_center: int,
-        length: int = 2_000,
-        width: int = 400,
-        vertical: bool = False,
-    ) -> None:
-        h = width // 2
-        if not vertical:
-            self.box(L_M2, x0 - 400, y_center - h, x0 + length + 400, y_center + h)
-            self.box(L_M2_RES, x0, y_center - h, x0 + length, y_center + h)
-        else:
-            self.box(L_M2, x0 - h, y_center - 400, x0 + h, y_center + length + 400)
-            self.box(L_M2_RES, x0 - h, y_center, x0 + h, y_center + length)
 
 
 # ---------------------------------------------------------------------------

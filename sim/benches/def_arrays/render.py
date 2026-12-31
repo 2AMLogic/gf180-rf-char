@@ -161,10 +161,6 @@ def pin_order(blocks: dict[str, list[str]], cell: str) -> list[str]:
     return blocks[cell][0].split()[2:]
 
 
-def instance(cell: str, pins: list[str], conn: dict[str, str]) -> str:
-    return f"X{cell} " + " ".join(conn.get(p, p) for p in pins) + f" {cell}"
-
-
 def stimulus(exp: str, spec: dict, blocks: dict[str, list[str]]):
     """`(stimulus lines, analyses, measure dict)` of one experiment."""
     kind = spec["kind"]

@@ -44,6 +44,7 @@ sys.path.insert(0, str(HERE))
 from layout.rf_t import generate as gen
 from layout.toolchain_pin import KLT, check_klt_capabilities, klt_version, run_klt
 from layout.verify_common import lvs_request as shared_lvs_request
+from layout.verify_common import native_drc_command
 from layout.verify_common import require_mismatch
 
 DEFAULT_PDK_GF180D = (
@@ -253,28 +254,7 @@ def _native_markers(
     """Category -> count for the native `open_pdks` deck (`all,-density,-cup`, `deep`)."""
     shutil.copy2(path, tmp / path.name)
     lyrdb = tmp / f"{top}.lyrdb"
-    cmd = [
-        klayout_bin,
-        "-b",
-        "-r",
-        str(deck),
-        "-rd",
-        f"input={tmp / path.name}",
-        "-rd",
-        f"report={lyrdb}",
-        "-rd",
-        f"topcell={top}",
-        "-rd",
-        "variant=gf180mcuD",
-        "-rd",
-        "decks=all,-density,-cup",
-        "-rd",
-        "run_mode=deep",
-        "-rd",
-        "workers=2",
-        "-rd",
-        "threads=2",
-    ]
+    cmd = native_drc_command([klayout_bin], deck, tmp / path.name, lyrdb, top=top, decks="all,-density,-cup", workers=2)
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise RuntimeError(

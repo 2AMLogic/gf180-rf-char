@@ -1103,7 +1103,13 @@ def test_printed_commands_resume_each_pending_slice(tmp_path, pending_bank_fleet
 def test_disposable_one_point_slice_runs_locally(one_point_slice, tmp_path, monkeypatch):
     unit_id = "tt_27c_3.30v"
     fleet = _FakeFleet(logs={unit_id: (_REAL_RUN / f"{unit_id}.log").read_text()})
-    monkeypatch.setattr(fleet_mod, "_klt", fleet)
+
+    def local_klt(args, *, timeout, **kwargs):
+        unit_budget = json.loads(Path(args[0]).read_text())["options"]["timeout_s"]
+        assert unit_budget == 3600 and timeout > unit_budget
+        return fleet(args, timeout=timeout, **kwargs)
+
+    monkeypatch.setattr(fleet_mod, "_klt", local_klt)
 
     assert cli_mod.main([*one_point_slice, "--no-write", "--unit-timeout", "3600"]) == 0
     [report] = (tmp_path / "_build").glob("fleet-*/report.json")

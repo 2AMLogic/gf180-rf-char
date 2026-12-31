@@ -78,37 +78,6 @@ def resolve_pdk() -> Pdk:
     )
 
 
-def seeded_deck(deck: str, seed: int, dut_name: str) -> tuple[str, dict[str, bytes]]:
-    """Split a complete deck into a control-only wrapper and a staged circuit file.
-
-    The GF180MCU models draw local mismatch when the circuit is elaborated, so
-    the seed must be set *before* the devices are read: the wrapper's control
-    block runs `setseed` and then `source <dut_name>` (the sibling precedent is
-    `gf180-cryo-char` `sim/switch-loading/measure_mismatch.py`). Everything the
-    composed deck runs after `.control` -- analyses and measurements -- is kept
-    verbatim. `dut_name` must be unique to the unit (it is staged into the
-    unit's own directory): a seeded campaign whose units all staged
-    `dut.cir` would ship one file for all of them. Returns
-    `(wrapper_text, {dut_name: bytes})`.
-    """
-    marker = "\n.control\n"
-    if marker not in deck or "\n.endc" not in deck:
-        raise FleetError("composed deck has no control block to seed")
-    circuit, control = deck.split(marker, 1)
-    control, _ = control.split("\n.endc", 1)
-    wrapper = (
-        f"* seeded wrapper (sim/benches/klt_decks.py), seed {seed}\n"
-        "* the circuit is sourced after setseed, so model mismatch follows this seed\n"
-        "\n.control\n"
-        f"setseed {seed}\n"
-        f"source {dut_name}\n"
-        f"{control}\n"
-        ".endc\n"
-        ".end\n"
-    )
-    return wrapper, {dut_name: (circuit.rstrip("\n") + "\n.end\n").encode("utf-8")}
-
-
 RECEIPT = "submit-receipt.json"
 SUBMITTED = "submitted-inputs.json"
 
@@ -270,19 +239,6 @@ def engine_version(run: Run) -> str:
     return str(env.get("engine_version") or "ngspice (klt sim worker)")
 
 
-def render_record_markdown(record: dict, repo_root: Path, experiment_dir: Path) -> str:
-    """The harness's own record text, with the evidence-bundle location corrected.
-
-    `report.render_markdown` prints the bundle relative to `sim/<experiment>/`;
-    an experiment that lives deeper (here `sim/benches/<family>/<experiment>/`)
-    needs its real path relative to the repository root.
-    """
-    text = report_mod.render_markdown(record)
-    shown = f"`sim/{record['experiment']}/`"
-    actual = "`" + experiment_dir.relative_to(repo_root).as_posix() + "/`"
-    return text.replace(shown, actual) if shown in text else text
-
-
 def write_record_text(record: dict, text: str, experiment_dir: Path) -> Path:
     """Publish the complete Markdown at once, with exclusive creation."""
     records_dir = experiment_dir / report_mod.RECORDS_DIR
@@ -431,11 +387,11 @@ def _publish_record(
             remote_elapsed_seconds=fleet.remote_elapsed_seconds(run),
         )
         report_mod.write_netlist_snapshot(recorded, tb.experiment_dir, record_id)
-        write_record_text(
+        markdown = report_mod.render_markdown(
             record_dict,
-            render_record_markdown(record_dict, repo_root, tb.experiment_dir),
-            tb.experiment_dir,
+            experiment_path=tb.experiment_dir.relative_to(repo_root).as_posix(),
         )
+        write_record_text(record_dict, markdown, tb.experiment_dir)
     except BaseException as exc:
         report_mod.mark_incomplete(
             bundle, f"record aborted: {type(exc).__name__}: {exc}"

@@ -13,9 +13,11 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `supply` | How large is the DC shift from supply/return current alone for the baseline and as-built isolated victim? | aggressor-off copy on identical rails |
 | `bias` | Can an external tester set 30 µA on each of the eight standalone detectors? | Selected detector on the guarded bus, with aggressor and calibrator off |
 | `held_gain` | Does holding that setting through 50 Ω change the B50 gain verdict? | Same parked detector, driven calibrator on/off, and a second bank at the same DC bias with a stiff source |
+| `bank_supply` | How much does the B50 detector current move when the complete bank drives the dummy or the contact? | Same bank and held code with the oscillator off over the same time windows; the on-die loaded dummy selected by `ctl_en` |
 
 The replica benches come from `render.py`. The standalone benches come from
-`bias.py` and `held_gain.py` and use the LVS reference for `rf_sub`. Runs go through `bench.py`
+`bias.py`, `held_gain.py` and `bank_supply.py` and use the LVS reference for `rf_sub`.
+Runs go through `bench.py`
 (`klt sim` batch fleet, `--wait-for-capacity 600`). Corners come from the
 shared harness selection, so `python3 -m harness.cli run benches/rf_sub/<bench>`
 composes the same models. `record` refuses a worker whose PDK stamp or engine
@@ -145,11 +147,13 @@ transistor bodies, bias resistor and bus filter follow the same local return.
 The shared route uses the aggressor's `vss_*` node. The separated route uses
 `gnd_*` through its own rail impedance to the common bond.
 
-Each supply shift uses its own four-finger buffer driven by an ideal clock.
+In the replica supply experiment each shift uses its own four-finger buffer
+driven by an ideal clock.
 The load is the AC coupling capacitor, biased contact and local rail network.
 The macro's ring stages, divider and pair decoders can change the switching
-current on those rails. The shifts below apply only to the simulated buffer and
-load. A bound for the macro requires the full switching path.
+current on those rails. The replica shifts describe the buffer and its load.
+The [standalone B50 experiment](#standalone-switching-bank-supply-coupling)
+includes the full switching path.
 
 The bench checks the buffer's peak-to-peak output voltage relative to its local return over the
 current averaging window. The assumed minimum swing is 80% of that point's
@@ -260,10 +264,9 @@ largest change in a bus-current shift was 7.43 nA. Numerical sensitivity
 therefore exceeds the small ratio change between the two impedances.
 [Refined deck, log and simulator report](held_gain/solver-check/20261230-182241-f18d0a6/)
 
-Isolated
-RF gain, supply/return coupling from the free-running oscillator, buffer,
-divider and selection path, and spacing- or guard-dependent substrate
-attenuation remain unresolved.
+The standalone switching-bank experiment below exercises the free-running
+oscillator, buffer, divider and selection path at B50. Isolated RF gain and
+spacing- or guard-dependent substrate attenuation remain unresolved.
 
 Run the following commands from the repository root with the pinned tools and PDK.
 
@@ -284,9 +287,129 @@ Use the same slice for `status`, `attach` and `record`. A `PROCESS:TEMP`
 slice covers the three supplies. Set the pinned PDK before `submit`: the deck
 names the submit host's PDK revision, and `record` refuses another one.
 
+## Standalone switching-bank supply coupling
+
+`bank_supply` keeps the B50 detector selected and its calibrator off. The
+oscillator starts at 80 ns with `ctl_en` high, driving the on-die dummy. Then
+`ctl_en` goes low and routes the running buffer to the B50 contact. A short
+lead-in measures the raw period, which sets the handoff and end times: each
+mode settles for 55 or 60 ns and is then observed for 100 raw periods, enough
+for two ÷32 output periods at any phase, down to the 100 MHz end of the range.
+Both isolated wells follow the bank supply. The 1 Ω, 2 nH supply and return
+leads and the common 0.1 Ω, 0.1 nH return are fixture assumptions. The victim
+has its own return lead. The bank includes its drawn decoupling, the other
+seven pairs and their loads on the bias pin.
+
+The tester bisects the 10-bit DAC range on parked-bus current. Each trial
+starts with discharged nodes, ramps the supply and bus sources for 10 ns
+and samples the mean current from 50 to 60 ns. The two final codes must be
+adjacent and bracket 30 µA. The closer code stays on the 50 Ω bias source
+throughout the switching test. Its parked reading must repeat within 10 nA.
+The powered transient avoids a static operating-point solve on the parked
+dynamic divider.
+
+Each active average spans 64 raw oscillator periods after settling. A second
+transient gates the oscillator off and averages the bus over the same two
+absolute windows, because the parked current keeps drifting after the trim.
+Every successive divided-output edge in each observation span is compared with
+the raw clock. A missing, extra or stopped edge fails the count without
+affecting the current averages. The bench also checks the raw-to-divided
+period ratio, the selected driver's frequency
+and swing, the inactive driver's low level, and B50 junction bias relative
+to its local return. A positive current shift means more current into the bus
+than with the oscillator off at the same time. Both shifts include electrical feedthrough in the
+bank. The dummy's 6 × 6 µm MIM load stands in for the contact. The B50 driver
+also loads the calibrator divider, including when its switch is off. The
+SPICE model uses the drawn 8 × 8 µm MIM coupling capacitor and a 10 × 10 µm
+PDK diffusion diode for the contact. Its local substrate terminal follows
+the aggressor return. The bus sees no lateral substrate injection in this
+fixture. The divider output is sensed at the standalone pin.
+
+### B50 at tt, 27 °C and 3.30 V
+
+**The standalone detector resolves a switching-induced DC offset in both
+drive modes. The divided readout fails in both.** The record below used fixed
+windows with the handoff at 420 ns and subtracted the 60–80 ns parked mean.
+The parked current falls by a further 10.76 nA by the dummy window and
+24.71 nA by the B50 window, so its shifts are low by those amounts. The
+[time-matched reference](bank_supply/controls/20261231-053822-2963a70/time-matched-reference.md)
+supersedes them: **+437.39 nA (dummy) and +167.35 nA (B50)**. The adaptive
+windows and per-edge count checks above postdate that record; they are tested
+against ideal sources and have no transistor-level record yet.
+Code 189 delivered
+29.804 µA parked, 0.196 µA below target. Codes 189 and 190 bracketed the
+target at 29.807 and 30.971 µA. The held-code reading repeated within
+2.6 nA. The earlier parked DC sweep failed to converge and yielded zero
+completed points. [Powered-trim record](bank_supply/records/20261231-053822-2963a70.md) ·
+[Superseded DC record](bank_supply/records/20261231-051332-45fe228.md)
+
+| Nominal finite-rail measurement | Loaded dummy | B50 contact |
+|---|---:|---:|
+| Raw oscillator (MHz) | 615.72 | 615.84 |
+| Counted division at the pin | 16.000 | 16.000 |
+| Mean supply current (mA), 2.272 parked | 5.127 | 5.603 |
+| Peak-to-peak local supply minus aggressor return (mV) | 529.0 | 422.2 |
+| Peak-to-peak quiet return to external ground (mV) | 178.7 | 157.2 |
+| Peak-to-peak voltage across the dummy MIM (V) | 2.526 | 0.054 |
+| Peak-to-peak B50 contact above aggressor return (V) | 0.076 | 2.564 |
+| Minimum B50 contact above aggressor return (V) | 3.251 | 1.961 |
+| Mean detector bus current (µA) | 30.231 | 29.947 |
+| Change from the 60–80 ns parked mean, superseded (nA) | +426.63 | +142.64 |
+| Change from oscillator-off at the same time (nA) | +437.39 | +167.35 |
+
+Both selected drivers followed the raw clock within 0.001%. Each inactive
+driver stayed below 0.61% of VDD. The B50 select remained above 95.5% of
+the instantaneous local rail from 60 to 800 ns. The oscillator exceeded
+the structure map’s approximate 100–500 MHz range. At half the applied
+supply above the aggressor return, the first divider stage repeated at the raw frequency in
+both modes. The five cumulative period ratios were 1, 2, 4, 8 and 16. A
+tester assuming ÷32 would infer twice the actual frequency. The complete
+pin-level readout therefore remains unqualified. [Stage probes and log](bank_supply/controls/20261231-053822-2963a70/stages/)
+
+At 2.5 ps maximum step and `reltol=2e-6`, the time-matched shifts are
++441.18 nA (dummy) and +166.55 nA (B50), moving by +3.79 nA and −0.80 nA
+from the 5 ps, `reltol=1e-5` run. Both modes exceed the assumed 10 nA
+resolution at both settings. [Finer-step deck, log and report](bank_supply/controls/20261231-053822-2963a70/fine/)
+
+With the finer solver, a 100 µΩ clamp on each bank rail held it within
+0.77 µV of its own parked voltage. The shifts fell to 0.00 nA (dummy)
+and −0.31 nA (B50). This control ties the resolved offsets to rail motion
+in the fixture. The clamped run still counted ÷16. B50 selection dipped
+to 94.971% of the local rail after power-up and to 94.977% within the B50
+measurement window. Both miss the 95% limit. [Clamped-rail deck, log and report](bank_supply/controls/20261231-053822-2963a70/clamped/)
+
+At nominal settings the time-matched B50-minus-dummy offset is −270.04 nA. Driving
+the contact also drew 0.476 mA more supply current than driving the dummy.
+Their unequal loads produce different rail disturbances. Inferring relative
+substrate attenuation requires a spacing- or guard-dependent propagation
+path and matched drive. The present evidence bounds the observed electrical
+offset only for B50 under the stated fixture conditions.
+
+Reproduce the nominal point and the three controls with the pinned tools
+from the repository root. Each command runs one point. The runner returns
+a nonzero status when an electrical check fails.
+
+```sh
+src=sim/benches/rf_sub
+python3 "$src/bench.py" run-local bank_supply --point tt:27:3.30
+for control in fine clamped stages reference reference-fine; do
+    python3 "$src/bank_supply.py" --control "$control"
+    (cd sim && python3 -m harness.cli run \
+        "benches/rf_sub/bank_supply/_build/controls/$control" --backend klt \
+        --corners tt --temps 27 --supplies 3.30 --unit-timeout 3400 --no-write)
+done
+```
+
+The manifest covers 45 points. With batch access,
+`python3 "$src/bench.py" submit bank_supply --slice tt:27:3.30` gives a
+single supply a 3,400 s unit budget. Use the same slice with `status`,
+`attach` and `record`. This host received no job receipt for either the
+three-supply or the single-supply submission because its AWS configuration
+lacked the `batch-runner-submit` profile.
+
 ## Standalone PVT matrix
 
-Both standalone benches ran on the batch fleet over tt/ff/ss/fs/sf,
+The standalone bias and held-gain benches ran on the batch fleet over tt/ff/ss/fs/sf,
 −40/27/125 °C and 2.97/3.30/3.63 V with the pinned PDK and ngspice 47, on the
 same fixtures as the nominal records above.
 [Held gain per point](pvt/20261230-fcb6db6/held_gain.csv) ·

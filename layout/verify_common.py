@@ -7,9 +7,8 @@ Each verifier carried a byte-identical copy of these; they live here because a
 per-module copy can drift (see `layout/netlist.py`), and a fix to the DRC
 invocation or the determinism check must reach every family's evidence.
 
-`lvs_request` is every family's `klt lvs` request (the `rf_char_mvp`, `rf_lc`
-and `rf_t` verifiers wrap it with their own device policy), and `drc_cell`
-also serves `rf_lc`.
+Families wrap `lvs_request` to apply their own device policy to the shared
+`klt lvs` request.
 
 `require_mismatch` is the one definition of "the LVS fault control was caught",
 for every family including `rf_passives`; each family injects its own fault.
@@ -23,7 +22,7 @@ from __future__ import annotations
 
 import re
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from layout.toolchain_pin import run_klt
@@ -116,6 +115,32 @@ def write_reference(directory: Path, blocks: dict[str, list[str]], top: str) -> 
     )
     path.write_text(text)
     return path
+
+
+def native_drc_command(
+    prefix: Sequence[str],
+    deck: Path | str,
+    gds: Path | str,
+    report: Path | str,
+    *,
+    top: str,
+    decks: str,
+    workers: int | str,
+) -> list[str]:
+    """Build the gf180mcu.drc command using paths visible to the chosen KLayout process."""
+    command = [*prefix, "-b", "-r", str(deck)]
+    for setting in (
+        f"input={gds}",
+        f"report={report}",
+        f"topcell={top}",
+        "variant=gf180mcuD",
+        f"decks={decks}",
+        "run_mode=deep",
+        f"workers={workers}",
+        "threads=2",
+    ):
+        command.extend(["-rd", setting])
+    return command
 
 
 def drc_cell(cells_dir: Path, cell: str) -> dict:
