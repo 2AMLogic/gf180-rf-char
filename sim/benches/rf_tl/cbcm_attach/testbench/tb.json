@@ -1,0 +1,989 @@
+{
+  "name": "rf_tl_cbcm_attach",
+  "netlist": "cbcm_attach.spice",
+  "netlist_provenance": "extracted (Magic GF180MCU-D full bank with distributed attachment resistance and field-solved line-body loads)",
+  "claim": "Each individually selected CBCM head releases its ring driver, reaches the required swing and reads its field load within 5% against its local blank.",
+  "options": [
+    "klu",
+    "method=gear",
+    "reltol=1e-4"
+  ],
+  "analyses": [
+    "save v(vdd) i(vread_m5_u_1mm) v(sense_b_m5_u_1mm) v(xbank.a_7660_7712#) v(xbank.a_1936_2480#) i(vread_ref_m5_u) v(sense_a_ref_m5_u) v(xbank.a_41260_7712#) v(xbank.a_35536_2480#) i(vread_m5_u_3mm) v(sense_b_m5_u_3mm) v(xbank.a_62060_7712#) v(xbank.a_56336_2480#) i(vread_m4_u_1mm) v(sense_b_m4_u_1mm) v(xbank.a_122060_7712#) v(xbank.a_116336_2480#) i(vread_ref_m4_u) v(sense_a_ref_m4_u) v(xbank.a_153260_7712#) v(xbank.a_147536_2480#) i(vread_m4_u_3mm) v(sense_b_m4_u_3mm) v(xbank.a_174060_7712#) v(xbank.a_168336_2480#) i(vread_m5_s_1mm) v(sense_b_m5_s_1mm) v(xbank.a_226860_7712#) v(xbank.a_221136_2480#) i(vread_ref_m5_s) v(sense_a_ref_m5_s) v(xbank.a_254460_7712#) v(xbank.a_248736_2480#) i(vread_m5_s_3mm) v(sense_b_m5_s_3mm) v(xbank.a_275260_7712#) v(xbank.a_269536_2480#) i(vread_m4_s_1mm) v(sense_b_m4_s_1mm) v(xbank.a_317260_7712#) v(xbank.a_311536_2480#) i(vread_ref_m4_s) v(sense_a_ref_m4_s) v(xbank.a_344860_7712#) v(xbank.a_339136_2480#) i(vread_m4_s_3mm) v(sense_b_m4_s_3mm) v(xbank.a_365660_7712#) v(xbank.a_359936_2480#)",
+    "tran 0.1n 5851n 0 0.1n uic",
+    "let supply = v(vdd)[length(time)-1]",
+    "meas tran q1 integ i(vread_m5_u_1mm) from=250n to=410n",
+    "meas tran q2 integ i(vread_m5_u_1mm) from=410n to=570n",
+    "meas tran high find v(sense_b_m5_u_1mm) at=460n",
+    "meas tran low find v(sense_b_m5_u_1mm) at=540n",
+    "meas tran pg min v(xbank.a_7660_7712#) from=250n to=570n",
+    "meas tran en max v(xbank.a_1936_2480#) from=250n to=570n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m5_u_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m5_u_1mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m5_u_1mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m5_u_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m5_u_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m5_u_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m5_u) from=730n to=890n",
+    "meas tran q2 integ i(vread_ref_m5_u) from=890n to=1050n",
+    "meas tran high find v(sense_a_ref_m5_u) at=940n",
+    "meas tran low find v(sense_a_ref_m5_u) at=1020n",
+    "meas tran pg min v(xbank.a_41260_7712#) from=730n to=1050n",
+    "meas tran en max v(xbank.a_35536_2480#) from=730n to=1050n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_ref_m5_u = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_ref_m5_u = $&value",
+    "let value = high/supply",
+    "set high_loaded_ref_m5_u = $&value",
+    "let value = low/supply",
+    "set low_loaded_ref_m5_u = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_ref_m5_u = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_ref_m5_u = $&value",
+    "meas tran q1 integ i(vread_m5_u_3mm) from=1210n to=1370n",
+    "meas tran q2 integ i(vread_m5_u_3mm) from=1370n to=1530n",
+    "meas tran high find v(sense_b_m5_u_3mm) at=1420n",
+    "meas tran low find v(sense_b_m5_u_3mm) at=1500n",
+    "meas tran pg min v(xbank.a_62060_7712#) from=1210n to=1530n",
+    "meas tran en max v(xbank.a_56336_2480#) from=1210n to=1530n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m5_u_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m5_u_3mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m5_u_3mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m5_u_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m5_u_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m5_u_3mm = $&value",
+    "meas tran q1 integ i(vread_m4_u_1mm) from=1690n to=1850n",
+    "meas tran q2 integ i(vread_m4_u_1mm) from=1850n to=2010n",
+    "meas tran high find v(sense_b_m4_u_1mm) at=1900n",
+    "meas tran low find v(sense_b_m4_u_1mm) at=1980n",
+    "meas tran pg min v(xbank.a_122060_7712#) from=1690n to=2010n",
+    "meas tran en max v(xbank.a_116336_2480#) from=1690n to=2010n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m4_u_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m4_u_1mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m4_u_1mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m4_u_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m4_u_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m4_u_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m4_u) from=2170n to=2330n",
+    "meas tran q2 integ i(vread_ref_m4_u) from=2330n to=2490n",
+    "meas tran high find v(sense_a_ref_m4_u) at=2380n",
+    "meas tran low find v(sense_a_ref_m4_u) at=2460n",
+    "meas tran pg min v(xbank.a_153260_7712#) from=2170n to=2490n",
+    "meas tran en max v(xbank.a_147536_2480#) from=2170n to=2490n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_ref_m4_u = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_ref_m4_u = $&value",
+    "let value = high/supply",
+    "set high_loaded_ref_m4_u = $&value",
+    "let value = low/supply",
+    "set low_loaded_ref_m4_u = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_ref_m4_u = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_ref_m4_u = $&value",
+    "meas tran q1 integ i(vread_m4_u_3mm) from=2650n to=2810n",
+    "meas tran q2 integ i(vread_m4_u_3mm) from=2810n to=2970n",
+    "meas tran high find v(sense_b_m4_u_3mm) at=2860n",
+    "meas tran low find v(sense_b_m4_u_3mm) at=2940n",
+    "meas tran pg min v(xbank.a_174060_7712#) from=2650n to=2970n",
+    "meas tran en max v(xbank.a_168336_2480#) from=2650n to=2970n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m4_u_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m4_u_3mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m4_u_3mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m4_u_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m4_u_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m4_u_3mm = $&value",
+    "meas tran q1 integ i(vread_m5_s_1mm) from=3130n to=3290n",
+    "meas tran q2 integ i(vread_m5_s_1mm) from=3290n to=3450n",
+    "meas tran high find v(sense_b_m5_s_1mm) at=3340n",
+    "meas tran low find v(sense_b_m5_s_1mm) at=3420n",
+    "meas tran pg min v(xbank.a_226860_7712#) from=3130n to=3450n",
+    "meas tran en max v(xbank.a_221136_2480#) from=3130n to=3450n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m5_s_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m5_s_1mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m5_s_1mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m5_s_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m5_s_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m5_s_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m5_s) from=3610n to=3770n",
+    "meas tran q2 integ i(vread_ref_m5_s) from=3770n to=3930n",
+    "meas tran high find v(sense_a_ref_m5_s) at=3820n",
+    "meas tran low find v(sense_a_ref_m5_s) at=3900n",
+    "meas tran pg min v(xbank.a_254460_7712#) from=3610n to=3930n",
+    "meas tran en max v(xbank.a_248736_2480#) from=3610n to=3930n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_ref_m5_s = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_ref_m5_s = $&value",
+    "let value = high/supply",
+    "set high_loaded_ref_m5_s = $&value",
+    "let value = low/supply",
+    "set low_loaded_ref_m5_s = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_ref_m5_s = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_ref_m5_s = $&value",
+    "meas tran q1 integ i(vread_m5_s_3mm) from=4090n to=4250n",
+    "meas tran q2 integ i(vread_m5_s_3mm) from=4250n to=4410n",
+    "meas tran high find v(sense_b_m5_s_3mm) at=4300n",
+    "meas tran low find v(sense_b_m5_s_3mm) at=4380n",
+    "meas tran pg min v(xbank.a_275260_7712#) from=4090n to=4410n",
+    "meas tran en max v(xbank.a_269536_2480#) from=4090n to=4410n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m5_s_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m5_s_3mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m5_s_3mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m5_s_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m5_s_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m5_s_3mm = $&value",
+    "meas tran q1 integ i(vread_m4_s_1mm) from=4570n to=4730n",
+    "meas tran q2 integ i(vread_m4_s_1mm) from=4730n to=4890n",
+    "meas tran high find v(sense_b_m4_s_1mm) at=4780n",
+    "meas tran low find v(sense_b_m4_s_1mm) at=4860n",
+    "meas tran pg min v(xbank.a_317260_7712#) from=4570n to=4890n",
+    "meas tran en max v(xbank.a_311536_2480#) from=4570n to=4890n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m4_s_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m4_s_1mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m4_s_1mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m4_s_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m4_s_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m4_s_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m4_s) from=5050n to=5210n",
+    "meas tran q2 integ i(vread_ref_m4_s) from=5210n to=5370n",
+    "meas tran high find v(sense_a_ref_m4_s) at=5260n",
+    "meas tran low find v(sense_a_ref_m4_s) at=5340n",
+    "meas tran pg min v(xbank.a_344860_7712#) from=5050n to=5370n",
+    "meas tran en max v(xbank.a_339136_2480#) from=5050n to=5370n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_ref_m4_s = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_ref_m4_s = $&value",
+    "let value = high/supply",
+    "set high_loaded_ref_m4_s = $&value",
+    "let value = low/supply",
+    "set low_loaded_ref_m4_s = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_ref_m4_s = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_ref_m4_s = $&value",
+    "meas tran q1 integ i(vread_m4_s_3mm) from=5530n to=5690n",
+    "meas tran q2 integ i(vread_m4_s_3mm) from=5690n to=5850n",
+    "meas tran high find v(sense_b_m4_s_3mm) at=5740n",
+    "meas tran low find v(sense_b_m4_s_3mm) at=5820n",
+    "meas tran pg min v(xbank.a_365660_7712#) from=5530n to=5850n",
+    "meas tran en max v(xbank.a_359936_2480#) from=5530n to=5850n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_loaded_m4_s_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_loaded_m4_s_3mm = $&value",
+    "let value = high/supply",
+    "set high_loaded_m4_s_3mm = $&value",
+    "let value = low/supply",
+    "set low_loaded_m4_s_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_loaded_m4_s_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_loaded_m4_s_3mm = $&value",
+    "destroy $curplot",
+    "alterparam line_case=1",
+    "reset",
+    "save v(vdd) i(vread_m5_u_1mm) v(sense_b_m5_u_1mm) v(xbank.a_7660_7712#) v(xbank.a_1936_2480#) i(vread_ref_m5_u) v(sense_a_ref_m5_u) v(xbank.a_41260_7712#) v(xbank.a_35536_2480#) i(vread_m5_u_3mm) v(sense_b_m5_u_3mm) v(xbank.a_62060_7712#) v(xbank.a_56336_2480#) i(vread_m4_u_1mm) v(sense_b_m4_u_1mm) v(xbank.a_122060_7712#) v(xbank.a_116336_2480#) i(vread_ref_m4_u) v(sense_a_ref_m4_u) v(xbank.a_153260_7712#) v(xbank.a_147536_2480#) i(vread_m4_u_3mm) v(sense_b_m4_u_3mm) v(xbank.a_174060_7712#) v(xbank.a_168336_2480#) i(vread_m5_s_1mm) v(sense_b_m5_s_1mm) v(xbank.a_226860_7712#) v(xbank.a_221136_2480#) i(vread_ref_m5_s) v(sense_a_ref_m5_s) v(xbank.a_254460_7712#) v(xbank.a_248736_2480#) i(vread_m5_s_3mm) v(sense_b_m5_s_3mm) v(xbank.a_275260_7712#) v(xbank.a_269536_2480#) i(vread_m4_s_1mm) v(sense_b_m4_s_1mm) v(xbank.a_317260_7712#) v(xbank.a_311536_2480#) i(vread_ref_m4_s) v(sense_a_ref_m4_s) v(xbank.a_344860_7712#) v(xbank.a_339136_2480#) i(vread_m4_s_3mm) v(sense_b_m4_s_3mm) v(xbank.a_365660_7712#) v(xbank.a_359936_2480#)",
+    "tran 0.1n 5851n 0 0.1n uic",
+    "let supply = v(vdd)[length(time)-1]",
+    "meas tran q1 integ i(vread_m5_u_1mm) from=250n to=410n",
+    "meas tran q2 integ i(vread_m5_u_1mm) from=410n to=570n",
+    "meas tran high find v(sense_b_m5_u_1mm) at=460n",
+    "meas tran low find v(sense_b_m5_u_1mm) at=540n",
+    "meas tran pg min v(xbank.a_7660_7712#) from=250n to=570n",
+    "meas tran en max v(xbank.a_1936_2480#) from=250n to=570n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m5_u_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m5_u_1mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m5_u_1mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m5_u_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m5_u_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m5_u_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m5_u) from=730n to=890n",
+    "meas tran q2 integ i(vread_ref_m5_u) from=890n to=1050n",
+    "meas tran high find v(sense_a_ref_m5_u) at=940n",
+    "meas tran low find v(sense_a_ref_m5_u) at=1020n",
+    "meas tran pg min v(xbank.a_41260_7712#) from=730n to=1050n",
+    "meas tran en max v(xbank.a_35536_2480#) from=730n to=1050n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_ref_m5_u = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_ref_m5_u = $&value",
+    "let value = high/supply",
+    "set high_bridge_ref_m5_u = $&value",
+    "let value = low/supply",
+    "set low_bridge_ref_m5_u = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_ref_m5_u = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_ref_m5_u = $&value",
+    "meas tran q1 integ i(vread_m5_u_3mm) from=1210n to=1370n",
+    "meas tran q2 integ i(vread_m5_u_3mm) from=1370n to=1530n",
+    "meas tran high find v(sense_b_m5_u_3mm) at=1420n",
+    "meas tran low find v(sense_b_m5_u_3mm) at=1500n",
+    "meas tran pg min v(xbank.a_62060_7712#) from=1210n to=1530n",
+    "meas tran en max v(xbank.a_56336_2480#) from=1210n to=1530n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m5_u_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m5_u_3mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m5_u_3mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m5_u_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m5_u_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m5_u_3mm = $&value",
+    "meas tran q1 integ i(vread_m4_u_1mm) from=1690n to=1850n",
+    "meas tran q2 integ i(vread_m4_u_1mm) from=1850n to=2010n",
+    "meas tran high find v(sense_b_m4_u_1mm) at=1900n",
+    "meas tran low find v(sense_b_m4_u_1mm) at=1980n",
+    "meas tran pg min v(xbank.a_122060_7712#) from=1690n to=2010n",
+    "meas tran en max v(xbank.a_116336_2480#) from=1690n to=2010n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m4_u_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m4_u_1mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m4_u_1mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m4_u_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m4_u_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m4_u_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m4_u) from=2170n to=2330n",
+    "meas tran q2 integ i(vread_ref_m4_u) from=2330n to=2490n",
+    "meas tran high find v(sense_a_ref_m4_u) at=2380n",
+    "meas tran low find v(sense_a_ref_m4_u) at=2460n",
+    "meas tran pg min v(xbank.a_153260_7712#) from=2170n to=2490n",
+    "meas tran en max v(xbank.a_147536_2480#) from=2170n to=2490n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_ref_m4_u = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_ref_m4_u = $&value",
+    "let value = high/supply",
+    "set high_bridge_ref_m4_u = $&value",
+    "let value = low/supply",
+    "set low_bridge_ref_m4_u = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_ref_m4_u = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_ref_m4_u = $&value",
+    "meas tran q1 integ i(vread_m4_u_3mm) from=2650n to=2810n",
+    "meas tran q2 integ i(vread_m4_u_3mm) from=2810n to=2970n",
+    "meas tran high find v(sense_b_m4_u_3mm) at=2860n",
+    "meas tran low find v(sense_b_m4_u_3mm) at=2940n",
+    "meas tran pg min v(xbank.a_174060_7712#) from=2650n to=2970n",
+    "meas tran en max v(xbank.a_168336_2480#) from=2650n to=2970n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m4_u_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m4_u_3mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m4_u_3mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m4_u_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m4_u_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m4_u_3mm = $&value",
+    "meas tran q1 integ i(vread_m5_s_1mm) from=3130n to=3290n",
+    "meas tran q2 integ i(vread_m5_s_1mm) from=3290n to=3450n",
+    "meas tran high find v(sense_b_m5_s_1mm) at=3340n",
+    "meas tran low find v(sense_b_m5_s_1mm) at=3420n",
+    "meas tran pg min v(xbank.a_226860_7712#) from=3130n to=3450n",
+    "meas tran en max v(xbank.a_221136_2480#) from=3130n to=3450n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m5_s_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m5_s_1mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m5_s_1mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m5_s_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m5_s_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m5_s_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m5_s) from=3610n to=3770n",
+    "meas tran q2 integ i(vread_ref_m5_s) from=3770n to=3930n",
+    "meas tran high find v(sense_a_ref_m5_s) at=3820n",
+    "meas tran low find v(sense_a_ref_m5_s) at=3900n",
+    "meas tran pg min v(xbank.a_254460_7712#) from=3610n to=3930n",
+    "meas tran en max v(xbank.a_248736_2480#) from=3610n to=3930n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_ref_m5_s = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_ref_m5_s = $&value",
+    "let value = high/supply",
+    "set high_bridge_ref_m5_s = $&value",
+    "let value = low/supply",
+    "set low_bridge_ref_m5_s = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_ref_m5_s = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_ref_m5_s = $&value",
+    "meas tran q1 integ i(vread_m5_s_3mm) from=4090n to=4250n",
+    "meas tran q2 integ i(vread_m5_s_3mm) from=4250n to=4410n",
+    "meas tran high find v(sense_b_m5_s_3mm) at=4300n",
+    "meas tran low find v(sense_b_m5_s_3mm) at=4380n",
+    "meas tran pg min v(xbank.a_275260_7712#) from=4090n to=4410n",
+    "meas tran en max v(xbank.a_269536_2480#) from=4090n to=4410n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m5_s_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m5_s_3mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m5_s_3mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m5_s_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m5_s_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m5_s_3mm = $&value",
+    "meas tran q1 integ i(vread_m4_s_1mm) from=4570n to=4730n",
+    "meas tran q2 integ i(vread_m4_s_1mm) from=4730n to=4890n",
+    "meas tran high find v(sense_b_m4_s_1mm) at=4780n",
+    "meas tran low find v(sense_b_m4_s_1mm) at=4860n",
+    "meas tran pg min v(xbank.a_317260_7712#) from=4570n to=4890n",
+    "meas tran en max v(xbank.a_311536_2480#) from=4570n to=4890n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m4_s_1mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m4_s_1mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m4_s_1mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m4_s_1mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m4_s_1mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m4_s_1mm = $&value",
+    "meas tran q1 integ i(vread_ref_m4_s) from=5050n to=5210n",
+    "meas tran q2 integ i(vread_ref_m4_s) from=5210n to=5370n",
+    "meas tran high find v(sense_a_ref_m4_s) at=5260n",
+    "meas tran low find v(sense_a_ref_m4_s) at=5340n",
+    "meas tran pg min v(xbank.a_344860_7712#) from=5050n to=5370n",
+    "meas tran en max v(xbank.a_339136_2480#) from=5050n to=5370n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_ref_m4_s = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_ref_m4_s = $&value",
+    "let value = high/supply",
+    "set high_bridge_ref_m4_s = $&value",
+    "let value = low/supply",
+    "set low_bridge_ref_m4_s = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_ref_m4_s = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_ref_m4_s = $&value",
+    "meas tran q1 integ i(vread_m4_s_3mm) from=5530n to=5690n",
+    "meas tran q2 integ i(vread_m4_s_3mm) from=5690n to=5850n",
+    "meas tran high find v(sense_b_m4_s_3mm) at=5740n",
+    "meas tran low find v(sense_b_m4_s_3mm) at=5820n",
+    "meas tran pg min v(xbank.a_365660_7712#) from=5530n to=5850n",
+    "meas tran en max v(xbank.a_359936_2480#) from=5530n to=5850n",
+    "let value = (q1+q2)*0.5e15/supply",
+    "set branch_ff_bridge_m4_s_3mm = $&value",
+    "let value = (q2-q1)*1e15/supply",
+    "set cycle_diff_ff_bridge_m4_s_3mm = $&value",
+    "let value = high/supply",
+    "set high_bridge_m4_s_3mm = $&value",
+    "let value = low/supply",
+    "set low_bridge_m4_s_3mm = $&value",
+    "let value = pg/supply",
+    "set driver_min_bridge_m4_s_3mm = $&value",
+    "let value = en/supply",
+    "set footer_max_bridge_m4_s_3mm = $&value"
+  ],
+  "measure": {
+    "branch_ff_loaded_m5_u_1mm": "$branch_ff_loaded_m5_u_1mm",
+    "cycle_diff_ff_loaded_m5_u_1mm": "$cycle_diff_ff_loaded_m5_u_1mm",
+    "high_loaded_m5_u_1mm": "$high_loaded_m5_u_1mm",
+    "low_loaded_m5_u_1mm": "$low_loaded_m5_u_1mm",
+    "driver_min_loaded_m5_u_1mm": "$driver_min_loaded_m5_u_1mm",
+    "footer_max_loaded_m5_u_1mm": "$footer_max_loaded_m5_u_1mm",
+    "branch_ff_loaded_ref_m5_u": "$branch_ff_loaded_ref_m5_u",
+    "cycle_diff_ff_loaded_ref_m5_u": "$cycle_diff_ff_loaded_ref_m5_u",
+    "high_loaded_ref_m5_u": "$high_loaded_ref_m5_u",
+    "low_loaded_ref_m5_u": "$low_loaded_ref_m5_u",
+    "driver_min_loaded_ref_m5_u": "$driver_min_loaded_ref_m5_u",
+    "footer_max_loaded_ref_m5_u": "$footer_max_loaded_ref_m5_u",
+    "branch_ff_loaded_m5_u_3mm": "$branch_ff_loaded_m5_u_3mm",
+    "cycle_diff_ff_loaded_m5_u_3mm": "$cycle_diff_ff_loaded_m5_u_3mm",
+    "high_loaded_m5_u_3mm": "$high_loaded_m5_u_3mm",
+    "low_loaded_m5_u_3mm": "$low_loaded_m5_u_3mm",
+    "driver_min_loaded_m5_u_3mm": "$driver_min_loaded_m5_u_3mm",
+    "footer_max_loaded_m5_u_3mm": "$footer_max_loaded_m5_u_3mm",
+    "branch_ff_loaded_m4_u_1mm": "$branch_ff_loaded_m4_u_1mm",
+    "cycle_diff_ff_loaded_m4_u_1mm": "$cycle_diff_ff_loaded_m4_u_1mm",
+    "high_loaded_m4_u_1mm": "$high_loaded_m4_u_1mm",
+    "low_loaded_m4_u_1mm": "$low_loaded_m4_u_1mm",
+    "driver_min_loaded_m4_u_1mm": "$driver_min_loaded_m4_u_1mm",
+    "footer_max_loaded_m4_u_1mm": "$footer_max_loaded_m4_u_1mm",
+    "branch_ff_loaded_ref_m4_u": "$branch_ff_loaded_ref_m4_u",
+    "cycle_diff_ff_loaded_ref_m4_u": "$cycle_diff_ff_loaded_ref_m4_u",
+    "high_loaded_ref_m4_u": "$high_loaded_ref_m4_u",
+    "low_loaded_ref_m4_u": "$low_loaded_ref_m4_u",
+    "driver_min_loaded_ref_m4_u": "$driver_min_loaded_ref_m4_u",
+    "footer_max_loaded_ref_m4_u": "$footer_max_loaded_ref_m4_u",
+    "branch_ff_loaded_m4_u_3mm": "$branch_ff_loaded_m4_u_3mm",
+    "cycle_diff_ff_loaded_m4_u_3mm": "$cycle_diff_ff_loaded_m4_u_3mm",
+    "high_loaded_m4_u_3mm": "$high_loaded_m4_u_3mm",
+    "low_loaded_m4_u_3mm": "$low_loaded_m4_u_3mm",
+    "driver_min_loaded_m4_u_3mm": "$driver_min_loaded_m4_u_3mm",
+    "footer_max_loaded_m4_u_3mm": "$footer_max_loaded_m4_u_3mm",
+    "branch_ff_loaded_m5_s_1mm": "$branch_ff_loaded_m5_s_1mm",
+    "cycle_diff_ff_loaded_m5_s_1mm": "$cycle_diff_ff_loaded_m5_s_1mm",
+    "high_loaded_m5_s_1mm": "$high_loaded_m5_s_1mm",
+    "low_loaded_m5_s_1mm": "$low_loaded_m5_s_1mm",
+    "driver_min_loaded_m5_s_1mm": "$driver_min_loaded_m5_s_1mm",
+    "footer_max_loaded_m5_s_1mm": "$footer_max_loaded_m5_s_1mm",
+    "branch_ff_loaded_ref_m5_s": "$branch_ff_loaded_ref_m5_s",
+    "cycle_diff_ff_loaded_ref_m5_s": "$cycle_diff_ff_loaded_ref_m5_s",
+    "high_loaded_ref_m5_s": "$high_loaded_ref_m5_s",
+    "low_loaded_ref_m5_s": "$low_loaded_ref_m5_s",
+    "driver_min_loaded_ref_m5_s": "$driver_min_loaded_ref_m5_s",
+    "footer_max_loaded_ref_m5_s": "$footer_max_loaded_ref_m5_s",
+    "branch_ff_loaded_m5_s_3mm": "$branch_ff_loaded_m5_s_3mm",
+    "cycle_diff_ff_loaded_m5_s_3mm": "$cycle_diff_ff_loaded_m5_s_3mm",
+    "high_loaded_m5_s_3mm": "$high_loaded_m5_s_3mm",
+    "low_loaded_m5_s_3mm": "$low_loaded_m5_s_3mm",
+    "driver_min_loaded_m5_s_3mm": "$driver_min_loaded_m5_s_3mm",
+    "footer_max_loaded_m5_s_3mm": "$footer_max_loaded_m5_s_3mm",
+    "branch_ff_loaded_m4_s_1mm": "$branch_ff_loaded_m4_s_1mm",
+    "cycle_diff_ff_loaded_m4_s_1mm": "$cycle_diff_ff_loaded_m4_s_1mm",
+    "high_loaded_m4_s_1mm": "$high_loaded_m4_s_1mm",
+    "low_loaded_m4_s_1mm": "$low_loaded_m4_s_1mm",
+    "driver_min_loaded_m4_s_1mm": "$driver_min_loaded_m4_s_1mm",
+    "footer_max_loaded_m4_s_1mm": "$footer_max_loaded_m4_s_1mm",
+    "branch_ff_loaded_ref_m4_s": "$branch_ff_loaded_ref_m4_s",
+    "cycle_diff_ff_loaded_ref_m4_s": "$cycle_diff_ff_loaded_ref_m4_s",
+    "high_loaded_ref_m4_s": "$high_loaded_ref_m4_s",
+    "low_loaded_ref_m4_s": "$low_loaded_ref_m4_s",
+    "driver_min_loaded_ref_m4_s": "$driver_min_loaded_ref_m4_s",
+    "footer_max_loaded_ref_m4_s": "$footer_max_loaded_ref_m4_s",
+    "branch_ff_loaded_m4_s_3mm": "$branch_ff_loaded_m4_s_3mm",
+    "cycle_diff_ff_loaded_m4_s_3mm": "$cycle_diff_ff_loaded_m4_s_3mm",
+    "high_loaded_m4_s_3mm": "$high_loaded_m4_s_3mm",
+    "low_loaded_m4_s_3mm": "$low_loaded_m4_s_3mm",
+    "driver_min_loaded_m4_s_3mm": "$driver_min_loaded_m4_s_3mm",
+    "footer_max_loaded_m4_s_3mm": "$footer_max_loaded_m4_s_3mm",
+    "c_ff_loaded_m5_u_1mm": "m_branch_ff_loaded_m5_u_1mm-m_branch_ff_loaded_ref_m5_u",
+    "c_ff_loaded_m5_u_3mm": "m_branch_ff_loaded_m5_u_3mm-m_branch_ff_loaded_ref_m5_u",
+    "c_ff_loaded_m4_u_1mm": "m_branch_ff_loaded_m4_u_1mm-m_branch_ff_loaded_ref_m4_u",
+    "c_ff_loaded_m4_u_3mm": "m_branch_ff_loaded_m4_u_3mm-m_branch_ff_loaded_ref_m4_u",
+    "c_ff_loaded_m5_s_1mm": "m_branch_ff_loaded_m5_s_1mm-m_branch_ff_loaded_ref_m5_s",
+    "c_ff_loaded_m5_s_3mm": "m_branch_ff_loaded_m5_s_3mm-m_branch_ff_loaded_ref_m5_s",
+    "c_ff_loaded_m4_s_1mm": "m_branch_ff_loaded_m4_s_1mm-m_branch_ff_loaded_ref_m4_s",
+    "c_ff_loaded_m4_s_3mm": "m_branch_ff_loaded_m4_s_3mm-m_branch_ff_loaded_ref_m4_s",
+    "branch_ff_bridge_m5_u_1mm": "$branch_ff_bridge_m5_u_1mm",
+    "cycle_diff_ff_bridge_m5_u_1mm": "$cycle_diff_ff_bridge_m5_u_1mm",
+    "high_bridge_m5_u_1mm": "$high_bridge_m5_u_1mm",
+    "low_bridge_m5_u_1mm": "$low_bridge_m5_u_1mm",
+    "driver_min_bridge_m5_u_1mm": "$driver_min_bridge_m5_u_1mm",
+    "footer_max_bridge_m5_u_1mm": "$footer_max_bridge_m5_u_1mm",
+    "branch_ff_bridge_ref_m5_u": "$branch_ff_bridge_ref_m5_u",
+    "cycle_diff_ff_bridge_ref_m5_u": "$cycle_diff_ff_bridge_ref_m5_u",
+    "high_bridge_ref_m5_u": "$high_bridge_ref_m5_u",
+    "low_bridge_ref_m5_u": "$low_bridge_ref_m5_u",
+    "driver_min_bridge_ref_m5_u": "$driver_min_bridge_ref_m5_u",
+    "footer_max_bridge_ref_m5_u": "$footer_max_bridge_ref_m5_u",
+    "branch_ff_bridge_m5_u_3mm": "$branch_ff_bridge_m5_u_3mm",
+    "cycle_diff_ff_bridge_m5_u_3mm": "$cycle_diff_ff_bridge_m5_u_3mm",
+    "high_bridge_m5_u_3mm": "$high_bridge_m5_u_3mm",
+    "low_bridge_m5_u_3mm": "$low_bridge_m5_u_3mm",
+    "driver_min_bridge_m5_u_3mm": "$driver_min_bridge_m5_u_3mm",
+    "footer_max_bridge_m5_u_3mm": "$footer_max_bridge_m5_u_3mm",
+    "branch_ff_bridge_m4_u_1mm": "$branch_ff_bridge_m4_u_1mm",
+    "cycle_diff_ff_bridge_m4_u_1mm": "$cycle_diff_ff_bridge_m4_u_1mm",
+    "high_bridge_m4_u_1mm": "$high_bridge_m4_u_1mm",
+    "low_bridge_m4_u_1mm": "$low_bridge_m4_u_1mm",
+    "driver_min_bridge_m4_u_1mm": "$driver_min_bridge_m4_u_1mm",
+    "footer_max_bridge_m4_u_1mm": "$footer_max_bridge_m4_u_1mm",
+    "branch_ff_bridge_ref_m4_u": "$branch_ff_bridge_ref_m4_u",
+    "cycle_diff_ff_bridge_ref_m4_u": "$cycle_diff_ff_bridge_ref_m4_u",
+    "high_bridge_ref_m4_u": "$high_bridge_ref_m4_u",
+    "low_bridge_ref_m4_u": "$low_bridge_ref_m4_u",
+    "driver_min_bridge_ref_m4_u": "$driver_min_bridge_ref_m4_u",
+    "footer_max_bridge_ref_m4_u": "$footer_max_bridge_ref_m4_u",
+    "branch_ff_bridge_m4_u_3mm": "$branch_ff_bridge_m4_u_3mm",
+    "cycle_diff_ff_bridge_m4_u_3mm": "$cycle_diff_ff_bridge_m4_u_3mm",
+    "high_bridge_m4_u_3mm": "$high_bridge_m4_u_3mm",
+    "low_bridge_m4_u_3mm": "$low_bridge_m4_u_3mm",
+    "driver_min_bridge_m4_u_3mm": "$driver_min_bridge_m4_u_3mm",
+    "footer_max_bridge_m4_u_3mm": "$footer_max_bridge_m4_u_3mm",
+    "branch_ff_bridge_m5_s_1mm": "$branch_ff_bridge_m5_s_1mm",
+    "cycle_diff_ff_bridge_m5_s_1mm": "$cycle_diff_ff_bridge_m5_s_1mm",
+    "high_bridge_m5_s_1mm": "$high_bridge_m5_s_1mm",
+    "low_bridge_m5_s_1mm": "$low_bridge_m5_s_1mm",
+    "driver_min_bridge_m5_s_1mm": "$driver_min_bridge_m5_s_1mm",
+    "footer_max_bridge_m5_s_1mm": "$footer_max_bridge_m5_s_1mm",
+    "branch_ff_bridge_ref_m5_s": "$branch_ff_bridge_ref_m5_s",
+    "cycle_diff_ff_bridge_ref_m5_s": "$cycle_diff_ff_bridge_ref_m5_s",
+    "high_bridge_ref_m5_s": "$high_bridge_ref_m5_s",
+    "low_bridge_ref_m5_s": "$low_bridge_ref_m5_s",
+    "driver_min_bridge_ref_m5_s": "$driver_min_bridge_ref_m5_s",
+    "footer_max_bridge_ref_m5_s": "$footer_max_bridge_ref_m5_s",
+    "branch_ff_bridge_m5_s_3mm": "$branch_ff_bridge_m5_s_3mm",
+    "cycle_diff_ff_bridge_m5_s_3mm": "$cycle_diff_ff_bridge_m5_s_3mm",
+    "high_bridge_m5_s_3mm": "$high_bridge_m5_s_3mm",
+    "low_bridge_m5_s_3mm": "$low_bridge_m5_s_3mm",
+    "driver_min_bridge_m5_s_3mm": "$driver_min_bridge_m5_s_3mm",
+    "footer_max_bridge_m5_s_3mm": "$footer_max_bridge_m5_s_3mm",
+    "branch_ff_bridge_m4_s_1mm": "$branch_ff_bridge_m4_s_1mm",
+    "cycle_diff_ff_bridge_m4_s_1mm": "$cycle_diff_ff_bridge_m4_s_1mm",
+    "high_bridge_m4_s_1mm": "$high_bridge_m4_s_1mm",
+    "low_bridge_m4_s_1mm": "$low_bridge_m4_s_1mm",
+    "driver_min_bridge_m4_s_1mm": "$driver_min_bridge_m4_s_1mm",
+    "footer_max_bridge_m4_s_1mm": "$footer_max_bridge_m4_s_1mm",
+    "branch_ff_bridge_ref_m4_s": "$branch_ff_bridge_ref_m4_s",
+    "cycle_diff_ff_bridge_ref_m4_s": "$cycle_diff_ff_bridge_ref_m4_s",
+    "high_bridge_ref_m4_s": "$high_bridge_ref_m4_s",
+    "low_bridge_ref_m4_s": "$low_bridge_ref_m4_s",
+    "driver_min_bridge_ref_m4_s": "$driver_min_bridge_ref_m4_s",
+    "footer_max_bridge_ref_m4_s": "$footer_max_bridge_ref_m4_s",
+    "branch_ff_bridge_m4_s_3mm": "$branch_ff_bridge_m4_s_3mm",
+    "cycle_diff_ff_bridge_m4_s_3mm": "$cycle_diff_ff_bridge_m4_s_3mm",
+    "high_bridge_m4_s_3mm": "$high_bridge_m4_s_3mm",
+    "low_bridge_m4_s_3mm": "$low_bridge_m4_s_3mm",
+    "driver_min_bridge_m4_s_3mm": "$driver_min_bridge_m4_s_3mm",
+    "footer_max_bridge_m4_s_3mm": "$footer_max_bridge_m4_s_3mm",
+    "c_ff_bridge_m5_u_1mm": "m_branch_ff_bridge_m5_u_1mm-m_branch_ff_bridge_ref_m5_u",
+    "c_ff_bridge_m5_u_3mm": "m_branch_ff_bridge_m5_u_3mm-m_branch_ff_bridge_ref_m5_u",
+    "c_ff_bridge_m4_u_1mm": "m_branch_ff_bridge_m4_u_1mm-m_branch_ff_bridge_ref_m4_u",
+    "c_ff_bridge_m4_u_3mm": "m_branch_ff_bridge_m4_u_3mm-m_branch_ff_bridge_ref_m4_u",
+    "c_ff_bridge_m5_s_1mm": "m_branch_ff_bridge_m5_s_1mm-m_branch_ff_bridge_ref_m5_s",
+    "c_ff_bridge_m5_s_3mm": "m_branch_ff_bridge_m5_s_3mm-m_branch_ff_bridge_ref_m5_s",
+    "c_ff_bridge_m4_s_1mm": "m_branch_ff_bridge_m4_s_1mm-m_branch_ff_bridge_ref_m4_s",
+    "c_ff_bridge_m4_s_3mm": "m_branch_ff_bridge_m4_s_3mm-m_branch_ff_bridge_ref_m4_s",
+    "ff_per_mm_m5_u_1mm": "m_c_ff_loaded_m5_u_1mm/1",
+    "ratio_m5_u_1mm": "m_c_ff_loaded_m5_u_1mm/76.4371262",
+    "ff_per_mm_m5_u_3mm": "m_c_ff_loaded_m5_u_3mm/3",
+    "ratio_m5_u_3mm": "m_c_ff_loaded_m5_u_3mm/222.187864",
+    "ff_per_mm_m4_u_1mm": "m_c_ff_loaded_m4_u_1mm/1",
+    "ratio_m4_u_1mm": "m_c_ff_loaded_m4_u_1mm/78.0925946",
+    "ff_per_mm_m4_u_3mm": "m_c_ff_loaded_m4_u_3mm/3",
+    "ratio_m4_u_3mm": "m_c_ff_loaded_m4_u_3mm/227.046339",
+    "ff_per_mm_m5_s_1mm": "m_c_ff_loaded_m5_s_1mm/1",
+    "ratio_m5_s_1mm": "m_c_ff_loaded_m5_s_1mm/122.489367",
+    "ff_per_mm_m5_s_3mm": "m_c_ff_loaded_m5_s_3mm/3",
+    "ratio_m5_s_3mm": "m_c_ff_loaded_m5_s_3mm/363.407244",
+    "ff_per_mm_m4_s_1mm": "m_c_ff_loaded_m4_s_1mm/1",
+    "ratio_m4_s_1mm": "m_c_ff_loaded_m4_s_1mm/131.526852",
+    "ff_per_mm_m4_s_3mm": "m_c_ff_loaded_m4_s_3mm/3",
+    "ratio_m4_s_3mm": "m_c_ff_loaded_m4_s_3mm/391.037597",
+    "delta_ff_per_mm_m5_u": "(m_c_ff_loaded_m5_u_3mm-m_c_ff_loaded_m5_u_1mm)/2",
+    "delta_ratio_m5_u": "2*m_delta_ff_per_mm_m5_u/145.750738",
+    "delta_ff_per_mm_m4_u": "(m_c_ff_loaded_m4_u_3mm-m_c_ff_loaded_m4_u_1mm)/2",
+    "delta_ratio_m4_u": "2*m_delta_ff_per_mm_m4_u/148.953745",
+    "delta_ff_per_mm_m5_s": "(m_c_ff_loaded_m5_s_3mm-m_c_ff_loaded_m5_s_1mm)/2",
+    "delta_ratio_m5_s": "2*m_delta_ff_per_mm_m5_s/240.917878",
+    "delta_ff_per_mm_m4_s": "(m_c_ff_loaded_m4_s_3mm-m_c_ff_loaded_m4_s_1mm)/2",
+    "delta_ratio_m4_s": "2*m_delta_ff_per_mm_m4_s/259.510745"
+  },
+  "checks": {
+    "high_loaded_m5_u_1mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m5_u_1mm": {
+      "min": 0.95
+    },
+    "low_loaded_m5_u_1mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m5_u_1mm": {
+      "max": 0.05
+    },
+    "high_loaded_ref_m5_u": {
+      "min": 0.95
+    },
+    "driver_min_loaded_ref_m5_u": {
+      "min": 0.95
+    },
+    "low_loaded_ref_m5_u": {
+      "max": 0.05
+    },
+    "footer_max_loaded_ref_m5_u": {
+      "max": 0.05
+    },
+    "high_loaded_m5_u_3mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m5_u_3mm": {
+      "min": 0.95
+    },
+    "low_loaded_m5_u_3mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m5_u_3mm": {
+      "max": 0.05
+    },
+    "high_loaded_m4_u_1mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m4_u_1mm": {
+      "min": 0.95
+    },
+    "low_loaded_m4_u_1mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m4_u_1mm": {
+      "max": 0.05
+    },
+    "high_loaded_ref_m4_u": {
+      "min": 0.95
+    },
+    "driver_min_loaded_ref_m4_u": {
+      "min": 0.95
+    },
+    "low_loaded_ref_m4_u": {
+      "max": 0.05
+    },
+    "footer_max_loaded_ref_m4_u": {
+      "max": 0.05
+    },
+    "high_loaded_m4_u_3mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m4_u_3mm": {
+      "min": 0.95
+    },
+    "low_loaded_m4_u_3mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m4_u_3mm": {
+      "max": 0.05
+    },
+    "high_loaded_m5_s_1mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m5_s_1mm": {
+      "min": 0.95
+    },
+    "low_loaded_m5_s_1mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m5_s_1mm": {
+      "max": 0.05
+    },
+    "high_loaded_ref_m5_s": {
+      "min": 0.95
+    },
+    "driver_min_loaded_ref_m5_s": {
+      "min": 0.95
+    },
+    "low_loaded_ref_m5_s": {
+      "max": 0.05
+    },
+    "footer_max_loaded_ref_m5_s": {
+      "max": 0.05
+    },
+    "high_loaded_m5_s_3mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m5_s_3mm": {
+      "min": 0.95
+    },
+    "low_loaded_m5_s_3mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m5_s_3mm": {
+      "max": 0.05
+    },
+    "high_loaded_m4_s_1mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m4_s_1mm": {
+      "min": 0.95
+    },
+    "low_loaded_m4_s_1mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m4_s_1mm": {
+      "max": 0.05
+    },
+    "high_loaded_ref_m4_s": {
+      "min": 0.95
+    },
+    "driver_min_loaded_ref_m4_s": {
+      "min": 0.95
+    },
+    "low_loaded_ref_m4_s": {
+      "max": 0.05
+    },
+    "footer_max_loaded_ref_m4_s": {
+      "max": 0.05
+    },
+    "high_loaded_m4_s_3mm": {
+      "min": 0.95
+    },
+    "driver_min_loaded_m4_s_3mm": {
+      "min": 0.95
+    },
+    "low_loaded_m4_s_3mm": {
+      "max": 0.05
+    },
+    "footer_max_loaded_m4_s_3mm": {
+      "max": 0.05
+    },
+    "high_bridge_m5_u_1mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m5_u_1mm": {
+      "min": 0.95
+    },
+    "low_bridge_m5_u_1mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m5_u_1mm": {
+      "max": 0.05
+    },
+    "high_bridge_ref_m5_u": {
+      "min": 0.95
+    },
+    "driver_min_bridge_ref_m5_u": {
+      "min": 0.95
+    },
+    "low_bridge_ref_m5_u": {
+      "max": 0.05
+    },
+    "footer_max_bridge_ref_m5_u": {
+      "max": 0.05
+    },
+    "high_bridge_m5_u_3mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m5_u_3mm": {
+      "min": 0.95
+    },
+    "low_bridge_m5_u_3mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m5_u_3mm": {
+      "max": 0.05
+    },
+    "high_bridge_m4_u_1mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m4_u_1mm": {
+      "min": 0.95
+    },
+    "low_bridge_m4_u_1mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m4_u_1mm": {
+      "max": 0.05
+    },
+    "high_bridge_ref_m4_u": {
+      "min": 0.95
+    },
+    "driver_min_bridge_ref_m4_u": {
+      "min": 0.95
+    },
+    "low_bridge_ref_m4_u": {
+      "max": 0.05
+    },
+    "footer_max_bridge_ref_m4_u": {
+      "max": 0.05
+    },
+    "high_bridge_m4_u_3mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m4_u_3mm": {
+      "min": 0.95
+    },
+    "low_bridge_m4_u_3mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m4_u_3mm": {
+      "max": 0.05
+    },
+    "high_bridge_m5_s_1mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m5_s_1mm": {
+      "min": 0.95
+    },
+    "low_bridge_m5_s_1mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m5_s_1mm": {
+      "max": 0.05
+    },
+    "high_bridge_ref_m5_s": {
+      "min": 0.95
+    },
+    "driver_min_bridge_ref_m5_s": {
+      "min": 0.95
+    },
+    "low_bridge_ref_m5_s": {
+      "max": 0.05
+    },
+    "footer_max_bridge_ref_m5_s": {
+      "max": 0.05
+    },
+    "high_bridge_m5_s_3mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m5_s_3mm": {
+      "min": 0.95
+    },
+    "low_bridge_m5_s_3mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m5_s_3mm": {
+      "max": 0.05
+    },
+    "high_bridge_m4_s_1mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m4_s_1mm": {
+      "min": 0.95
+    },
+    "low_bridge_m4_s_1mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m4_s_1mm": {
+      "max": 0.05
+    },
+    "high_bridge_ref_m4_s": {
+      "min": 0.95
+    },
+    "driver_min_bridge_ref_m4_s": {
+      "min": 0.95
+    },
+    "low_bridge_ref_m4_s": {
+      "max": 0.05
+    },
+    "footer_max_bridge_ref_m4_s": {
+      "max": 0.05
+    },
+    "high_bridge_m4_s_3mm": {
+      "min": 0.95
+    },
+    "driver_min_bridge_m4_s_3mm": {
+      "min": 0.95
+    },
+    "low_bridge_m4_s_3mm": {
+      "max": 0.05
+    },
+    "footer_max_bridge_m4_s_3mm": {
+      "max": 0.05
+    },
+    "ratio_m5_u_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "ratio_m5_u_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "ratio_m4_u_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "ratio_m4_u_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "ratio_m5_s_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "ratio_m5_s_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "ratio_m4_s_1mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "ratio_m4_s_3mm": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m5_u": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m4_u": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m5_s": {
+      "min": 0.95,
+      "max": 1.05
+    },
+    "delta_ratio_m4_s": {
+      "min": 0.95,
+      "max": 1.05
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-TL",
+    "claim_scope": "measurability",
+    "question": "What differential charge remains with the meanders omitted, and how close is each restored line read to its field load?",
+    "on_die_reference": "Separately selected line-omitted head of the same metal and shield type.",
+    "notes": [
+      "Each head has three cycles at 6.25 MHz. Only its select pin is high. Both phase clocks are low at each handoff. Integrate the selected isup over the last two cycles and divide by twice the applied VDD.",
+      "The second scan bridges the cut faces of all eight lines with zero volts. It retains both routed landings, their coupling to neighboring heads, and the four physical blanks. Its signed residual is an apparent capacitance in this fixture.",
+      "Supplies and clock drives are ideal. Kelvin ports are open. The line-body pi capacitors return to AC ground. Local mismatch, shared bus and rail drops, fill coupling and direct meander-to-head coupling are outside this experiment."
+    ]
+  }
+}
