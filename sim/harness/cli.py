@@ -86,12 +86,14 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import difflib
+import fcntl
 import json
 import math
 import os
 import shlex
 import sys
 import tempfile
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -456,28 +458,45 @@ def _fleet_units(
     return units
 
 
-def _pending_fleet_run(tb, record_id: str | None) -> dict | None:
-    """Read the named pending bundle, or the only pending bundle of the experiment."""
+def _pending_bundle(tb, record_id: str | None) -> Path | None:
+    """Locate a candidate reservation. Its marker is read under the collector lock."""
     corners_dir = tb.experiment_dir / EVIDENCE_DIR
     if record_id is not None:
         if not RECORD_ID_RE.fullmatch(record_id):
             raise ValueError(f"invalid pending record ID {record_id!r}")
-        marker = corners_dir / record_id / FLEET_PENDING
-        if not marker.is_file():
-            return None
-    else:
-        markers = sorted(p for p in corners_dir.glob(f"*/{FLEET_PENDING}") if p.is_file())
-        if not markers:
-            return None
-        if len(markers) > 1:
-            ids = ", ".join(p.parent.name for p in markers)
-            raise ValueError(f"multiple pending bundles, select one with --record-id: {ids}")
-        marker = markers[0]
-    pending = json.loads(marker.read_text())
-    if pending["record_id"] != marker.parent.name:
-        raise ValueError(f"{marker} names record {pending['record_id']!r}")
-    pending["bundle"] = marker.parent
+        bundle = corners_dir / record_id
+        return bundle if (bundle / FLEET_PENDING).is_file() else None
+    markers = sorted(p for p in corners_dir.glob(f"*/{FLEET_PENDING}") if p.is_file())
+    if len(markers) > 1:
+        ids = ", ".join(p.parent.name for p in markers)
+        raise ValueError(f"multiple pending bundles, select one with --record-id: {ids}")
+    return markers[0].parent if markers else None
+
+
+def _read_pending(bundle: Path) -> dict:
+    marker = bundle / FLEET_PENDING
+    pending = json.loads(marker.read_bytes())
+    if pending.get("record_id") != bundle.name:
+        raise ValueError(f"{marker} names record {pending.get('record_id')!r}")
     return pending
+
+
+class _CollectorBusy(Exception):
+    pass
+
+
+@contextmanager
+def _collector_lock(bundle: Path):
+    """The reservation directory outlives its markers. Closing the fd releases ownership."""
+    fd = os.open(bundle, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise _CollectorBusy(f"another collector is active for {bundle}") from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def _resume_command(args, manifest: Path, record_id: str) -> str:
@@ -541,7 +560,7 @@ def _fleet_run(
         except fleet_mod.FleetError as exc:
             print(f"error: {exc}", file=sys.stderr)
             print("Nothing was recorded; the job can be attached again: the pending bundle "
-                  f"stays marked at {pending['bundle']}.", file=sys.stderr)
+                  f"stays marked at {bundle}.", file=sys.stderr)
             return 2
         return run, job_id
 
@@ -565,7 +584,7 @@ def _fleet_run(
             "inputs": binding,
             "resume_command": resume,
         }
-        (bundle / FLEET_PENDING).write_text(json.dumps(marker, indent=2) + "\n")
+        fleet_mod.write_pending(bundle / FLEET_PENDING, marker)
     print(f"fleet job {job_id} submitted ({len(units)} units); waiting up to "
           f"{args.fleet_wait_s:g} s", flush=True)
     state = fleet_mod.wait_for_job(run, job_id, max_wait_s=args.fleet_wait_s)
@@ -588,6 +607,19 @@ def _fleet_and_record(
     None is a disposable run: the report is read and diagnosed, nothing is
     kept.
     """
+    if pending is not None:
+        path = tb.experiment_dir / RECORDS_DIR / f"{bundle.name}.md"
+        try:
+            published = fleet_mod.published_status(path, pending)
+            if published is not None:
+                fleet_mod.checked_request(
+                    units, pdk, args.unit_timeout, pending.get("request_sha256"), pending.get("inputs")
+                )
+                print(f"already published {path}")
+                return 0 if published in PASSING_STATUSES else 1
+        except (RecordExists, fleet_mod.FleetError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     try:
         outcome = _fleet_run(
             args, tb, pdk, units, record_id, bundle, workdir.name if workdir else "", pending=pending
@@ -636,12 +668,10 @@ def _fleet_and_record(
         record["checks"]["failures"], record["reconciliation"],
     )
     try:
-        path = fleet_mod.write_record(tb, record)
+        path = fleet_mod.write_record(tb, record, pending_marker=bundle / FLEET_PENDING)
     except RecordExists as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None
-    if job_id:
-        (bundle / FLEET_PENDING).unlink(missing_ok=True)
     print(f"wrote {path}")
     print(f"raw logs and decks: {bundle}")
     # The exit status is the record's verdict, so the two cannot disagree.
@@ -670,7 +700,7 @@ def _retire_pending(bundle: Path, run: fleet_mod.Run, reason: str) -> None:
 
 
 def _finalize_if_recorded(tb, bundle: Path, record_id: str) -> None:
-    """Drop the bundle's INCOMPLETE marker only if its record was written.
+    """Clear INCOMPLETE after publication, then retire the pending job last.
 
     A run can leave without a record while still returning a non-``None``
     code (a refused fleet submit, the job-ceiling refusal, a ``FleetError``
@@ -679,11 +709,25 @@ def _finalize_if_recorded(tb, bundle: Path, record_id: str) -> None:
     """
     if (tb.experiment_dir / RECORDS_DIR / f"{record_id}.md").is_file():
         finalize_bundle(bundle)
+        (bundle / FLEET_PENDING).unlink(missing_ok=True)
     else:
         mark_incomplete(bundle, "run ended without writing a record (see stderr of that run)")
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    # Keep a fleet reservation locked through every return, including marker cleanup.
+    try:
+        with ExitStack() as ownership:
+            return _run(args, ownership)
+    except _CollectorBusy as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+def _run(args: argparse.Namespace, ownership: ExitStack) -> int:
     try:
         tb = load(args.experiment)
     except (FileNotFoundError, ValueError) as exc:
@@ -704,10 +748,13 @@ def cmd_run(args: argparse.Namespace) -> int:
             return 2
         args.backend = "klt"
         try:
-            pending = _pending_fleet_run(tb, args.record_id)
-            if pending is None:
+            bundle = _pending_bundle(tb, args.record_id)
+            if bundle is None:
                 raise ValueError(f"no pending fleet bundle for {args.record_id or tb.experiment_dir}")
-            bind_frozen_inputs(tb, pending["bundle"] / FROZEN_DIRNAME)
+            ownership.enter_context(_collector_lock(bundle))
+            # A collector may have finished between discovery and lock acquisition.
+            pending = _read_pending(bundle)
+            bind_frozen_inputs(tb, bundle / FROZEN_DIRNAME)
         except (OSError, ValueError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
@@ -780,71 +827,57 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not args.no_write and not _supersedes_ok(tb, args.supersedes):
         return 2
 
-    if pending is not None:
-        # Finish a recorded fleet run whose job was still pending: the same
-        # reserved bundle, the same start time.
-        record_id = pending["record_id"]
-        bundle = pending["bundle"]
-        started = _dt.datetime.fromisoformat(
-            json.loads((bundle / "started.json").read_text())["started_utc"]
-        )
-        git = git_provenance(SIM_DIR.parent)
-        try:
-            rc = _fleet_and_record(
-                args, tb, pdk, units, bundle, started, git, tc_summary, record_id, pending=pending
-            )
-        except BaseException as exc:
-            mark_incomplete(bundle, f"run aborted: {type(exc).__name__}: {exc}")
-            raise
-        if rc is None:
-            mark_incomplete(bundle, "record could not be written (see stderr of that run)")
-            return 1
-        if rc == 2 and (bundle / FLEET_PENDING).is_file():
-            return 2  # still pending: the bundle stays reserved and marked
-        _finalize_if_recorded(tb, bundle, record_id)
-        return rc
-
-    # This invocation's own scratch workspace (see the module docstring),
-    # allocated before any record is reserved so a failure here leaves
-    # nothing behind that looks like evidence.
-    started = _dt.datetime.now(_dt.timezone.utc)
     git = git_provenance(SIM_DIR.parent)
-    workdir = allocate_workspace(
-        args.workdir or tb.experiment_dir / "_build",
-        "sabotage" if args.sabotage else "nowrite" if args.no_write else "run",
-    )
-    if workdir is None:
-        return 1
-    if args.no_write:
-        # Disposable run: decks, logs and the frozen inputs stay in the
-        # workspace, nothing is reserved or recorded.
-        if not _freeze_inputs(tb, workdir / FROZEN_DIRNAME):
+    if pending is None:
+        started = _dt.datetime.now(_dt.timezone.utc)
+        # Allocate scratch before reserving a record so a failed allocation
+        # leaves no evidence bundle.
+        workdir = allocate_workspace(
+            args.workdir or tb.experiment_dir / "_build",
+            "sabotage" if args.sabotage else "nowrite" if args.no_write else "run",
+        )
+        if workdir is None:
             return 1
-        return _simulate_and_record(
-            args, tb, pdk, points, workdir, None,
-            started, git, ngspice, tc_summary, record_id=None, units=units,
+        if args.no_write:
+            # Disposable run: decks, logs and the frozen inputs stay in the
+            # workspace, nothing is reserved or recorded.
+            if not _freeze_inputs(tb, workdir / FROZEN_DIRNAME):
+                return 1
+            return _simulate_and_record(
+                args, tb, pdk, points, workdir, None,
+                started, git, ngspice, tc_summary, record_id=None, units=units,
+            )
+
+        # Recorded run: reserve the record id -- and with it the evidence bundle
+        # corners/<record-id>/ -- *before* simulating, so every raw log and deck
+        # lands in a directory this run alone owns and no later run overwrites.
+        try:
+            _, bundle = reserve_record_id(SIM_DIR.parent, tb.experiment_dir, started, git)
+        except OSError as exc:
+            print(f"error: could not reserve an evidence bundle: {exc}", file=sys.stderr)
+            return 1
+        if units is not None:
+            ownership.enter_context(_collector_lock(bundle))
+    else:
+        workdir = None
+        started = _dt.datetime.fromisoformat(
+            json.loads((bundle / "started.json").read_bytes())["started_utc"]
         )
 
-    # Recorded run: reserve the record id -- and with it the evidence bundle
-    # corners/<record-id>/ -- *before* simulating, so every raw log and deck
-    # lands in a directory this run alone owns and no later run overwrites.
+    record_id = bundle.name
     try:
-        record_id, bundle = reserve_record_id(SIM_DIR.parent, tb.experiment_dir, started, git)
-    except OSError as exc:
-        print(f"error: could not reserve an evidence bundle: {exc}", file=sys.stderr)
-        return 1
-    try:
-        # Freeze before any point launches: every deck includes this copy,
-        # and the bundle keeps the exact inputs beside the evidence.
-        if not _freeze_inputs(tb, bundle / FROZEN_DIRNAME):
-            mark_incomplete(bundle, "could not freeze testbench inputs")
-            return 1
-        (bundle / "started.json").write_text(
-            json.dumps({"started_utc": started.isoformat(), "record_id": record_id}) + "\n"
-        )
+        if pending is None:
+            # Freeze before any point launches: every deck includes this copy,
+            # and the bundle keeps the exact inputs beside the evidence.
+            if not _freeze_inputs(tb, bundle / FROZEN_DIRNAME):
+                mark_incomplete(bundle, "could not freeze testbench inputs")
+                return 1
+            (bundle / "started.json").write_text(
+                json.dumps({"started_utc": started.isoformat(), "record_id": record_id}) + "\n"
+            )
         rc = _simulate_and_record(
             args, tb, pdk, points, workdir, bundle, started, git, ngspice, tc_summary,
-            record_id=record_id, units=units,
+            record_id=record_id, units=units, pending=pending,
         )
     except BaseException as exc:
         # Interrupted or crashed: keep the diagnostics, say plainly that this
@@ -864,14 +897,15 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def _simulate_and_record(
     args, tb, pdk, points, workdir, log_dir, started, git, ngspice, tc_summary, record_id,
-    units=None,
+    units=None, pending=None,
 ) -> int | None:
     """Run the grid and, for a recorded run (``record_id`` set), write its
     snapshot and record. Returns the exit code, or ``None`` if a reserved
     record could not be written."""
     if units is not None:
         return _fleet_and_record(
-            args, tb, pdk, units, log_dir, started, git, tc_summary, record_id, workdir=workdir
+            args, tb, pdk, units, log_dir, started, git, tc_summary, record_id, workdir=workdir,
+            pending=pending,
         )
     results = run_grid(
         tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir, num_threads=args.num_threads,

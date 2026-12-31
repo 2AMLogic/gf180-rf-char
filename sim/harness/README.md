@@ -245,6 +245,11 @@ This repo's one PDK-specific edit and its block-specific pieces:
   For older bundles, supply the original options and the ID from `corners/<id>/`.
   The ID may be omitted when exactly one bundle is pending. Attach writes a
   record and is incompatible with `--no-write` and `--sabotage`.
+  While the submitter or another attach holds the bundle, a second attach
+  exits 2. If a write fails, rerun the saved command after correcting the
+  error. It uses the reserved ID and reuses a snapshot only when its bytes
+  match. If the Markdown was published before cleanup stopped, the command
+  verifies it and clears the outstanding markers.
 - **Seeded campaigns** need the `klt` backend: `fleet.seeded` writes a
   control-only wrapper that runs `setseed` before `source`-ing the circuit,
   because the GF180MCU models draw local mismatch at elaboration. A sample
