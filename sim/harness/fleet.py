@@ -350,8 +350,14 @@ def request_document(
     pdk: Pdk,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     max_workers: int = MAX_WORKERS,
+    job_timeout_s: float | None = None,
 ) -> dict:
-    """The ``klt sim`` deck-list request of ``units``, before it is written."""
+    """The ``klt sim`` deck-list request of ``units``, before it is written.
+
+    ``job_timeout_s`` states the whole job's wall bound (``batch.job_timeout_s``)
+    where the serial bound, units times ``timeout_s``, overstates a job whose
+    units run ``max_workers`` at a time.
+    """
     entries = []
     for unit in units:
         entry: dict = {"id": unit.id, "deck": f"decks/{unit.id}.spice"}
@@ -360,13 +366,16 @@ def request_document(
         if unit.timeout_s is not None:
             entry["timeout_s"] = unit.timeout_s
         entries.append(entry)
+    batch: dict = {"capacity_wait_s": CAPACITY_WAIT_S}
+    if job_timeout_s is not None:
+        batch["job_timeout_s"] = job_timeout_s
     return {
         "engine": "ngspice",
         "backend": "batch",
         "models": {"pdk": pdk.variant},
         "decks": entries,
         "options": {"timeout_s": timeout_s, "max_workers": max_workers},
-        "batch": {"capacity_wait_s": CAPACITY_WAIT_S},
+        "batch": batch,
     }
 
 
@@ -428,6 +437,7 @@ def write_run(
     pdk: Pdk,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     max_workers: int = MAX_WORKERS,
+    job_timeout_s: float | None = None,
 ) -> Run:
     """Write every deck (and its staged inputs) plus the ``klt sim`` request.
 
@@ -437,7 +447,8 @@ def write_run(
     """
     directory = Path(directory).resolve()
     request = request_document(
-        units, pdk=pdk, timeout_s=timeout_s, max_workers=max_workers
+        units, pdk=pdk, timeout_s=timeout_s, max_workers=max_workers,
+        job_timeout_s=job_timeout_s,
     )
     _write_decks(directory, units, overwrite=True)
     (directory / "request.json").write_bytes(request_bytes(request))
@@ -765,10 +776,17 @@ def check_unbound(run: Run) -> Run:
 
 
 def checked_request(
-    units: list[Unit], pdk: Pdk, timeout_s: float, request_digest: str | None, binding: dict | None
+    units: list[Unit],
+    pdk: Pdk,
+    timeout_s: float,
+    request_digest: str | None,
+    binding: dict | None,
+    job_timeout_s: float | None = None,
 ) -> dict:
     """Recompose the request and verify the inputs bound to the reservation."""
-    request = request_document(units, pdk=pdk, timeout_s=timeout_s)
+    request = request_document(
+        units, pdk=pdk, timeout_s=timeout_s, job_timeout_s=job_timeout_s
+    )
     recomposed = document_sha256(request)
     if request_digest is None or recomposed != request_digest:
         raise FleetError(
@@ -795,6 +813,7 @@ def reattach(
     binding: dict | None,
     pdk: Pdk,
     timeout_s: float,
+    job_timeout_s: float | None = None,
 ) -> Run:
     """Collect a pending job into its run directory, from inputs that
     reproduce the submission.
@@ -817,7 +836,9 @@ def reattach(
     staged input cannot be verified and is refused.
     """
     run = _open(directory, units)
-    request = checked_request(units, pdk, timeout_s, request_digest, binding)
+    request = checked_request(
+        units, pdk, timeout_s, request_digest, binding, job_timeout_s=job_timeout_s
+    )
     verified = binding is not None
     _write_decks(run.directory, units, overwrite=verified)
     if request_digest != _file_digest(run.request):
