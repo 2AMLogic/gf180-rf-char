@@ -43,7 +43,7 @@ def _load_generator():
 
 generate = _load_generator()
 from layout.toolchain_pin import KLT, check_klt_capabilities, run_klt  # noqa: E402, F401
-from layout.verify_common import drc_cell  # noqa: E402
+from layout.verify_common import drc_cell, require_mismatch  # noqa: E402
 from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402
 
 DEVICE_CLASSES = {
@@ -134,9 +134,7 @@ def check_varcaps(cells_dir: Path, manifest: dict) -> dict:
             top.shapes(ly.layer(36, 0)).insert(db.Box(min(gx, bx) - 600, min(gy, by) - 600, max(gx, bx) + 600, max(gy, by) + 600))
             bad = Path(td) / "bad.gds"
             ly.write(str(bad))
-            ctrl = run_klt(["lvs", "-"], request=lvs_request(bad, spice, name, pins, info["model"]), codes=(3,))
-            if ctrl["status"] != "mismatch" or ctrl["error_count"] == 0:
-                raise AssertionError(f"{name}: g-b short fault control escaped LVS")
+            ctrl = require_mismatch(f"{name}: g-b short", lvs_request(bad, spice, name, pins, info["model"]))
         out[name] = {"status": clean["status"], "counts": clean["counts"], "fault_control_g_b_short": ctrl["status"], "model": info["model"]}
     return out
 
