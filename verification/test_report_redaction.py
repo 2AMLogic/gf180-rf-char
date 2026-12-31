@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import gzip
 import hashlib
-import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
 
 import pytest
+from module_loader import load_module as _load
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM_DIR = ROOT / "sim"
@@ -29,14 +29,6 @@ from harness import report as report_mod  # noqa: E402
 CHECKOUT = Path("/home/ubuntu/GitHub/gf180-rf-char/.loom/worktrees/issue-9")
 UNIT_DIR = "sim/benches/rf_t/runs/rf_t_measurability_v1/nominal/cbcm_nfet_10v0_asym"
 GZIP_WRITERS = re.compile(r"gzip\.(?:compress|GzipFile|open)\(")
-
-
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod  # dataclasses resolve annotations through sys.modules
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _report(checkout: Path = CHECKOUT, binary: str = "/home/ubuntu/.local/bin/ngspice") -> dict:

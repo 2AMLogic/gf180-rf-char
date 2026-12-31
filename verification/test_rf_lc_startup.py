@@ -13,14 +13,13 @@ from __future__ import annotations
 
 import gzip
 import hashlib
-import importlib.util
 import json
 import re
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
+from module_loader import load_module as _load
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "sim" / "benches" / "rf_lc"
@@ -33,14 +32,6 @@ ONSET_A = 2e-3
 NEVER_STARTS = ("ss", 2.97, 125)
 NEVER_SENSED = [("ss", 3.3, 125), ("ss", 3.63, 125)]
 HIGHEST_AT = [("sf", 2.97, 125), *NEVER_SENSED]
-
-
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
 
 
 run = _load("rf_lc_run_startup", BENCH / "run.py")
