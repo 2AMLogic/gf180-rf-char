@@ -257,3 +257,48 @@ def test_native_extraction_reproduces_the_distributed_spice_fragment():
     assert collapsed.keys() == caps.keys()
     for pair, value in caps.items():
         assert collapsed[pair] == pytest.approx(value, abs=1e-9, rel=0)
+
+
+def test_cbcm_integrates_two_selected_cycles_on_each_extracted_branch():
+    import re
+
+    from sim.benches.rf_tl import cbcm_attach
+
+    bench = attach.HERE / "cbcm_attach/testbench"
+    files = cbcm_attach.experiment()
+    for name, content in files.items():
+        assert content == (bench / name).read_text()
+    circuit = files["cbcm_attach.spice"]
+    manifest = json.loads(files["tb.json"])
+    base = (attach.HERE / "attach/testbench/attach.spice").read_text()
+    assert circuit.split("\n.ends\n", 1)[0] == base.split("\n.ends\n", 1)[0]
+    [bank] = [line.split() for line in circuit.splitlines() if line.startswith("Xbank ")]
+    nets = dict(zip(attach.subckt_header_pins(circuit, attach.CELL), bank[1:-1], strict=True))
+    # Each scan should have exactly one live select in a charge/discharge
+    # window. Overlapping selects would change coupling through the parked bank.
+    windows = []
+    for source in circuit.splitlines():
+        if not source.startswith("Vsel_"):
+            continue
+        pin = source.split()[1]
+        tag = pin.removeprefix("sel_")
+        assert nets[pin] == pin
+        assert nets[f"analog_{tag}"] == "vdd"
+        assert nets[f"isup_{tag}"] == f"isup_{tag}"
+        assert f"Vread_{tag} vdd isup_{tag} 0\n" in circuit
+        edges = [float(t) for t in re.findall(r"(\d+\.?\d*)n ", source)]
+        start, on, off, end = edges
+        windows.append((start, end))
+        # The physical clock charges from 105 to 145.2 ns and discharges
+        # from 185 to 225.2 ns modulo 160 ns. Hand off in the preceding gap.
+        assert all(65.2 < time % 160 < 105 for time in edges)
+        pattern = rf"meas tran q[12] integ i\(vread_{tag}\) from=(\d+)n to=(\d+)n"
+        spans = [tuple(map(int, m.groups())) for cmd in manifest["analyses"]
+                 if (m := re.fullmatch(pattern, cmd))]
+        assert len(spans) == 4 and spans[:2] == spans[2:]
+        (first, mid), (again, last) = spans[:2]
+        assert on < first and mid == again and last < off
+        assert mid - first == last - mid == 160
+    assert len(windows) == 12
+    windows.sort()
+    assert all(end < following for (_, end), (following, _) in zip(windows, windows[1:]))
