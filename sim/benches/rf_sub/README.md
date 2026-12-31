@@ -325,17 +325,78 @@ PDK diffusion diode for the contact. Its local substrate terminal follows
 the aggressor return. The bus sees no lateral substrate injection in this
 fixture. The divider output is sensed at the standalone pin.
 
-### B50 at tt, 27 °C and 3.30 V
+### Buffered divider at tt, 27 °C and 3.30 V
 
-**The standalone detector resolves a switching-induced DC offset in both
-drive modes. The divided readout fails in both.** The record below used fixed
+**The standalone pin counted ÷32 while the dummy and B50 were driven.**
+The pre-driver gates load the last stage of the ring at its feedback wire.
+Two existing output inverters drive the divider on its own wire. With the
+oscillator off, the feedback node parks high and the enabled driver parks
+low. All 34 electrical checks passed in the schematic bank. The layout
+had zero DRC violations and matched the schematic in both LVS flows. Cutting the
+divider clock produced a foundry LVS mismatch.
+[Nominal record](bank_supply/records/20261231-190641-ee7d051.md) ·
+[Physical verification](../../../layout/rf_passives/build/verify.json)
+
+| Nominal finite-rail measurement | Loaded dummy | B50 contact |
+|---|---:|---:|
+| Raw oscillator (MHz) | 414.15 | 413.67 |
+| Shortest / longest pin period (raw cycles) | 32.000 / 32.000 | 32.000 / 32.000 |
+| Pin rising edges in 100 raw periods | 3 | 3 |
+| Peak-to-peak voltage across the local rails (mV) | 244.8 | 205.6 |
+| Mean supply current (mA), 2.538 parked | 4.037 | 4.365 |
+| Minimum B50 contact voltage above aggressor return (V) | 3.273 | 1.868 |
+| Mean B50 detector current with oscillator off in the same window (µA) | 29.773 | 29.763 |
+| Mean B50 detector current while switching (µA) | 29.891 | 29.807 |
+| Change from the time-matched oscillator-off reference (nA) | +117.35 | +44.76 |
+
+Codes 189 and 190 bracketed 30 µA. The tester held code 189 at 29.789 µA,
+0.211 µA below target. In the two oscillator-off reference windows the
+largest addressed driver voltage was below 0.001% of the local supply
+above return. B50 select stayed at or above 95.19% of the local rail
+through handoff. The smallest driven-contact bias was +1.868 V.
+
+Moving only the divider input back onto the loaded feedback node reproduced
+÷16 at 404.46 MHz (dummy) and 404.02 MHz (B50). This fault also dipped to
+94.92% on B50 select during the transient. An intermediate layout loaded
+the first ring stage and counted ÷32, but it parked the addressed driver
+high by inversion and B50 select fell to 94.68% at handoff.
+[Shared-clock deck, log and report](bank_supply/controls/20261231-190641-ee7d051/shared-clock/) ·
+[Intermediate record](bank_supply/records/20261231-184845-ad19be4.md)
+
+The detector resolved both time-matched offsets at each solver setting.
+The first refinement moved the offsets by 16.98 nA (dummy) and 13.82 nA
+(B50), exceeding the assumed 10 nA resolution. The second moved them by
+2.31 nA and 4.10 nA. The two finest settings give a B50-minus-dummy
+difference of −69.43 to −71.22 nA for these electrically unequal loads.
+All three runs counted ÷32 and passed the same 34 checks.
+
+| Maximum step | `reltol` | Dummy shift (nA) | B50 shift (nA) |
+|---:|---:|---:|---:|
+| 5 ps | 1e-5 | +117.35 | +44.76 |
+| [2.5 ps](bank_supply/controls/20261231-190641-ee7d051/fine/) | 2e-6 | +100.37 | +30.94 |
+| [1.25 ps](bank_supply/controls/20261231-190641-ee7d051/finer/) | 1e-6 | +98.06 | +26.84 |
+
+Clamping the three rails through 100 µΩ held each within 0.67 µV of its
+parked level. Both count checks still passed. The shifts fell to −0.05 nA
+(dummy) and −0.24 nA (B50), below the assumed 10 nA resolution. In this
+diagnostic B50 select dipped to 94.964% after startup and 94.974% in the
+B50 averaging window. Both miss the 95% limit, so the clamped fixture has
+a failing electrical verdict. The finite-rail and clamped runs describe the
+schematic B50 fixture. Spacing, guard attenuation and other corners require
+separate evidence.
+[Clamped-rail deck, log and report](bank_supply/controls/20261231-190641-ee7d051/clamped/)
+
+### Original shared clock at tt, 27 °C and 3.30 V
+
+The original bank connected the pre-driver gates and the divider input to
+one oscillator output. The detector resolved a switching-induced DC offset
+in both drive modes, and the output pin counted ÷16 in both. This record used fixed
 windows with the handoff at 420 ns and subtracted the 60–80 ns parked mean.
 The parked current falls by a further 10.76 nA by the dummy window and
 24.71 nA by the B50 window, so its shifts are low by those amounts. The
 [time-matched reference](bank_supply/controls/20261231-053822-2963a70/time-matched-reference.md)
-supersedes them: **+437.39 nA (dummy) and +167.35 nA (B50)**. The adaptive
-windows and per-edge count checks above postdate that record; they are tested
-against ideal sources and have no transistor-level record yet.
+gives the corrected shifts of **+437.39 nA (dummy) and +167.35 nA (B50)**.
+The adaptive windows and per-edge count checks postdate this record.
 Code 189 delivered
 29.804 µA parked, 0.196 µA below target. Codes 189 and 190 bracketed the
 target at 29.807 and 30.971 µA. The held-code reading repeated within
@@ -363,8 +424,7 @@ the instantaneous local rail from 60 to 800 ns. The oscillator exceeded
 the structure map’s approximate 100–500 MHz range. At half the applied
 supply above the aggressor return, the first divider stage repeated at the raw frequency in
 both modes. The five cumulative period ratios were 1, 2, 4, 8 and 16. A
-tester assuming ÷32 would infer twice the actual frequency. The complete
-pin-level readout therefore remains unqualified. [Stage probes and log](bank_supply/controls/20261231-053822-2963a70/stages/)
+tester assuming ÷32 on this version would infer twice the actual frequency. [Stage probes and log](bank_supply/controls/20261231-053822-2963a70/stages/)
 
 At 2.5 ps maximum step and `reltol=2e-6`, the time-matched shifts are
 +441.18 nA (dummy) and +166.55 nA (B50), moving by +3.79 nA and −0.80 nA
@@ -385,18 +445,22 @@ substrate attenuation requires a spacing- or guard-dependent propagation
 path and matched drive. The present evidence bounds the observed electrical
 offset only for B50 under the stated fixture conditions.
 
-Reproduce the nominal point and the three controls with the pinned tools
-from the repository root. Each command runs one point. The runner returns
-a nonzero status when an electrical check fails.
+### Reproducing the switching experiment
+
+The record directories retain the circuit and manifest used for each revision.
+To exercise the current bank, run these commands from the repository root with
+the pinned tools. Each command runs one nominal point and reports the electrical
+verdict. The shared-clock control reconnects the divider input to the loaded
+ring node.
 
 ```sh
 src=sim/benches/rf_sub
 python3 "$src/bench.py" run-local bank_supply --point tt:27:3.30
-for control in fine clamped stages reference reference-fine; do
+for control in fine finer clamped shared-clock; do
     python3 "$src/bank_supply.py" --control "$control"
     (cd sim && python3 -m harness.cli run \
         "benches/rf_sub/bank_supply/_build/controls/$control" --backend klt \
-        --corners tt --temps 27 --supplies 3.30 --unit-timeout 3400 --no-write)
+        --point tt,27,3.30 --unit-timeout 6600 --no-write)
 done
 ```
 
@@ -404,14 +468,17 @@ The manifest covers 45 points. With batch access,
 `python3 "$src/bench.py" submit bank_supply --slice tt:27:3.30` gives a
 single supply a 3,400 s unit budget. Use the same slice with `status`,
 `attach` and `record`. This host received no job receipt for either the
-three-supply or the single-supply submission because its AWS configuration
-lacked the `batch-runner-submit` profile.
+earlier three-supply or single-supply submission. A single-supply retry
+for the buffered bank at `ff`, −40 °C, 3.63 V also received no receipt
+because the submit host lacked the `batch-runner-submit` AWS profile.
 
 ## Standalone PVT matrix
 
 The standalone bias and held-gain benches ran on the batch fleet over tt/ff/ss/fs/sf,
 −40/27/125 °C and 2.97/3.30/3.63 V with the pinned PDK and ngspice 47, on the
-same fixtures as the nominal records above.
+original clock wiring. The bias results describe that parked bank. In
+`held_gain`, an ideal source drives the pre-driver and the RO and divider are
+removed. Its connected circuit is identical after the clock wiring change.
 [Held gain per point](pvt/20261230-fcb6db6/held_gain.csv) ·
 [Bias per point](pvt/20261230-fcb6db6/bias.csv) ·
 [Record list](pvt/20261230-fcb6db6/inputs.json) ·

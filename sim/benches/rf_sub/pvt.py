@@ -2,8 +2,9 @@
 """Tabulate the standalone RF-SUB PVT matrix from its recorded fleet slices.
 
 ``<dir>/inputs.json`` names the records of each bench. ``<dir>/log-sha256.json``
-pins the retained logs by path relative to this bench family. Each record must
-have run the live testbench, and each log must match its digest and point. A
+pins the retained logs by path relative to this bench family. The slices must
+share the same frozen circuit and manifest and match their submission digests.
+Each log must match its digest and point. A
 point whose unit did not finish is taken from a later single-supply record. A
 point no record completed is refused unless ``inputs.json`` names it under
 ``unfinished``; it is then tabulated without values. Limits are the manifest's, so a failing point is tabulated as failing.
@@ -24,6 +25,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 
 from benches import pvt_tables
 from benches.pvt_tables import PROCESS, SUPPLIES, TEMPS
+from harness import testbench
 from harness.runner import first_fatal_diagnostic, parse_measurements
 
 POINTS = tuple(f"{p}_{t}c_{v}v" for p, t, v in product(PROCESS, TEMPS, SUPPLIES))
@@ -42,14 +44,20 @@ def completed_points(
     unfinished: tuple[str, ...] = (),
 ) -> tuple[dict, dict[str, tuple[str, dict[str, float]]]]:
     """The manifest and ``{point: (record, measurements)}`` of complete logs."""
-    live = root / bench / "testbench"
-    manifest = json.loads((live / "tb.json").read_text())
+    if not records:
+        raise ValueError(f"{bench}: no records in the campaign")
+    campaign_inputs = None
     points = {}
     for record in records:
         bundle = root / bench / "corners" / record
-        for name in (manifest["netlist"], "tb.json"):
-            if (bundle / "frozen" / name).read_bytes() != (live / name).read_bytes():
-                raise ValueError(f"{bench}/{record}: frozen {name} differs from the testbench")
+        tb = testbench.load(bundle / "frozen")
+        inputs = (tb.manifest_sha256, tb.netlist_sha256)
+        submitted = json.loads((bundle / "submitted-inputs.json").read_text())
+        if inputs != (submitted["manifest_sha256"], submitted["netlist_sha256"]):
+            raise ValueError(f"{bench}/{record}: frozen inputs differ from their submitted SHA-256")
+        if campaign_inputs is not None and inputs != campaign_inputs:
+            raise ValueError(f"{bench}/{record}: campaign mixes different testbenches")
+        campaign_inputs = inputs
         for point in POINTS:
             log = bundle / f"{point}.log"
             if not log.is_file():
@@ -61,14 +69,14 @@ def completed_points(
                     f"{bench}/{record}/{point}: log SHA-256 is not the recorded one"
                 ) from None
             text = data.decode("utf-8")
-            headers_match = pvt_tables.circuit_headers_match(text, manifest["name"], point)
+            headers_match = pvt_tables.circuit_headers_match(text, tb.name, point)
             if headers_match is None:
                 continue
             if not headers_match:
                 raise ValueError(f"{bench}/{record}: log is not of {point}")
             values = parse_measurements(text)
             complete = not first_fatal_diagnostic(text) and all(
-                math.isfinite(values.get(name, math.nan)) for name in manifest["measure"]
+                math.isfinite(values.get(name, math.nan)) for name in tb.measure
             )
             if complete:
                 points[point] = (record, values)
@@ -77,7 +85,7 @@ def completed_points(
         raise ValueError(
             f"{bench}: no complete log for {missing}, declared unfinished {list(unfinished)}"
         )
-    return manifest, points
+    return json.loads(tb.captured_manifest()), points
 
 
 def failed_checks(manifest: dict, values: dict[str, float]) -> list[str]:

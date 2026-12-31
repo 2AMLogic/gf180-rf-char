@@ -194,7 +194,7 @@ def experiment():
         "name": "rf_sub_held_gain",
         "netlist": "held_gain.spice",
         "claim": "At the nearest code to a 30 µA baseline, the B50 calibrator recovers the gain of the two largest tones at 100, 200 and 500 MHz with a 50 ohm bias source and a DC-matched stiff control.",
-        "netlist_provenance": "schematic (standalone rf_sub bank, clock fixture at buffered RO output)",
+        "netlist_provenance": "schematic (standalone rf_sub bank, ideal clock at aggressor pre-driver input)",
         "model_families": ["diode"],
         "options": ["klu", "method=gear", "reltol=1e-5"],
         "analyses": analyses,
@@ -208,7 +208,7 @@ def experiment():
             "notes": [
                 "The two arms contain all eight victim branches. Both isolated wells go to VDD. The 10-bit, 50 ohm source holds the code closest to 30 µA on its parked bus. The zero-ohm control holds that same loaded DC pin voltage. Their parked bus currents must agree within 1 nA.",
                 "Gain is the change in average bus current from the parked baseline divided by mean-square victim gate voltage about that baseline. The gate is referred to the quiet return. Ratios compare calibrated square-wave and injected sine gain. Four sine amplitudes from 30 mV to 1 V couple through an assumed 20 fF. The six ratio checks use the 0.3 V and 1 V tones.",
-                "An ideal fixed clock drives the delivered buffer and selection path. The RO and its parallel divider load are omitted in this gain fixture. The waveform at the bank divider/pass switch includes that path. Ideal supplies and returns isolate the bias experiment. Detector sensitivity is stated at the gate. Substrate attenuation, package impedance and free-running aggressor supply coupling remain unqualified.",
+                "An ideal fixed clock drives the delivered buffer and selection path. This fixture omits the RO and its count branch. The waveform at the calibrator divider/pass switch includes the aggressor drive path. Ideal supplies and returns isolate the bias experiment. Detector sensitivity is stated at the gate. Substrate attenuation, package impedance and free-running aggressor supply coupling remain unqualified.",
             ],
         },
     }

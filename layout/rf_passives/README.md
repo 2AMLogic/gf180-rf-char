@@ -13,16 +13,23 @@ on its own.
 | `rf_r` | `RF-R`: `npolyf_u 20×60`, `ppolyf_u 20×56`, `ppolyf_u_1k 35×35`, `nplus_u 6×95`, `pplus_u 8×43 µm`, each on its CBCM branch | branch 5 (no DUT); `short_a`/`short_b`, a 2 µm `rm2` Kelvin bus short reference |
 | `rf_r_lvs` | the same cell with only `ppolyf_u` and `ppolyf_u_1k` | branch 2 (no DUT); the same short reference |
 | `rf_tl` | Eight 2 µm-wide folded conductors, 1 and 3 mm on Metal4 and Metal5, with and without shields | One line-omitted Kelvin short, CBCM branch and reference ring between each pair of lengths |
-
 | `rf_sub` | `RF-SUB`: eight aggressor–victim pairs of 10×10 µm `n+` contacts at 50, 100, 200 and 500 µm (centre to centre), baseline and isolated (`p+` ring + deep n-well), with drive, ÷32 divider, detectors and pair selection | Aggressor-off baseline (`meas_en` low), switched calibrator (`cal_en`), dummy-load control (`ctl_en`) |
 
-RF-SUB's electrical qualification is open in [#11](https://github.com/2AMLogic/gf180-rf-char/issues/11).
+The schematic bank's ÷32 output passed at B50 under nominal conditions.
+[Switching readout and controls](../../sim/benches/rf_sub/README.md#standalone-switching-bank-supply-coupling).
+Full RF-SUB qualification is open in [#11](https://github.com/2AMLogic/gf180-rf-char/issues/11).
 
 ## The RF-SUB cell
 
 `rf_sub` is the sub bay of `layout/rf_char_mvp/rf_tl_sub.py` built with
 `standalone=True`; the MVP macro's own bay is unchanged. It adds:
 
+- separate oscillator connections for the aggressor pre-driver and the ÷32
+  counter input. The 40 µm NMOS and 80 µm PMOS pre-driver gates load the
+  final ring stage at its Metal3 feedback wire. With the oscillator disabled
+  the feedback node is high and the pre-driver output is low. The existing
+  two output inverters drive the first divider stage on a dedicated wire.
+  Foundry LVS detects a cut in that wire.
 - the 38:2 `ppolyf_u_1k` calibrator divider that the
   [`rf_sub` bench](../../sim/benches/rf_sub/README.md) simulates;
 - a victim return `vss_q`, separate in metal from the aggressor return `vss`,

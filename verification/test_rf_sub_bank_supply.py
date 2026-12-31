@@ -170,6 +170,7 @@ def test_time_matched_shifts_rebuild_from_the_archived_logs():
         )
         deck = (controls / name / "tt_27c_3.30v.spice").read_bytes()
         assert report["units"][0]["deck_sha256"] == sha256(deck).hexdigest()
+        assert bank_supply.archived_reference(name)["bank_supply.spice"].encode() in deck
         assert ref["enable_frac"] < 0.05 and ref["held_code"] == active["held_code"]
         for state, expected in (("dummy", dummy_na), ("pair", pair_na)):
             shift = (active[f"bus_{state}_a"] - ref[f"ref_{state}_a"]) * 1e9

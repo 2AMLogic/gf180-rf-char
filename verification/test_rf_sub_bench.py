@@ -827,3 +827,25 @@ def test_standalone_pvt_tables_refuse_an_unpinned_log() -> None:
     records = json.loads((directory / "inputs.json").read_text())
     with pytest.raises(ValueError, match="SHA-256"):
         pvt.tabulate(records, {})
+
+
+@pytest.mark.parametrize("rebind", [False, True], ids=["altered-fragment", "mixed-campaign"])
+def test_standalone_pvt_tables_require_one_submitted_circuit(tmp_path, rebind):
+    bench = "held_gain"
+    campaign = BENCH_DIR / "pvt/20261230-fcb6db6/inputs.json"
+    records = json.loads(campaign.read_text())[bench][:2]
+    for record in records:
+        source = BENCH_DIR / bench / "corners" / record
+        bundle = tmp_path / bench / "corners" / record
+        shutil.copytree(source / "frozen", bundle / "frozen")
+        shutil.copy(source / "submitted-inputs.json", bundle)
+
+    fragment = bundle / "frozen/held_gain.spice"
+    fragment.write_bytes(fragment.read_bytes() + b"* different submission\n")
+    if rebind:
+        path = bundle / "submitted-inputs.json"
+        submission = json.loads(path.read_text())
+        submission["netlist_sha256"] = sha256(fragment.read_bytes()).hexdigest()
+        path.write_text(json.dumps(submission))
+    with pytest.raises(ValueError, match="mixes different testbenches" if rebind else "submitted SHA-256"):
+        pvt.completed_points(bench, records, {}, tmp_path)

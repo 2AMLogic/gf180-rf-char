@@ -139,9 +139,10 @@ ARCHIVED_WINDOWS_NS = {
 def archived_reference(control: str) -> dict[str, str]:
     """Oscillator-off bus current over the frozen record's own time windows."""
     step, reltol = ("5p", "1e-5") if control == "reference" else ("2.5p", "2e-6")
+    frozen = bias.HERE / "bank_supply/corners/20261231-053822-2963a70/frozen"
     cards = [
         "Vrun run 0 0" if card.startswith("Vrun ") else card
-        for card in fixture(clamped=False)
+        for card in (frozen / "bank_supply.spice").read_text().splitlines()
     ]
     analyses = [
         "save i(vbus) v(vd) v(vs) v(xbank.ro_en)",
@@ -240,10 +241,17 @@ def edges(node: str, name: str, state: str) -> list[str]:
 def experiment(control: str | None = None) -> dict[str, str]:
     if control in ARCHIVED_WINDOWS_NS:
         return archived_reference(control)
-    if control not in (None, "fine", "clamped", "stages"):
+    if control not in (None, "fine", "finer", "clamped", "stages", "shared-clock"):
         raise ValueError(f"Unknown bank supply control {control!r}")
-    step, reltol = ("5p", "1e-5") if control in (None, "stages") else ("2.5p", "2e-6")
+    step, reltol = ("5p", "1e-5")
+    if control in ("fine", "clamped"):
+        step, reltol = ("2.5p", "2e-6")
+    elif control == "finer":
+        step, reltol = ("1.25p", "1e-6")
     cards = fixture(clamped=control == "clamped")
+    if control == "shared-clock":
+        divider = cards.index("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
+        cards[divider] = "Xaggr_div aggr_raw sub_div_out vdd vss rf_div32_cell"
     analyses = [
         (
             "save i(vbus) i(vdd) v(vdd) v(vd) v(vq) v(vs) v(count) v(xbank.aggr_raw) "
@@ -399,6 +407,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
                 f"window_slack_{state}_s": {"min": 0},
                 f"selected_{state}_frac": {"min": 0.95},
                 f"bus_{state}_a": {"min": render.MIN_VICTIM_CURRENT_A},
+                f"raw_{state}_hz": {"min": 100e6, "max": 500e6},
                 f"drive_to_raw_{state}": {"min": 0.99, "max": 1.01},
                 f"drive_{state}_frac": {"min": render.MIN_DRIVE_SWING_FRAC},
                 f"inactive_{state}_frac": {"max": 0.05},
@@ -419,14 +428,24 @@ def experiment(control: str | None = None) -> dict[str, str]:
         "meas tran ref_off max ref_enabled from=60n to=$stop_s",
         "meas tran ref_dummy avg i(vbus) from=$start_dummy to=$stop_dummy",
         "meas tran ref_pair avg i(vbus) from=$start_pair to=$stop_pair",
+        "let ref_dummy_driver = abs((v(xbank.adrv_ctl)-v(vs))/(v(vd)-v(vs)))",
+        "let ref_pair_driver = abs((v(xbank.adrv_0)-v(vs))/(v(vd)-v(vs)))",
+        "meas tran ref_dummy_max max ref_dummy_driver from=$start_dummy to=$stop_dummy",
+        "meas tran ref_pair_max max ref_pair_driver from=$start_pair to=$stop_pair",
         "set ref_off = $&ref_off",
         "set ref_dummy = $&ref_dummy",
         "set ref_pair = $&ref_pair",
+        "set ref_dummy_max = $&ref_dummy_max",
+        "set ref_pair_max = $&ref_pair_max",
         "setplot $active",
         "let ref_off = $ref_off",
         "let ref_dummy = $ref_dummy",
         "let ref_pair = $ref_pair",
     ]
+    for state in ("dummy", "pair"):
+        key = f"ref_drive_{state}_frac"
+        measure[key] = f"$ref_{state}_max"
+        checks[key] = {"max": 0.05}
     measure["ref_enable_frac"] = "ref_off"
     checks["ref_enable_frac"] = {"max": 0.05}
     # At each load, distinguish real excitation from its idle rail ripple.
@@ -451,6 +470,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "question": "How much does the selected detector bus current change when the complete bank switches into the dummy or B50 contact?",
             "on_die_reference": "Aggressor-off B50 detector, then ctl_en selects the bank's loaded dummy with B50 still addressed. cal_en stays low throughout.",
             "notes": [
+                "The pre-driver gates load the ring feedback node (aggr_raw). The two existing RO output inverters clock the divider on div_clk. The raw frequency must lie in the 100–500 MHz design range in each mode. With the oscillator off, the addressed driver must stay within 5% of its local return throughout each reference window.",
                 "The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. Both isolated well pins follow local VDD. The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 µA and holds the closer one. Each trial powers up from zero over 10 ns. Its 50–60 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
                 "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result averages 64 raw RO periods and subtracts the oscillator-off current over the same absolute window. The handoff and end time follow the measured raw period. Every successive divided-output period in each settled span is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
                 "The dummy switches into the implemented 6 x 6 µm MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
@@ -462,6 +482,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "The d1 through d4 probes measure the first four divider stages at the "
             "same threshold as the output pin. Each stage period is compared with the "
             "raw clock in both steady drive windows."
+        )
+    if control == "shared-clock":
+        manifest["evidence"]["notes"].append(
+            "Fault control: move only the divider clock input from the buffered RO output "
+            "onto the feedback node shared with the aggressor pre-driver."
         )
     if control == "clamped":
         manifest["evidence"]["notes"].append(
@@ -477,7 +502,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--control", choices=("fine", "clamped", "stages", *ARCHIVED_WINDOWS_NS))
+    parser.add_argument("--control", choices=("fine", "finer", "clamped", "stages", "shared-clock", *ARCHIVED_WINDOWS_NS))
     control = parser.parse_args().control
     root = Path(__file__).resolve().parent / "bank_supply"
     dest = (root / "_build" / "controls" / control if control else root) / "testbench"

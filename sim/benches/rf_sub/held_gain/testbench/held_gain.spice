@@ -21,7 +21,7 @@ Xmn2 y b nmid vss nfet_03v3 w=2u l=0.28u
 Xmp1 y a vdd vdd pfet_03v3 w=4u l=0.28u
 Xmp2 y b vdd vdd pfet_03v3 w=4u l=0.28u
 .ends
-.subckt k1_ro21_3v3 en load_tap out vdd vss
+.subckt k1_ro21_3v3_fb en n20 out vdd vss
 Xnand n20 en n0 vdd vss k1_ro21_3v3_nand2
 Xinv1 n0 load_tap vdd vss k1_ro21_3v3_inv
 Xinv2 load_tap n2 vdd vss k1_ro21_3v3_inv
