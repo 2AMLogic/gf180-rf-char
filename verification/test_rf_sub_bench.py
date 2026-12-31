@@ -783,10 +783,9 @@ def test_slow_standalone_benches_are_submitted_in_slices(
     assert "require --slice" in capsys.readouterr().err
 
 
-def test_a_single_supply_slice_is_only_for_bias_and_fits_the_job_ceiling(
+def test_short_held_gain_slices_keep_the_three_supplies(
     monkeypatch, capsys
 ) -> None:
-    assert bench.BIAS_POINT_TIMEOUT_S + 120 <= 3600
     units = [
         SimpleNamespace(
             point=SimpleNamespace(
@@ -796,7 +795,7 @@ def test_a_single_supply_slice_is_only_for_bias_and_fits_the_job_ceiling(
     ]
     monkeypatch.setattr(bench, "plan", lambda *_: (None, None, units))
     assert bench.main(["submit", "held_gain", "--slice", "ss:-40:2.97"]) == 2
-    assert "only a bias slice may name one supply" in capsys.readouterr().err
+    assert "only bias and bank_supply slices may name one supply" in capsys.readouterr().err
 
 
 def test_standalone_pvt_tables_rebuild_from_the_recorded_logs() -> None:

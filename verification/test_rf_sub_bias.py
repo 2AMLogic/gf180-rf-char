@@ -127,13 +127,24 @@ def test_held_bias_gates_each_source_and_each_frequency():
             assert checks[f"contact_min_v_{arm}_{freq}_calon"]["min"] > 0
 
 
-def test_gain_fleet_slice_uses_only_the_three_declared_supplies(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("name", "selection", "supplies", "budget"),
+    [
+        ("held_gain", "fs:-40", (2.97, 3.30, 3.63), 1100),
+        ("bias", "fs:-40:2.97", (2.97,), 3400),
+        ("bank_supply", "fs:-40:3.30", (3.30,), 3400),
+    ],
+)
+def test_fleet_slice_submits_the_requested_supplies(
+    name, selection, supplies, budget, tmp_path, monkeypatch
+):
     seen = {}
 
     def submit(root, units, tb, pdk, timeout):
         seen["points"] = [
             (u.point.corner.name, u.point.temp_c, u.point.vdd) for u in units
         ]
+        assert timeout == budget
         assert (
             timeout * len(units) + bench.cli.FLEET_JOB_OVERHEAD_S
             <= bench.cli.FLEET_MAX_JOB_SECONDS
@@ -142,16 +153,14 @@ def test_gain_fleet_slice_uses_only_the_three_declared_supplies(tmp_path, monkey
         return "sample"
 
     # Use a temporary experiment copy to keep the synthetic receipt isolated.
-    shutil.copytree(
-        bench.HERE / "held_gain/testbench", tmp_path / "held_gain/testbench"
-    )
+    shutil.copytree(bench.HERE / name / "testbench", tmp_path / name / "testbench")
     monkeypatch.setattr(bench, "HERE", tmp_path)
     monkeypatch.setattr(bench.kd, "resolve_pdk", lambda: None)
     monkeypatch.setattr(bench.fleet, "portable_deck", lambda *_: "* fixture")
     monkeypatch.setattr(bench.kd, "submit", submit)
-    assert bench.main(["submit", "held_gain", "--slice", "fs:-40"]) == 0
-    assert seen["points"] == [("fs", -40, v) for v in (2.97, 3.30, 3.63)]
-    assert bench.main(["submit", "held_gain", "--slice", "fs:31"]) == 2
+    assert bench.main(["submit", name, "--slice", selection]) == 0
+    assert seen["points"] == [("fs", -40, v) for v in supplies]
+    assert bench.main(["submit", name, "--slice", "fs:31"]) == 2
 
 
 def archived_point(directory, *, compressed=False):
