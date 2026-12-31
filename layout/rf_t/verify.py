@@ -111,7 +111,8 @@ def verify_one(args: tuple[str, str, gen.Geometry, Path]) -> dict:
             f"{name}: klt drc reported {drc['violation_count']} violation(s): {drc.get('rule_counts')}"
         )
     pins = subckt_header_pins(spice.read_text(), name)
-    assert pins is not None, name
+    if pins is None:
+        raise AssertionError(name)
     rep = run_klt(
         ["lvs", "-"], request=lvs_request(gds, spice, name, pins, combine=geo.device.ldmos)
     )
@@ -161,7 +162,8 @@ def check_all_cells(cells_dir: Path) -> dict:
 
 def _pins_of(name: str, spice: Path) -> list[str]:
     pins = subckt_header_pins(spice.read_text(), name)
-    assert pins is not None
+    if pins is None:
+        raise AssertionError
     return pins
 
 

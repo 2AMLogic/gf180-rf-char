@@ -992,7 +992,8 @@ def check_lvs_and_fault_controls(build_dir: Path, *, variant: str = "slot_a") ->
     spice = build_dir / f"{generate.MACRO}.spice"
     spice_txt = spice.read_text()
     pins = subckt_header_pins(spice_txt, generate.MACRO)
-    assert pins is not None
+    if pins is None:
+        raise AssertionError
 
     # 1. Strict un-projected `klt lvs` on the full 5-resistor `rf_char_block.spice`, with per-class accounting.
     #    (`2AMLogic/klayout-tools#9403` is fixed: `npolyf_u`/`nplus_u`/`pplus_u` are declared and extract.)

@@ -428,3 +428,57 @@ Xl a vss leaf
 )
 def test_subckt_header_pins(name: str, expected: list[str] | None) -> None:
     assert verify_common.subckt_header_pins(MULTI_DECK, name) == expected
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+@pytest.mark.parametrize(
+    ("family", "top", "caller", "diagnostic"),
+    [
+        ("rf_t", "dut", "verify_one", "dut"),
+        ("rf_t", "dut", "fault_control", ""),
+        ("rf_passives", "rf_r_lvs", "pins_of", "{spice}: no .subckt rf_r_lvs"),
+        ("rf_char_mvp", MACRO, "macro", ""),
+    ],
+)
+def test_missing_header_stops_before_lvs_under_optimized_python(
+    tmp_path: Path, family: str, top: str, caller: str, diagnostic: str
+) -> None:
+    spice = tmp_path / f"{top}.spice"
+    spice.write_text(f".SUBCKT {top} a b\n.ends {top}\n")
+    script = """
+import importlib, sys
+from pathlib import Path
+
+family, caller, filename = sys.argv[1:]
+verify = importlib.import_module(f"layout.{family}.verify")
+spice = Path(filename)
+
+def run_klt(args, **kwargs):
+    if args[0] != "drc":
+        raise SystemExit(f"unexpected klt call: {args}")
+    return {"status": "clean", "violation_count": 0}
+
+verify.run_klt = run_klt
+try:
+    if caller == "verify_one":
+        geo = verify.gen.all_geometries()[0]
+        verify.verify_one(("dut", spice.stem, geo, spice.parent))
+    elif caller == "fault_control":
+        verify._must_mismatch("fault", spice.with_suffix(".gds"), spice, spice.stem, False)
+    elif caller == "pins_of":
+        verify.pins_of(spice, spice.stem)
+    else:
+        verify.check_lvs_and_fault_controls(spice.parent)
+except AssertionError as exc:
+    print(str(exc))
+else:
+    raise SystemExit("missing header accepted")
+"""
+    proc = subprocess.run(
+        [klt_python(), "-O", "-c", script, family, caller, str(spice)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == diagnostic.format(spice=spice)

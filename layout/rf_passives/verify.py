@@ -73,7 +73,8 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
 
 def pins_of(spice: Path, top: str) -> list[str]:
     pins = subckt_header_pins(spice.read_text(), top)
-    assert pins is not None, f"{spice}: no .subckt {top}"
+    if pins is None:
+        raise AssertionError(f"{spice}: no .subckt {top}")
     return pins
 
 
