@@ -1816,11 +1816,11 @@
           "Metal1": 61.498,
           "Metal2": 62.26,
           "Metal3": 50.352,
-          "Metal4": 57.244,
+          "Metal4": 57.235,
           "Metal5": 67.47
         }
       },
-      "gds_sha256": "899397f36b042b68cf6c7f52426bbaea7771161d6672706ecbe98d576cc8946e",
+      "gds_sha256": "0df4bd2e1ee66a38916252bf8cbd29d773e69458e5c8b89b4340ed6c4c35f971",
       "outline_nm": [
         -20200,
         -23700,

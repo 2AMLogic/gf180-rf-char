@@ -40,7 +40,7 @@ def bank_circuit(pairs, *, fixed_clock=False):
     if fixed_clock:
         # The ideal clock replaces the ring at the aggressor pre-driver gates.
         # Its separate frequency-count branch has no path into these ideal rails.
-        top.remove("Xaggr_ro ro_en aggr_raw div_clk vdd vss k1_ro21_3v3")
+        top.remove("Xaggr_ro ro_en aggr_raw div_clk vdd vss k1_ro21_3v3_fb")
         top.remove("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
         top[0] += " aggr_raw vc_b50"
     contact = HERE / "junctions/sub_isolated_contact.spice"

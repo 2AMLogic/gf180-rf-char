@@ -194,9 +194,9 @@ def _draw_ro_nand2(
 
 
 def build_k1_ro21_cell(
-    ly: db.Layout, volt: str = "3v3", *, release_tap: bool = False
+    ly: db.Layout, volt: str = "3v3", *, release_tap: bool = False, feedback_tap: bool = False
 ) -> tuple[db.Cell, dict[str, object], list[str]]:
-    """Return cached 21-stage `K = 1` loadable ring oscillator (`k1_ro21_3v3` or `k1_ro21_6v0`)."""
+    """Reuse the 21-stage ring. RF-SUB takes its pre-driver input from the feedback wire."""
     dualgate = volt == "6v0"
     l_nm = 700 if dualgate else 280
     poly_ext = 380 if dualgate else 300
@@ -207,6 +207,7 @@ def build_k1_ro21_cell(
         if dualgate:
             raise ValueError("the releasable RF-TL driver uses 3.3 V devices")
         cname += "_hiz"
+    cell_name = f"{cname}_fb" if feedback_tap else cname
 
     ox, oy = 6_000, 3_000
     inv_pitch = 4_600
@@ -218,10 +219,13 @@ def build_k1_ro21_cell(
     # load tap must not bias a receiver into static conduction.
     rx_extra = nand_w - inv_pitch if release_tap else 0
     total_w = nand_w + k1_w + (n_rem_ring + n_buf) * inv_pitch + rx_extra + 1_600
+    # n20 is the high-when-parked stage on the Metal3 NAND feedback route.
+    # The same x position lands on the stage-1 drain riser in the loadable rings.
+    tap_node = "n20" if feedback_tap else "load_tap"
 
     pins = {
         "en": (ox - 2_000, oy + 8_000),
-        "load_tap": (ox + 400 + nand_w + 5_900, oy + 14_800),
+        tap_node: (ox + 400 + nand_w + 5_900, oy + (2_600 if feedback_tap else 14_800)),
         "out": (ox + total_w + 2_000, oy + 5_000),
         "vdd": (ox - 4_500, oy + 12_400),
         "vss": (ox - 2_000, oy + 0),
@@ -239,7 +243,7 @@ def build_k1_ro21_cell(
         f"Xmp1 y a vdd vdd {pfet_m} w=4u l={l_str}",
         f"Xmp2 y b vdd vdd {pfet_m} w=4u l={l_str}",
         ".ends",
-        f".subckt {cname} en load_tap out vdd vss",
+        f".subckt {cell_name} en {tap_node} out vdd vss",
         f"Xnand n20 en n0 vdd vss {cname}_nand2",
         *(
             [
@@ -256,11 +260,11 @@ def build_k1_ro21_cell(
         f"Xbuf1 b0 out vdd vss {cname}_inv",
         ".ends",
     ]
-    existing = ly.cell(cname)
+    existing = ly.cell(cell_name)
     if existing is not None:
         return existing, pins, spice
 
-    c = ly.create_cell(cname)
+    c = ly.create_cell(cell_name)
     p = Pen(ly, c, (ox, oy))
     draw_cmos_rails_and_taps(p, 0, total_w, dualgate=dualgate, nwell_ext=600, dualgate_ext=1_800)
 
@@ -626,7 +630,7 @@ def build_rf_sub_bay(
     pair's contact.
     """
     cname = "rf_sub" if standalone else "rf_sub_bay"
-    ro_cell, ro_pins, ro_sp = build_k1_ro21_cell(ly, "3v3")
+    ro_cell, ro_pins, ro_sp = build_k1_ro21_cell(ly, "3v3", feedback_tap=standalone)
     div_cell, div_pins, div_sp = build_div32_cell(ly)
     inv4_c, inv4_p, inv4_sp = build_inv4_cell(ly)
     bclk_c, bclk_p, bclk_sp = build_bank_clk_cell(ly)
@@ -689,9 +693,9 @@ def build_rf_sub_bay(
     mbuf_n = draw_mos_array(ly, c, 272_000, 94_000, "nfet_03v3", 10_000, 280, 4)
     mbuf_p = draw_mos_array(ly, c, 290_000, 109_000, "pfet_03v3", 20_000, 280, 4)
     # In the standalone bank the 120 µm pre-driver gate load sets the tone
-    # at the K=1 ring tap. Only the divider sees the twice-buffered output.
+    # at the ring feedback node. Only the divider sees the twice-buffered output.
     if standalone:
-        tap = (rox + ro_pins["load_tap"][0], roy + ro_pins["load_tap"][1])
+        tap = (rox + ro_pins["n20"][0], roy + ro_pins["n20"][1])
         buffer_y = 113_000
         p.wire(L_M3, (tap[0], buffer_y), (mbuf_p["G"][0], buffer_y), 500)
         tie_m4(tap, buffer_y)
@@ -731,7 +735,7 @@ def build_rf_sub_bay(
     count_clock = "div_clk" if standalone else "aggr_raw"
     sp_body.extend(
         [
-            f"Xaggr_ro ro_en {tap_net} {count_clock} vdd vss k1_ro21_3v3",
+            f"Xaggr_ro ro_en {tap_net} {count_clock} vdd vss {ro_cell.name}",
             f"Xaggr_div {count_clock} sub_div_out vdd vss rf_div32_cell",
             *mos_spice_cards("mabuf_n", "aggr_buf", "aggr_raw", "vss", "vss", "nfet_03v3", 10_000, 280, 4),
             *mos_spice_cards("mabuf_p", "aggr_buf", "aggr_raw", "vdd", "vdd", "pfet_03v3", 20_000, 280, 4),

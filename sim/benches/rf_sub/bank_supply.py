@@ -424,23 +424,23 @@ def experiment(control: str | None = None) -> dict[str, str]:
         "meas tran ref_off max ref_enabled from=60n to=$stop_s",
         "meas tran ref_dummy avg i(vbus) from=$start_dummy to=$stop_dummy",
         "meas tran ref_pair avg i(vbus) from=$start_pair to=$stop_pair",
-        "let ref_dummy_driver = v(xbank.adrv_ctl)-v(vs)",
-        "let ref_pair_driver = v(xbank.adrv_0)-v(vs)",
-        "meas tran ref_dummy_pp pp ref_dummy_driver from=$start_dummy to=$stop_dummy",
-        "meas tran ref_pair_pp pp ref_pair_driver from=$start_pair to=$stop_pair",
+        "let ref_dummy_driver = abs((v(xbank.adrv_ctl)-v(vs))/(v(vd)-v(vs)))",
+        "let ref_pair_driver = abs((v(xbank.adrv_0)-v(vs))/(v(vd)-v(vs)))",
+        "meas tran ref_dummy_max max ref_dummy_driver from=$start_dummy to=$stop_dummy",
+        "meas tran ref_pair_max max ref_pair_driver from=$start_pair to=$stop_pair",
         "set ref_off = $&ref_off",
         "set ref_dummy = $&ref_dummy",
         "set ref_pair = $&ref_pair",
-        "set ref_dummy_pp = $&ref_dummy_pp",
-        "set ref_pair_pp = $&ref_pair_pp",
+        "set ref_dummy_max = $&ref_dummy_max",
+        "set ref_pair_max = $&ref_pair_max",
         "setplot $active",
         "let ref_off = $ref_off",
         "let ref_dummy = $ref_dummy",
         "let ref_pair = $ref_pair",
     ]
     for state in ("dummy", "pair"):
-        key = f"ref_drive_{state}_pp_frac"
-        measure[key] = f"$ref_{state}_pp/(2*mid)"
+        key = f"ref_drive_{state}_frac"
+        measure[key] = f"$ref_{state}_max"
         checks[key] = {"max": 0.05}
     measure["ref_enable_frac"] = "ref_off"
     checks["ref_enable_frac"] = {"max": 0.05}
@@ -466,6 +466,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "question": "How much does the selected detector bus current change when the complete bank switches into the dummy or B50 contact?",
             "on_die_reference": "Aggressor-off B50 detector, then ctl_en selects the bank's loaded dummy with B50 still addressed. cal_en stays low throughout.",
             "notes": [
+                "The pre-driver gates load the ring feedback node (aggr_raw). The two existing RO output inverters clock the divider on div_clk. The raw frequency must lie in the 100–500 MHz design range in each mode. With the oscillator off, the addressed driver must stay within 5% of its local return throughout each reference window.",
                 "The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. Both isolated well pins follow local VDD. The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 µA and holds the closer one. Each trial powers up from zero over 10 ns. Its 50–60 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
                 "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result averages 64 raw RO periods and subtracts the oscillator-off current over the same absolute window. The handoff and end time follow the measured raw period. Every successive divided-output period in each settled span is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
                 "The dummy switches into the implemented 6 x 6 µm MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
@@ -481,7 +482,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
     if control == "shared-clock":
         manifest["evidence"]["notes"].append(
             "Fault control: move only the divider clock input from the buffered RO output "
-            "onto the loaded ring tap shared with the aggressor pre-driver."
+            "onto the feedback node shared with the aggressor pre-driver."
         )
     if control == "clamped":
         manifest["evidence"]["notes"].append(
