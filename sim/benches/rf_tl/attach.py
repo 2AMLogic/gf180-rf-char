@@ -4,9 +4,11 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -74,7 +76,7 @@ def omit_bodies(layout, top, cell):
                 top.shapes(layout.layer(metal, 10)).insert(db.Text(name, x, y))
 
 
-def extracted_bank(spice, resistance, pins):
+def extracted_bank(spice, capacitance, resistance, pins):
     """Canonicalize Magic card order and obtain the pin-anchored LVS projection."""
     spice = spice.replace("\n+ ", " ")
     ports = subckt_header_pins(spice, CELL)
@@ -82,32 +84,32 @@ def extracted_bank(spice, resistance, pins):
         raise ValueError("Magic ports differ from the RF-TL bank")
     # Magic assigns its .tN and .nN suffixes in traversal order. Coordinates
     # in the resistance extraction identify the same terminal on replay.
-    names = {}
+    names, weights = {}, {}
     for row in resistance.splitlines():
         if row.startswith("rnode "):
-            _, quoted, _, _, x, y, _ = row.split()
+            _, quoted, _, weight, x, y, _ = row.split()
             name = quoted.strip('"')
+            pin = name.split('.')[0]
             if name not in pins:
-                names[name] = f"{name.split('.')[0]}.at_{x}_{y}"
+                names[name] = f"{pin}.at_{x}_{y}"
+            # Magic accumulates the rnode weights in single precision and in
+            # traversal order. Keep 0.1 aF resolution for their relative shares.
+            weights.setdefault(pin, {})[names.get(name, name)] = round(float(weight), 1)
     if len(names) != len(set(names.values())):
         raise ValueError("ambiguous extracted node coordinates")
     # A resistance partition must actually connect each device terminal back
     # to its tap. Grouping nodes by Magic's name suffix could hide an open.
     neighbors = {}
-    devices, capacitors, resistors = [], [], []
+    devices, resistors = [], []
     for line in render.subckt_blocks(spice)[CELL][1:-1]:
-        row = [names.get(token, token) for token in line.split()]
+        row = [names.get(token, token) for token in line.partition(";")[0].split()]
         if row[0].startswith("X"):
             devices.append(row[1:])
-        elif row[0][0] in "RC":
+        elif row[0][0] == "R":
             a, b, value = row[1:]
-            card = " ".join([*sorted((a, b)), value])
-            if row[0][0] == "C":
-                capacitors.append(card)
-            else:
-                resistors.append(card)
-                neighbors.setdefault(a, set()).add(b)
-                neighbors.setdefault(b, set()).add(a)
+            resistors.append(" ".join([*sorted((a, b)), value]))
+            neighbors.setdefault(a, set()).add(b)
+            neighbors.setdefault(b, set()).add(a)
         else:
             raise ValueError(f"unexpected Magic card: {line}")
 
@@ -127,6 +129,10 @@ def extracted_bank(spice, resistance, pins):
     if neighbors.keys() - node_pin.keys():
         raise ValueError("unconnected attach resistance network")
 
+    # Use the flat C-only export as the charge budget. The resistance export
+    # adds rnode capacitances to the original lumped node. Allocate its
+    # substrate load only once, in proportion to Magic's rnode weights.
+    capacitors = distribute_caps(capacitance, weights)
     header = [".subckt " + CELL + " " + " ".join(ports)]
     model, projection = header.copy(), header.copy()
     for i, device in enumerate(sorted(devices)):
@@ -135,6 +141,59 @@ def extracted_bank(spice, resistance, pins):
     for prefix, cards in (("R", resistors), ("C", capacitors)):
         model.extend(f"{prefix}{i} {card}" for i, card in enumerate(sorted(cards)))
     return ports, [*model, ".ends"], [*projection, ".ends"]
+
+
+def flat_capacitances(extraction, spice):
+    """Read the PDK capacitances in fF and check every pair against the flat SPICE export."""
+    expected = defaultdict(float)
+    observed = defaultdict(float)
+    records = [line.split() for line in extraction.splitlines()]
+    _, _, cap_scale, _ = next(r for r in records if r[0] == "scale")
+    substrate, = [r[1].strip('"') for r in records if r[0] == "substrate"]
+    if substrate != "vss":
+        raise ValueError("expected the RF-TL substrate on vss")
+    for row in records:
+        if row[0] == "node":
+            a, b = row[1].strip('"'), substrate
+        elif row[0] == "cap":
+            a, b = row[1].strip('"'), row[2].strip('"')
+        else:
+            continue
+        expected[tuple(sorted((a, b)))] += float(row[3]) * float(cap_scale) / 1000
+    for line in spice.splitlines():
+        if line.startswith("C"):
+            _, a, b, value = line.partition(";")[0].split()
+            unit = value[-1] if value[-1].isalpha() else ""
+            ff = float(value.removesuffix(unit)) * {"": 1e15, "p": 1e3, "f": 1, "a": 1e-3}[unit]
+            observed[tuple(sorted((a, b)))] += ff
+    for pair in expected.keys() | observed.keys():
+        # ext2spice rounds at the fifth decimal in its chosen engineering unit.
+        # esSIvalue prints nonzero loads below 1 aF as literal zero.
+        if pair in observed and observed[pair] == 0 and abs(expected[pair]) < 1e-3:
+            continue
+        if not math.isclose(expected[pair], observed[pair], abs_tol=1e-5, rel_tol=6e-5):
+            raise ValueError(f"{pair}: extracted {expected[pair]} fF, SPICE {observed[pair]} fF")
+    return expected
+
+
+def distribute_caps(capacitance, weights):
+    cards = []
+    distributed = set()
+    for (a, b), cap in capacitance.items():
+        pin = a if b == "vss" else b if a == "vss" else None
+        parts = weights.get(pin, {})
+        if len(parts) <= 1:
+            cards.append(f"{a} {b} {cap:.12g}f")
+            continue
+        total = math.fsum(parts.values())
+        if total <= 0 or min(parts.values()) < 0 or pin in distributed:
+            raise ValueError(f"{pin}: invalid substrate capacitance partition")
+        distributed.add(pin)
+        for node, weight in parts.items():
+            cards.append(f"{node} vss {cap * weight / total:.12g}f")
+    if distributed != {pin for pin, nodes in weights.items() if len(nodes) > 1}:
+        raise ValueError("missing substrate capacitance on a distributed attachment")
+    return cards
 
 
 def extract(source, cell, directory):
@@ -161,8 +220,10 @@ def extract(source, cell, directory):
         "extract style ngspice()", "extract do capacitance", "extract do coupling",
         "extresist threshold 0", "extresist minres 0", "extresist mindelay 0",
         "extresist simplify off", *(f"extresist include {tap}" for tap in taps),
-        "extract do resistance", "extract all", "ext2spice lvs", "ext2spice cthresh 0",
-        "ext2spice merge none", "ext2spice extresist on",
+        "extract do resistance", "extract all", "ext2spice lvs", "ext2spice hierarchy off",
+        "ext2spice subcircuit top on", "ext2spice merge none",
+        "ext2spice extresist off", "ext2spice cthresh 0", f"ext2spice -o caps.spice {CELL}",
+        "ext2spice extresist on", "ext2spice cthresh infinite",
         f"ext2spice -o bank.spice {CELL}", "quit -noprompt", "",
     ]))
     tech = pdk.path / "libs.tech/magic"
@@ -173,8 +234,12 @@ def extract(source, cell, directory):
     )
     if "Error" in proc.stdout or f"Nets output: {len(taps)} " not in proc.stdout:
         raise ValueError(f"incomplete Magic extraction:\n{proc.stdout}")
+    capacitance = flat_capacitances(
+        (directory / f"{CELL}.ext").read_text(), (directory / "caps.spice").read_text()
+    )
     ports, model, devices = extracted_bank(
-        (directory / "bank.spice").read_text(), (directory / f"{CELL}.res.ext").read_text(), pins
+        (directory / "bank.spice").read_text(), capacitance,
+        (directory / f"{CELL}.res.ext").read_text(), pins
     )
     equivalent = directory / "devices.spice"
     equivalent.write_text("\n".join(devices) + "\n")
@@ -188,7 +253,7 @@ def extract(source, cell, directory):
         "source_gds_sha256": digest, "omitted_view_sha256": view_digest,
         "pdk": pdk.version, "magic": next(s for s in proc.stdout.splitlines() if s.startswith("Magic ")),
         "tech_sha256": hashlib.sha256((tech / "gf180mcuD.tech").read_bytes()).hexdigest(),
-        "klt": klt_version(), "lvs": report["counts"],
+        "klt": klt_version(), "lvs": report["counts"], "checked_capacitance_pairs": len(capacitance),
     }
     return ports, ["* " + json.dumps(stamp, sort_keys=True), *model]
 
@@ -233,12 +298,12 @@ def experiment(cell, ports, model, *, fine=False):
         for tag in tags:
             # The ring and divided output share the same settled window.
             analyses.extend([
-                f"meas tran raw trig v(sense_a_{tag}) val=$&mid rise=1 td=240n "
+                f"meas tran raw_{tag} trig v(sense_a_{tag}) val=$&mid rise=1 td=240n "
                 f"targ v(sense_a_{tag}) val=$&mid rise=33 td=240n",
-                f"meas tran divided trig v(count_{tag}) val=$&mid rise=1 td=240n "
+                f"meas tran divided_{tag} trig v(count_{tag}) val=$&mid rise=1 td=240n "
                 f"targ v(count_{tag}) val=$&mid rise=2 td=240n",
-                "let freq = 32/raw", "let ratio = divided*freq",
-                f"set hz_{case}_{tag} = $&freq", f"set ratio_{case}_{tag} = $&ratio",
+                f"let freq_{tag} = 32/raw_{tag}", f"let ratio_{tag} = divided_{tag}*freq_{tag}",
+                f"set hz_{case}_{tag} = $&freq_{tag}", f"set ratio_{case}_{tag} = $&ratio_{tag}",
             ])
             measure[f"hz_{case}_{tag}"] = f"$hz_{case}_{tag}"
             measure[f"divide_{case}_{tag}"] = f"$ratio_{case}_{tag}"
