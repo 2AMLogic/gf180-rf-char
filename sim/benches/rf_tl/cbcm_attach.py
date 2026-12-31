@@ -84,10 +84,16 @@ def fixture(cell, loads):
     return cards, scans, save
 
 
-def experiment(*, fine=False):
+def experiment(control=None):
+    suffix = {None: "", "fine": "_fine", "blank-load": "_blank_control"}[control]
+    fine = control == "fine"
     cell = json.loads((attach.BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
     loads = render.field_loads(cell, json.loads(render.FIELD_RECORD.read_text()))
     cards, scans, save = fixture(cell, loads)
+    if control == "blank-load":
+        # A known excess on the shared blank must shift both absolute reads
+        # in that group and cancel from the 3 mm minus 1 mm read.
+        cards.append("Cfault sense_a_ref_m5_u 0 20f")
     analyses, measure, checks = [], {}, {}
     step = "0.05n" if fine else "0.1n"
     for case in ("loaded", "bridge"):
@@ -147,7 +153,7 @@ def experiment(*, fine=False):
         checks[f"delta_ratio_{group}"] = {"min": 0.95, "max": 1.05}
 
     manifest = {
-        "name": "rf_tl_cbcm_attach_fine" if fine else "rf_tl_cbcm_attach",
+        "name": "rf_tl_cbcm_attach" + suffix,
         "netlist": "cbcm_attach.spice",
         "netlist_provenance": "extracted (Magic GF180MCU-D full bank with distributed attachment resistance and field-solved line-body loads)",
         "claim": "Each individually selected CBCM head releases its ring driver, reaches the required swing and reads its field load within 5% against its local blank.",
@@ -175,15 +181,13 @@ def experiment(*, fine=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fine", action="store_true")
-    parser.add_argument("--out", type=Path)
+    parser.add_argument("--control", choices=("fine", "blank-load"))
+    parser.add_argument("--out", type=Path, help="destination testbench directory")
     args = parser.parse_args()
-    out = (
-        args.out
-        or attach.HERE
-        / ("cbcm_attach_fine" if args.fine else "cbcm_attach")
-        / "testbench"
-    )
+    bench = attach.HERE / "cbcm_attach"
+    if args.control:
+        bench = bench / "_build/controls" / args.control
+    out = args.out or bench / "testbench"
     out.mkdir(parents=True, exist_ok=True)
-    for name, content in experiment(fine=args.fine).items():
+    for name, content in experiment(args.control).items():
         (out / name).write_text(content)
