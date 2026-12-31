@@ -104,6 +104,10 @@ FLOOR_SEEDS = 128
 FLOOR_CONTROL_SEEDS = 3
 FLOOR_TEMPERATURE_C = 27.0
 FLOOR_SUPPLY_V = 3.3
+#: Named in every seeded wrapper's first line. These are submitted bytes that
+#: accepted and pending jobs are verified against, so the value stays the path
+#: that first emitted them.
+SEEDED_EMITTER = "sim/benches/klt_decks.py"
 SEED_BASE = 1001
 
 
@@ -176,8 +180,7 @@ def _seeded_units(tb, pdk, proc: str, seeds: list[tuple[int, bool]]) -> list[kd.
             deck = deck.replace(
                 ".param sw_stat_mismatch=1", ".param sw_stat_mismatch=0"
             )
-        wrapper, inputs = kd.seeded_deck(deck, seed, f"{point.corner_id}.dut.cir")
-        units.append(kd.Unit(point, wrapper, inputs))
+        units.append(fleet.seeded_unit(point, deck, seed, emitter=SEEDED_EMITTER))
     return units
 
 
@@ -202,8 +205,9 @@ def _heads_units(tb, pdk, point=None) -> list[kd.Unit]:
                 deck = deck.replace(
                     ".param sw_stat_global=1", ".param sw_stat_global=0"
                 )
-            wrapper, inputs = kd.seeded_deck(deck, seed, f"{pvt.corner_id}.dut.cir")
-            units.append(kd.Unit(pvt, wrapper, inputs))
+            units.append(
+                fleet.seeded_unit(pvt, deck, seed, emitter=SEEDED_EMITTER)
+            )
     return units
 
 
