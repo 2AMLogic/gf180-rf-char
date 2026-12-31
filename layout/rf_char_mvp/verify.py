@@ -39,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from functools import partial
 from pathlib import Path
 
 import klayout.db as db
@@ -54,7 +55,10 @@ from layout.toolchain_pin import (  # noqa: E402, I001
     klt_version,
     run_klt,
 )
-from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402, I001
+from layout.verify_common import (  # noqa: E402, I001
+    lvs_request as shared_lvs_request,
+    native_drc_command,
+)
 from primitives import L_COMP_DUMMY, L_IND_MK, L_M3_LBL, insert_region_sorted  # noqa: E402, I001
 import primitives as prim_mod  # noqa: E402, I001
 import rf_lc  # noqa: E402, I001
@@ -339,30 +343,10 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
         gds_src = build_dir / f"{generate.MACRO}.gds"
         shutil.copy2(gds_src, td_path / gds_src.name)
         lyrdb = td_path / "native_drc.lyrdb"
+        macro_drc = partial(native_drc_command, top=generate.MACRO, decks="all,-cup", workers="max")
 
         if klayout_bin is not None:
-            cmd = [
-                klayout_bin,
-                "-b",
-                "-r",
-                str(drc_deck),
-                "-rd",
-                f"input={td_path / gds_src.name}",
-                "-rd",
-                f"report={lyrdb}",
-                "-rd",
-                f"topcell={generate.MACRO}",
-                "-rd",
-                "variant=gf180mcuD",
-                "-rd",
-                "decks=all,-cup",
-                "-rd",
-                "run_mode=deep",
-                "-rd",
-                "workers=max",
-                "-rd",
-                "threads=2",
-            ]
+            cmd = macro_drc([klayout_bin], drc_deck, td_path / gds_src.name, lyrdb)
         elif docker_bin is not None:
             img_chk = subprocess.run(
                 [docker_bin, "image", "inspect", "klayout-drc:0.30.12"],
@@ -371,7 +355,7 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
             )
             if img_chk.returncode != 0:
                 return {"status": "skipped", "reason": "neither klayout binary nor klayout-drc:0.30.12 image present"}
-            cmd = [
+            prefix = [
                 docker_bin,
                 "run",
                 "--rm",
@@ -381,26 +365,13 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
                 f"{td_path}:/work",
                 "klayout-drc:0.30.12",
                 "klayout",
-                "-b",
-                "-r",
-                "/pdk/libs.tech/klayout/tech/drc/gf180mcu.drc",
-                "-rd",
-                f"input=/work/{gds_src.name}",
-                "-rd",
-                "report=/work/native_drc.lyrdb",
-                "-rd",
-                f"topcell={generate.MACRO}",
-                "-rd",
-                "variant=gf180mcuD",
-                "-rd",
-                "decks=all,-cup",
-                "-rd",
-                "run_mode=deep",
-                "-rd",
-                "workers=max",
-                "-rd",
-                "threads=2",
             ]
+            cmd = macro_drc(
+                prefix,
+                "/pdk/libs.tech/klayout/tech/drc/gf180mcu.drc",
+                f"/work/{gds_src.name}",
+                "/work/native_drc.lyrdb",
+            )
         else:
             return {"status": "skipped", "reason": "klayout and docker unavailable"}
 
@@ -439,28 +410,7 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, *, variant: str = "slot_
             ly_map.write(str(mapped_gds))
             mapped_lyrdb = td_path / "precheck_mapped_drc.lyrdb"
             proc_m = subprocess.run(
-                [
-                    klayout_bin,
-                    "-b",
-                    "-r",
-                    str(drc_deck),
-                    "-rd",
-                    f"input={mapped_gds}",
-                    "-rd",
-                    f"report={mapped_lyrdb}",
-                    "-rd",
-                    f"topcell={generate.MACRO}",
-                    "-rd",
-                    "variant=gf180mcuD",
-                    "-rd",
-                    "decks=all,-cup",
-                    "-rd",
-                    "run_mode=deep",
-                    "-rd",
-                    "workers=max",
-                    "-rd",
-                    "threads=2",
-                ],
+                macro_drc([klayout_bin], drc_deck, mapped_gds, mapped_lyrdb),
                 capture_output=True,
                 text=True,
             )

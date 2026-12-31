@@ -31,6 +31,59 @@ import layout.verify_common as verify_common  # noqa: I001
 from layout.toolchain_pin import klt_python  # noqa: I001
 
 DECK_HASH = "sha256:" + "ab" * 32
+HOST_PDK = Path("/PDK install/gf180mcuD")
+HOST_RUN = Path("/scratch/DRC run")
+DRC_DECK = Path("libs.tech/klayout/tech/drc/gf180mcu.drc")
+HOST = (["/KLayout app/klayout"], HOST_PDK / DRC_DECK, HOST_RUN)
+DOCKER = (
+    ["docker", "run", "--rm", "-v", f"{HOST_PDK}:/pdk:ro", "-v", f"{HOST_RUN}:/work", "klayout-drc:0.30.12", "klayout"],
+    Path("/pdk") / DRC_DECK,
+    Path("/work"),
+)
+MACRO = "rf_char_block"
+PCELL = "pcell_pfet_10v0_asym_w5_l0p6"
+
+
+@pytest.mark.parametrize(
+    ("runner", "gds_stem", "report_stem", "top", "decks", "workers"),
+    [
+        (HOST, MACRO, "native_drc", MACRO, "all,-cup", "max"),
+        (HOST, "precheck_mapped", "precheck_mapped_drc", MACRO, "all,-cup", "max"),
+        (DOCKER, MACRO, "native_drc", MACRO, "all,-cup", "max"),
+        (HOST, "rf_t_10v", "rf_t_10v", "rf_t_10v", "all,-density,-cup", 2),
+        (HOST, PCELL, PCELL, PCELL, "all,-density,-cup", 2),
+    ],
+    ids=["macro-host", "macro-mapped", "macro-docker", "rf-t-bank", "rf-t-pcell"],
+)
+def test_native_drc_command(
+    runner: tuple[list[str], Path, Path], gds_stem: str, report_stem: str, top: str, decks: str, workers: int | str
+) -> None:
+    prefix, deck, work = runner
+    gds = work / f"{gds_stem}.gds"
+    report = work / f"{report_stem}.lyrdb"
+    cmd = verify_common.native_drc_command(prefix, deck, gds, report, top=top, decks=decks, workers=workers)
+    assert cmd == [
+        *prefix,
+        "-b",
+        "-r",
+        str(deck),
+        "-rd",
+        f"input={gds}",
+        "-rd",
+        f"report={report}",
+        "-rd",
+        f"topcell={top}",
+        "-rd",
+        "variant=gf180mcuD",
+        "-rd",
+        f"decks={decks}",
+        "-rd",
+        "run_mode=deep",
+        "-rd",
+        f"workers={workers}",
+        "-rd",
+        "threads=2",
+    ]
 
 
 def _drc_report(*, status: str = "clean", violations: int = 0) -> dict:
