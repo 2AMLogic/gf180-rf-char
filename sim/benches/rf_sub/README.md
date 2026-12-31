@@ -13,9 +13,10 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `supply` | How large is the DC shift from supply/return current alone for the baseline and as-built isolated victim? | aggressor-off copy on identical rails |
 | `bias` | Can an external tester set 30 µA on each of the eight standalone detectors? | Selected detector on the guarded bus, with aggressor and calibrator off |
 | `held_gain` | Does holding that setting through 50 Ω change the B50 gain verdict? | Same parked detector, driven calibrator on/off, and a second bank at the same DC bias with a stiff source |
+| `bank_supply` | How much does the B50 detector current move when the complete bank drives the dummy or the contact? | Same parked detector and held code, then the on-die loaded dummy selected by `ctl_en` |
 
 The replica benches come from `render.py`. The standalone benches come from
-`bias.py` and `held_gain.py` and use the LVS reference for `rf_sub`. Runs go through `bench.py`
+`bias.py`, `held_gain.py` and `bank_supply.py` and use the LVS reference for `rf_sub`. Runs go through `bench.py`
 (`klt sim` batch fleet, `--wait-for-capacity 600`). Corners come from the
 shared harness selection, so `python3 -m harness.cli run benches/rf_sub/<bench>`
 composes the same models. `record` refuses a worker whose PDK stamp or engine
@@ -260,10 +261,9 @@ largest change in a bus-current shift was 7.43 nA. Numerical sensitivity
 therefore exceeds the small ratio change between the two impedances.
 [Refined deck, log and simulator report](held_gain/solver-check/20261230-182241-f18d0a6/)
 
-Isolated
-RF gain, supply/return coupling from the free-running oscillator, buffer,
-divider and selection path, and spacing- or guard-dependent substrate
-attenuation remain unresolved.
+The standalone switching-bank experiment below exercises the free-running
+oscillator, buffer, divider and selection path at B50. Isolated RF gain and
+spacing- or guard-dependent substrate attenuation remain unresolved.
 
 Run the following commands from the repository root with the pinned tools and PDK.
 
@@ -283,6 +283,32 @@ python3 "$src/bench.py" submit held_gain --slice fs:-40
 Use the same slice for `status`, `attach` and `record`. A `PROCESS:TEMP`
 slice covers the three supplies. Set the pinned PDK before `submit`: the deck
 names the submit host's PDK revision, and `record` refuses another one.
+
+## Standalone switching-bank supply coupling
+
+`bank_supply` keeps the B50 detector selected and its calibrator off. The
+oscillator starts at 80 ns with `ctl_en` high, driving the on-die dummy. At
+420 ns `ctl_en` goes low and routes the running buffer to the B50 contact.
+Both isolated wells follow the bank supply. The 1 Ω, 2 nH supply and return
+leads and the common 0.1 Ω, 0.1 nH return are fixture assumptions. The victim
+has its own return lead. The bank includes its drawn decoupling, the other
+seven pairs and their loads on the bias pin.
+
+The tester bisects the 10-bit DAC range on parked-bus current. Each trial
+starts with discharged nodes, ramps the supply and bus sources for 10 ns
+and samples the mean current from 50 to 60 ns. The two final codes must be
+adjacent and bracket 30 µA. The closer code stays on the 50 Ω bias source
+throughout the switching test. Its parked reading must repeat within 10 nA.
+The powered transient avoids a static operating-point solve on the parked
+dynamic divider.
+
+Each active average spans 64 raw oscillator periods after settling. The
+bench checks the raw-to-divided period ratio, the selected driver's frequency
+and swing, the inactive driver's low level, and B50 junction bias relative
+to its local return. A positive current shift means more current into the bus
+than in the parked window. Both shifts include electrical feedthrough in the
+bank. The dummy's 6 × 6 µm MIM load stands in for the contact. The B50 driver
+also loads the calibrator divider, including when its switch is off.
 
 ## Standalone PVT matrix
 

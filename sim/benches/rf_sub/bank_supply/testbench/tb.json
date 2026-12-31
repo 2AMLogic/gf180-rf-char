@@ -73,9 +73,11 @@
     "meas tran parked_vq avg v(vq) from=60n to=80n",
     "let offset_vq = abs(v(vq)-parked_vq)",
     "meas tran excursion_vq max offset_vq from=80n to=800n",
-    "meas tran start_dummy when divided=$&mid rise=1 td=135n",
-    "meas tran stop_dummy when divided=$&mid rise=3 td=135n",
-    "meas tran raw64_dummy trig raw val=$&mid rise=1 td=135n targ raw val=$&mid rise=65 td=135n",
+    "meas tran start_dummy when raw=$&mid rise=1 td=135n",
+    "meas tran stop_dummy when raw=$&mid rise=65 td=135n",
+    "let raw64_dummy = stop_dummy-start_dummy",
+    "meas tran q1_dummy when divided=$&mid rise=1 td=135n",
+    "meas tran q3_dummy when divided=$&mid rise=3 td=135n",
     "meas tran drive64_dummy trig dummy val=$&mid rise=1 td=135n targ dummy val=$&mid rise=65 td=135n",
     "meas tran current_dummy avg i(vbus) from=$&start_dummy to=$&stop_dummy",
     "meas tran supply_dummy avg i(vdd) from=$&start_dummy to=$&stop_dummy",
@@ -84,10 +86,14 @@
     "meas tran rail_dummy pp rail from=$&start_dummy to=$&stop_dummy",
     "meas tran quiet_dummy pp v(vq) from=$&start_dummy to=$&stop_dummy",
     "meas tran junction_dummy min contact from=$&start_dummy to=$&stop_dummy",
+    "meas tran contact_pp_dummy pp contact from=$&start_dummy to=$&stop_dummy",
+    "meas tran select_dummy min selected from=$&start_dummy to=$&stop_dummy",
     "meas tran load_dummy pp dummy_load from=$&start_dummy to=$&stop_dummy",
-    "meas tran start_pair when divided=$&mid rise=1 td=480n",
-    "meas tran stop_pair when divided=$&mid rise=3 td=480n",
-    "meas tran raw64_pair trig raw val=$&mid rise=1 td=480n targ raw val=$&mid rise=65 td=480n",
+    "meas tran start_pair when raw=$&mid rise=1 td=480n",
+    "meas tran stop_pair when raw=$&mid rise=65 td=480n",
+    "let raw64_pair = stop_pair-start_pair",
+    "meas tran q1_pair when divided=$&mid rise=1 td=480n",
+    "meas tran q3_pair when divided=$&mid rise=3 td=480n",
     "meas tran drive64_pair trig pair val=$&mid rise=1 td=480n targ pair val=$&mid rise=65 td=480n",
     "meas tran current_pair avg i(vbus) from=$&start_pair to=$&stop_pair",
     "meas tran supply_pair avg i(vdd) from=$&start_pair to=$&stop_pair",
@@ -96,6 +102,8 @@
     "meas tran rail_pair pp rail from=$&start_pair to=$&stop_pair",
     "meas tran quiet_pair pp v(vq) from=$&start_pair to=$&stop_pair",
     "meas tran junction_pair min contact from=$&start_pair to=$&stop_pair",
+    "meas tran contact_pp_pair pp contact from=$&start_pair to=$&stop_pair",
+    "meas tran select_pair min selected from=$&start_pair to=$&stop_pair",
     "meas tran load_pair pp dummy_load from=$&start_pair to=$&stop_pair"
   ],
   "measure": {
@@ -118,8 +126,9 @@
     "parked_vq_v": "parked_vq",
     "vq_excursion_v": "excursion_vq",
     "window_end_dummy_s": "stop_dummy",
+    "count_end_dummy_s": "q3_dummy",
     "raw_dummy_hz": "64/raw64_dummy",
-    "divide_dummy": "32*(stop_dummy-start_dummy)/raw64_dummy",
+    "divide_dummy": "32*(q3_dummy-q1_dummy)/raw64_dummy",
     "drive_to_raw_dummy": "raw64_dummy/drive64_dummy",
     "drive_dummy_frac": "swing_dummy/(2*mid)",
     "inactive_dummy_frac": "inactive_dummy/(2*mid)",
@@ -127,13 +136,16 @@
     "rail_dummy_pp_v": "rail_dummy",
     "quiet_dummy_pp_v": "quiet_dummy",
     "contact_min_dummy_v": "junction_dummy",
+    "contact_dummy_pp_v": "contact_pp_dummy",
+    "selected_dummy_frac": "select_dummy",
     "dummy_load_dummy_pp_v": "load_dummy",
     "bus_dummy_a": "-current_dummy",
     "shift_dummy_a": "m_bus_dummy_a-m_parked_a",
     "below_res_dummy": "abs(m_shift_dummy_a) le 1e-08",
     "window_end_pair_s": "stop_pair",
+    "count_end_pair_s": "q3_pair",
     "raw_pair_hz": "64/raw64_pair",
-    "divide_pair": "32*(stop_pair-start_pair)/raw64_pair",
+    "divide_pair": "32*(q3_pair-q1_pair)/raw64_pair",
     "drive_to_raw_pair": "raw64_pair/drive64_pair",
     "drive_pair_frac": "swing_pair/(2*mid)",
     "inactive_pair_frac": "inactive_pair/(2*mid)",
@@ -141,10 +153,14 @@
     "rail_pair_pp_v": "rail_pair",
     "quiet_pair_pp_v": "quiet_pair",
     "contact_min_pair_v": "junction_pair",
+    "contact_pair_pp_v": "contact_pp_pair",
+    "selected_pair_frac": "select_pair",
     "dummy_load_pair_pp_v": "load_pair",
     "bus_pair_a": "-current_pair",
     "shift_pair_a": "m_bus_pair_a-m_parked_a",
     "below_res_pair": "abs(m_shift_pair_a) le 1e-08",
+    "dummy_load_switched": "m_dummy_load_dummy_pp_v gt m_dummy_load_pair_pp_v",
+    "contact_switched": "m_contact_pair_pp_v gt m_contact_dummy_pp_v",
     "pair_minus_dummy_a": "m_shift_pair_a-m_shift_dummy_a"
   },
   "checks": {
@@ -175,6 +191,12 @@
     "window_end_dummy_s": {
       "max_exclusive": 4.2e-07
     },
+    "count_end_dummy_s": {
+      "max_exclusive": 4.2e-07
+    },
+    "selected_dummy_frac": {
+      "min": 0.95
+    },
     "bus_dummy_a": {
       "min": 1e-06
     },
@@ -196,7 +218,13 @@
       "min": 1e-06
     },
     "window_end_pair_s": {
-      "max_exclusive": 8.000000000000001e-07
+      "max_exclusive": 8e-07
+    },
+    "count_end_pair_s": {
+      "max_exclusive": 8e-07
+    },
+    "selected_pair_frac": {
+      "min": 0.95
     },
     "bus_pair_a": {
       "min": 1e-06
@@ -217,6 +245,12 @@
     },
     "contact_min_pair_v": {
       "min": 1e-06
+    },
+    "dummy_load_switched": {
+      "min": 1
+    },
+    "contact_switched": {
+      "min": 1
     }
   },
   "evidence": {
@@ -226,7 +260,7 @@
     "on_die_reference": "Aggressor-off B50 detector, then ctl_en selects the bank's loaded dummy with B50 still addressed. cal_en stays low throughout.",
     "notes": [
       "The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. Both isolated well pins follow local VDD. The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 \u00b5A and holds the closer one. Each trial powers up from zero over 10 ns. Its 50\u201360 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
-      "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result subtracts the same parked DC current and averages two complete divided periods. Positive shift means increased detector current.",
+      "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result subtracts the same parked DC current and averages 64 raw RO periods. The divided-output ratio is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
       "The dummy switches into the implemented 6 x 6 \u00b5m MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed."
     ]
   }

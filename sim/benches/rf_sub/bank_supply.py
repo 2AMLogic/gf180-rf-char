@@ -186,8 +186,8 @@ def experiment(control: str | None = None) -> dict[str, str]:
         measure[key] = f"excursion_{rail}"
         if control == "clamped":
             checks[key] = {"max": 1e-5}
-    # Synchronize the average to two entire /32 periods, including the
-    # divider's longest switching cycle. Bound the end to its own slot.
+    # Average 64 raw periods even if the divided output misses or adds an
+    # edge. Check the divider independently and keep both spans in one mode.
     for state, inactive, after, end in (
         ("dummy", "pair", 135, 420),
         ("pair", "dummy", 480, 800),
@@ -195,12 +195,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
         start, stop = f"start_{state}", f"stop_{state}"
         window = f"from=$&{start} to=$&{stop}"
         analyses += [
-            f"meas tran {start} when divided=$&mid rise=1 td={after}n",
-            f"meas tran {stop} when divided=$&mid rise=3 td={after}n",
-            (
-                f"meas tran raw64_{state} trig raw val=$&mid rise=1 td={after}n "
-                f"targ raw val=$&mid rise=65 td={after}n"
-            ),
+            f"meas tran {start} when raw=$&mid rise=1 td={after}n",
+            f"meas tran {stop} when raw=$&mid rise=65 td={after}n",
+            f"let raw64_{state} = {stop}-{start}",
+            f"meas tran q1_{state} when divided=$&mid rise=1 td={after}n",
+            f"meas tran q3_{state} when divided=$&mid rise=3 td={after}n",
             (
                 f"meas tran drive64_{state} trig {state} val=$&mid rise=1 td={after}n "
                 f"targ {state} val=$&mid rise=65 td={after}n"
@@ -212,14 +211,17 @@ def experiment(control: str | None = None) -> dict[str, str]:
             f"meas tran rail_{state} pp rail {window}",
             f"meas tran quiet_{state} pp v(vq) {window}",
             f"meas tran junction_{state} min contact {window}",
+            f"meas tran contact_pp_{state} pp contact {window}",
+            f"meas tran select_{state} min selected {window}",
             f"meas tran load_{state} pp dummy_load {window}",
         ]
         shift = f"shift_{state}_a"
         measure.update(
             {
                 f"window_end_{state}_s": stop,
+                f"count_end_{state}_s": f"q3_{state}",
                 f"raw_{state}_hz": f"64/raw64_{state}",
-                f"divide_{state}": f"32*({stop}-{start})/raw64_{state}",
+                f"divide_{state}": f"32*(q3_{state}-q1_{state})/raw64_{state}",
                 f"drive_to_raw_{state}": f"raw64_{state}/drive64_{state}",
                 f"drive_{state}_frac": f"swing_{state}/(2*mid)",
                 f"inactive_{state}_frac": f"inactive_{state}/(2*mid)",
@@ -227,6 +229,8 @@ def experiment(control: str | None = None) -> dict[str, str]:
                 f"rail_{state}_pp_v": f"rail_{state}",
                 f"quiet_{state}_pp_v": f"quiet_{state}",
                 f"contact_min_{state}_v": f"junction_{state}",
+                f"contact_{state}_pp_v": f"contact_pp_{state}",
+                f"selected_{state}_frac": f"select_{state}",
                 f"dummy_load_{state}_pp_v": f"load_{state}",
                 f"bus_{state}_a": f"-current_{state}",
                 shift: f"m_bus_{state}_a-m_parked_a",
@@ -235,7 +239,9 @@ def experiment(control: str | None = None) -> dict[str, str]:
         )
         checks.update(
             {
-                f"window_end_{state}_s": {"max_exclusive": end * 1e-9},
+                f"window_end_{state}_s": {"max_exclusive": end / 1e9},
+                f"count_end_{state}_s": {"max_exclusive": end / 1e9},
+                f"selected_{state}_frac": {"min": 0.95},
                 f"bus_{state}_a": {"min": render.MIN_VICTIM_CURRENT_A},
                 f"drive_to_raw_{state}": {"min": 0.99, "max": 1.01},
                 f"divide_{state}": {"min": 31.68, "max": 32.32},
@@ -244,6 +250,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
                 f"contact_min_{state}_v": {"min": 1e-6},
             }
         )
+    # At each load, distinguish real excitation from its idle rail ripple.
+    measure["dummy_load_switched"] = "m_dummy_load_dummy_pp_v gt m_dummy_load_pair_pp_v"
+    measure["contact_switched"] = "m_contact_pair_pp_v gt m_contact_dummy_pp_v"
+    checks["dummy_load_switched"] = {"min": 1}
+    checks["contact_switched"] = {"min": 1}
     measure["pair_minus_dummy_a"] = "m_shift_pair_a-m_shift_dummy_a"
     manifest = {
         "name": "rf_sub_bank_supply",
@@ -262,7 +273,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "on_die_reference": "Aggressor-off B50 detector, then ctl_en selects the bank's loaded dummy with B50 still addressed. cal_en stays low throughout.",
             "notes": [
                 "The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. Both isolated well pins follow local VDD. The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 µA and holds the closer one. Each trial powers up from zero over 10 ns. Its 50–60 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
-                "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result subtracts the same parked DC current and averages two complete divided periods. Positive shift means increased detector current.",
+                "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result subtracts the same parked DC current and averages 64 raw RO periods. The divided-output ratio is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
                 "The dummy switches into the implemented 6 x 6 µm MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
             ],
         },
