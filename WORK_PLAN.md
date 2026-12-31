@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T19:26:47Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T21:15:56Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -25,6 +25,7 @@ _None._
 `loom:important`; taken before unlabelled work.
 
 - **#3**: Harness bootstrap: structure generators, RF de-embedding benches, defect-array checks *(held)*
+- **#11**: RF-M/S/R, RF-TL, RF-SUB generators and benches
 
 ## Ready
 
@@ -67,17 +68,12 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#103**: Use the shared klt runner, LVS request builder and DRC check in the rf_passives verifier *(hermit)*
-- **#105**: Define the tie_m4 routing helper once in the MVP layout Pen instead of seven local copies *(hermit)*
-- **#106**: Share SPICE subcircuit pin extraction across RF-T, RF passives and MVP LVS checks *(hermit)*
-- **#109**: Remove unused L_LDMOS layer constant from RF-T generator *(hermit)*
-- **#112**: Remove the unused LADDER_FROM_M2 table and L_VIA2 constant from the MVP layout primitives *(hermit)*
-- **#113**: Remove the Markdown path-rewrite wrapper from the RF fleet recorder *(hermit)*
-- **#115**: Share seeded SPICE deck construction across the harness and RF-CAP/RES *(hermit)*
-- **#117**: Build native KLayout DRC arguments once for RF-T and the shared-die macro *(hermit)*
-- **#120**: Remove three uncalled leftovers: rm2_lead, the def_arrays instance() helper and the unused gm_rep_by_key parameter *(hermit)*
-- **#121**: Share the repeated file loader in RF-LC and report redaction tests *(hermit)*
-- **#123**: Share the LVS fault-control mismatch check across the layout verifiers *(hermit)*
+- **#142**: Use the harness publisher for rendered RF fleet records *(hermit)*
+- **#143**: Use the checked first-build manifest in the RF passives verifier *(hermit)*
+- **#144**: Build RF-LC sweep parameter arrays directly *(hermit)*
+- **#145**: Import RF-LC drawing primitives without loading the shared-die macro generator *(hermit)*
+- **#148**: Verify the exported RF-T banks with one rebuild each *(hermit)*
+- **#152**: Share runset staging and command assembly for shared-die foundry LVS *(hermit)*
 
 ## Epics
 
@@ -89,13 +85,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 1 |
+| Important | 2 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 3 |
-| Architect / Hermit proposals | 11 |
+| Architect / Hermit proposals | 6 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

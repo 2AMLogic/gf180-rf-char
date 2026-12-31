@@ -10,8 +10,43 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #151**: Fix the standalone RF-SUB divider and qualify its nominal B50 readout
+- **PR #150**: test(rf_tl): screen the extracted delay floor at the ring extremes and read CBCM cold fast
+- **PR #149**: Measure extracted RF-TL CBCM readback and line-to-blank routing residuals
+- **PR #147**: feat(sim): measure nominal RF-TL ring delay floors
+- **PR #146**: test(rf_tl): measure the random term of the ring delay floor
+- **PR #141**: Share SPICE subcircuit pin extraction across RF-T, RF passives and MVP LVS checks
+- **PR #140**: Share the LVS fault-control mismatch check across the layout verifiers
+- **PR #139**: Remove unused LADDER_FROM_M2 and L_VIA2 from MVP layout primitives
+- **PR #129**: Measure standalone RF-SUB rail feedthrough and trace the failed divided count
+- **PR #138**: Share Metal4 tie routing across MVP layout builders
+- **PR #137**: test: share the file loader in RF-LC and report redaction tests
+- **PR #136**: Remove the Markdown path-rewrite wrapper from the RF fleet recorder
+- **PR #135**: refactor: remove unused layout and bench helpers
+- **PR #134**: refactor(layout): share the native GF180 DRC command
+- **PR #133**: refactor(sim): share PVT log checks and table writing
+- **PR #132**: Reuse shared verification helpers for RF passives
+- **PR #130**: Share seeded SPICE deck construction across the harness and RF-CAP/RES
+- **PR #131**: Remove unused LDMOS layer constant from the RF-T generator
+- **PR #128**: test(rf_tl): record the field-loaded bank over 45 PVT points
+- **Issue #106** (closed): Share SPICE subcircuit pin extraction across RF-T, RF passives and MVP LVS checks
+- **Issue #123** (closed): Share the LVS fault-control mismatch check across the layout verifiers
+- **Issue #112** (closed): Remove the unused LADDER_FROM_M2 table and L_VIA2 constant from the MVP layout primitives
+- **Issue #105** (closed): Define the tie_m4 routing helper once in the MVP layout Pen instead of seven local copies
+- **Issue #121** (closed): Share the repeated file loader in RF-LC and report redaction tests
+- **Issue #113** (closed): Remove the Markdown path-rewrite wrapper from the RF fleet recorder
+- **Issue #120** (closed): Remove three uncalled leftovers: rm2_lead, the def_arrays instance() helper and the unused gm_rep_by_key parameter
+- **Issue #117** (closed): Build native KLayout DRC arguments once for RF-T and the shared-die macro
+- **Issue #127** (closed): Share the pinned-log checks and table writing between the RF-TL and RF-SUB PVT tabulators
+- **Issue #103** (closed): Use the shared klt runner, LVS request builder and DRC check in the rf_passives verifier
+- **Issue #115** (closed): Share seeded SPICE deck construction across the harness and RF-CAP/RES
+- **Issue #109** (closed): Remove unused L_LDMOS layer constant from RF-T generator
+
 ### 2026-12-30
 
+- **PR #126**: test(rf_sub): record the standalone bias and held-gain PVT matrix
 - **PR #124**: test: characterize detector bias in the standalone RF-SUB bank
 - **PR #122**: test(rf_tl): record CBCM and ring timing over 45 PVT points
 - **PR #119**: feat(rf_passives): standalone RF-SUB cell with DRC, LVS and geometry checks
