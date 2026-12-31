@@ -257,3 +257,101 @@ def test_native_extraction_reproduces_the_distributed_spice_fragment():
     assert collapsed.keys() == caps.keys()
     for pair, value in caps.items():
         assert collapsed[pair] == pytest.approx(value, abs=1e-9, rel=0)
+
+
+def test_cbcm_integrates_two_selected_cycles_on_each_extracted_branch():
+    import re
+
+    from sim.benches.rf_tl import cbcm_attach
+
+    bench = attach.HERE / "cbcm_attach/testbench"
+    files = cbcm_attach.experiment()
+    for name, content in files.items():
+        assert content == (bench / name).read_text()
+    circuit = files["cbcm_attach.spice"]
+    manifest = json.loads(files["tb.json"])
+    base = (attach.HERE / "attach/testbench/attach.spice").read_text()
+    assert circuit.split("\n.ends\n", 1)[0] == base.split("\n.ends\n", 1)[0]
+    [bank] = [line.split() for line in circuit.splitlines() if line.startswith("Xbank ")]
+    nets = dict(zip(attach.subckt_header_pins(circuit, attach.CELL), bank[1:-1], strict=True))
+    # Each scan should have exactly one live select in a charge/discharge
+    # window. Overlapping selects would change coupling through the parked bank.
+    windows = []
+    for source in circuit.splitlines():
+        if not source.startswith("Vsel_"):
+            continue
+        pin = source.split()[1]
+        tag = pin.removeprefix("sel_")
+        assert nets[pin] == pin
+        assert nets[f"analog_{tag}"] == "vdd"
+        assert nets[f"isup_{tag}"] == f"isup_{tag}"
+        assert f"Vread_{tag} vdd isup_{tag} 0\n" in circuit
+        edges = [float(t) for t in re.findall(r"(\d+\.?\d*)n ", source)]
+        start, on, off, end = edges
+        windows.append((start, end))
+        # The physical clock charges from 105 to 145.2 ns and discharges
+        # from 185 to 225.2 ns modulo 160 ns. Hand off in the preceding gap.
+        assert all(65.2 < time % 160 < 105 for time in edges)
+        pattern = rf"meas tran q[12] integ i\(vread_{tag}\) from=(\d+)n to=(\d+)n"
+        spans = [tuple(map(int, m.groups())) for cmd in manifest["analyses"]
+                 if (m := re.fullmatch(pattern, cmd))]
+        assert len(spans) == 4 and spans[:2] == spans[2:]
+        (first, mid), (again, last) = spans[:2]
+        assert on < first and mid == again and last < off
+        assert mid - first == last - mid == 160
+    assert len(windows) == 12
+    windows.sort()
+    assert all(end < following for (_, end), (following, _) in zip(windows, windows[1:]))
+
+
+def test_cbcm_reference_load_changes_only_its_two_absolute_reads():
+    from hashlib import sha256
+    from zipfile import ZipFile
+
+    from sim.benches.rf_tl import cbcm_attach
+    from sim.harness.corners import CORNERS, PvtPoint
+    from sim.harness.report import evaluate_checks
+    from sim.harness.runner import PointResult, first_fatal_diagnostic, parse_measurements
+
+    bench = attach.HERE / "cbcm_attach"
+    record = "20261231-160153-c7ad910"
+    point = "tt_27c_3.30v"
+    normal = parse_measurements((bench / "corners" / record / f"{point}.log").read_text())
+    with ZipFile(bench / "controls" / record / "probes.zip") as archive:
+        for control in ("fine", "blank-load"):
+            files = cbcm_attach.experiment(control)
+            assert archive.read(f"{control}/frozen/tb.json") == files["tb.json"].encode()
+            report = json.loads(archive.read(f"{control}/report.json"))
+            [unit] = report["units"]
+            assert unit["id"] == point and unit["status"] == "pass"
+            deck = archive.read(f"{control}/{point}/{unit['deck']}")
+            assert sha256(deck).hexdigest() == unit["deck_sha256"]
+            assert files["cbcm_attach.spice"].rstrip().encode() in deck
+            log = b"\n".join(archive.read(f"{control}/{unit[s]}") for s in ("stdout", "stderr")).decode()
+            assert not first_fatal_diagnostic(log)
+            values = parse_measurements(log)
+            manifest = json.loads(files["tb.json"])
+            assert manifest["measure"].keys() <= values.keys()
+            result = PointResult(PvtPoint(CORNERS["tt"], 27, 3.3), "ok", values)
+            failures = {f["measurement"] for f in evaluate_checks(manifest["checks"], [result], {})}
+            assert failures == ({"ratio_m5_u_1mm", "ratio_m5_u_3mm"} if control == "blank-load" else set())
+            if control == "blank-load":
+                cell = json.loads((attach.BUILD / "manifest.json").read_text())["cells"]["rf_tl"]
+                for tag, line in cell["lines"].items():
+                    expected = -20 if line["reference"] == "ref_m5_u" else 0
+                    for case in ("loaded", "bridge"):
+                        key = f"c_ff_{case}_{tag}"
+                        # The CBCM bench allows 5% readback error: 1 fF on the injected load.
+                        assert values[key] - normal[key] == pytest.approx(expected, abs=1)
+
+
+def test_joined_faces_exclude_their_mutual_capacitance():
+    from module_loader import load_module
+
+    landing = load_module("landing_caps", attach.HERE / "cbcm_attach/landing_caps.py")
+    near, far, blank = "sense_a_dut", "sense_b_dut", "sense_a_ref_test"
+    caps = {(near, far): 10, (near, "vss"): 4, (far, blank): 3, ("vss", blank): 2}
+    assert landing.joined_landing_ff(caps, "dut") == 7
+    assert landing.joined_landing_ff(caps, "ref_test") == 5
+    with pytest.raises(ValueError, match="missing landing"):
+        landing.joined_landing_ff({(near, "vss"): 4}, "dut")

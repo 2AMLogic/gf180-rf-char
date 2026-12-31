@@ -268,29 +268,37 @@ def extract(source, cell, directory):
     return ports, ["* " + json.dumps(stamp, sort_keys=True), *model]
 
 
-def experiment(cell, ports, model, *, fine=False):
+def line_body_cases(cell, loads):
+    """Restore the field-loaded lines, bridge their cut faces, or leave them open."""
     lines = cell["lines"]
-    tags = [*lines, *cell["references"]]
-    field = json.loads(render.FIELD_RECORD.read_text())
-    loads = render.field_loads(cell, field)
     bank = render.subckt_blocks((BUILD / "rf_tl.spice").read_text())["rf_tl"]
     bodies = [card for card in bank if card.startswith("Xline_")]
     if {card.split()[0][6:] for card in bodies} != set(lines):
         raise ValueError("layout reference lacks a line body")
 
-    # Three circuits share the same extracted bank. In the bridge control the
-    # remote landing loads the tap but there is no meander resistance or C.
-    cards = [
-        *model, (HERE / "cbcm/stimulus/tl_cbcm_stimulus.spice").read_text().rstrip(),
-        "Xstim vdd phi1 phi2 0 tl_cbcm_stimulus",
-        "Vmode mode 0 PWL(0 0 80n {vdd_val} 100n {vdd_val} 100.2n 0)",
-        ".param line_case=0", ".if (line_case == 2)", *bodies,
+    return [
+        ".if (line_case == 2)", *bodies,
         *(card for tag in lines for card in render.pi_caps(tag, loads[tag])),
         ".elseif (line_case == 1)",
         *(f"Vbridge_{tag} sense_a_{tag} sense_b_{tag} 0" for tag in lines),
         ".else",
         *(f"Rbleed_{tag} sense_b_{tag} 0 1e12" for tag in lines),
         ".endif",
+    ]
+
+
+def experiment(cell, ports, model, *, fine=False):
+    lines = cell["lines"]
+    tags = [*lines, *cell["references"]]
+    field = json.loads(render.FIELD_RECORD.read_text())
+    loads = render.field_loads(cell, field)
+    # Three circuits share the same extracted bank. In the bridge control the
+    # remote landing loads the tap but there is no meander resistance or C.
+    cards = [
+        *model, (HERE / "cbcm/stimulus/tl_cbcm_stimulus.spice").read_text().rstrip(),
+        "Xstim vdd phi1 phi2 0 tl_cbcm_stimulus",
+        "Vmode mode 0 PWL(0 0 80n {vdd_val} 100n {vdd_val} 100.2n 0)",
+        ".param line_case=0", *line_body_cases(cell, loads),
     ]
     nets = {"vss": "0"}
     for tag in tags:
