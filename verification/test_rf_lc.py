@@ -5,7 +5,6 @@ and (when `klt` is on PATH) the klt drc / lvs / components verification."""
 from __future__ import annotations
 
 import gzip
-import importlib.util
 import json
 import math
 import shutil
@@ -15,20 +14,13 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from module_loader import load_module as _load
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from layout.toolchain_pin import klt_python  # noqa: I001
 LC = ROOT / "layout" / "rf_lc"
 BENCH = ROOT / "sim" / "benches" / "rf_lc"
-
-
-def _load(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod  # dataclasses resolve annotations through sys.modules
-    spec.loader.exec_module(mod)
-    return mod
 
 
 spirals = _load("rf_lc_spirals", LC / "spirals.py")
