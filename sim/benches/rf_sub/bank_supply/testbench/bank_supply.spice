@@ -248,7 +248,7 @@ Dag_i500 vss ag_i500 diode_nd2ps_03v3 area=100p pj=40u
 Xvc_i500 vc_i500 v_pw_iso vdd vss_q sub_isolated_contact
 .ends
 Xbank control vq vd enable vs vs vs vs vd vd bias bus count vd vs rf_sub
-Vdd vdd 0 {vdd_val}
+Vdd vdd 0 PWL(0 0 10n {vdd_val})
 Ldd vdd ld 2n
 Rdd ld vd 1
 Lss vs ls 2n
@@ -257,13 +257,12 @@ Lquiet vq lq 2n
 Rquiet lq common 1
 Lbond common lb 0.1n
 Rbond lb 0 0.1
-Vbus vread 0 1.2
+Vbus vread 0 PWL(0 0 10n 1.2)
 Rbus vread bus 100
 Vcode code 0 0
-Ecmd cmd hold code 0 {vdd_val/1023}
-Vhold hold 0 0
+Bcmd cmd 0 V=v(code)*v(vdd)/1023
 Rout cmd bias 50
-Vrun run 0 PWL(0 0 40n 0 40.2n 1)
+Vrun run 0 PWL(0 0 80n 0 80.2n 1)
 Vdummy dummy 0 PWL(0 1 420n 1 420.2n 0)
 Benable enable vs V=v(run)*v(vd,vs)
 Bcontrol control vs V=v(dummy)*v(vd,vs)
