@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tabulate the recorded PVT points of the RF-SUB switching-bank supply bench.
 
-``<dir>/inputs.json`` lists one record per point under ``records``, and
+``<dir>/inputs.json`` lists the records under ``records`` (each covers one or
+more points of one fleet job), and
 ``<dir>/log-sha256.json`` pins their logs by path relative to this bench family.
 The records must share one submitted circuit and manifest, and each must show
 that the fleet completed its submitted unit (job, unit and deck). The harness
 grades the manifest's limits, so a failing point is tabulated as failing. The
-table covers only the listed points; it is not the 45-point matrix.
+table covers only the points of the listed records.
 
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -55,16 +56,16 @@ def check_unit(bundle: Path, point: str, submitted: dict) -> None:
     This is about execution only: a completed unit that misses an electrical
     limit passes here.
     """
-    if set(submitted["units"]) != {point}:
+    if point not in submitted["units"]:
         raise ValueError(f"{bundle.name}: submission is not of the unit {point}")
     report = json.loads(gzip.decompress((bundle / "klt-sim.report.json.gz").read_bytes()))
     remote = (report.get("environment") or {}).get("remote") or {}
     if report.get("backend") != "batch" or remote.get("job_id") != submitted["job_id"]:
         raise ValueError(f"{bundle.name}: report is not of the submitted job")
     units = report.get("units") or []
-    if [unit.get("id") for unit in units] != [point]:
+    if sorted(str(unit.get("id")) for unit in units) != sorted(submitted["units"]):
         raise ValueError(f"{bundle.name}: report is not of the unit {point}")
-    unit = units[0]
+    unit = next(unit for unit in units if unit["id"] == point)
     deck = sha256((bundle / f"{point}.spice").read_bytes()).hexdigest()
     if not deck == unit.get("deck_sha256") == submitted["units"][point]["deck"]:
         raise ValueError(f"{bundle.name}: deck SHA-256 differs from the submission")
@@ -102,25 +103,28 @@ def rows(records: list[str], log_digests: dict[str, str], root: Path = HERE) -> 
             raise ValueError(f"{record}: campaign mixes different testbenches")
         campaign = inputs
         logs = sorted(bundle.glob("*.log"))
-        if len(logs) != 1:
-            raise ValueError(f"{record}: expected one point, found {len(logs)} logs")
-        point = logs[0].stem
-        if point in table:
-            raise ValueError(f"{point}: listed twice")
-        check_unit(bundle, point, submitted)
-        text = pvt_tables.read_pinned_log(logs[0], root, log_digests).decode("utf-8")
-        if not pvt_tables.circuit_headers_match(text, tb.name, point):
-            raise ValueError(f"{record}: log is not of {point}")
-        values = parse_measurements(text)
-        if first_fatal_diagnostic(text) or not all(
-            math.isfinite(values.get(name, math.nan)) for name in tb.measure
-        ):
-            raise ValueError(f"{record}: log is incomplete")
-        row = {"point": point, "record": record}
-        for column, (name, scale, decimals) in COLUMNS.items():
-            row[column] = f"{values[name] * scale:.{decimals}f}"
-        row["failed_checks"] = " ".join(failed_checks(tb.checks, point, values))
-        table[point] = row
+        if not logs:
+            raise ValueError(f"{record}: no logs")
+        for log in logs:
+            point = log.stem
+            if point in table:
+                raise ValueError(f"{point}: listed twice")
+            check_unit(bundle, point, submitted)
+            text = pvt_tables.read_pinned_log(log, root, log_digests).decode("utf-8")
+            if not pvt_tables.circuit_headers_match(text, tb.name, point):
+                raise ValueError(f"{record}: log is not of {point}")
+            values = parse_measurements(text)
+            if first_fatal_diagnostic(text) or not all(
+                math.isfinite(values.get(name, math.nan)) for name in tb.measure
+            ):
+                raise ValueError(f"{record}: log of {point} is incomplete")
+            row = {"point": point, "record": record}
+            for column, (name, scale, decimals) in COLUMNS.items():
+                row[column] = f"{values[name] * scale:.{decimals}f}"
+            row["failed_checks"] = " ".join(failed_checks(tb.checks, point, values))
+            table[point] = row
+        if [log.stem for log in logs] != sorted(submitted["units"]):
+            raise ValueError(f"{record}: a submitted unit has no log")
     return [table[point] for point in sorted(table)]
 
 
