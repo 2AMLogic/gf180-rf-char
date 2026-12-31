@@ -114,20 +114,43 @@ def test_portable_deck_is_self_contained() -> None:
     assert deck.rstrip().endswith(".end")
 
 
-def test_seeded_deck_sets_seed_before_sourcing_the_circuit() -> None:
-    pdk = kd.resolve_pdk()
-    tb = bench.load(bench.FLOOR)
-    point = corners.PvtPoint(bench.corners(["ss"])[0], 27.0, 3.3)
-    deck = fleet.portable_deck(tb, pdk, point)
-    wrapper, inputs = kd.seeded_deck(deck, 4242, "tt_27c_3.30v.dut.cir")
-    lines = wrapper.splitlines()
-    assert lines[lines.index(".control") + 1] == "setseed 4242"
-    assert lines[lines.index(".control") + 2] == "source tt_27c_3.30v.dut.cir"
-    assert wrapper.count(".control") == 1 and wrapper.rstrip().endswith(".end")
-    dut = inputs["tt_27c_3.30v.dut.cir"].decode("utf-8")
+@pytest.mark.parametrize(
+    ("experiment", "point", "seed", "param"),
+    [
+        (bench.FLOOR, ("ss", bench.SEED_BASE + 3), bench.SEED_BASE + 3,
+         "sw_stat_mismatch=1"),
+        (bench.FLOOR, ("ss", 2), 2, "sw_stat_mismatch=0"),
+        (bench.HEADS, ("mc", 27.0, 3.3), bench.SEED_BASE, "sw_stat_global=1"),
+    ],
+)
+def test_seeded_planner_sets_seed_before_sourcing_the_circuit(
+    experiment: str, point: tuple, seed: int, param: str
+) -> None:
+    _, (unit,) = bench.plan(experiment, ["ss"], point)
+    name = f"{unit.id}.dut.cir"
+    lines = unit.deck.splitlines()
+    # submitted bytes: accepted jobs are verified against this exact header
+    assert lines[0] == f"* seeded wrapper (sim/benches/klt_decks.py), seed {seed}"
+    assert lines[lines.index(".control") + 1] == f"setseed {seed}"
+    assert lines[lines.index(".control") + 2] == f"source {name}"
+    assert unit.deck.count(".control") == 1 and unit.deck.rstrip().endswith(".end")
+    assert list(unit.inputs) == [name]
+    dut = unit.inputs[name].decode("utf-8")
     assert dut.rstrip().endswith(".end") and ".control" not in dut
-    assert ".param sw_stat_mismatch=1" in dut
-    assert "m_dc_err" in wrapper and "tran 0.1n $tstop $tstart 0.5n" in wrapper
+    assert f".param {param}" in dut
+    if experiment == bench.FLOOR:
+        assert "m_dc_err" in unit.deck
+        assert "tran 0.1n $tstop $tstart 0.5n" in unit.deck
+
+
+def test_harness_seeded_unit_keeps_its_wrapper_header() -> None:
+    base = corners.PvtPoint(bench.corners(["ss"])[0], 27.0, 3.3)
+    point = fleet.sample_point(base, 0, 4242)
+    unit = fleet.seeded(point, "* c\n.control\nop\n.endc\n.end\n", 4242)
+    assert unit.deck.splitlines()[0] == (
+        "* seeded wrapper (sim/harness/fleet.py), seed 4242"
+    )
+    assert list(unit.inputs) == [f"{point.corner_id}.dut.cir"]
 
 
 def _fake_run(

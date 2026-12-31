@@ -26,6 +26,8 @@ entire `Metal5` coil and contains:
 
 from __future__ import annotations
 
+from functools import partial
+
 import klayout.db as db
 
 from primitives import (
@@ -426,14 +428,7 @@ def build_rf_v_and_lc_cal_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object
     p.route(L_M3, [(14_000, vss_mid_y), (evss_x, vss_mid_y)], 1_000)
     p.via_stack(evss_x, vss_mid_y, 42, 46, pad=800)
 
-    def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 480)
-        p.via_stack(tx, py, 42, 46, pad=660)
-        p.route(L_M4, [(tx, py), (tx, ty)], 480)
-        p.via_stack(tx, ty, 42, 46, pad=660)
+    tie_m4 = partial(p.tie_m4, m3_width=480, m4_width=480, pad=660)
 
     # 1. `80.0 pF` segmented MIM decap in upper portion `(14_000, 162_000)` (`162 + 244 = 406 < 410`)
     dec_ox, dec_oy = 14_000, 162_000

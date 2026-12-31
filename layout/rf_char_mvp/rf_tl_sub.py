@@ -17,6 +17,7 @@ both `RF-TL` and `RF-T`:
 from __future__ import annotations
 
 import sys
+from functools import partial
 from pathlib import Path
 
 import klayout.db as db
@@ -447,14 +448,7 @@ def build_rf_tl_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[str
     p.route(L_M3, [(6_000, vdd_y), (bay_w - 6_000, vdd_y)], 1_600)
     p.route(L_M3, [(6_000, en_y), (bay_w - 6_000, en_y)], 800)
 
-    def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 500)
-        p.via_stack(tx, py, 42, 46, pad=700)
-        p.route(L_M4, [(tx, py), (tx, ty)], 500)
-        p.via_stack(tx, ty, 42, 46, pad=700)
+    tie_m4 = partial(p.tie_m4, m3_width=500, m4_width=500, pad=700)
 
     # 1. Draw all 8 folded meanders across `y_bot = 92_000` (`x = 24_000 .. 1_260_000`)
     #    Keep `>= 32 um` lateral separation between adjacent meanders and >= 6.5 um Y gap above `lry <= 80_600`.
@@ -672,14 +666,7 @@ def build_rf_sub_bay(
         p.via_stack(vssq_spine_x, vssq_by, 42, 46, pad=800)
         p.route(L_M3, [(vssq_spine_x, vpw_y), (bay_w - 6_000, vpw_y)], 600)
 
-    def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 500)
-        p.via_stack(tx, py, 42, 46, pad=700)
-        p.route(L_M4, [(tx, py), (tx, ty)], 500)
-        p.via_stack(tx, ty, 42, 46, pad=700)
+    tie_m4 = partial(p.tie_m4, m3_width=500, m4_width=500, pad=700)
 
     sp_body: list[str] = []
     # Return-terminal points, probed on the drawn metal by `rf_passives/verify_sub.py`.

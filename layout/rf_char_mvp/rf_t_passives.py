@@ -10,6 +10,8 @@ oscillator mux + /4 prescaler.
 
 from __future__ import annotations
 
+from functools import partial
+
 import klayout.db as db
 
 from primitives import (
@@ -164,14 +166,7 @@ def build_def_go_bank(ly: db.Layout) -> tuple[db.Cell, dict[str, object], list[s
     p.route(L_M3, [(4_000, go3_y), (bank_w - 4_000, go3_y)], 1_000)
     p.route(L_M3, [(4_000, go6_y), (bank_w - 4_000, go6_y)], 1_000)
 
-    def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 500)
-        p.via_stack(tx, py, 42, 46, pad=700)
-        p.route(L_M4, [(tx, py), (tx, ty)], 500)
-        p.via_stack(tx, ty, 42, 46, pad=700)
+    tie_m4 = partial(p.tie_m4, m3_width=500, m4_width=500, pad=700)
 
     sp_cards: list[str] = []
     for idx in range(6):
@@ -457,14 +452,7 @@ def build_rf_passives_mux_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object]
     for ry, rw in ((vss_y, 1_400), (vdd_y, 1_400), (vbias_y, 1_200), (vdut_y, 800), (vref_y, 800)):
         p.route(L_M3, [(6_000, ry), (bay_w - 6_000, ry)], rw)
 
-    def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 440)
-        p.via_stack(tx, py, 42, 46, pad=620)
-        p.route(L_M4, [(tx, py), (tx, ty)], 440)
-        p.via_stack(tx, ty, 42, 46, pad=620)
+    tie_m4 = partial(p.tie_m4, m3_width=440, m4_width=440, pad=620)
 
     # 1. Left half (`x = 12_000, y = 20_500`): `250.0 pF` segmented MIM decap (`733 x 244 um` -> `12k..745k, 20.5k..264.5k`)
     dec_ox, dec_oy = 12_000, 20_500
@@ -712,14 +700,7 @@ def build_rf_t_bay(
         p.via_stack(sx, pt[1], 42, 46, pad=580)
         spine_spans.setdefault(key, []).append(pt[1])
 
-    def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 440)
-        p.via_stack(tx, py, 42, 46, pad=600)
-        p.route(L_M4, [(tx, py), (tx, ty)], 440)
-        p.via_stack(tx, ty, 42, 46, pad=600)
+    tie_m4 = partial(p.tie_m4, m3_width=440, m4_width=440, pad=600)
 
     # Full-width base `vss`, `vdd`, `vref` rails (`y = 2_600, 4_200, 5_800`)
     base_ys: dict[str, int] = {

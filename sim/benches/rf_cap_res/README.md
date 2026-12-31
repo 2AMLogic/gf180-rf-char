@@ -54,7 +54,7 @@ force/sense lead, and the DUT from the drain node to its reference rail.
   per seed with `sw_stat_global=0`, `sw_stat_mismatch=1`. The GF180MCU models
   draw mismatch when the circuit is elaborated, so each deck is a control-only
   wrapper that runs `setseed` and then sources the circuit
-  (`klt_decks.seeded_deck`). Three mismatch-off seeds per corner must agree.
+  (`harness.fleet.seeded_unit`). Three mismatch-off seeds per corner must agree.
 
 The MOSCAPs of `rf_s` are the PDK compact models written in charge form: the
 PDK gives them as `c='…tanh(…)'`, which ngspice expands into a

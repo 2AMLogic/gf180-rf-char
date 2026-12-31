@@ -567,7 +567,10 @@ def _fleet_run(
     run_dir = tb.experiment_dir / "_build" / f"fleet-{record_id or workdir_name}"
     run = fleet_mod.write_run(units, run_dir, pdk=pdk, timeout_s=args.unit_timeout)
     if local_probe:
-        return fleet_mod.run_local(run, pdk), ""
+        # Leave klt time to start the engine and collect its report even for
+        # a probe whose requested ngspice budget exceeds the 900 s default.
+        timeout = max(900.0, args.unit_timeout + 120.0)
+        return fleet_mod.run_local(run, pdk, timeout=timeout), ""
 
     # Bind the job to what it ships: the request names decks and staged
     # inputs by path only, so the marker keeps their digests too.

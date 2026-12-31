@@ -12,8 +12,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
-from benches.rf_sub import bench, bias, held_gain  # noqa: E402
-from harness import runner  # noqa: E402
+from benches.rf_sub import bank_supply, bench, bias, held_gain  # noqa: E402
+from harness import report, runner  # noqa: E402
 
 from layout.netlist import subckt_blocks  # noqa: E402
 
@@ -24,7 +24,12 @@ POINT = "tt_27c_3.30v"
 
 
 @pytest.mark.parametrize(
-    ("name", "render"), [("bias", bias.render), ("held_gain", held_gain.experiment)]
+    ("name", "render"),
+    [
+        ("bias", bias.render),
+        ("held_gain", held_gain.experiment),
+        ("bank_supply", bank_supply.experiment),
+    ],
 )
 def test_bank_benches_follow_the_verified_cell(name, render):
     files = render()
@@ -62,11 +67,17 @@ def test_bank_benches_follow_the_verified_cell(name, render):
         for s in deck.splitlines()
         if s.endswith(" rf_sub") and s.startswith("X")
     ]
-    assert len(copies) == (1 if name == "bias" else 2)
+    assert len(copies) == (2 if name == "held_gain" else 1)
     for copy in copies:
         pins = dict(zip(header, copy[1:-1], strict=True))
-        assert pins["v_pw_iso"] == pins["vdd"] == "vdd"
-        assert pins["vss"] == pins["vss_q"] == pins["meas_en"] == "0"
+        assert pins["v_pw_iso"] == pins["vdd"]
+        if name == "bank_supply":
+            assert pins["vss"] == pins["cal_en"] == "vs"
+            assert pins["vss_q"] == "vq" and pins["vdd"] == "vd"
+            assert pins["meas_en"] == "enable" and pins["ctl_en"] == "control"
+        else:
+            assert pins["vdd"] == "vdd"
+            assert pins["vss"] == pins["vss_q"] == pins["meas_en"] == "0"
 
 
 def test_isolation_fixture_models_both_wells_and_the_contact():
@@ -116,13 +127,24 @@ def test_held_bias_gates_each_source_and_each_frequency():
             assert checks[f"contact_min_v_{arm}_{freq}_calon"]["min"] > 0
 
 
-def test_gain_fleet_slice_uses_only_the_three_declared_supplies(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("name", "selection", "supplies", "budget"),
+    [
+        ("held_gain", "fs:-40", (2.97, 3.30, 3.63), 1100),
+        ("bias", "fs:-40:2.97", (2.97,), 3400),
+        ("bank_supply", "fs:-40:3.30", (3.30,), 3400),
+    ],
+)
+def test_fleet_slice_submits_the_requested_supplies(
+    name, selection, supplies, budget, tmp_path, monkeypatch
+):
     seen = {}
 
     def submit(root, units, tb, pdk, timeout):
         seen["points"] = [
             (u.point.corner.name, u.point.temp_c, u.point.vdd) for u in units
         ]
+        assert timeout == budget
         assert (
             timeout * len(units) + bench.cli.FLEET_JOB_OVERHEAD_S
             <= bench.cli.FLEET_MAX_JOB_SECONDS
@@ -131,16 +153,14 @@ def test_gain_fleet_slice_uses_only_the_three_declared_supplies(tmp_path, monkey
         return "sample"
 
     # Use a temporary experiment copy to keep the synthetic receipt isolated.
-    shutil.copytree(
-        bench.HERE / "held_gain/testbench", tmp_path / "held_gain/testbench"
-    )
+    shutil.copytree(bench.HERE / name / "testbench", tmp_path / name / "testbench")
     monkeypatch.setattr(bench, "HERE", tmp_path)
     monkeypatch.setattr(bench.kd, "resolve_pdk", lambda: None)
     monkeypatch.setattr(bench.fleet, "portable_deck", lambda *_: "* fixture")
     monkeypatch.setattr(bench.kd, "submit", submit)
-    assert bench.main(["submit", "held_gain", "--slice", "fs:-40"]) == 0
-    assert seen["points"] == [("fs", -40, v) for v in (2.97, 3.30, 3.63)]
-    assert bench.main(["submit", "held_gain", "--slice", "fs:31"]) == 2
+    assert bench.main(["submit", name, "--slice", selection]) == 0
+    assert seen["points"] == [("fs", -40, v) for v in supplies]
+    assert bench.main(["submit", name, "--slice", "fs:31"]) == 2
 
 
 def archived_point(directory, *, compressed=False):
@@ -220,3 +240,59 @@ def test_solver_replay_preserves_gain_and_current_resolution_verdicts():
     for key in nominal:
         if key.startswith("di_a_"):
             assert (abs(replay[key]) <= 1e-8) == (abs(nominal[key]) <= 1e-8)
+
+
+def test_switching_bank_record_and_controls_reproduce_the_readout():
+    root = bench.HERE / "bank_supply"
+    record_id = "20261231-053822-2963a70"
+    archive = root / "corners" / record_id
+    record = (root / "records" / f"{record_id}.md").read_text()
+    assert "**Status**: fail" in record
+    assert "20261231-051332-45fe228" in record
+    for file in ("tb.json", "bank_supply.spice"):
+        assert sha256((archive / "frozen" / file).read_bytes()).hexdigest() in record
+    measurements = {
+        "nominal": runner.parse_measurements((archive / f"{POINT}.log").read_text())
+    }
+    manifests = {"nominal": json.loads((archive / "frozen/tb.json").read_text())}
+    for variant in ("fine", "clamped", "stages"):
+        directory = root / "controls" / record_id / variant
+        _, measurements[variant] = archived_point(directory, compressed=True)
+        manifests[variant] = json.loads((directory / "tb.json").read_text())
+
+    count_errors = {"divide_dummy", "divide_pair"}
+    stage_errors = {
+        f"divide_d{i}_{state}" for i in range(1, 5) for state in ("dummy", "pair")
+    }
+    expected = {
+        "nominal": count_errors,
+        "fine": count_errors,
+        "clamped": count_errors | {"selected_min_frac", "selected_pair_frac"},
+        "stages": count_errors | stage_errors,
+    }
+    point = bench.PvtPoint(bench.resolve_corners(["tt"])[0], 27, 3.3)
+    for variant, values in measurements.items():
+        manifest = manifests[variant]
+        assert values.keys() >= manifest["measure"].keys()
+        result = runner.PointResult(point, "ok", values)
+        failures = report.evaluate_checks(manifest["checks"], [result], {})
+        failed = {check["measurement"] for check in failures}
+        assert failed == expected[variant]
+        assert values["low_a"] < bias.TARGET_A < values["high_a"]
+        assert values["held_code"] == values["low_code"] == 189
+        for state in ("dummy", "pair"):
+            shift = values[f"bus_{state}_a"] - values["parked_a"]
+            assert values[f"shift_{state}_a"] == pytest.approx(shift, abs=1e-12)
+            assert values[f"below_res_{state}"] == (abs(shift) <= 1e-8)
+            assert values[f"contact_min_{state}_v"] > 0
+        assert values["pair_minus_dummy_a"] == pytest.approx(
+            values["bus_pair_a"] - values["bus_dummy_a"], abs=1e-12
+        )
+
+    for state in ("dummy", "pair"):
+        key = f"shift_{state}_a"
+        assert abs(measurements["clamped"][key]) < 1e-8 < measurements["nominal"][key]
+        assert abs(measurements["fine"][key] - measurements["nominal"][key]) < 1e-8
+        ratios = [measurements["stages"][f"divide_d{i}_{state}"] for i in range(1, 5)]
+        assert ratios == pytest.approx([1, 2, 4, 8], rel=0.01)
+        assert measurements["stages"][f"divide_{state}"] == pytest.approx(16, rel=0.01)
