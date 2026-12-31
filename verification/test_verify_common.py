@@ -4,11 +4,12 @@
 the standalone GDS, its two rejection conditions, and the four fields a
 family's evidence records), behind `check_determinism`, which hands the
 `def_arrays` and `rf_infra` verifiers the manifest their report is written
-from, and behind `lvs_request`, which is every family's `klt lvs` request: the
+from, behind `require_mismatch`, which decides whether an
+LVS fault control was caught, and behind `lvs_request`, which is every family's `klt lvs` request: the
 flat, pin-anchored GF180 fields are shared, and each family's device policy is
 spelled at its call site.
 
-`klt` is not run here: `run_klt` is replaced for the DRC checks, a stand-in
+`klt` is not run here: `run_klt` is replaced for the DRC and fault-control checks, a stand-in
 generator stands in for a family's `build`, and a request is compared as the
 `json.dumps` bytes `run_klt` writes to `klt` stdin, so key order is part of
 every family's request. The `rf_char_mvp`, `rf_t` and `rf_lc` wrappers need
@@ -43,6 +44,42 @@ def _drc_report(*, status: str = "clean", violations: int = 0) -> dict:
         "coverage": {"rules_checked": ["met2.space.1", "met2.width.1", "via2.enclosing.met2.1"]},
         "provenance": {"deck": {"content_hash": DECK_HASH}},
     }
+
+
+def _stub_lvs(monkeypatch: pytest.MonkeyPatch, report: dict) -> list[tuple]:
+    calls: list[tuple] = []
+
+    def fake_run_klt(
+        args: list[str], *, request: dict | None = None, codes: tuple[int, ...] = (0,)
+    ) -> dict:
+        calls.append((list(args), request, codes))
+        return report
+
+    monkeypatch.setattr(verify_common, "run_klt", fake_run_klt)
+    return calls
+
+
+def test_require_mismatch_returns_the_report_of_a_caught_control(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    report = {"status": "mismatch", "error_count": 2}
+    calls = _stub_lvs(monkeypatch, report)
+    request = {"layout": {}}
+    assert verify_common.require_mismatch("dropped_x", request) is report
+    assert calls == [(["lvs", "-"], request, (0, 3))]
+
+
+@pytest.mark.parametrize(
+    "report",
+    [{"status": "match", "error_count": 0}, {"status": "mismatch", "error_count": 0}],
+    ids=["match", "no-errors"],
+)
+def test_require_mismatch_names_an_escaped_control(
+    monkeypatch: pytest.MonkeyPatch, report: dict
+) -> None:
+    _stub_lvs(monkeypatch, report)
+    with pytest.raises(AssertionError, match="dropped_x fault control escaped LVS"):
+        verify_common.require_mismatch("dropped_x", {})
 
 
 def test_drc_cell_checks_the_standalone_gds_under_the_given_cells_directory(

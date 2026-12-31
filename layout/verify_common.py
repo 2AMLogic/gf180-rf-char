@@ -11,6 +11,9 @@ invocation or the determinism check must reach every family's evidence.
 and `rf_t` verifiers wrap it with their own device policy), and `drc_cell`
 also serves `rf_lc`.
 
+`require_mismatch` is the one definition of "the LVS fault control was caught",
+for every family including `rf_passives`; each family injects its own fault.
+
 `check_determinism` builds into the caller's output directory and compares
 against a temporary second build, returning the first build's manifest, and
 `drc_cell` takes the directory of standalone cell GDS files.
@@ -74,6 +77,20 @@ def lvs_request(
         "reference": reference,
         "options": options,
     }
+
+
+def require_mismatch(label: str, request: dict) -> dict:
+    """Run a fault-control `klt lvs` request and return its report, requiring a
+    mismatch with a nonzero `error_count`. Exit 0 is accepted from `klt` so that
+    an escaped control is reported by name here; other exit codes still raise
+    from `run_klt`."""
+    rep = run_klt(["lvs", "-"], request=request, codes=(0, 3))
+    if rep["status"] != "mismatch" or rep["error_count"] == 0:
+        raise AssertionError(
+            f"{label} fault control escaped LVS "
+            f"(status {rep['status']}, errors {rep['error_count']})"
+        )
+    return rep
 
 
 def pins_of(block: list[str]) -> list[str]:

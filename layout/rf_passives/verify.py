@@ -33,6 +33,7 @@ import generate  # noqa: E402
 from layout.rf_passives.verify_sub import check_sub  # noqa: E402
 from layout.rf_passives.verify_tl import check_lines  # noqa: E402
 from layout.toolchain_pin import PIN_FILE, check_klt_capabilities  # noqa: E402
+from layout.verify_common import require_mismatch  # noqa: E402
 
 KLT = shutil.which("klt") or str(Path(sys.executable).with_name("klt"))
 
@@ -264,18 +265,15 @@ def check_klt_parameter_control(build_dir: Path) -> str:
     with tempfile.TemporaryDirectory() as td:
         wrong = Path(td) / "wrong.spice"
         wrong.write_text(text.replace(card, card.replace("=10u", "=11u")))
-        rep = run_klt(
-            ["lvs", "-"],
-            request=lvs_request(
+        rep = require_mismatch(
+            "rf_cap wrong MIM width",
+            lvs_request(
                 build_dir / "cells" / "rf_cap.gds",
                 wrong,
                 "rf_cap",
                 pins_of(wrong, "rf_cap"),
             ),
-            codes=(0, 3),
         )
-    if rep["status"] != "mismatch":
-        raise AssertionError(f"klt lvs accepted a wrong MIM width: {rep['status']}")
     return rep["status"]
 
 

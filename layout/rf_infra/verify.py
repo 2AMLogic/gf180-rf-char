@@ -46,6 +46,7 @@ from layout.verify_common import (  # noqa: E402
     drc_cell,
     lvs_request,
     pins_of,
+    require_mismatch,
     write_reference,
 )
 
@@ -106,11 +107,7 @@ def fault_control(
                 line = line.replace(" en_n dut vss ", " en_p dut vss ")
             lines.append(line)
         swapped.write_text("\n".join(lines) + "\n")
-        rep = run_klt(
-            ["lvs", "-"],
-            request=lvs_request(gds, swapped, cell, pins, classes),
-            codes=(3,),
-        )
+        request = lvs_request(gds, swapped, cell, pins, classes)
         name = "swapped_enable_en_n_en_p"
     elif cell == "bus_isolate_bank":
         ly = db.Layout()
@@ -130,11 +127,7 @@ def fault_control(
         top.shapes(ly.layer(36, 0)).insert(bridge)
         bridged = td / "bus_isolate_bank_bridged.gds"
         ly.write(str(bridged))
-        rep = run_klt(
-            ["lvs", "-"],
-            request=lvs_request(bridged, reference, cell, pins, classes),
-            codes=(3,),
-        )
+        request = lvs_request(bridged, reference, cell, pins, classes)
         name = "stuck_on_bridge_pad_f1_int_f1"
     else:
         dropped = td / "cbcm_blank_pair_dropped.spice"
@@ -144,16 +137,9 @@ def fault_control(
             )
             + "\n"
         )
-        rep = run_klt(
-            ["lvs", "-"],
-            request=lvs_request(gds, dropped, cell, pins, classes),
-            codes=(3,),
-        )
+        request = lvs_request(gds, dropped, cell, pins, classes)
         name = "dropped_kelvin_lead_b"
-    if rep["status"] != "mismatch" or rep["error_count"] == 0:
-        raise AssertionError(
-            f"{name} fault control escaped LVS (status {rep['status']})"
-        )
+    rep = require_mismatch(name, request)
     return {
         "injected": name,
         "status": rep["status"],
