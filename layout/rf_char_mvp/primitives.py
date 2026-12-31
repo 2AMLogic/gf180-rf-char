@@ -231,22 +231,6 @@ class Pen:
             cx = start + i * pitch
             self.box(L_CONTACT, cx - 110, cy - 110, cx + 110, cy + 110)
 
-    def rm2_lead(
-        self,
-        x0: int,
-        y_center: int,
-        length: int = 2_000,
-        width: int = 400,
-        vertical: bool = False,
-    ) -> None:
-        h = width // 2
-        if not vertical:
-            self.box(L_M2, x0 - 400, y_center - h, x0 + length + 400, y_center + h)
-            self.box(L_M2_RES, x0, y_center - h, x0 + length, y_center + h)
-        else:
-            self.box(L_M2, x0 - h, y_center - 400, x0 + h, y_center + length + 400)
-            self.box(L_M2_RES, x0 - h, y_center, x0 + h, y_center + length)
-
 
 # ---------------------------------------------------------------------------
 # Shared CMOS rails, taps and source/drain contact columns

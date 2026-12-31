@@ -750,7 +750,7 @@ def analyse_startup(rep: dict, req: dict | None = None) -> dict:
     }
 
 
-def analyse_l_extract(rep: dict, gm_rep_by_key=None) -> dict:
+def analyse_l_extract(rep: dict) -> dict:
     """Two-frequency L per spiral at each corner, against the drawn-geometry estimate."""
     by = {}
     for c in _corners(rep):
