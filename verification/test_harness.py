@@ -822,22 +822,67 @@ def test_no_write_cannot_collect_a_pending_slice(one_point_slice, tmp_path, monk
     assert not marker.exists() and not incomplete.exists()
 
 
-def test_printed_commands_resume_each_pending_slice(tmp_path, monkeypatch, capsys):
-    captured = SIM_DIR / "benches/rf_tl/bank_field/corners/20261230-223853-bc53c1f"
-    shutil.copytree(captured / "frozen", tmp_path / "testbench")
+_BANK_RETRY = SIM_DIR / "benches/rf_tl/bank_field/corners/20261230-223853-bc53c1f"
+
+
+@pytest.fixture
+def pending_bank_fleet(monkeypatch):
+    logs = {p.stem: p.read_text() for p in _BANK_RETRY.glob("*.log")}
+    fleet = _FakeFleet(state="pending", logs=logs)
     monkeypatch.setattr(cli_mod, "_resolve_pdk", _pdk)
     monkeypatch.setattr(cli_mod, "_toolchain_preflight", lambda *_: ("ngspice-47", {}))
-    supplies = ("3.30", "3.63")
-    logs = {f"fs_-40c_{v}v": (captured / f"fs_-40c_{v}v.log").read_text() for v in supplies}
-    fleet = _FakeFleet(state="pending", logs=logs)
     monkeypatch.setattr(fleet_mod, "_klt", fleet)
     monkeypatch.setattr(fleet_mod, "wait_for_job", lambda *a, **kw: fleet.state)
+    return fleet
 
+
+def test_attach_checks_the_reserved_grading_limit(tmp_path, pending_bank_fleet, capsys):
+    source = shutil.copytree(_BANK_RETRY / "frozen", tmp_path / "testbench")
+    manifest = source / "tb.json"
+    limits = json.loads(manifest.read_bytes())
+    limits["checks"]["blank_pg_min_frac"]["min"] = 0.99
+    manifest.write_text(json.dumps(limits))
+    assert cli_mod.main([
+        "run", str(tmp_path), "--backend", "klt", "--corners", "fs", "--temps=-40",
+        "--supplies=3.3", "--unit-timeout", "1730", "--subset-reason", "retry",
+    ]) == 2
+    [marker] = tmp_path.glob(f"corners/*/{cli_mod.FLEET_PENDING}")
+    original = marker.read_bytes()
+    command = shlex.split(json.loads(original)["resume_command"])[3:]
+    frozen = marker.parent / "frozen" / "tb.json"
+    assert json.loads(frozen.read_bytes())["checks"]["blank_pg_min_frac"]["min"] == 0.99
+
+    limits["checks"]["blank_pg_min_frac"]["min"] = 0.95
+    manifest.write_text(json.dumps(limits))
+    pending_bank_fleet.state = "done"
+    assert cli_mod.main(command) == 2
+    assert str(frozen) in capsys.readouterr().err
+    assert pending_bank_fleet.attached == 0
+    assert marker.read_bytes() == original
+    assert not (tmp_path / report_mod.RECORDS_DIR).exists()
+
+    manifest.write_bytes(frozen.read_bytes())
+    assert cli_mod.main(command) == 1  # 0.970946 fails the submitted 0.99 limit
+    [record] = (tmp_path / report_mod.RECORDS_DIR).glob("*.md")
+    assert record.stem == marker.parent.name
+    markdown = record.read_text()
+    assert "**Status**: fail" in markdown
+    assert "blank_pg_min_frac min=0.99 (got 0.970946)" in markdown
+    assert f"**Manifest SHA-256**: `{_sha(frozen.read_bytes())}`" in markdown
+    assert f"**Retained manifest**: `{frozen.relative_to(tmp_path)}`" in markdown
+    assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
+
+
+@pytest.mark.parametrize("input_dir", ["testbench", "frozen"])
+def test_printed_commands_resume_each_pending_slice(tmp_path, pending_bank_fleet, capsys, input_dir):
+    source = shutil.copytree(_BANK_RETRY / "frozen", tmp_path / input_dir)
+    experiment_arg = str(tmp_path if input_dir == "testbench" else source)
+    fleet = pending_bank_fleet
     submissions = []
-    for supply in supplies:
+    for supply in ("3.30", "3.63"):
         reason = f"Retry the worker's {supply} V point"
         assert cli_mod.main([
-            "run", str(tmp_path), "--backend", "klt", "--corners", "fs", "--temps=-40",
+            "run", experiment_arg, "--backend", "klt", "--corners", "fs", "--temps=-40",
             f"--supplies={supply}", "--unit-timeout", "1730", "--subset-reason", reason,
         ]) == 2
         command = shlex.split(capsys.readouterr().err.split("Finish it with: ", 1)[1])
@@ -846,10 +891,13 @@ def test_printed_commands_resume_each_pending_slice(tmp_path, monkeypatch, capsy
 
     older, newer = sorted(tmp_path.glob(f"corners/*/{cli_mod.FLEET_PENDING}"))
     newer_marker = newer.read_bytes()
-    assert cli_mod.main(["run", str(tmp_path), "--attach"]) == 2
+    assert cli_mod.main(["run", experiment_arg, "--attach"]) == 2
     assert "multiple pending bundles" in capsys.readouterr().err
     assert fleet.attached == 0
 
+    # An explicit resume path must still select the submitted manifest if a
+    # nested testbench appears while the jobs are pending.
+    shutil.copytree(_BANK_RETRY / "frozen", source / "testbench")
     fleet.state = "done"
     for (supply, job_id, command), marker in zip(submissions, (older, newer), strict=True):
         pending = json.loads(marker.read_bytes())
@@ -862,7 +910,7 @@ def test_printed_commands_resume_each_pending_slice(tmp_path, monkeypatch, capsy
         assert f"batch job(s) {job_id}, worker PDK stamp" in markdown
         assert "1 of 1 requested points completed" in markdown
         deck = f"fs_-40c_{supply}v.spice"
-        assert marker.with_name(deck).read_bytes() == (captured / deck).read_bytes()
+        assert marker.with_name(deck).read_bytes() == (_BANK_RETRY / deck).read_bytes()
         assert not marker.exists() and not marker.with_name(report_mod.INCOMPLETE_MARKER).exists()
         if marker == older:
             assert cli_mod.main(command) == 2  # a completed ID cannot fall through to the other job
@@ -911,13 +959,15 @@ def _units() -> list[fleet_mod.Unit]:
 
 def _submitted(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fleet: _FakeFleet, units: list
-) -> tuple[dict, Path, types.SimpleNamespace]:
+) -> tuple[dict, Path, tb_mod.Testbench]:
     """Submit ``units`` by the real submit path against ``fleet`` and leave the
     job pending: its marker, the reserved bundle and a tb owning the
     experiment (the scratch run directory lives under the experiment too)."""
     monkeypatch.setattr(fleet_mod, "_klt", fleet)
     monkeypatch.setattr(fleet_mod, "wait_for_job", lambda run, job_id, max_wait_s: fleet.state)
-    tb = types.SimpleNamespace(experiment_dir=tmp_path / "experiment", measure={"i_leak": "A"})
+    tb = dataclasses.replace(
+        _load("bus_leakage"), directory=tmp_path / "experiment" / "testbench", measure={"i_leak": "A"}
+    )
     bundle = tb.experiment_dir / report_mod.EVIDENCE_DIR / _RECORD
     bundle.mkdir(parents=True)
     (bundle / report_mod.INCOMPLETE_MARKER).write_text("reserved\n")

@@ -110,7 +110,7 @@ A `--point` probe is one unit and runs on the local `ngspice` through
 `klt sim`; a recorded run is never a probe. If a fleet job outlives
 `--fleet-wait-s`, run the printed resume command to collect it. The reserved
 bundle keeps the command in `fleet-pending.json`, including the record ID
-and the original run options. If the testbench or fragment no longer
-reproduces the submitted decks, `--attach` leaves the bundle pending. A testbench or fragment edit makes the latest record's manifest /
-netlist SHA-256 stale; run the bench again with `--supersedes` rather than
-editing a record.
+and the original run options. Attach compares the manifest and netlist
+fragment with the reserved copies. An edit to either file, including a
+grading limit, leaves the bundle pending. To replace a completed record after
+an input change, run the bench again with `--supersedes <record-id>`.

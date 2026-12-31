@@ -134,7 +134,7 @@ from .report import (
 )
 from .runner import DEFAULT_TIMEOUT_S as LOCAL_TIMEOUT_S
 from .runner import NgspiceMissing, absolute_path, ngspice_version, run_grid
-from .testbench import discover, experiment_key, freeze, load
+from .testbench import MANIFEST_NAME, bind_frozen_inputs, discover, experiment_key, freeze, load
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 
@@ -480,10 +480,10 @@ def _pending_fleet_run(tb, record_id: str | None) -> dict | None:
     return pending
 
 
-def _resume_command(args, experiment_dir: Path, record_id: str) -> str:
+def _resume_command(args, manifest: Path, record_id: str) -> str:
     """A shell command to recompose this request and finish the reserved record."""
     command = [
-        "python3", "-m", "harness.cli", "run", str(experiment_dir), "--backend", "klt",
+        "python3", "-m", "harness.cli", "run", str(manifest), "--backend", "klt",
         "--attach", "--record-id", record_id, f"--unit-timeout={args.unit_timeout}",
     ]
     for name in ("corners", "temps", "supplies", "subset_reason", "claim", "supersedes"):
@@ -556,7 +556,7 @@ def _fleet_run(
     receipt = fleet_mod.submit(run)
     job_id = fleet_mod.job_id_of(receipt)
     if record_id:
-        resume = _resume_command(args, tb.experiment_dir, record_id)
+        resume = _resume_command(args, tb.directory / MANIFEST_NAME, record_id)
         marker = {
             "record_id": record_id,
             "job_id": job_id,
@@ -705,12 +705,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         args.backend = "klt"
         try:
             pending = _pending_fleet_run(tb, args.record_id)
+            if pending is None:
+                raise ValueError(f"no pending fleet bundle for {args.record_id or tb.experiment_dir}")
+            bind_frozen_inputs(tb, pending["bundle"] / FROZEN_DIRNAME)
         except (OSError, ValueError) as exc:
             print(f"error: {exc}", file=sys.stderr)
-            return 2
-        if pending is None:
-            print(f"error: no pending fleet bundle for {args.record_id or tb.experiment_dir}",
-                  file=sys.stderr)
             return 2
 
     corners = _select_corners(args, tb)

@@ -767,7 +767,7 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
     directory = Path(directory).resolve()
     if directory.is_file() and directory.name == MANIFEST_NAME:
         directory = directory.parent
-    if (directory / TESTBENCH_DIRNAME / MANIFEST_NAME).is_file():
+    elif (directory / TESTBENCH_DIRNAME / MANIFEST_NAME).is_file():
         directory = directory / TESTBENCH_DIRNAME
     manifest_path = directory / MANIFEST_NAME
     if not manifest_path.is_file():
@@ -882,15 +882,24 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
 
 
 def _write_frozen(path: Path, data: bytes) -> None:
-    """Exclusively create ``path`` with ``data``, verify it, make it read-only."""
+    """Exclusively create ``path`` with ``data`` and make it read-only."""
     with open(path, "xb") as fh:
         fh.write(data)
-    if hashlib.sha256(path.read_bytes()).digest() != hashlib.sha256(data).digest():
-        raise OSError(f"{path}: frozen copy does not match the captured bytes")
     try:  # best effort; not every platform/filesystem honours it
         os.chmod(path, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
     except OSError:
         pass
+
+
+def bind_frozen_inputs(tb: Testbench, directory: Path) -> None:
+    """Use the reserved copies only if both match the bytes parsed by this invocation."""
+    manifest = directory / MANIFEST_NAME
+    netlist = directory / tb.netlist.name
+    for path, captured in ((manifest, tb.captured_manifest()), (netlist, tb.captured_netlist())):
+        if path.read_bytes() != captured:
+            raise OSError(f"{path}: frozen copy does not match the captured testbench input")
+    tb.frozen_manifest = manifest
+    tb.frozen_netlist = netlist
 
 
 def freeze(tb: Testbench, directory: str | Path) -> Path:
@@ -912,8 +921,7 @@ def freeze(tb: Testbench, directory: str | Path) -> Path:
         raise OSError(f"{tb.netlist}: fragment name collides with {MANIFEST_NAME}")
     _write_frozen(manifest_dst, tb.captured_manifest())
     _write_frozen(netlist_dst, tb.captured_netlist())
-    tb.frozen_manifest = manifest_dst
-    tb.frozen_netlist = netlist_dst
+    bind_frozen_inputs(tb, out)
     return out
 
 

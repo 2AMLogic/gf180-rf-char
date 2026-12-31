@@ -236,8 +236,12 @@ This repo's one PDK-specific edit and its block-specific pieces:
   `fleet-unrecordable.json` beside the kept report.
 - **Resuming a pending slice.** Run the command printed when the wait ends.
   The bundle also keeps it in the `resume_command` field of `fleet-pending.json`.
-  It selects the bundle with `--attach --record-id <id>` and repeats the grid
-  selectors, unit timeout and record options, including the subset justification.
+  It names the input `tb.json`, selects the bundle with `--attach --record-id <id>`,
+  and repeats the grid selectors, unit timeout and record options, including the
+  subset justification. Before collecting the job, attach compares the manifest
+  and netlist fragment byte for byte with the bundle's `frozen/` copies. If
+  either differs, the bundle stays pending. Restore the submitted inputs to
+  resume with the original grading limits.
   For older bundles, supply the original options and the ID from `corners/<id>/`.
   The ID may be omitted when exactly one bundle is pending. Attach writes a
   record and is incompatible with `--no-write` and `--sabotage`.
