@@ -326,7 +326,7 @@ def experiment(cell, ports, model, *, fine=False):
             if case == "loaded":
                 checks[f"delta_ps_{case}_{tag}"] = {"min": 1}
     manifest = {
-        "name": "rf_tl_attach", "netlist": "attach.spice",
+        "name": "rf_tl_attach_fine" if fine else "rf_tl_attach", "netlist": "attach.spice",
         "netlist_provenance": "extracted (Magic GF180MCU-D, full bank coupling and distributed attach resistance)",
         "claim": "Each extracted RF-TL head oscillates and divides by 32 with its line body absent or restored.",
         "options": ["klu", "method=gear", "reltol=2e-5" if fine else "reltol=1e-4"],
@@ -355,8 +355,7 @@ def main():
     with TemporaryDirectory() as temp:
         ports, model = extract(args.gds, cell, Path(temp))
     files = experiment(cell, ports, model, fine=args.fine)
-    bench = HERE / "attach"
-    out = args.out or ((bench / "fine" if args.fine else bench) / "testbench")
+    out = args.out or HERE / ("attach_fine" if args.fine else "attach") / "testbench"
     out.mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
         (out / name).write_text(content)

@@ -1,5 +1,5 @@
 {
-  "name": "rf_tl_attach",
+  "name": "rf_tl_attach_fine",
   "netlist": "attach.spice",
   "netlist_provenance": "extracted (Magic GF180MCU-D, full bank coupling and distributed attach resistance)",
   "claim": "Each extracted RF-TL head oscillates and divides by 32 with its line body absent or restored.",

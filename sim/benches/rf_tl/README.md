@@ -447,6 +447,17 @@ cases must divide by 32 and hold the CBCM pull-up and pull-down gates in their
 off bands. The loaded case also retains the positive delay and length checks.
 Omitted-body shifts enter the floor with either sign. [Selected-group generator](attach_group.py).
 
+The receiver contribution starts at the receiver, past the extracted route
+from the landing. On each input edge it is the NAND output's VDD/2 crossing
+minus the mean of the VDD/2 crossings at its NMOS and PMOS gates. The reported
+value averages both edges and subtracts the local blank. These crossings come
+from a second set of twelve runs of the same circuits, cut at 200 ns and run on
+the batch fleet as one `klt sim` deck list. Each also repeats the
+landing-to-output interval, which must agree with the full-window probe within
+0.25 ps before the tables accept it. The `slew_ps` value in the full-window
+probe logs is measured from the landing and is superseded as a receiver
+measure by these runs.
+
 The nominal screen takes the largest absolute open or bridged residual across
 both integration settings and the selected-group control. It adds three times
 the paired sample standard deviation from 100 nominal schematic mismatch
@@ -461,14 +472,14 @@ reports the largest paired deviation each line could tolerate at nominal.
 
 | Line | Group open / bridge (ps) | Loaded / blank (MHz)¹ | Receiver shift (ps)¹ | Smallest loaded shift (ps) | Floor / upper floor (ps) | Shift / upper floor | TT screen |
 |---|---:|---:|---:|---:|---:|---:|---|
-| `m4_s_1mm` | -5.16 / +1.24 | 264.12 / 322.07 | 50.00 | 340.66 | 11.25 / 12.06 | 28.2 | meets |
-| `m4_s_3mm` | -5.07 / +1.34 | 210.34 / 322.07 | 113.50 | 824.20 | 13.47 / 14.60 | 56.5 | meets |
-| `m4_u_1mm` | -2.02 / +0.54 | 285.60 / 324.12 | 32.60 | 208.07 | 6.99 / 7.65 | 27.2 | meets |
-| `m4_u_3mm` | -1.93 / +0.64 | 238.81 / 324.12 | 77.70 | 551.06 | 9.09 / 10.05 | 54.9 | meets |
-| `m5_s_1mm` | -4.48 / +2.27 | 267.07 / 322.11 | 46.60 | 319.89 | 10.39 / 11.18 | 28.6 | meets |
-| `m5_s_3mm` | -4.39 / +2.38 | 213.29 / 322.11 | 106.20 | 791.53 | 12.67 / 13.77 | 57.5 | meets |
-| `m5_u_1mm` | -2.07 / +1.28 | 286.11 / 323.99 | 31.65 | 204.29 | 7.06 / 7.72 | 26.4 | meets |
-| `m5_u_3mm` | -1.91 / +1.48 | 239.52 / 323.99 | 75.35 | 544.26 | 9.03 / 9.99 | 54.5 | meets |
+| `m4_s_1mm` | -5.16 / +1.24 | 264.12 / 322.07 | 52.70 | 340.66 | 11.25 / 12.06 | 28.2 | meets |
+| `m4_s_3mm` | -5.07 / +1.34 | 210.34 / 322.07 | 121.53 | 824.20 | 13.47 / 14.60 | 56.5 | meets |
+| `m4_u_1mm` | -2.02 / +0.54 | 285.60 / 324.12 | 34.10 | 208.07 | 6.99 / 7.65 | 27.2 | meets |
+| `m4_u_3mm` | -1.93 / +0.64 | 238.81 / 324.12 | 82.30 | 551.06 | 9.09 / 10.05 | 54.9 | meets |
+| `m5_s_1mm` | -4.48 / +2.27 | 267.07 / 322.11 | 49.68 | 319.89 | 10.39 / 11.18 | 28.6 | meets |
+| `m5_s_3mm` | -4.39 / +2.38 | 213.29 / 322.11 | 115.30 | 791.53 | 12.67 / 13.77 | 57.5 | meets |
+| `m5_u_1mm` | -2.07 / +1.28 | 286.11 / 323.99 | 33.53 | 204.29 | 7.06 / 7.72 | 26.4 | meets |
+| `m5_u_3mm` | -1.91 / +1.48 | 239.52 / 323.99 | 80.83 | 544.26 | 9.03 / 9.99 | 54.5 | meets |
 
 ¹ Frequencies and receiver shifts are from the selected-group loaded runs.
 
@@ -490,11 +501,18 @@ With one group selected, the twelve KLT probes measured divide ratios of
 and the pull-down gate stayed below 0.156%. At the standard step, the largest
 differences from the full bank were 0.31 ps with open faces, 0.26 ps with
 bridged faces, and 0.21 ps with the load restored. The first receiver
-contributed 31.65–113.50 ps (13.4–15.7%) to the loaded
+contributed 33.53–121.53 ps (14.6–16.4%) to the loaded
 half-period shift. The result is CMOS stage-driving-line switching delay.
 The ring measures driver, receiver and interconnect together, which prevents
 an independent estimate of intrinsic distributed line propagation.
-[Selected-group inputs, KLT reports and engine logs](attach/nominal/single-point-probes.zip).
+[Selected-group inputs, KLT reports and engine logs](attach/nominal/single-point-probes.zip) ·
+[Receiver-gate decks, KLT report and engine logs](attach/nominal/receiver-probes.zip).
+
+The fine solver control is its own bench, [`attach_fine`](attach_fine), with
+manifest name `rf_tl_attach_fine`. Its retained record under `attach/fine`
+predates that name and carries the standard bench's circuit header. For that
+record, replay checks the logged row count of each transient against the
+manifest's maximum step, so a standard-step log is refused.
 
 Magic 8.3.683's hierarchical SPICE export changed a 0.939151 fF gate load into
 0.66421 pF on one translated head. Both initial runs were stopped and retained
@@ -527,6 +545,7 @@ for bench in bank fine; do
 done
 python3 "$rf_tl/attach_group.py" m4_s loaded "$scratch/bank/testbench" "$scratch/group/testbench"
 python3 -m harness.cli run "$scratch/group" --backend klt --no-write --point tt,27,3.3 --unit-timeout 2800 --num-threads 1
+python3 "$rf_tl/attach_group.py" --receiver m4_s loaded "$scratch/bank/testbench" "$scratch/receiver/testbench"
 python3 "$rf_tl/attach_tables.py" "$rf_tl/attach/nominal"
 ```
 

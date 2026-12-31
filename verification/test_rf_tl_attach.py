@@ -75,7 +75,8 @@ def test_lvs_projection_requires_connected_resistance():
 def test_frozen_experiment_uses_same_complete_bank_at_both_settings():
     bench = attach.HERE / "attach"
     standard = (bench / "testbench/attach.spice").read_text()
-    assert standard == (bench / "fine/testbench/attach.spice").read_text()
+    fine_bench = attach.HERE / "attach_fine"
+    assert standard == (fine_bench / "testbench/attach.spice").read_text()
     stamp = json.loads(standard.splitlines()[0][2:])
     assert stamp["checked_capacitance_pairs"] == 4766
     for category, expected in (("devices", 1680), ("pins", 72), ("nets", 924)):
@@ -84,7 +85,7 @@ def test_frozen_experiment_uses_same_complete_bank_at_both_settings():
     model = standard.split("\n.ends\n", 1)[0].splitlines() + [".ends"]
     assert stamp["source_gds_sha256"] == cell["gds_sha256"]
     ports = attach.subckt_header_pins(standard, attach.CELL)
-    for fine, root in ((False, bench), (True, bench / "fine")):
+    for fine, root in ((False, bench), (True, fine_bench)):
         replay = attach.experiment(cell, ports, model, fine=fine)
         for filename, content in replay.items():
             assert content == (root / "testbench" / filename).read_text()
@@ -161,6 +162,58 @@ def test_nominal_tables_reproduce_from_bound_logs_and_frozen_probe_decks(tmp_pat
                 point = attach_tables.POINT
                 deck = archive.read(f"{prefix}/{point}/{point}.spice")
                 assert (prepared / "attach.spice").read_bytes().rstrip() in deck
+    with ZipFile(source / "receiver-probes.zip") as archive:
+        for group in attach_tables.GROUPS:
+            for case in attach_group.CASES:
+                prepared = tmp_path / "rx" / group / case
+                attach_group.prepare_receiver(group, case, attach.HERE / "attach/testbench", prepared)
+                assert archive.read(f"{group}/{case}/frozen/tb.json") == (prepared / "tb.json").read_bytes()
+                deck = archive.read(f"decks/{group}_{case}.spice")
+                assert (prepared / "attach.spice").read_bytes().rstrip() in deck
+
+
+def test_receiver_delay_starts_at_the_gates_behind_the_routed_landing():
+    from zipfile import ZipFile
+
+    from sim.benches.rf_tl import attach_group, attach_tables
+
+    circuit = (attach.HERE / "attach/testbench/attach.spice").read_text()
+    devices = [line.split() for line in circuit.partition("\n.ends\n")[0].splitlines()
+               if line.startswith("X")]
+    nodes = attach_group.probe_nodes(devices, "m5_u_3mm")
+    for gate in (nodes["rx.ng"], nodes["rx.pg"]):
+        assert gate.startswith("sense_a_m5_u_3mm.at_")
+    assert nodes["rx.ng"] != nodes["rx.pg"]
+
+    with ZipFile(attach.HERE / "attach/nominal/receiver-probes.zip") as archive:
+        v = attach_tables.receiver_point(archive, "m5_u", "loaded")
+    tag = "m5_u_3mm"
+    # The route from the landing to the gates is part of the line's loading of the receiver.
+    assert v[f"rx_delta_ps_{tag}"] - v[f"land_delta_ps_{tag}"] > 4
+    assert v[f"rx_delta_ps_{tag}"] == pytest.approx(
+        (v[f"rx_ng_delta_ps_{tag}"] + v[f"rx_pg_delta_ps_{tag}"]) / 2, abs=1e-6)
+
+
+def test_fine_bench_is_discoverable_and_rejects_the_standard_log():
+    from sim.benches.rf_tl import attach_tables
+    from sim.harness.testbench import discover
+
+    found = {path.name for path in discover(ROOT / "sim")}
+    assert {"attach", "attach_fine"} <= found
+    bench, fine = attach.HERE / "attach", attach.HERE / "attach_fine"
+    names = [json.loads((b / "testbench/tb.json").read_text())["name"] for b in (bench, fine)]
+    assert names == ["rf_tl_attach", "rf_tl_attach_fine"]
+
+    record = attach_tables.UNNAMED_FINE_RECORD
+    point = attach_tables.POINT
+    standard = (bench / "corners" / record / f"{point}.log").read_text()
+    retained = json.loads((bench / "fine/corners" / record / "frozen/tb.json").read_text())
+    with pytest.raises(ValueError, match="solver step"):
+        attach_tables.grade_bank(standard, retained)
+    # A run under the distinct name is also refused by its circuit header.
+    current = json.loads((fine / "testbench/tb.json").read_text())
+    with pytest.raises(ValueError, match="not of rf_tl_attach_fine"):
+        attach_tables.grade_bank(standard, current)
 
 
 def test_landing_on_another_meander_is_refused():
