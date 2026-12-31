@@ -48,6 +48,7 @@ def verify_report() -> dict:
 def test_standalone_cells_are_drc_clean(verify_report: dict) -> None:
     assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub"}
     for cell, result in verify_report["drc"].items():
+        assert set(result) == {"status", "violations", "rules_checked"}, cell
         assert result["status"] == "clean" and result["violations"] == 0, cell
         assert result["rules_checked"] >= 50, cell
 
