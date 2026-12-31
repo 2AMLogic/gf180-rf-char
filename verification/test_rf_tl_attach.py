@@ -2,6 +2,8 @@
 """RF-TL residuals must retain both unmarked landings and their local blank."""
 
 import json
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -355,3 +357,56 @@ def test_joined_faces_exclude_their_mutual_capacitance():
     assert landing.joined_landing_ff(caps, "ref_test") == 5
     with pytest.raises(ValueError, match="missing landing"):
         landing.joined_landing_ff({(near, "vss"): 4}, "dut")
+
+
+def test_pvt_screen_uses_the_larger_residual_and_the_same_point_mismatch():
+    from sim.benches.rf_tl import attach_pvt
+
+    row = attach_pvt.screen_row("m5_u_1mm", "ss_125c_2.97v", -7, 2, 200, 2)
+    assert row["floor_ps"] == 13
+    assert row["floor_upper95_ps"] == pytest.approx(7 + 3 * 2 * 1.1335)
+    assert row["screen"] == "meets"
+    # A positive bridged residual counts too, and the screen can fail.
+    assert attach_pvt.screen_row("m5_u_1mm", "x", -2, 20, 200, 2)["screen"] == "unresolved"
+
+
+def test_pvt_screen_reproduces_from_bound_logs(tmp_path):
+    from sim.benches.rf_tl import attach_pvt
+
+    source = attach.HERE / "attach/pvt/20261231-be6bf14"
+    attach_pvt.write(source, tmp_path)
+    assert (tmp_path / "floor.csv").read_bytes() == (source / "floor.csv").read_bytes()
+
+
+@pytest.mark.parametrize("damage", ["missing", "altered"])
+def test_pvt_screen_needs_the_mismatch_samples(tmp_path, monkeypatch, damage):
+    from sim.benches.rf_tl import attach_pvt
+
+    root = tmp_path / "rf_tl"
+    for name in ("attach", "ring-mc", "ring_mc_m4_s"):
+        shutil.copytree(attach.HERE / name, root / name, copy_function=os.symlink)
+    records = json.loads(next(root.glob("ring-mc/*/inputs.json")).read_text())
+    archive = root / "ring_mc_m4_s/corners" / records["m4_s"]["ff_-40c_3.63v"] / "stdout.zip"
+    archive.unlink()
+    if damage == "altered":
+        archive.write_bytes(b"not the recorded samples")
+    monkeypatch.setattr(attach_pvt, "HERE", root)
+    output = tmp_path / "out"
+    output.mkdir()
+    error = FileNotFoundError if damage == "missing" else ValueError
+    with pytest.raises(error, match="stdout.zip|SHA-256 differs"):
+        attach_pvt.write(root / "attach/pvt/20261231-be6bf14", output)
+    assert not list(output.iterdir())
+
+
+def test_pvt_screen_refuses_an_empty_selection_and_keeps_the_table(tmp_path):
+    from sim.benches.rf_tl import attach_pvt
+
+    copy = tmp_path / "campaign"
+    shutil.copytree(attach.HERE / "attach/pvt/20261231-be6bf14", copy)
+    before = (copy / "floor.csv").read_bytes()
+    inputs = json.loads((copy / "inputs.json").read_text())
+    (copy / "inputs.json").write_text(json.dumps({**inputs, "bank": {}}))
+    with pytest.raises(ValueError, match="selects no bank run"):
+        attach_pvt.write(copy)
+    assert (copy / "floor.csv").read_bytes() == before
