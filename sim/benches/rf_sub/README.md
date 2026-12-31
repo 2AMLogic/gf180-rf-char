@@ -498,8 +498,9 @@ other 35 of the 45 points have not run.
   to +286.21 nA and the B50 shift −32.25 to +137.85 nA.
 - The B50 shift is below the assumed 10 nA resolution at `fs`, −40 °C, 2.97 V
   and at `ss`, 125 °C, 3.63 V. These points have no finer-step run. At nominal,
-  refining the step moved the shifts by up to 18 nA, so a shift of that order
-  here is not established in size or sign.
+  refining from 5 ps to 1.25 ps moved the dummy shift by 19.29 nA and the B50
+  shift by 17.92 nA, so a shift of that order here is not established in size
+  or sign.
 - The held trim code spans 97–282, so the tester has to search at each point.
 
 [Table](pvt/20261231-3521528/bank_supply.csv) ·

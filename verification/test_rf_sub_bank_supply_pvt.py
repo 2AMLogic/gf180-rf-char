@@ -2,8 +2,11 @@
 """The RF-SUB switching-bank PVT table rebuilds from its pinned logs."""
 
 import csv
+import gzip
 import json
+import shutil
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -43,3 +46,86 @@ def test_a_point_listed_twice_is_refused() -> None:
     inputs, digests = pvt_tables.load_inputs(DIRECTORIES[0])
     with pytest.raises(ValueError, match="listed twice"):
         bank_supply_pvt.rows(inputs["records"][:1] * 2, digests)
+
+
+def _copy(tmp_path: Path, point: str) -> tuple[str, Path, dict[str, str]]:
+    """Copy the recorded bundle of ``point`` under ``tmp_path``."""
+    inputs, digests = pvt_tables.load_inputs(DIRECTORIES[0])
+    family = SIM_DIR / "benches/rf_sub"
+    for record in inputs["records"]:
+        source = family / "bank_supply/corners" / record
+        if (source / f"{point}.log").exists():
+            bundle = tmp_path / "bank_supply/corners" / record
+            shutil.copytree(source, bundle)
+            return record, bundle, digests
+    raise AssertionError(f"no record of {point}")
+
+
+def _edit_json(path: Path, edit) -> None:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt") as handle:
+        document = json.load(handle)
+    edit(document)
+    with opener(path, "wt") as handle:
+        json.dump(document, handle)
+
+
+def test_another_units_submission_is_refused(tmp_path: Path) -> None:
+    record, bundle, digests = _copy(tmp_path, "ff_125c_3.63v")
+    _, other, _ = _copy(tmp_path, "ff_-40c_3.63v")
+    shutil.copy(other / "submitted-inputs.json", bundle)
+    with pytest.raises(ValueError, match="submission is not of the unit"):
+        bank_supply_pvt.rows([record], digests, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "edit, message",
+    [
+        (lambda r: r["environment"]["remote"].update(job_id="other"), "submitted job"),
+        (lambda r: r["units"][0].update(id="ff_-40c_3.63v"), "not of the unit"),
+        (lambda r: r["units"][0].update(deck_sha256="0" * 64), "deck SHA-256"),
+        (lambda r: r["units"][0].update(status="error", exit_code=2), "did not complete"),
+        (lambda r: r["units"][0].update(timed_out=True), "did not complete"),
+    ],
+)
+def test_a_report_that_does_not_complete_the_unit_is_refused(
+    tmp_path: Path, edit, message: str
+) -> None:
+    record, bundle, digests = _copy(tmp_path, "ff_125c_3.63v")
+    _edit_json(bundle / "klt-sim.report.json.gz", edit)
+    with pytest.raises(ValueError, match=message):
+        bank_supply_pvt.rows([record], digests, tmp_path)
+
+
+def test_a_changed_retained_deck_is_refused(tmp_path: Path) -> None:
+    record, bundle, digests = _copy(tmp_path, "ff_125c_3.63v")
+    with (bundle / "ff_125c_3.63v.spice").open("a") as handle:
+        handle.write("* changed\n")
+    with pytest.raises(ValueError, match="deck SHA-256"):
+        bank_supply_pvt.rows([record], digests, tmp_path)
+
+
+def _relimit(bundle: Path, name: str, limit: dict) -> None:
+    """Replace one manifest limit and the submitted manifest digest with it."""
+    manifest = bundle / "frozen/tb.json"
+    _edit_json(manifest, lambda m: m["checks"].update({name: limit}))
+    digest = sha256(manifest.read_bytes()).hexdigest()
+    _edit_json(
+        bundle / "submitted-inputs.json",
+        lambda s: s.update(manifest_sha256=digest),
+    )
+
+
+def test_an_exclusive_limit_fails_at_its_boundary(tmp_path: Path) -> None:
+    record, bundle, digests = _copy(tmp_path, "ff_125c_3.63v")
+    held = bank_supply_pvt.rows([record], digests, tmp_path)[0]["code"]
+    _relimit(bundle, "held_code", {"max_exclusive": int(held)})
+    row = bank_supply_pvt.rows([record], digests, tmp_path)[0]
+    assert row["failed_checks"] == "held_code"
+
+
+def test_a_limit_that_needs_a_grid_is_refused(tmp_path: Path) -> None:
+    record, bundle, digests = _copy(tmp_path, "ff_125c_3.63v")
+    _relimit(bundle, "held_code", {"max_spread_pct": 1})
+    with pytest.raises(ValueError, match="cannot be graded"):
+        bank_supply_pvt.rows([record], digests, tmp_path)

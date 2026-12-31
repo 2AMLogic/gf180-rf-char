@@ -3,24 +3,29 @@
 
 ``<dir>/inputs.json`` lists one record per point under ``records``, and
 ``<dir>/log-sha256.json`` pins their logs by path relative to this bench family.
-The records must share one submitted circuit and manifest. Limits are the
-manifest's, so a failing point is tabulated as failing. The table covers only
-the listed points; it is not the 45-point matrix.
+The records must share one submitted circuit and manifest, and each must show
+that the fleet completed its submitted unit (job, unit and deck). The harness
+grades the manifest's limits, so a failing point is tabulated as failing. The
+table covers only the listed points; it is not the 45-point matrix.
 
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
 
+import gzip
 import json
 import math
 import sys
+from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
 from benches import pvt_tables
 from harness import testbench
-from harness.runner import first_fatal_diagnostic, parse_measurements
+from harness.report import evaluate_checks
+from harness.runner import PointResult, first_fatal_diagnostic, parse_measurements
 
 BENCH = "bank_supply"
 #: Column -> (measurement, scale, decimals).
@@ -37,6 +42,48 @@ COLUMNS = {
     "trim_error_na": ("trim_error_a", 1e9, 2),
     "code": ("held_code", 1, 0),
 }
+
+
+#: Limit kinds that one point can be graded against; spreads need a grid.
+POINT_LIMITS = {"min", "max", "max_exclusive", "description"}
+
+
+def check_unit(bundle: Path, point: str, submitted: dict) -> None:
+    """Refuse a bundle whose fleet report does not show that the submitted job
+    completed ``point`` from the submitted and retained deck.
+
+    This is about execution only: a completed unit that misses an electrical
+    limit passes here.
+    """
+    if set(submitted["units"]) != {point}:
+        raise ValueError(f"{bundle.name}: submission is not of the unit {point}")
+    report = json.loads(gzip.decompress((bundle / "klt-sim.report.json.gz").read_bytes()))
+    remote = (report.get("environment") or {}).get("remote") or {}
+    if report.get("backend") != "batch" or remote.get("job_id") != submitted["job_id"]:
+        raise ValueError(f"{bundle.name}: report is not of the submitted job")
+    units = report.get("units") or []
+    if [unit.get("id") for unit in units] != [point]:
+        raise ValueError(f"{bundle.name}: report is not of the unit {point}")
+    unit = units[0]
+    deck = sha256((bundle / f"{point}.spice").read_bytes()).hexdigest()
+    if not deck == unit.get("deck_sha256") == submitted["units"][point]["deck"]:
+        raise ValueError(f"{bundle.name}: deck SHA-256 differs from the submission")
+    if (
+        unit.get("status") != "pass"
+        or unit.get("exit_code") != 0
+        or unit.get("timed_out") is not False
+    ):
+        raise ValueError(f"{bundle.name}: fleet unit did not complete")
+
+
+def failed_checks(checks: dict, point: str, values: dict) -> list[str]:
+    """Names of the measurements that miss a limit, as the harness grades them."""
+    for name, limit in checks.items():
+        if set(limit) - POINT_LIMITS:
+            raise ValueError(f"{name}: a single point cannot be graded on this limit")
+    result = PointResult(SimpleNamespace(corner_id=point), "ok", values)
+    failures = evaluate_checks(checks, [result], {})
+    return list(dict.fromkeys(failure["measurement"] for failure in failures))
 
 
 def rows(records: list[str], log_digests: dict[str, str], root: Path = HERE) -> list[dict]:
@@ -60,6 +107,7 @@ def rows(records: list[str], log_digests: dict[str, str], root: Path = HERE) -> 
         point = logs[0].stem
         if point in table:
             raise ValueError(f"{point}: listed twice")
+        check_unit(bundle, point, submitted)
         text = pvt_tables.read_pinned_log(logs[0], root, log_digests).decode("utf-8")
         if not pvt_tables.circuit_headers_match(text, tb.name, point):
             raise ValueError(f"{record}: log is not of {point}")
@@ -68,17 +116,10 @@ def rows(records: list[str], log_digests: dict[str, str], root: Path = HERE) -> 
             math.isfinite(values.get(name, math.nan)) for name in tb.measure
         ):
             raise ValueError(f"{record}: log is incomplete")
-        checks = json.loads(tb.captured_manifest())["checks"]
-        failed = [
-            name
-            for name, limit in checks.items()
-            if values[name] < limit.get("min", -math.inf)
-            or values[name] > limit.get("max", math.inf)
-        ]
         row = {"point": point, "record": record}
         for column, (name, scale, decimals) in COLUMNS.items():
             row[column] = f"{values[name] * scale:.{decimals}f}"
-        row["failed_checks"] = " ".join(failed)
+        row["failed_checks"] = " ".join(failed_checks(tb.checks, point, values))
         table[point] = row
     return [table[point] for point in sorted(table)]
 
