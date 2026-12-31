@@ -116,3 +116,26 @@ def test_selected_group_keeps_parked_heads_and_traces_real_device_probes(tmp_pat
     assert len([key for key in manifest["checks"] if key.startswith("divide_ratio_")]) == 3
     assert "delta_ps_m5_u_1mm" in manifest["measure"]
     assert "delta_ps_m5_u_1mm" not in manifest["checks"]
+
+
+def test_floor_uses_absolute_omission_conservative_signal_and_upper_sigma():
+    from sim.benches.rf_tl import attach_tables as tables
+
+    def row(case, delta):
+        return {"line": "m4_s_1mm", "reference": "ref_m4_s", "configuration": "bank",
+                "case": case, "delta_ps": delta}
+
+    rows = [row("bridge", 1), row("open", -7), row("loaded", 150), row("loaded", 135)]
+    result = tables.floor_row(rows, 2)
+    assert result["attach_abs_ps"] == 7
+    assert result["floor_ps"] == 13
+    assert result["nominal_screen"] == "unresolved"
+    rows[-1]["delta_ps"] = 10 * result["floor_upper95_ps"]
+    assert tables.floor_row(rows, 2)["nominal_screen"] == "meets"
+
+
+def test_half_period_crosscheck_rejects_wrong_reference():
+    from sim.benches.rf_tl import attach_tables as tables
+
+    with pytest.raises(ValueError, match="half-period"):
+        tables.timing_row("m5_u_1mm", "ref_m5_u", "loaded", "bank", 500e6, 400e6, 40)
