@@ -2,11 +2,12 @@
 """Screen the RF-TL ring delay at the PVT points that have an extracted bank run.
 
 Each row pairs the extracted full-bank residual at one point with the schematic
-mismatch campaign at the same point.
+mismatch campaign at the same point. The deviation is computed at full
+precision from the campaign's digest-pinned samples, not from its summary table.
 """
 
-import csv
 import json
+import statistics
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 from benches import pvt_tables
 from benches.rf_tl.attach_tables import check_steps
-from benches.rf_tl.ring_mc_tables import SIGMA_UPPER_95
+from benches.rf_tl.ring_mc_tables import SIGMA_UPPER_95, campaign_values
 from benches.rf_tl.ring_pvt import FLOOR_RATIO, GROUPS, grade_log
 
 
@@ -48,17 +49,20 @@ def bank_values(bench, record, point, hashes):
 def write(directory, output=None):
     directory = directory.resolve()
     inputs, hashes = pvt_tables.load_inputs(directory)
-    with (HERE / "ring-mc" / inputs["mismatch_campaign"] / "floor.csv").open() as handle:
-        sigmas = {(r["line"], r["point"]): float(r["sigma_ps"]) for r in csv.DictReader(handle)}
+    if not inputs["bank"]:
+        raise ValueError("inputs.json selects no bank run")
+    records, digests = pvt_tables.load_inputs(HERE / "ring-mc" / inputs["mismatch_campaign"])
     rows = []
     for point, record in inputs["bank"].items():
         values = bank_values(HERE / "attach", record, point, hashes)
         for group in GROUPS:
+            samples, _ = campaign_values(group, point, records[group][point], digests, HERE)
             for length in (1, 3):
                 tag = f"{group}_{length}mm"
+                sigma = statistics.stdev(v[f"delta_ps_{tag}"] for v in samples)
                 rows.append(screen_row(
                     tag, point, *(values[f"delta_ps_{case}_{tag}"] for case in ("open", "bridge", "loaded")),
-                    sigmas[tag, point],
+                    sigma,
                 ))
     for row in rows:
         for key, value in row.items():
