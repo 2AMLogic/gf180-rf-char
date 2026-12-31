@@ -49,6 +49,8 @@ def test_flat_export_keeps_small_gate_loads():
     caps = attach.flat_capacitances(report, spice)
     assert caps[("gate", "vss")] == pytest.approx(0.939151)
     assert caps[("gate", "tap")] == pytest.approx(0.000392147)
+    with pytest.raises(ValueError, match="pairs differ"):
+        attach.flat_capacitances(report, spice.splitlines()[0])
     with pytest.raises(ValueError, match="gate"):
         attach.flat_capacitances(report, spice.replace("0.93915f", "0.66421p"))
 
@@ -90,3 +92,27 @@ def test_frozen_experiment_uses_same_complete_bank_at_both_settings():
         assert f"Xline_{tag} " in standard
         assert f"Vbridge_{tag} sense_a_{tag} sense_b_{tag} 0" in standard
         assert f"Rbleed_{tag} sense_b_{tag} 0 1e12" in standard
+
+
+def test_selected_group_keeps_parked_heads_and_traces_real_device_probes(tmp_path):
+    from sim.benches.rf_tl import attach_group
+
+    frozen = attach.HERE / "attach/testbench"
+    case = "open"
+    group = "m5_u"
+    attach_group.prepare(group, case, frozen, tmp_path)
+    circuit = (tmp_path / "attach.spice").read_text()
+    base = (frozen / "attach.spice").read_text()
+    assert circuit.partition(".ends\n")[0] == base.partition(".ends\n")[0]
+    bank, = [line.split() for line in circuit.splitlines() if line.startswith("Xbank ")]
+    nets = dict(zip(attach.subckt_header_pins(circuit, attach.CELL), bank[1:-1], strict=True))
+    for port in nets:
+        if port.startswith("analog_"):
+            active = port.removeprefix("analog_") in {"m5_u_1mm", "m5_u_3mm", "ref_m5_u"}
+            assert nets[port] == ("mode" if active else "vdd")
+            assert nets[port.replace("analog_", "sel_")] == ("vdd" if active else "0")
+    manifest = json.loads((tmp_path / "tb.json").read_text())
+    assert "xbank.xhead" not in " ".join(manifest["analyses"])
+    assert len([key for key in manifest["checks"] if key.startswith("divide_ratio_")]) == 3
+    assert "delta_ps_m5_u_1mm" in manifest["measure"]
+    assert "delta_ps_m5_u_1mm" not in manifest["checks"]

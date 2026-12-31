@@ -166,10 +166,12 @@ def flat_capacitances(extraction, spice):
             unit = value[-1] if value[-1].isalpha() else ""
             ff = float(value.removesuffix(unit)) * {"": 1e15, "p": 1e3, "f": 1, "a": 1e-3}[unit]
             observed[tuple(sorted((a, b)))] += ff
-    for pair in expected.keys() | observed.keys():
+    if expected.keys() != observed.keys():
+        raise ValueError("flat SPICE capacitance pairs differ from extraction")
+    for pair in expected:
         # ext2spice rounds at the fifth decimal in its chosen engineering unit.
         # esSIvalue prints nonzero loads below 1 aF as literal zero.
-        if pair in observed and observed[pair] == 0 and abs(expected[pair]) < 1e-3:
+        if observed[pair] == 0 and abs(expected[pair]) < 1e-3:
             continue
         if not math.isclose(expected[pair], observed[pair], abs_tol=1e-5, rel_tol=6e-5):
             raise ValueError(f"{pair}: extracted {expected[pair]} fF, SPICE {observed[pair]} fF")
