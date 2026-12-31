@@ -213,6 +213,25 @@ class Pen:
             if idx < i1:
                 self.square((vias[idx], 0), cx, cy, 260)
 
+    def tie_m4(
+        self,
+        pt: tuple[int, int],
+        ty: int,
+        x_jog: int | None = None,
+        *,
+        m3_width: int,
+        m4_width: int,
+        pad: int,
+    ) -> None:
+        """Connect an M3 point to M3 at ty via M4, optionally jogging to x_jog first."""
+        px, py = pt
+        tx = px if x_jog is None else x_jog
+        if tx != px:
+            self.wire(L_M3, pt, (tx, py), m3_width)
+        self.via_stack(tx, py, 42, 46, pad=pad)
+        self.wire(L_M4, (tx, py), (tx, ty), m4_width)
+        self.via_stack(tx, ty, 42, 46, pad=pad)
+
     def contacts_col(self, cx: int, y0: int, y1: int, pitch: int = 500) -> None:
         span = max(0, (y1 - y0) - 220)
         n = max(1, span // pitch + 1)

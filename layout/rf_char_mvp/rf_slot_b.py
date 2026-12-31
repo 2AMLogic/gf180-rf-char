@@ -31,6 +31,8 @@ socket and 100% `CS_N_RF` SPI frame compatibility:
 
 from __future__ import annotations
 
+from functools import partial
+
 import klayout.db as db
 
 from primitives import (
@@ -984,14 +986,7 @@ def build_rf_rg_tl_rcx_bay(ly: db.Layout) -> tuple[db.Cell, dict[str, object], l
         p.via_stack(sx, pt[1], 42, 46, pad=580)
         spine_ys.setdefault(key, []).append(pt[1])
 
-    def tie_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 400)
-        p.via_stack(tx, py, 42, 46, pad=580)
-        p.route(L_M4, [(tx, min(py, ty)), (tx, max(py, ty))], 420)
-        p.via_stack(tx, ty, 42, 46, pad=580)
+    tie_m4 = partial(p.tie_m4, m3_width=400, m4_width=420, pad=580)
 
     vss_base_y, vdd_base_y, vref_base_y = 1_400, 2_600, 3_800
     p.route(L_M3, [(4_000, vss_base_y), (bay_w - 6_000, vss_base_y)], 680)
