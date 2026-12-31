@@ -16,7 +16,8 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `bank_supply` | How much does the B50 detector current move when the complete bank drives the dummy or the contact? | Same parked detector and held code, then the on-die loaded dummy selected by `ctl_en` |
 
 The replica benches come from `render.py`. The standalone benches come from
-`bias.py`, `held_gain.py` and `bank_supply.py` and use the LVS reference for `rf_sub`. Runs go through `bench.py`
+`bias.py`, `held_gain.py` and `bank_supply.py` and use the LVS reference for `rf_sub`.
+Runs go through `bench.py`
 (`klt sim` batch fleet, `--wait-for-capacity 600`). Corners come from the
 shared harness selection, so `python3 -m harness.cli run benches/rf_sub/<bench>`
 composes the same models. `record` refuses a worker whose PDK stamp or engine
@@ -308,11 +309,37 @@ and swing, the inactive driver's low level, and B50 junction bias relative
 to its local return. A positive current shift means more current into the bus
 than in the parked window. Both shifts include electrical feedthrough in the
 bank. The dummy's 6 × 6 µm MIM load stands in for the contact. The B50 driver
-also loads the calibrator divider, including when its switch is off.
+also loads the calibrator divider, including when its switch is off. The
+SPICE model uses the drawn 8 × 8 µm MIM coupling capacitor and a 10 × 10 µm
+PDK diffusion diode for the contact. Its local substrate terminal follows
+the aggressor return. The bus sees no lateral substrate injection in this
+fixture. The divider output is sensed at the standalone pin.
+
+Reproduce the nominal point and the three controls with the pinned tools
+from the repository root. Each command runs one point. The runner returns
+a nonzero status when an electrical check fails.
+
+```sh
+src=sim/benches/rf_sub
+python3 "$src/bench.py" run-local bank_supply --point tt:27:3.30
+for control in fine clamped stages; do
+    python3 "$src/bank_supply.py" --control "$control"
+    (cd sim && python3 -m harness.cli run \
+        "benches/rf_sub/bank_supply/_build/controls/$control" --backend klt \
+        --corners tt --temps 27 --supplies 3.30 --unit-timeout 3400 --no-write)
+done
+```
+
+The manifest covers 45 points. With batch access,
+`python3 "$src/bench.py" submit bank_supply --slice tt:27:3.30` gives a
+single supply a 3,400 s unit budget. Use the same slice with `status`,
+`attach` and `record`. This host received no job receipt for either the
+three-supply or the single-supply submission because its AWS configuration
+lacked the `batch-runner-submit` profile.
 
 ## Standalone PVT matrix
 
-Both standalone benches ran on the batch fleet over tt/ff/ss/fs/sf,
+The standalone bias and held-gain benches ran on the batch fleet over tt/ff/ss/fs/sf,
 −40/27/125 °C and 2.97/3.30/3.63 V with the pinned PDK and ngspice 47, on the
 same fixtures as the nominal records above.
 [Held gain per point](pvt/20261230-fcb6db6/held_gain.csv) ·

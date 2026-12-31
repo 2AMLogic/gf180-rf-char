@@ -125,9 +125,9 @@ def trim(clamped: bool) -> list[str]:
 
 
 def experiment(control: str | None = None) -> dict[str, str]:
-    if control not in (None, "fine", "clamped"):
+    if control not in (None, "fine", "clamped", "stages"):
         raise ValueError(f"Unknown bank supply control {control!r}")
-    step, reltol = ("5p", "1e-5") if control is None else ("2.5p", "2e-6")
+    step, reltol = ("5p", "1e-5") if control in (None, "stages") else ("2.5p", "2e-6")
     cards = fixture(clamped=control == "clamped")
     analyses = [
         (
@@ -186,6 +186,8 @@ def experiment(control: str | None = None) -> dict[str, str]:
         measure[key] = f"excursion_{rail}"
         if control == "clamped":
             checks[key] = {"max": 1e-5}
+    if control == "stages":
+        analyses[0] += "".join(f" v(xbank.xaggr_div.d{i})" for i in range(1, 5))
     # Average 64 raw periods even if the divided output misses or adds an
     # edge. Check the divider independently and keep both spans in one mode.
     for state, inactive, after, end in (
@@ -215,6 +217,21 @@ def experiment(control: str | None = None) -> dict[str, str]:
             f"meas tran select_{state} min selected {window}",
             f"meas tran load_{state} pp dummy_load {window}",
         ]
+        # Localize a count failure without loading any internal divider node.
+        if control == "stages":
+            for i in range(1, 5):
+                node = f"d{i}_{state}"
+                analyses += [
+                    f"let {node} = v(xbank.xaggr_div.d{i})-v(vs)",
+                    f"meas tran first_{node} when {node}=$&mid rise=1 td={after}n",
+                    f"meas tran last_{node} when {node}=$&mid rise=3 td={after}n",
+                ]
+                measure[f"divide_{node}"] = (
+                    f"32*(last_{node}-first_{node})/raw64_{state}"
+                )
+                measure[f"end_{node}_s"] = f"last_{node}"
+                checks[f"end_{node}_s"] = {"max_exclusive": end / 1e9}
+                checks[f"divide_{node}"] = {"min": 0.99 * 2**i, "max": 1.01 * 2**i}
         shift = f"shift_{state}_a"
         measure.update(
             {
@@ -278,6 +295,12 @@ def experiment(control: str | None = None) -> dict[str, str]:
             ],
         },
     }
+    if control == "stages":
+        manifest["evidence"]["notes"].append(
+            "The d1 through d4 probes measure the first four divider stages at the "
+            "same threshold as the output pin. Each stage period is compared with the "
+            "raw clock in both steady drive windows."
+        )
     if control == "clamped":
         manifest["evidence"]["notes"].append(
             "External 100 µohm voltage clamps track each rail's own parked level in the "
@@ -292,7 +315,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--control", choices=("fine", "clamped"))
+    parser.add_argument("--control", choices=("fine", "clamped", "stages"))
     control = parser.parse_args().control
     root = Path(__file__).resolve().parent / "bank_supply"
     dest = (root / "_build" / "controls" / control if control else root) / "testbench"
