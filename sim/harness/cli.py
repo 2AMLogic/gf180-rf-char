@@ -505,6 +505,8 @@ def _resume_command(args, manifest: Path, record_id: str) -> str:
         "python3", "-m", "harness.cli", "run", str(manifest), "--backend", "klt",
         "--attach", "--record-id", record_id, f"--unit-timeout={args.unit_timeout}",
     ]
+    if args.job_timeout:
+        command.append(f"--job-timeout={args.job_timeout}")
     for name in ("corners", "temps", "supplies", "subset_reason", "claim", "supersedes"):
         value = getattr(args, name)
         if value:
@@ -531,7 +533,13 @@ def _fleet_run(
     local_probe = record_id is None and len(units) == 1
     if not local_probe:
         bound = args.unit_timeout * len(units) + FLEET_JOB_OVERHEAD_S
-        if bound > FLEET_MAX_JOB_SECONDS:
+        if args.job_timeout:
+            # The caller's stated wall bound replaces the serial one.
+            if args.job_timeout > FLEET_MAX_JOB_SECONDS:
+                print(f"error: --job-timeout {args.job_timeout:g} s is above the fleet's "
+                      f"{FLEET_MAX_JOB_SECONDS:g} s whole-job ceiling.", file=sys.stderr)
+                return 2
+        elif bound > FLEET_MAX_JOB_SECONDS:
             print(
                 f"error: the batch job bound is {bound:g} s ({len(units)} × "
                 f"{args.unit_timeout:g} s + {FLEET_JOB_OVERHEAD_S:g} s overhead), above the "
@@ -556,6 +564,7 @@ def _fleet_run(
                 binding=pending.get("inputs"),
                 pdk=pdk,
                 timeout_s=args.unit_timeout,
+                job_timeout_s=args.job_timeout,
             )
         except fleet_mod.FleetError as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -565,7 +574,9 @@ def _fleet_run(
         return run, job_id
 
     run_dir = tb.experiment_dir / "_build" / f"fleet-{record_id or workdir_name}"
-    run = fleet_mod.write_run(units, run_dir, pdk=pdk, timeout_s=args.unit_timeout)
+    run = fleet_mod.write_run(
+        units, run_dir, pdk=pdk, timeout_s=args.unit_timeout, job_timeout_s=args.job_timeout
+    )
     if local_probe:
         # Leave klt time to start the engine and collect its report even for
         # a probe whose requested ngspice budget exceeds the 900 s default.
@@ -616,7 +627,8 @@ def _fleet_and_record(
             published = fleet_mod.published_status(path, pending)
             if published is not None:
                 fleet_mod.checked_request(
-                    units, pdk, args.unit_timeout, pending.get("request_sha256"), pending.get("inputs")
+                    units, pdk, args.unit_timeout, pending.get("request_sha256"),
+                    pending.get("inputs"), job_timeout_s=args.job_timeout,
                 )
                 print(f"already published {path}")
                 return 0 if published in PASSING_STATUSES else 1
@@ -1182,7 +1194,11 @@ def build_parser() -> argparse.ArgumentParser:
                        help=f"per-point engine timeout in seconds (local default {LOCAL_TIMEOUT_S:g}, "
                             f"klt default {fleet_mod.DEFAULT_TIMEOUT_S:g}); the batch job "
                             "must stay under the fleet's whole-job ceiling "
-                            "(unit-timeout x units + 120 s <= 3600 s)")
+                            "(unit-timeout x units + 120 s <= 3600 s, or --job-timeout)")
+    p_run.add_argument("--job-timeout", type=_float_positive,
+                       help="whole-job wall bound in seconds (batch.job_timeout_s, at most "
+                            "3600), for a job whose units run concurrently and finish well "
+                            "inside the serial bound; --attach needs the same value")
     p_run.add_argument("--fleet-wait-s", type=_float_positive, default=fleet_mod.DEFAULT_WAIT_S,
                        help="how long to poll a submitted batch job before giving up with "
                             "nothing recorded (finish it later with --attach)")
