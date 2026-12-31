@@ -11,35 +11,29 @@ report finite measurements and meet the manifest limits. The script writes
     python3 sim/benches/rf_tl/ring_pvt.py sim/benches/rf_tl/ring-pvt/<id>
 """
 
-import csv
 import json
 import math
 import sys
 from decimal import ROUND_FLOOR, Decimal
-from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
+from benches import pvt_tables
+from benches.pvt_tables import PROCESS, SUPPLIES, TEMPS
 from harness.report import evaluate_checks
 from harness.runner import first_fatal_diagnostic, parse_measurements
-from harness.strict_json import no_duplicate_keys
 
 GROUPS = ("m4_s", "m4_u", "m5_s", "m5_u")
-PROCESS = ("tt", "ff", "ss", "fs", "sf")
-TEMPS = ("-40", "27", "125")
-SUPPLIES = ("2.97", "3.30", "3.63")
 #: R2 qualifies a delay only where it is at least this multiple of the floor.
 FLOOR_RATIO = 10.0
 
 
 def grade_log(text: str, manifest: dict, point: str) -> dict[str, float]:
     """Measurements of one point's log, refused unless the log itself passes."""
-    header = f"Circuit: * {manifest['name']} @ {point} --"
-    circuits = [line for line in text.splitlines() if line.startswith("Circuit:")]
-    if not circuits or any(not line.lower().startswith(header.lower()) for line in circuits):
+    if not pvt_tables.circuit_headers_match(text, manifest["name"], point):
         raise ValueError(f"log is not of {manifest['name']} at {point}")
     diagnostic = first_fatal_diagnostic(text)
     if diagnostic:
@@ -77,14 +71,8 @@ def slice_points(
             log = bundle / f"{point}.log"
             if not log.is_file():
                 raise ValueError(f"{bench.name}/{record}: missing point {point}")
-            path = log.relative_to(bench.parent).as_posix()
-            expected = log_digests.get(path)
-            if expected is None:
-                raise ValueError(f"{bench.name}/{record}/{point}: no recorded log SHA-256")
-            data = log.read_bytes()
-            if sha256(data).hexdigest() != expected:
-                raise ValueError(f"{bench.name}/{record}/{point}: log SHA-256 differs from the record")
             try:
+                data = pvt_tables.read_pinned_log(log, bench.parent, log_digests)
                 points[point] = grade_log(data.decode("utf-8"), manifest, point)
             except ValueError as error:
                 raise ValueError(f"{bench.name}/{record}/{point}: {error}") from error
@@ -141,15 +129,8 @@ def tabulate(
 
 
 def write(directory: Path) -> None:
-    records = json.loads((directory / "inputs.json").read_text())
-    log_digests = json.loads(
-        (directory / "log-sha256.json").read_text(), object_pairs_hook=no_duplicate_keys
-    )
-    for name, rows in zip(("delays", "summary"), tabulate(records, log_digests)):
-        with (directory / f"{name}.csv").open("w", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
+    delays, summary = tabulate(*pvt_tables.load_inputs(directory))
+    pvt_tables.write_tables(directory, {"delays": delays, "summary": summary})
 
 
 if __name__ == "__main__":

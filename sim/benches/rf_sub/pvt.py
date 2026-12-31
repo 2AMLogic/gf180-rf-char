@@ -13,23 +13,19 @@ The script writes ``held_gain.csv`` (one row per point and bias source) and
     python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/<id>
 """
 
-import csv
 import json
 import math
 import sys
-from hashlib import sha256
 from itertools import product
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
+from benches import pvt_tables
+from benches.pvt_tables import PROCESS, SUPPLIES, TEMPS
 from harness.runner import first_fatal_diagnostic, parse_measurements
-from harness.strict_json import no_duplicate_keys
 
-PROCESS = ("tt", "ff", "ss", "fs", "sf")
-TEMPS = ("-40", "27", "125")
-SUPPLIES = ("2.97", "3.30", "3.63")
 POINTS = tuple(f"{p}_{t}c_{v}v" for p, t, v in product(PROCESS, TEMPS, SUPPLIES))
 ARMS = ("r50", "stiff")
 FREQS = (100, 200, 500)
@@ -58,17 +54,20 @@ def completed_points(
             log = bundle / f"{point}.log"
             if not log.is_file():
                 continue
-            expected = log_digests.get(log.relative_to(root).as_posix())
-            data = log.read_bytes()
-            if expected is None or sha256(data).hexdigest() != expected:
-                raise ValueError(f"{bench}/{record}/{point}: log SHA-256 is not the recorded one")
+            try:
+                data = pvt_tables.read_pinned_log(log, root, log_digests)
+            except ValueError:
+                raise ValueError(
+                    f"{bench}/{record}/{point}: log SHA-256 is not the recorded one"
+                ) from None
             text = data.decode("utf-8")
-            header = f"circuit: * {manifest['name']} @ {point} --".lower()
-            circuits = [ln for ln in text.splitlines() if ln.startswith("Circuit:")]
-            if circuits and not all(ln.lower().startswith(header) for ln in circuits):
+            headers_match = pvt_tables.circuit_headers_match(text, manifest["name"], point)
+            if headers_match is None:
+                continue
+            if not headers_match:
                 raise ValueError(f"{bench}/{record}: log is not of {point}")
             values = parse_measurements(text)
-            complete = bool(circuits) and not first_fatal_diagnostic(text) and all(
+            complete = not first_fatal_diagnostic(text) and all(
                 math.isfinite(values.get(name, math.nan)) for name in manifest["measure"]
             )
             if complete:
@@ -176,15 +175,8 @@ def tabulate(records: dict, log_digests: dict[str, str], root: Path = HERE) -> d
 
 
 def write(directory: Path) -> None:
-    records = json.loads((directory / "inputs.json").read_text())
-    log_digests = json.loads(
-        (directory / "log-sha256.json").read_text(), object_pairs_hook=no_duplicate_keys
-    )
-    for name, rows in tabulate(records, log_digests).items():
-        with (directory / f"{name}.csv").open("w", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
+    tables = tabulate(*pvt_tables.load_inputs(directory))
+    pvt_tables.write_tables(directory, tables)
 
 
 if __name__ == "__main__":
