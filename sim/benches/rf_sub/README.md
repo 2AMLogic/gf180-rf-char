@@ -382,8 +382,8 @@ parked level. Both count checks still passed. The shifts fell to −0.05 nA
 diagnostic B50 select dipped to 94.964% after startup and 94.974% in the
 B50 averaging window. Both miss the 95% limit, so the clamped fixture has
 a failing electrical verdict. The finite-rail and clamped runs describe the
-schematic B50 fixture. Spacing, guard attenuation and other corners require
-separate evidence.
+schematic B50 fixture. Spacing and guard attenuation require separate
+evidence; other corners are below.
 [Clamped-rail deck, log and report](bank_supply/controls/20261231-190641-ee7d051/clamped/)
 
 ### Original shared clock at tt, 27 °C and 3.30 V
@@ -464,13 +464,52 @@ for control in fine finer clamped shared-clock; do
 done
 ```
 
-The manifest covers 45 points. With batch access,
+The manifest covers 45 points.
 `python3 "$src/bench.py" submit bank_supply --slice tt:27:3.30` gives a
 single supply a 3,400 s unit budget. Use the same slice with `status`,
-`attach` and `record`. This host received no job receipt for either the
-earlier three-supply or single-supply submission. A single-supply retry
-for the buffered bank at `ff`, −40 °C, 3.63 V also received no receipt
-because the submit host lacked the `batch-runner-submit` AWS profile.
+`attach` and `record`. The points run so far are listed below.
+
+### Switching bank at PVT extremes: **fail** at five of nine points
+
+The buffered bank ran on the batch fleet at nine extreme points, all from one
+submitted circuit and manifest, at the 5 ps solver setting. **Five points fail
+a manifest limit**, so the nominal pass does not carry over the matrix. The
+other 35 of the 45 points have not run.
+
+| Point | RO dummy / B50 (MHz) | Lowest select (% of rail) | Shift dummy / B50 (nA) | Trim error (nA) | Verdict |
+|---|---:|---:|---:|---:|---|
+| `ff`, −40 °C, 2.97 V | 524.22 / 523.85 | 94.865 | +484.87 / +306.74 | +193.36 | **fail**: RO, select |
+| `ff`, −40 °C, 3.63 V | 580.31 / 580.79 | 94.266 | +1619.42 / +1171.19 | +731.20 | **fail**: RO, select |
+| `ff`, 125 °C, 2.97 V | 397.69 / 397.24 | 95.868 | +147.16 / +67.18 | −412.52 | pass |
+| `ff`, 125 °C, 3.63 V | 446.33 / 446.12 | 95.611 | +286.21 / +137.85 | +299.04 | pass |
+| `fs`, −40 °C, 2.97 V | 433.56 / 433.06 | 94.596 | +67.39 / −1.46 | −377.88 | **fail**: select |
+| `ss`, −40 °C, 2.97 V | 353.90 / 353.22 | 95.043 | +12.04 / −32.25 | −416.06 | pass |
+| `ss`, −40 °C, 3.63 V | 413.67 / 413.17 | 94.871 | +59.70 / −23.03 | −350.00 | **fail**: select |
+| `ss`, 125 °C, 2.97 V | 264.00 / 263.69 | 94.534 | −34.47 / −59.56 | −238.41 | **fail**: select |
+| `ss`, 125 °C, 3.63 V | 312.06 / 311.13 | 96.301 | +47.15 / −9.19 | −109.09 | pass |
+
+- The oscillator exceeds the 500 MHz design limit at both `ff`, −40 °C points.
+- B50 select falls below the 95% limit at five points, by at most 0.73
+  percentage points (`ff`, −40 °C, 3.63 V).
+- All nine points counted ÷32 in both modes, and the driven contact stayed at
+  least 1.65 V above the aggressor return.
+- The largest offsets are at `ff`, −40 °C, 3.63 V, a point that fails its
+  operating checks. Among the four passing points the dummy shift spans +12.04
+  to +286.21 nA and the B50 shift −32.25 to +137.85 nA.
+- The B50 shift is below the assumed 10 nA resolution at `fs`, −40 °C, 2.97 V
+  and at `ss`, 125 °C, 3.63 V. These points have no finer-step run. At nominal,
+  refining from 5 ps to 1.25 ps moved the dummy shift by 19.29 nA and the B50
+  shift by 17.92 nA, so a shift of that order here is not established in size
+  or sign.
+- The held trim code spans 97–282, so the tester has to search at each point.
+
+[Table](pvt/20261231-3521528/bank_supply.csv) ·
+[Record list](pvt/20261231-3521528/inputs.json) ·
+[Log digests](pvt/20261231-3521528/log-sha256.json). Rebuild the table with
+`python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/20261231-3521528`.
+These are schematic results with the assumed rail impedances. They bound
+electrical feedthrough for this fixture and say nothing about substrate
+attenuation.
 
 ## Standalone PVT matrix
 
