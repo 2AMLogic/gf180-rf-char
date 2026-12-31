@@ -263,6 +263,8 @@ Vcode code 0 0
 Bcmd cmd 0 V=v(code)*v(vdd)/1023
 Rout cmd bias 50
 Vrun run 0 PWL(0 0 80n 0 80.2n 1)
-Vdummy dummy 0 PWL(0 1 420n 1 420.2n 0)
-Benable enable vs V=v(run)*v(vd,vs)
+Vgate gate 0 1
+Vhand hand 0 420n
+Bdummy dummy 0 V=max(0,min(1,(v(hand)+0.2n-time)/0.2n))
+Benable enable vs V=v(run)*v(gate)*v(vd,vs)
 Bcontrol control vs V=v(dummy)*v(vd,vs)
