@@ -13,7 +13,7 @@ Verifies, on every one of the 252 generated cells (84 DUTs x {DUT, CBCM, ring}):
   5. Native `open_pdks` KLayout DRC (`all,-density,-cup`, `deep`) on each family
      bank when `klayout` and the PDK deck are available.
 
-Writes `build/verification.json`. Run with the Python paired with `klt`
+Writes `layout/.scratch/rf_t/verification.json` by default. Run with the Python paired with `klt`
 (`klayout.db` 0.30.x) at the RF-T build `layout/toolchain.json` pins
 (`klt_evidence_pins.rf_t`): the LDMOS cells embed what `klt gen` renders, so
 the suite refuses any other build. See `layout/rf_t/README.md`.
@@ -22,7 +22,6 @@ the suite refuses any other build. See `layout/rf_t/README.md`.
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import os
@@ -40,6 +39,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
+from layout import artifacts
 from layout.rf_t import generate as gen
 from layout.toolchain_pin import KLT, check_klt_capabilities, klt_version, run_klt
 from layout.verify_common import lvs_request as shared_lvs_request
@@ -353,7 +353,8 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, cache_dir: Path) -> dict
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, default=HERE / "build")
+    parser.add_argument("--build", type=Path, default=artifacts.SCRATCH / "rf_t")
+    parser.add_argument("--replay", metavar="REVISION", help="Fetch the recorded banks before physical checks")
     parser.add_argument("--skip-native-drc", action="store_true")
     parser.add_argument("--only", action="append", help="restrict to these cell tags (debug)")
     args = parser.parse_args()
@@ -377,6 +378,10 @@ def main() -> None:
         gen.export_standalone_cells(build, cache)
         (build / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         determinism = check_determinism(cache)
+        if determinism != {item["family"]: item["gds_sha256"] for item in manifest["families"]}:
+            raise AssertionError("Exported RF-T bank differs from the determinism builds")
+        if args.replay:
+            artifacts.replay("rf_t", args.replay, build)
         cells = check_all_cells(build / "cells")
         faults = check_fault_controls(build / "cells", cache)
         native = (
@@ -395,15 +400,7 @@ def main() -> None:
         "fault_controls": faults,
         "native_open_pdks_klayout_drc": native,
     }
-    gz: dict[str, str] = {}
-    for family in gen.FAMILIES:
-        raw = (build / f"rf_t_{family.key}.gds").read_bytes()
-        with gzip.GzipFile(build / f"rf_t_{family.key}.gds.gz", "wb", mtime=0) as fh:
-            fh.write(raw)
-        gz[f"rf_t_{family.key}.gds.gz"] = hashlib.sha256(
-            (build / f"rf_t_{family.key}.gds.gz").read_bytes()
-        ).hexdigest()
-    report["committed_archives_sha256"] = gz
+    report["committed_archives_sha256"] = artifacts.archive_banks(build, determinism)
     report_path = build / "verification.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print("ALL RF-T PHYSICAL CHECKS PASSED:")

@@ -108,17 +108,21 @@ Run `generate.py` and `verify.py` under the Python interpreter paired with `klt`
 
 ```bash
 KLT_PY="$(dirname "$(command -v klt)")/python"
-# Slot A default (1,400 x 2,200 um = 3.0800 mm^2 -> layout/rf_char_mvp/build/)
+# Slot A default (1,400 x 2,200 um = 3.0800 mm^2 -> layout/.scratch/slot_a/)
 "$KLT_PY" layout/rf_char_mvp/generate.py
 "$KLT_PY" layout/rf_char_mvp/verify.py
 
-# Slot B Extended expansion (1,500 x 2,800 um = 4.2000 mm^2 -> layout/rf_char_mvp/build_slot_b/)
+# Slot B Extended expansion (1,500 x 2,800 um = 4.2000 mm^2 -> layout/.scratch/slot_b/)
 "$KLT_PY" layout/rf_char_mvp/generate.py --variant slot_b
 "$KLT_PY" layout/rf_char_mvp/verify.py --variant slot_b
 
 ruff check --isolated layout/rf_char_mvp/ verification/test_rf_char_mvp.py
 pytest -v
 ```
+
+Both commands leave `build/` and `build_slot_b/` intact. See
+[layout revisions](../README.md#layout-revisions) to record or replay a new
+GDS and LEF pair.
 
 ## Slot B Extended Expansion (`--variant slot_b` / `--profile slot-b`, `1,500.0 × 2,800.0 µm` = `4.2000 mm²`)
 

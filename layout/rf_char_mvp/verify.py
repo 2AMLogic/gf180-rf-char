@@ -49,6 +49,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402, I001
+from layout import artifacts
 from layout.toolchain_pin import (  # noqa: E402, I001
     KLT,
     check_klt_capabilities,
@@ -1111,6 +1112,7 @@ def check_rtl_compile(build_dir: Path) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=None)
+    parser.add_argument("--replay", metavar="REVISION", help="Fetch the recorded layouts before physical checks")
     parser.add_argument(
         "--variant",
         choices=("slot_a", "slot_b", "slot-a", "slot-b"),
@@ -1132,7 +1134,10 @@ def main() -> None:
     )
     args = parser.parse_args()
     variant = generate.normalize_variant(args.variant, args.profile)
-    build_dir = args.build if args.build is not None else (HERE / ("build_slot_b" if variant == "slot_b" else "build"))
+    build_dir = args.build or artifacts.SCRATCH / variant
+    report_path = args.report or build_dir / "verification_report.json"
+    if report_path.exists():
+        artifacts.require_scratch(report_path)
     exp_cells = SLOT_B_EXPECTED_STANDALONE_CELLS if variant == "slot_b" else EXPECTED_STANDALONE_CELLS
 
     toolchain_res = {
@@ -1143,6 +1148,8 @@ def main() -> None:
         "python_version": sys.version.split()[0],
     }
     gds_sha = check_determinism(build_dir, variant=variant)
+    if args.replay:
+        artifacts.replay(variant, args.replay, build_dir)
     fill_order_res = check_fill_order_independence()
     manifest = json.loads((build_dir / "manifest.json").read_text())
     cob_res = check_cob_and_pdn_corridors(build_dir, manifest["standalone_cells"])
@@ -1162,6 +1169,7 @@ def main() -> None:
         **({"variant": "slot_b"} if variant == "slot_b" else {}),
         "toolchain": toolchain_res,
         "deterministic_gds_sha256": gds_sha,
+        "lef_sha256": manifest["lef_sha256"],
         "density_fill_order_independence": fill_order_res,
         "cob_passivation_check": cob_res,
         "precheck_dummy_merge_and_dcf1a": precheck_res,
@@ -1174,7 +1182,6 @@ def main() -> None:
         "lvs": lvs_res,
         "rtl_compile": rtl_res,
     }
-    report_path = args.report if args.report is not None else build_dir / "verification_report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print(f"ALL VERIFICATION CHECKS PASSED ({variant}):")
     print(f"  - Deterministic GDS SHA-256: {gds_sha}")

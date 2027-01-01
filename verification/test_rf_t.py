@@ -26,8 +26,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from layout.toolchain_pin import KLT, check_klt_capabilities, klt_python, sha256_hex  # noqa: I001
-RECORD = ROOT / "layout" / "rf_t" / "build" / "verification.json"
+from layout import artifacts
+from layout.toolchain_pin import KLT, check_klt_capabilities, klt_python, sha256_hex
+
+RECORD = artifacts.current("rf_t") / "verification.json"
 
 
 MATRIX_PROBE = r"""
@@ -348,6 +350,11 @@ def test_rf_t_all_cells_match_the_committed_record(tmp_path: Path) -> None:
         for gds in (tmp_path / "cells").glob("*.gds")
     }
     assert generated == expected
+    assert {
+        bank.stem: sha256_hex(bank.read_bytes()) for bank in tmp_path.glob("*.gds")
+    } == record["deterministic_gds_sha256"]
+    if RECORD.is_relative_to(artifacts.RECORDS):
+        artifacts.validate(RECORD.parent, "rf_t", RECORD.parent.name, tmp_path)
 
 
 @pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")

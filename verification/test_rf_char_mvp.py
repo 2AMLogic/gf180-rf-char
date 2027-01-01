@@ -18,10 +18,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from layout.toolchain_pin import klt_python  # noqa: I001
+from layout import artifacts
+from layout.toolchain_pin import klt_python
+
 MVP_DIR = ROOT / "layout" / "rf_char_mvp"
-BUILD_DIR = MVP_DIR / "build"
-BUILD_SLOT_B_DIR = MVP_DIR / "build_slot_b"
+BUILD_DIR = artifacts.current("slot_a")
+BUILD_SLOT_B_DIR = artifacts.current("slot_b")
 
 SLOT_A_LC_CELLS = (
     "rf_lc_l1_base",

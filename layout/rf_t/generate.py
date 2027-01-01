@@ -47,6 +47,7 @@ import klayout.db as db  # noqa: PLR0402  (the MVP generator's spelling)
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
+from layout import artifacts
 from layout.rf_char_mvp import generate as mvp
 from layout.rf_char_mvp import primitives as prim
 
@@ -864,6 +865,7 @@ def build_family(
 
 def export_family(family: Family, out_dir: Path, cache_dir: Path) -> dict:
     """Build one family bank GDS + its LVS reference SPICE + a manifest."""
+    artifacts.require_scratch(out_dir)
     ly = db.Layout()
     ly.dbu = 0.001
     top, info, spice = build_family(ly, family, cache_dir)
@@ -908,7 +910,7 @@ def export_standalone_cells(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=HERE / "build")
+    parser.add_argument("--out", type=Path, default=artifacts.SCRATCH / "rf_t")
     parser.add_argument("--family", choices=[f.key for f in FAMILIES], action="append")
     parser.add_argument("--no-cells", action="store_true", help="skip standalone cell export")
     args = parser.parse_args()

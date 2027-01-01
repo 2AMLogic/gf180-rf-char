@@ -108,6 +108,9 @@ spec/          ratified spec + decision records
 verification/  cocotb testbenches
 ```
 
+See [layout revisions](layout/README.md#layout-revisions) for how to find and
+verify a released GDS before staging it in a downstream checkout.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
