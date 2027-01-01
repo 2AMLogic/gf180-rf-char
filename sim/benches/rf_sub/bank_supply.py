@@ -12,6 +12,24 @@ else:
     import render
 
 
+RAILS = ("vd", "vs", "vq")
+
+
+def rail_clamps() -> list[str]:
+    """External clamps on the three bank rails, open until ``arm`` is 1.
+
+    At the start of an armed transient each reference ramps with VDD to the
+    rail voltage sampled at trim.
+    """
+    cards = ["Varm arm 0 0"]
+    for rail in RAILS:
+        cards += [
+            f"Vgoal_{rail} goal_{rail} 0 0",
+            f"Bclamp_{rail} {rail} 0 I=v(arm)*1e4*(v({rail})-v(goal_{rail})*v(vdd)/{{vdd_val}})",
+        ]
+    return cards
+
+
 def fixture(*, clamped: bool) -> list[str]:
     cards = bias.bank_circuit(bias.layout_pairs())
     cards.append(
@@ -63,27 +81,34 @@ def fixture(*, clamped: bool) -> list[str]:
         ]
     )
     if clamped:
-        # Only the final transient arms these external clamps. At its start
-        # each reference ramps with VDD to the rail voltage sampled at trim.
-        cards.append("Varm arm 0 0")
-        for rail in ("vd", "vs", "vq"):
-            cards.extend(
-                [
-                    f"Vgoal_{rail} goal_{rail} 0 0",
-                    f"Bclamp_{rail} {rail} 0 I=v(arm)*1e4*(v({rail})-v(goal_{rail})*v(vdd)/{{vdd_val}})",
-                ]
-            )
+        cards += rail_clamps()
     return cards
 
 
+# The parked dynamic divider has floating storage nodes at DC. Power up the
+# intact bank for each tester trial and sample the settled bus.
+TRIM_READ = [
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+]
+# The trim ends by applying the held code.
+HOLD_CODE = "alter vcode = $held_code"
+
+
+def arm_clamps() -> list[str]:
+    """Sample the unclamped parked rails at the held code, then arm the clamps."""
+    cards = list(TRIM_READ)
+    for rail in RAILS:
+        cards += [
+            f"meas tran goal_{rail} avg v({rail}) from=50n to=60n",
+            f"alter vgoal_{rail} = $&goal_{rail}",
+        ]
+    return [*cards, "destroy $curplot", "alter varm = 1"]
+
+
 def trim(clamped: bool) -> list[str]:
-    # The parked dynamic divider has floating storage nodes at DC. Power up
-    # the intact bank for each tester trial and sample the settled bus.
-    read = [
-        "tran 0.25n 60n 0 0.25n uic",
-        "meas tran reading avg i(vbus) from=50n to=60n",
-        "let amps = -reading",
-    ]
+    read = TRIM_READ
     search = [
         "set low = 0",
         f"set high = {bias.MAX_CODE}",
@@ -115,17 +140,9 @@ def trim(clamped: bool) -> list[str]:
         "set held_code = $high",
         "set held_a = $i_high",
         "end",
-        "alter vcode = $held_code",
+        HOLD_CODE,
     ]
-    if clamped:
-        search += read
-        for rail in ("vd", "vs", "vq"):
-            search += [
-                f"meas tran goal_{rail} avg v({rail}) from=50n to=60n",
-                f"alter vgoal_{rail} = $&goal_{rail}",
-            ]
-        search += ["destroy $curplot", "alter varm = 1"]
-    return search
+    return search + arm_clamps() if clamped else search
 
 
 # Absolute averaging windows (ns) of record 20261231-053822-2963a70, from its
@@ -191,6 +208,10 @@ OBSERVE_PERIODS = 100
 SLOWEST_PERIOD_NS = 10
 # Assumed lowest level of the victim select gate, as a fraction of the local rail.
 SELECT_MIN_FRAC = 0.95
+# Largest movement of a clamped rail from its parked level.
+CLAMP_LIMITS = {f"{rail}_excursion_v": {"max": 1e-5} for rail in RAILS}
+# The recorded clamped bench claims that neither shift reaches the resolution.
+CLAMPED_CLAIM_LIMITS = {"below_res_dummy": {"min": 1}, "below_res_pair": {"min": 1}}
 # Controls that are recorded benches of their own: control -> bench directory.
 RECORDED = {
     "fine": "bank_supply_fine",
@@ -368,7 +389,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "meas tran decode_min min decoded from=60n to=$stop_s",
         ]
         measure["decoded_min_frac"] = "decode_min"
-    for rail in ("vd", "vs", "vq"):
+    for rail in RAILS:
         key = f"{rail}_excursion_v"
         analyses += [
             f"meas tran parked_{rail} avg v({rail}) from=60n to=80n",
@@ -378,7 +399,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
         measure[f"parked_{rail}_v"] = f"parked_{rail}"
         measure[key] = f"excursion_{rail}"
         if clamped:
-            checks[key] = {"max": 1e-5}
+            checks[key] = CLAMP_LIMITS[key]
     if control == "stages":
         analyses[0] += "".join(f" v(xbank.xaggr_div.d{i})" for i in range(1, 5))
     # Average 64 raw periods even if the divided output stops or glitches. The
@@ -550,6 +571,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "Each rail must move at most 10 µV from its parked voltage while switching."
         )
     if control == "clamped-5p":
+        checks.update(CLAMPED_CLAIM_LIMITS)
         manifest["claim"] = (
             "With the three bank rails clamped at their parked levels, the B50 detector "
             "current does not move by the assumed 10 nA resolution when the bank switches."
@@ -562,7 +584,8 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "Control for the select level: the circuit, limits and solver settings are "
             "those of the switching-bank bench, so its select check fails where that "
             "bench's does. The two shifts then bound what the select dip and every other "
-            "path inside the bank add to the detector current without rail motion."
+            "path inside the bank add to the detector current without rail motion. The "
+            "claim is judged: each shift must stay within the assumed 10 nA resolution."
         )
     if buffered:
         manifest["netlist_provenance"] = (

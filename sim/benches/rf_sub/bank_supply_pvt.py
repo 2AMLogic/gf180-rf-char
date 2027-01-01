@@ -19,9 +19,14 @@ A control campaign names ``"bench": "bank_supply_clamped"`` or
 ``<bench>.csv`` and ``paired.csv``, which sets each control point beside the
 reference point. The control must be the reference circuit with only its
 declared change: the rail clamps, or the rewired decoders of the what-if.
-Points whose simulation stopped with a fatal diagnostic are named under
+Everything that runs or judges is compared (netlist, options, analysis
+commands, measurements and limits), so only the descriptive text may differ.
+The clamped bench is graded on its claim, that neither detector shift reaches
+the assumed resolution, including in records made before its manifest had those
+two limits. Points whose simulation stopped with a fatal diagnostic are named under
 ``"aborted"``, per record. They are listed in ``aborted.csv`` and have no row
-elsewhere; an incomplete log that is not named there is refused.
+elsewhere; an incomplete log that is not named there is refused. Their job,
+unit and deck are checked like those of a completed point.
 
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -99,12 +104,11 @@ OPTIONAL_COLUMNS = {"decode_min_pct": ("decoded_min_frac", 100, 3, "select_min_p
 POINT_LIMITS = {"min", "max", "max_exclusive", "description"}
 
 
-def check_unit(bundle: Path, point: str, submitted: dict) -> None:
-    """Refuse a bundle whose fleet report does not show that the submitted job
-    completed ``point`` from the submitted and retained deck.
+def check_provenance(bundle: Path, point: str, submitted: dict) -> dict:
+    """Return the fleet's report of ``point``, refusing a bundle whose report is
+    not of the submitted job, its units and the submitted and retained deck.
 
-    This is about execution only: a completed unit that misses an electrical
-    limit passes here.
+    This holds for an aborted unit too: it says what ran, not how it ended.
     """
     if point not in submitted["units"]:
         raise ValueError(f"{bundle.name}: submission is not of the unit {point}")
@@ -116,9 +120,21 @@ def check_unit(bundle: Path, point: str, submitted: dict) -> None:
     if sorted(str(unit.get("id")) for unit in units) != sorted(submitted["units"]):
         raise ValueError(f"{bundle.name}: report is not of the unit {point}")
     unit = next(unit for unit in units if unit["id"] == point)
-    deck = sha256((bundle / f"{point}.spice").read_bytes()).hexdigest()
+    retained = bundle / f"{point}.spice"
+    if not retained.is_file():
+        raise ValueError(f"{bundle.name}: no retained deck of {point}")
+    deck = sha256(retained.read_bytes()).hexdigest()
     if not deck == unit.get("deck_sha256") == submitted["units"][point]["deck"]:
         raise ValueError(f"{bundle.name}: deck SHA-256 differs from the submission")
+    return unit
+
+
+def check_completed(bundle: Path, unit: dict) -> None:
+    """Refuse a unit that the fleet did not run to completion.
+
+    This is about execution only: a completed unit that misses an electrical
+    limit passes here.
+    """
     if (
         unit.get("status") != "pass"
         or unit.get("exit_code") != 0
@@ -150,8 +166,9 @@ def units(
     fleet job from the retained deck, and every log pinned and complete.
 
     ``aborted`` names, per record, the points whose simulation stopped with a
-    fatal diagnostic. Such a point yields nothing. Its pinned log must show
-    that diagnostic, which is appended to ``stopped``."""
+    fatal diagnostic. Such a point yields nothing. It needs the same job, unit
+    and deck provenance, whatever exit status the fleet reported, and its
+    pinned log must show the diagnostic, which is appended to ``stopped``."""
     if not records:
         raise ValueError("no records in the campaign")
     aborted = aborted or {}
@@ -180,9 +197,10 @@ def units(
             text = pvt_tables.read_pinned_log(log, root, log_digests).decode("utf-8")
             if not pvt_tables.circuit_headers_match(text, tb.name, point):
                 raise ValueError(f"{record}: log is not of {point}")
+            unit = check_provenance(bundle, point, submitted)
             if point in aborted.get(record, ()):
                 diagnostic = first_fatal_diagnostic(text)
-                if point not in submitted["units"] or not diagnostic:
+                if not diagnostic:
                     raise ValueError(
                         f"{record}: log of {point} does not show an aborted simulation"
                     )
@@ -191,7 +209,7 @@ def units(
                         {"point": point, "record": record, "diagnostic": diagnostic}
                     )
                 continue
-            check_unit(bundle, point, submitted)
+            check_completed(bundle, unit)
             values = parse_measurements(text)
             if first_fatal_diagnostic(text) or not all(
                 math.isfinite(values.get(name, math.nan)) for name in tb.measure
@@ -202,6 +220,17 @@ def units(
             raise ValueError(f"{record}: a submitted unit has no log")
         if set(aborted.get(record, ())) - set(submitted["units"]):
             raise ValueError(f"{record}: an aborted point is not a submitted unit")
+
+
+def graded_limits(bench: str, checks: dict) -> dict:
+    """The manifest's limits, with those of the clamped bench's claim.
+
+    Its first records were submitted before the manifest had the claim limits.
+    The flags they judge are in every log.
+    """
+    if bench == "bank_supply_clamped":
+        return {**checks, **bank_supply.CLAMPED_CLAIM_LIMITS}
+    return checks
 
 
 def rows(
@@ -226,19 +255,27 @@ def rows(
             if values.get(flag) not in (0.0, 1.0):
                 raise ValueError(f"{record}: log of {point} needs a binary {flag}")
             row[flag] = bool(values[flag])
-        row["failed_checks"] = " ".join(failed_checks(tb.checks, point, values))
+        row["failed_checks"] = " ".join(
+            failed_checks(graded_limits(bench, tb.checks), point, values)
+        )
         table[point] = row
     return [table[point] for point in sorted(table)]
 
 
-def csv_rows(table: list[dict]) -> list[dict]:
-    """Format campaign measurements for display in the existing CSV columns."""
+def csv_formats() -> dict[str, int]:
+    """Decimals of every measurement column, in the order of the CSV."""
     formats = {}
     for column, (_, _, decimals) in COLUMNS.items():
         formats[column] = decimals
         for extra, (_, _, extra_decimals, after) in OPTIONAL_COLUMNS.items():
             if after == column:
                 formats[extra] = extra_decimals
+    return formats
+
+
+def csv_rows(table: list[dict]) -> list[dict]:
+    """Format campaign measurements for display in the existing CSV columns."""
+    formats = csv_formats()
     return [
         {
             "point": row["point"],
@@ -336,32 +373,101 @@ def compare(reference: list[dict], fine: list[dict]) -> list[dict]:
     return out
 
 
-def check_control_pair(root: Path, reference_record: str, control_record: str, bench: str) -> None:
-    """Require the control to be the reference circuit with its declared change."""
-    netlist, reference = circuit_of(root, BENCH, reference_record)
-    control_netlist, control = circuit_of(root, bench, control_record)
+#: Manifest entries that describe a run without changing or judging it.
+DESCRIPTIVE = ("claim", "netlist_provenance", "evidence")
+
+
+def insert_after(cards: list[str], anchor: str, new: list[str]) -> list[str]:
+    if cards.count(anchor) != 1:
+        raise ValueError(f"reference must have exactly one card {anchor!r}")
+    at = cards.index(anchor) + 1
+    return cards[:at] + new + cards[at:]
+
+
+def declared_control(netlist: str, reference: dict, bench: str) -> tuple[list[str], dict]:
+    """Apply the declared change of a control bench to the reference's inputs."""
+    cards = netlist.splitlines()
+    analyses = reference["analyses"]
+    measure = dict(reference["measure"])
+    checks = dict(reference["checks"])
     if bench == "bank_supply_clamped":
-        clamps = re.compile(r"^(Varm|Vgoal_v[dsq]|Bclamp_v[dsq]) ")
-        kept = [card for card in control_netlist.splitlines() if not clamps.match(card)]
-        same_circuit = kept == netlist.splitlines()
-        # The reference limits stand, and each rail gains an excursion limit.
-        same_limits = (
-            reference["checks"].items() <= control["checks"].items()
-            and control["checks"].keys() - reference["checks"].keys()
-            == {f"{rail}_excursion_v" for rail in ("vd", "vs", "vq")}
-        )
+        cards = cards + bank_supply.rail_clamps()
+        # The rails are sampled and the clamps armed once the trim is done.
+        analyses = insert_after(analyses, bank_supply.HOLD_CODE, bank_supply.arm_clamps())
+        checks |= bank_supply.CLAMP_LIMITS
     elif bench == "bank_supply_buffered":
-        same_circuit = control_netlist.splitlines() == bank_supply.buffered_select(
-            netlist.splitlines()
+        cards = bank_supply.buffered_select(cards)
+        # The enable is saved and read beside the select gate, and not judged.
+        saved = [card for card in analyses if card.startswith("save ")]
+        if len(saved) != 1:
+            raise ValueError("reference must have exactly one save card")
+        analyses = [
+            f"{card} v(xbank.pdec_0)" if card == saved[0] else card for card in analyses
+        ]
+        analyses = insert_after(
+            analyses,
+            "let end_pair = $stop_s",
+            [
+                "let decoded = (v(xbank.pdec_0)-v(vs))/rail",
+                "meas tran decode_min min decoded from=60n to=$stop_s",
+            ],
         )
-        same_limits = control["checks"] == reference["checks"]
+        measure["decoded_min_frac"] = "decode_min"
+        for state in ("dummy", "pair"):
+            window = f"from=$&start_{state} to=$&stop_{state}"
+            analyses = insert_after(
+                analyses,
+                f"meas tran select_{state} min selected {window}",
+                [f"meas tran decode_{state} min decoded {window}"],
+            )
+            measure[f"decoded_{state}_frac"] = f"decode_{state}"
     else:
         raise ValueError(f"{bench} is not a control bench")
-    if not same_circuit or not same_limits or control["options"] != reference["options"]:
+    manifest = dict(
+        reference, name=f"rf_sub_{bench}", analyses=analyses, measure=measure, checks=checks
+    )
+    return cards, manifest
+
+
+def check_control_pair(root: Path, reference_record: str, control_record: str, bench: str) -> None:
+    """Require the control to be the reference with exactly its declared change."""
+    cards, expected = declared_control(*circuit_of(root, BENCH, reference_record), bench)
+    control_netlist, control = circuit_of(root, bench, control_record)
+    differs = [] if control_netlist.splitlines() == cards else ["netlist"]
+    for key in sorted((expected.keys() | control.keys()) - set(DESCRIPTIVE)):
+        allowed = [expected.get(key)]
+        if key == "checks":
+            # With or without the limits of the claim, which are graded anyway.
+            allowed.append(graded_limits(bench, expected[key]))
+        if control.get(key) not in allowed:
+            differs.append(key)
+    if differs:
         raise ValueError(
-            f"{bench} must be the reference circuit, limits and solver options "
-            "with only its declared change"
+            f"{bench} must be the reference with only its declared change; "
+            f"it also differs in: {', '.join(differs)}"
         )
+
+
+def control_columns(bench: str) -> dict[str, list[str]]:
+    """Headers of a control campaign's tables, which may have no rows."""
+    suffix = CONTROL_BENCHES[bench]
+    only = CONTROL_ONLY[suffix]
+    return {
+        bench: [
+            "point",
+            "record",
+            *(c for c in csv_formats() if c not in OPTIONAL_COLUMNS or c in only),
+            "failed_checks",
+        ],
+        "paired": [
+            "point",
+            *(name for column in PAIRED for name in (column, f"{column}_{suffix}")),
+            *only,
+            "failed_checks",
+            f"failed_checks_{suffix}",
+        ],
+        "aborted": ["point", "record", "diagnostic"],
+    }
 
 
 def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
@@ -392,7 +498,7 @@ def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
             entry[column] = f"{values[name] * scale:.{decimals}f}"
         entry["failed_checks"] = " ".join(base_failed)
         entry[f"failed_checks_{suffix}"] = " ".join(
-            failed_checks(tb.checks, point, values)
+            failed_checks(graded_limits(bench, tb.checks), point, values)
         )
         paired[point] = entry
     table = csv_rows(rows(inputs["records"], digests, root, bench, aborted))
@@ -412,15 +518,18 @@ def finer_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
     return {FINE_BENCH: csv_rows(fine), "solver": compare(reference, fine)}
 
 
-def write(directory: Path) -> None:
+def write(directory: Path, root: Path = HERE) -> None:
     inputs, digests = pvt_tables.load_inputs(directory)
-    if inputs.get("bench", BENCH) == FINE_BENCH:
-        tables = finer_tables(directory)
-    elif inputs.get("bench", BENCH) in CONTROL_BENCHES:
-        tables = control_tables(directory)
+    bench = inputs.get("bench", BENCH)
+    columns = None
+    if bench == FINE_BENCH:
+        tables = finer_tables(directory, root)
+    elif bench in CONTROL_BENCHES:
+        tables = control_tables(directory, root)
+        columns = control_columns(bench)
     else:
-        tables = {BENCH: csv_rows(rows(inputs["records"], digests))}
-    pvt_tables.write_tables(directory, tables)
+        tables = {BENCH: csv_rows(rows(inputs["records"], digests, root))}
+    pvt_tables.write_tables(directory, tables, columns)
 
 
 if __name__ == "__main__":

@@ -12,23 +12,29 @@ import subprocess
 import sys
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
 from benches.rf_sub import bank_supply, bias  # noqa: E402
-from harness import runner  # noqa: E402
+from harness import runner, testbench  # noqa: E402
+from harness.report import evaluate_checks  # noqa: E402
 
 DRIFT_A_PER_S = -20e-3  # -20 nA/us of parked drift
 SHIFT = {"dummy": 400e-9, "pair": 150e-9}
 
 
-def fake_bank(period_ns: float, count: str, select: float = 1, decode: float = 1) -> str:
+def fake_bank(
+    period_ns: float, count: str, select: float = 1, decode: float = 1, shift: dict = SHIFT
+) -> str:
     """Ideal clock, divider and bus sink with drift and known mode offsets.
 
     ``select`` and ``decode`` are the levels of the victim select gate and of
-    the decoded enable, as fractions of the rail.
+    the decoded enable, as fractions of the rail. ``shift`` is the detector
+    current added in each mode. The rails are ideal, so the clamp references
+    that the clamped control sets are not connected to them.
     """
     run = "(v(enable) > 1.6 ? 1 : 0)"
     phase = f"(time/{period_ns}n)"
@@ -38,7 +44,7 @@ def fake_bank(period_ns: float, count: str, select: float = 1, decode: float = 1
     park = f"{bias.TARGET_A}*v(bias)/(189.5*3.3/{bias.MAX_CODE})"
     sink = (
         f"{park} + ({DRIFT_A_PER_S})*time*(time > 60n ? 1 : 0)"
-        f" + {run}*({mode}*{SHIFT['dummy']} + (1-{mode})*{SHIFT['pair']})"
+        f" + {run}*({mode}*{shift['dummy']} + (1-{mode})*{shift['pair']})"
     )
     nodes = {
         "vd": "v(vdd)",
@@ -64,6 +70,8 @@ def fake_bank(period_ns: float, count: str, select: float = 1, decode: float = 1
         "Vrun run 0 PWL(0 0 80n 0 80.2n 1)",
         "Vgate gate 0 1",
         "Vhand hand 0 420n",
+        "Varm arm 0 0",
+        *(f"Vgoal_{rail} goal_{rail} 0 0" for rail in bank_supply.RAILS),
         "Bdummy dummy 0 V=max(0,min(1,(v(hand)+0.2n-time)/0.2n))",
         "Benable enable 0 V=v(run)*v(gate)*3.3",
         "Bcontrol control 0 V=v(dummy)*3.3",
@@ -169,6 +177,29 @@ def test_buffered_what_if_judges_the_gate_and_reports_the_enable(tmp_path, level
     assert_currents(values)
 
 
+@pytest.mark.parametrize(
+    ("shift", "failed"),
+    [
+        ({"dummy": 5e-9, "pair": -5e-9}, set()),
+        (SHIFT, {"below_res_dummy", "below_res_pair"}),
+        ({"dummy": 5e-9, "pair": -15e-9}, {"below_res_pair"}),
+    ],
+    ids=("both-within", "both-over", "pair-over"),
+)
+def test_clamped_bench_fails_when_a_shift_disproves_its_claim(tmp_path, shift, failed):
+    divided = "(sin(6.283185307*time/128n) > 0 ? 3.3 : 0)"
+    values, _ = run(tmp_path, 4.0, "{run}*" + divided, "clamped-5p", shift=shift)
+    for state, expected in shift.items():
+        assert values[f"shift_{state}_a"] == pytest.approx(expected, abs=1e-9)
+    tb = testbench.load(ROOT / "sim/benches/rf_sub/bank_supply_clamped/testbench")
+    assert "does not move by the assumed 10 nA resolution" in tb.claim
+    # Graded as a record is: the ideal rails and the rest of the bank pass.
+    point = SimpleNamespace(corner_id="tt_27c_3.30v")
+    result = runner.PointResult(point, "ok", values)
+    failures = evaluate_checks(tb.checks, [result], {})
+    assert {failure["measurement"] for failure in failures} == failed
+
+
 def test_buffered_what_if_rewires_only_the_decoders_and_the_dummy_driver():
     drawn = bank_supply.experiment()["bank_supply.spice"].splitlines()
     what_if = bank_supply.experiment("buffered-select")["bank_supply.spice"].splitlines()
@@ -211,6 +242,7 @@ def test_clamped_bench_is_the_switching_bank_with_clamps_only():
     assert main["checks"].items() <= control["checks"].items()
     assert control["checks"].keys() - main["checks"].keys() == {
         "vd_excursion_v", "vs_excursion_v", "vq_excursion_v",
+        "below_res_dummy", "below_res_pair",
     }
     # the same transients, plus one unclamped read of the parked rails before
     # the clamps are armed for the switching runs

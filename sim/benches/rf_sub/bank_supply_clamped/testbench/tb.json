@@ -414,6 +414,12 @@
     },
     "contact_switched": {
       "min": 1
+    },
+    "below_res_dummy": {
+      "min": 1
+    },
+    "below_res_pair": {
+      "min": 1
     }
   },
   "evidence": {
@@ -427,7 +433,7 @@
       "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result averages 64 raw RO periods and subtracts the oscillator-off current over the same absolute window. The handoff and end time follow the measured raw period. Every successive divided-output period in each settled span is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
       "The dummy switches into the implemented 6 x 6 \u00b5m MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
       "External 100 \u00b5ohm voltage clamps track each rail's own parked level in the final transient. The unclamped trim measures these levels at the held code. Each rail must move at most 10 \u00b5V from its parked voltage while switching.",
-      "Control for the select level: the circuit, limits and solver settings are those of the switching-bank bench, so its select check fails where that bench's does. The two shifts then bound what the select dip and every other path inside the bank add to the detector current without rail motion."
+      "Control for the select level: the circuit, limits and solver settings are those of the switching-bank bench, so its select check fails where that bench's does. The two shifts then bound what the select dip and every other path inside the bank add to the detector current without rail motion. The claim is judged: each shift must stay within the assumed 10 nA resolution."
     ]
   }
 }

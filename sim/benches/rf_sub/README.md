@@ -702,7 +702,10 @@ those of `bank_supply`, and each point is set beside the same point of the
 
 - `bank_supply_clamped` holds each bank rail at its parked level through
   100 µΩ during the switching transients, as the nominal clamped-rail control
-  does. Each rail gains a 10 µV excursion limit.
+  does. Each rail gains a 10 µV excursion limit, and both detector shifts must
+  stay within the assumed 10 nA resolution. The four records were submitted
+  before the bench judged the shifts. The tables grade their logged values on
+  that limit too, and all 30 points meet it.
 - `bank_supply_buffered` rewires each pair decoder. One half still gates the
   clock and is the whole aggressor driver. The other half has its clock input
   on the supply, so it repeats the decoded enable onto the select gate. The
@@ -752,8 +755,8 @@ failures. `ss` and `sf` were not run.
 | Process | Points | Select gate, run minimum: `bank_supply` → what-if | Decoded enable, what-if | Drive swing (% of rail) | B50 contact swing (V) | Change in contact swing |
 |---|---:|---:|---:|---:|---:|---:|
 | `tt`, −40 and 27 °C | 6 | 94.70–95.31% → 99.33–99.47% | 95.99–96.38% | 98.12–101.25 → 90.98–94.67 | 2.580–3.188 → 2.177–2.796 | −15.6 to −11.7% |
-| `ff`, −40 and 27 °C | 6 | 94.27–95.31% → 99.25–99.36% | 95.39–96.33% | 98.33–102.55 → 90.78–93.78 | 2.613–3.301 → 2.181–2.916 | −16.5 to −11.7% |
-| `fs`, −40 and 27 °C | 6 | 94.30–94.83% → 99.32–99.45% | 95.58–96.06% | 97.82–100.65 → 89.98–93.87 | 2.559–3.164 → 2.141–2.765 | −16.3 to −12.1% |
+| `ff`, −40 and 27 °C | 6 | 94.27–95.31% → 99.25–99.36% | 95.39–96.33% | 98.33–102.55 → 90.78–93.78 | 2.613–3.301 → 2.181–2.916 | −16.6 to −11.7% |
+| `fs`, −40 and 27 °C | 6 | 94.30–94.83% → 99.32–99.45% | 95.58–96.06% | 97.82–100.65 → 89.98–93.87 | 2.559–3.164 → 2.141–2.765 | −16.3 to −12.2% |
 
 - **The gate holds.** The select gate reads 99.25% or more through the whole
   run at all 18 points. Twelve of them are below 95% in `bank_supply`.
@@ -761,7 +764,7 @@ failures. `ss` and `sf` were not run.
   above the level of the shared node in `bank_supply`. In the what-if it
   gates one switching clock gate, not two, and no select switch hangs on it.
 - **The aggressor pays.** With one inverter driving it instead of two, the
-  drive swing falls by 5.9–8.9% and the B50 contact swing by 11.7–16.5%.
+  drive swing falls by 5.9–8.9% and the B50 contact swing by 11.7–16.6%.
   The drive, frequency-ratio and contact-bias checks still pass. Supply
   current falls by 4.1–4.7% and the raw frequency by 0.08–0.23%.
 - **The shifts are not those of `bank_supply`.** The dummy shift is 15–98 nA
@@ -769,11 +772,14 @@ failures. `ss` and `sf` were not run.
 - Fourteen points pass all 34 checks. The other four are the `ff` points
   above 500 MHz, as in `bank_supply`.
 - **125 °C did not simulate.** At all nine 125 °C points ngspice stopped with
-  "Timestep too small" in 12 or more of the run's 15 transients, from the
-  tester's first trim trial on and each within 12 ns of its start. None of
-  these runs measured the oscillator period. These points say nothing about
-  the circuit. `bank_supply` runs at the same points. The three records are
-  **errors** for that reason.
+  "Timestep too small" in all 12 trim transients, each within 12 ns of its
+  start, so the tester never read the bus and its search ended at code 1022
+  of 1023. At `ff` the three switching transients stopped too. At `tt` and
+  `fs` they ran, and those six logs report a 327–378 MHz clock. That bank was
+  parked at 1.40–1.76 mA, not at the 30 µA trim target, so its levels, swings
+  and shifts are not those of the bench and all nine points are left out of
+  the tables. These points say nothing about the circuit. `bank_supply` runs
+  at the same points. The three records are **errors** for that reason.
 
 These are schematic results in this fixture. The what-if is not drawn: it has
 no layout, DRC, LVS or extraction, so wiring between the select and drive

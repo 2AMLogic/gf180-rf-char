@@ -41,11 +41,25 @@ def circuit_headers_match(text: str, bench: str, point: str) -> bool | None:
     return all(line.lower().startswith(header) for line in circuits)
 
 
-def write_tables(directory: Path, tables: dict[str, list[dict]]) -> None:
+def write_tables(
+    directory: Path,
+    tables: dict[str, list[dict]],
+    columns: dict[str, list[str]] | None = None,
+) -> None:
+    """Write each table as ``<name>.csv``.
+
+    ``columns`` gives the header of a table that may have no rows. An empty
+    table without one is refused before any file is opened.
+    """
+    headers = {}
+    for name, rows in tables.items():
+        headers[name] = (columns or {}).get(name) or (list(rows[0]) if rows else None)
+        if headers[name] is None:
+            raise ValueError(f"{name}: an empty table needs explicit columns")
     for name, rows in tables.items():
         with (directory / f"{name}.csv").open("w", newline="") as handle:
             writer = csv.DictWriter(
-                handle, fieldnames=list(rows[0]), lineterminator="\n"
+                handle, fieldnames=headers[name], lineterminator="\n"
             )
             writer.writeheader()
             writer.writerows(rows)
