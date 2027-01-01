@@ -455,7 +455,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
     checks["contact_switched"] = {"min": 1}
     measure["pair_minus_dummy_a"] = "m_shift_pair_a-m_shift_dummy_a"
     manifest = {
-        "name": "rf_sub_bank_supply",
+        "name": "rf_sub_bank_supply_fine" if control == "fine" else "rf_sub_bank_supply",
         "netlist": "bank_supply.spice",
         "claim": "The selected B50 detector stays biased while the standalone oscillator drives its loaded dummy or the B50 contact, with a countable /32 output and reverse-biased B50 contact.",
         "netlist_provenance": "schematic (standalone RF-SUB LVS reference with junction models and assumed external rail impedances)",
@@ -505,7 +505,11 @@ if __name__ == "__main__":
     parser.add_argument("--control", choices=("fine", "finer", "clamped", "stages", "shared-clock", *ARCHIVED_WINDOWS_NS))
     control = parser.parse_args().control
     root = Path(__file__).resolve().parent / "bank_supply"
-    dest = (root / "_build" / "controls" / control if control else root) / "testbench"
+    if control == "fine":
+        # The finer-step replay is a recorded bench of its own.
+        dest = root.parent / "bank_supply_fine" / "testbench"
+    else:
+        dest = (root / "_build" / "controls" / control if control else root) / "testbench"
     dest.mkdir(parents=True, exist_ok=True)
     for name, content in experiment(control).items():
         (dest / name).write_text(content)

@@ -805,7 +805,7 @@ def test_short_held_gain_slices_keep_the_three_supplies(
     ]
     monkeypatch.setattr(bench, "plan", lambda *_: (None, None, units))
     assert bench.main(["submit", "held_gain", "--slice", "ss:-40:2.97"]) == 2
-    assert "only bias and bank_supply slices may name one supply" in capsys.readouterr().err
+    assert "invalid single-supply slice for held_gain" in capsys.readouterr().err
 
 
 def test_standalone_pvt_tables_rebuild_from_the_recorded_logs() -> None:

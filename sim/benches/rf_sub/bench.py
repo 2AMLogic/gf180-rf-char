@@ -35,18 +35,31 @@ from harness.corners import (  # noqa: E402
 )
 
 REPO_ROOT = SIM_DIR.parent
-EXPERIMENTS = ("detector", "supply", "bias", "held_gain", "bank_supply")
+EXPERIMENTS = (
+    "detector",
+    "supply",
+    "bias",
+    "held_gain",
+    "bank_supply",
+    "bank_supply_fine",
+)
 
 TIMEOUT_S = 70.0
-# Run the standalone transients and the 8192-point trim in fleet slices.
-# Three supplies at one process and temperature fit the whole-job budget.
-SLICED_TIMEOUT_S = {"bias": 1100.0, "held_gain": 1100.0, "bank_supply": 1100.0}
-#: A longer single-supply unit for the parked trim and switching-bank benches.
+# A longer single-supply unit for the parked trim and switching-bank benches.
 SINGLE_SUPPLY_TIMEOUT_S = 3400.0
+# Run the standalone transients and the 8192-point trim in fleet slices.
+# Fine runs need the single-supply budget even at the fastest points.
+SLICED_TIMEOUT_S = {
+    "bias": 1100.0,
+    "held_gain": 1100.0,
+    "bank_supply": 1100.0,
+    "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
+}
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
     "held_gain": "RF-SUB held-bias gain",
     "bank_supply": "RF-SUB switching-bank supply coupling",
+    "bank_supply_fine": "RF-SUB switching-bank finer-step replay",
 }
 #: The justification given at `submit` for a subset of the PVT matrix, kept in
 #: the job's directory for `record`.
@@ -119,8 +132,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--slice",
         metavar="PROCESS:TEMP[:VDD]",
-        help="standalone bank fleet job over the three supplies; "
-        "bias and bank_supply also take one supply, with a longer unit limit",
+        help="fleet slice over the three supplies by default. "
+        "bias and bank_supply accept VDD for a longer single-supply job. "
+        "bank_supply_fine requires VDD",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
@@ -128,10 +142,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.point is not None and args.action != "run-local":
         parser.error("--point is only supported by run-local")
     sliced = args.action != "run-local" and args.experiment in SLICED_TIMEOUT_S
-    if sliced != (args.slice is not None):
-        parser.error(
-            "standalone bank fleet actions require --slice PROCESS:TEMP; other actions use their manifest or --point"
-        )
+    slice_fields = args.slice.split(":") if args.slice is not None else []
+    if sliced and args.experiment == "bank_supply_fine" and len(slice_fields) != 3:
+        parser.error("bank_supply_fine fleet actions require --slice PROCESS:TEMP:VDD")
+    if sliced and args.slice is None:
+        parser.error("standalone bank fleet actions require --slice PROCESS:TEMP[:VDD]")
+    if not sliced and args.slice is not None:
+        parser.error("--slice is only supported by standalone bank fleet actions")
     point = None
     if args.action == "run-local":
         try:
@@ -145,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         tb, pdk, units = plan(args.experiment, point)
         unit_timeout = SLICED_TIMEOUT_S.get(args.experiment, TIMEOUT_S)
         if sliced:
-            process, temp, *supply = args.slice.split(":")
+            process, temp, *supply = slice_fields
             temp_c = float(temp)
             units = [
                 u
@@ -155,9 +172,13 @@ def main(argv: list[str] | None = None) -> int:
             label = f"{process}_{temp_c:g}c"
             over = "over the three supplies"
             if supply:
-                if args.experiment not in ("bias", "bank_supply") or len(supply) != 1:
+                if (
+                    args.experiment not in ("bias", "bank_supply", "bank_supply_fine")
+                    or len(supply) != 1
+                ):
                     raise ValueError(
-                        "only bias and bank_supply slices may name one supply"
+                        f"invalid single-supply slice for {args.experiment}. "
+                        "Use one VDD with bias, bank_supply, or bank_supply_fine"
                     )
                 vdd = float(supply[0])
                 units = [u for u in units if abs(u.point.vdd - vdd) < 1e-6]
