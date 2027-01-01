@@ -9,7 +9,9 @@ point whose unit did not finish is taken from a later single-supply record. A
 point no record completed is refused unless ``inputs.json`` names it under
 ``unfinished``; it is then tabulated without values. Limits are the manifest's, so a failing point is tabulated as failing.
 The script writes ``held_gain.csv`` (one row per point and bias source) and
-``bias.csv`` (one row per point and detector).
+``bias.csv`` (one row per point and detector). A campaign of the return-tie
+benches names ``bias_return`` and ``held_gain_i50`` instead and gets
+``bias_return.csv`` and ``held_gain_i50.csv``; it may name one bench alone.
 
     python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -135,11 +137,15 @@ def held_gain_rows(manifest: dict, points: dict) -> list[dict]:
 
 
 def bias_rows(manifest: dict, points: dict) -> list[dict]:
+    # With the pockets on the return the pin carries nanoamps, below the
+    # digits of the milliamp column, and the bench meters the pocket pin.
+    returned = f"pocket_a_{TAGS[0]}" in manifest["measure"]
+    currents = ("sink_na", "pocket_na") if returned else ("sink_ma",)
     rows = []
     for point in POINTS:
         if point not in points:
             empty = dict.fromkeys(
-                ("record", "reachable", "code", "pin_v", "bus_ua", "sink_ma"), ""
+                ("record", "reachable", "code", "pin_v", "bus_ua", *currents), ""
             )
             rows.extend(
                 {"point": point, "detector": tag, **empty, "failed_checks": "unfinished"}
@@ -149,6 +155,13 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
         record, v = points[point]
         failed = failed_checks(manifest, v)
         for tag in TAGS:
+            if returned:
+                pin = {
+                    "sink_na": f"{1e9 * v[f'sink_a_{tag}']:.2f}",
+                    "pocket_na": f"{1e9 * v[f'pocket_a_{tag}']:.3f}",
+                }
+            else:
+                pin = {"sink_ma": f"{1e3 * v[f'sink_a_{tag}']:.3f}"}
             rows.append(
                 {
                     "point": point,
@@ -158,27 +171,41 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
                     "code": f"{v[f'code_{tag}']:.0f}",
                     "pin_v": f"{v[f'pin_v_{tag}']:.5f}",
                     "bus_ua": f"{1e6 * v[f'bus_a_{tag}']:.3f}",
-                    "sink_ma": f"{1e3 * v[f'sink_a_{tag}']:.3f}",
+                    **pin,
                     "failed_checks": " ".join(n for n in failed if n.endswith(f"_{tag}")),
                 }
             )
     return rows
 
 
+#: The table of each bench. A return-tie bench keeps the measurement names of
+#: the bench it varies, so it shares that bench's rows.
+ROWS = {
+    "held_gain": held_gain_rows,
+    "held_gain_i50": held_gain_rows,
+    "bias": bias_rows,
+    "bias_return": bias_rows,
+}
+
+
 def tabulate(records: dict, log_digests: dict[str, str], root: Path = HERE) -> dict:
+    benches = [bench for bench in ROWS if bench in records]
+    unknown = records.keys() - ROWS.keys() - {"unfinished"}
+    unfinished = records.get("unfinished", {})
+    # Only a bias table has rows for a point that no record completed.
+    unlisted = [b for b in unfinished if b not in benches or ROWS[b] is not bias_rows]
+    if not benches or unknown or unlisted:
+        raise ValueError(
+            f"campaign must name benches among {sorted(ROWS)}; unknown "
+            f"{sorted(unknown)}, unfinished points not tabulated for {sorted(unlisted)}"
+        )
     return {
-        "held_gain": held_gain_rows(
-            *completed_points("held_gain", records["held_gain"], log_digests, root)
-        ),
-        "bias": bias_rows(
+        bench: ROWS[bench](
             *completed_points(
-                "bias",
-                records["bias"],
-                log_digests,
-                root,
-                tuple(records.get("unfinished", {}).get("bias", ())),
+                bench, records[bench], log_digests, root, tuple(unfinished.get(bench, ()))
             )
-        ),
+        )
+        for bench in benches
     }
 
 
