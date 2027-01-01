@@ -303,6 +303,8 @@ CONTROLS = sorted(
 CONTROL_PAIRS = [
     ("bank_supply_clamped", "clamped-5p"),
     ("bank_supply_buffered", "buffered-select"),
+    ("bank_supply_return", "return"),
+    ("bank_supply_i50", "i50"),
 ]
 
 
@@ -668,6 +670,12 @@ def test_a_control_is_the_reference_with_its_declared_change(
         ("bank_supply_buffered", None),
         ("bank_supply_buffered", "clamped-5p"),
         ("bank_supply_buffered", "shared-clock"),
+        ("bank_supply_return", None),  # the pockets still on VDD
+        ("bank_supply_return", "i50"),  # another pair
+        ("bank_supply_return", "clamped-5p"),
+        ("bank_supply_i50", None),
+        ("bank_supply_i50", "return"),  # the tie moved, B50 still addressed
+        ("bank_supply_i50", "buffered-select"),
     ],
 )
 def test_a_control_name_cannot_hide_another_circuit(

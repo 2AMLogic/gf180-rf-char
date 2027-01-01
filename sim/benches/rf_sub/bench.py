@@ -47,6 +47,8 @@ EXPERIMENTS = (
     "bank_supply_fine",
     "bank_supply_clamped",
     "bank_supply_buffered",
+    "bank_supply_return",
+    "bank_supply_i50",
     "bank_handoff",
     "bank_handoff_fine",
 )
@@ -66,6 +68,8 @@ SLICED_TIMEOUT_S = {
     "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
     "bank_supply_clamped": 1100.0,
     "bank_supply_buffered": 1100.0,
+    "bank_supply_return": 1100.0,
+    "bank_supply_i50": 1100.0,
     "bank_handoff": SINGLE_SUPPLY_TIMEOUT_S,
     "bank_handoff_fine": SINGLE_SUPPLY_TIMEOUT_S,
 }
@@ -78,6 +82,8 @@ EITHER_SLICE = (
     "bank_supply",
     "bank_supply_clamped",
     "bank_supply_buffered",
+    "bank_supply_return",
+    "bank_supply_i50",
 )
 #: Benches that also take a whole process as one job: its nine points share
 #: one worker, eight at a time, inside the fleet's whole-job ceiling.
@@ -87,6 +93,8 @@ PROCESS_SLICE = (
     "held_gain_i50",
     "bank_supply_clamped",
     "bank_supply_buffered",
+    "bank_supply_return",
+    "bank_supply_i50",
 )
 PROCESS_WORKERS = 8
 PROCESS_UNIT_TIMEOUT_S = 1500.0
@@ -101,6 +109,8 @@ SLICE_REASONS = {
     "bank_supply_fine": "RF-SUB switching-bank finer-step replay",
     "bank_supply_clamped": "RF-SUB switching bank with clamped rails",
     "bank_supply_buffered": "RF-SUB switching bank with the buffered-select what-if",
+    "bank_supply_return": "RF-SUB switching bank addressing B50 with the isolated pockets on the victim return",
+    "bank_supply_i50": "RF-SUB switching bank addressing I50 with the isolated pockets on the victim return",
     "bank_handoff": "RF-SUB handoff-phase sweep",
     "bank_handoff_fine": "RF-SUB handoff-phase sweep at the finer step",
 }
@@ -181,8 +191,9 @@ def main(argv: list[str] | None = None) -> int:
         help="fleet slice over the three supplies by default. "
         "bias and the 5 ps bank_supply benches accept VDD for a longer single-supply job. "
         "bank_supply_fine and the bank_handoff benches require VDD. "
-        "bias_return, held_gain_return, held_gain_i50, bank_supply_clamped and "
-        "bank_supply_buffered also accept PROCESS alone: its nine points as one job",
+        "bias_return, held_gain_return, held_gain_i50, bank_supply_clamped, "
+        "bank_supply_buffered, bank_supply_return and bank_supply_i50 also accept "
+        "PROCESS alone: its nine points as one job",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)

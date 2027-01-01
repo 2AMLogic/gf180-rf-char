@@ -217,8 +217,66 @@ RECORDED = {
     "fine": "bank_supply_fine",
     "clamped-5p": "bank_supply_clamped",
     "buffered-select": "bank_supply_buffered",
+    "return": "bank_supply_return",
+    "i50": "bank_supply_i50",
 }
-CONTROLS = ("fine", "finer", "clamped", "clamped-5p", "buffered-select", "stages", "shared-clock")
+#: Controls that put the `v_pw_iso` pin on the victim return, the tie DR-0004
+#: proposes, and the pair each one addresses: control -> pair tag.
+RETURN_TIE = {"return": "b50", "i50": "i50"}
+CONTROLS = (
+    "fine",
+    "finer",
+    "clamped",
+    "clamped-5p",
+    "buffered-select",
+    "stages",
+    "shared-clock",
+    *RETURN_TIE,
+)
+
+
+def return_tie(cards: list[str], victim: str = "b50") -> list[str]:
+    """Move the bank's pocket pin to the victim return and address ``victim``.
+
+    The ratified RF-SUB row ties the isolated pockets to local VDD, and the
+    switching bank addresses B50. Here `v_pw_iso` goes to the bank's victim
+    return, as DR-0004 proposes, and the three address pins select the pair
+    whose detector is read and whose contact is driven.
+    """
+    index = [pair["tag"] for pair in bias.layout_pairs()].index(victim)
+    pins = next(c for c in cards if c.startswith(".subckt rf_sub ")).split()[2:]
+    banks = [i for i, card in enumerate(cards) if card.startswith("Xbank ")]
+    if len(banks) != 1:
+        raise ValueError("expected one bank instance")
+    name, *nets, cell = cards[banks[0]].split()
+    ports = dict(zip(pins, nets, strict=True))
+    drawn = {"v_pw_iso": "vd", "vss_q": "vq", "s0": "vs", "s1": "vs", "s2": "vs"}
+    if {pin: ports[pin] for pin in drawn} != drawn:
+        raise ValueError(f"unexpected bank instance: {cards[banks[0]]}")
+    ports["v_pw_iso"] = ports["vss_q"]
+    for bit in range(3):
+        ports[f"s{bit}"] = "vd" if index >> bit & 1 else "vs"
+    out = list(cards)
+    out[banks[0]] = " ".join([name, *ports.values(), cell])
+    return out
+
+
+def probe_pair(analyses: list[str], victim: str = "b50") -> list[str]:
+    """Read the driver, contact and select gate of ``victim`` in place of B50's."""
+    index = [pair["tag"] for pair in bias.layout_pairs()].index(victim)
+    nodes = {
+        "v(xbank.adrv_0)": f"v(xbank.adrv_{index})",
+        "v(xbank.ag_b50)": f"v(xbank.ag_{victim})",
+        "v(xbank.psel_0)": f"v(xbank.psel_{index})",
+    }
+    if not all(any(node in card for card in analyses) for node in nodes):
+        raise ValueError("the analyses do not probe the B50 pair")
+    out = []
+    for card in analyses:
+        for old, new in nodes.items():
+            card = card.replace(old, new)
+        out.append(card)
+    return out
 
 
 def buffered_select(cards: list[str]) -> list[str]:
@@ -314,6 +372,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
     cards = fixture(clamped=clamped)
     if buffered:
         cards = buffered_select(cards)
+    # The pair whose detector is read and whose contact is driven.
+    victim = RETURN_TIE.get(control, "b50")
+    shown = victim.upper()
+    if control in RETURN_TIE:
+        cards = return_tie(cards, victim)
     if control == "shared-clock":
         divider = cards.index("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
         cards[divider] = "Xaggr_div aggr_raw sub_div_out vdd vss rf_div32_cell"
@@ -530,10 +593,14 @@ def experiment(control: str | None = None) -> dict[str, str]:
     checks["dummy_load_switched"] = {"min": 1}
     checks["contact_switched"] = {"min": 1}
     measure["pair_minus_dummy_a"] = "m_shift_pair_a-m_shift_dummy_a"
+    wells = "Both isolated well pins follow local VDD."
+    if control in RETURN_TIE:
+        analyses = probe_pair(analyses, victim)
+        wells = "The isolated pocket pin follows the victim return and the deep n-wells follow local VDD."
     manifest = {
         "name": f"rf_sub_{RECORDED.get(control, 'bank_supply')}",
         "netlist": "bank_supply.spice",
-        "claim": "The selected B50 detector stays biased while the standalone oscillator drives its loaded dummy or the B50 contact, with a countable /32 output and reverse-biased B50 contact.",
+        "claim": f"The selected {shown} detector stays biased while the standalone oscillator drives its loaded dummy or the {shown} contact, with a countable /32 output and reverse-biased {shown} contact.",
         "netlist_provenance": "schematic (standalone RF-SUB LVS reference with junction models and assumed external rail impedances)",
         "model_families": ["diode"],
         "options": ["klu", "method=gear", f"reltol={reltol}"],
@@ -543,13 +610,13 @@ def experiment(control: str | None = None) -> dict[str, str]:
         "evidence": {
             "structure_id": "RF-SUB",
             "claim_scope": "measurability",
-            "question": "How much does the selected detector bus current change when the complete bank switches into the dummy or B50 contact?",
-            "on_die_reference": "Aggressor-off B50 detector, then ctl_en selects the bank's loaded dummy with B50 still addressed. cal_en stays low throughout.",
+            "question": f"How much does the selected detector bus current change when the complete bank switches into the dummy or {shown} contact?",
+            "on_die_reference": f"Aggressor-off {shown} detector, then ctl_en selects the bank's loaded dummy with {shown} still addressed. cal_en stays low throughout.",
             "notes": [
                 "The pre-driver gates load the ring feedback node (aggr_raw). The two existing RO output inverters clock the divider on div_clk. The raw frequency must lie in the 100–500 MHz design range in each mode. With the oscillator off, the addressed driver must stay within 5% of its local return throughout each reference window.",
-                "The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. Both isolated well pins follow local VDD. The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 µA and holds the closer one. Each trial powers up from zero over 10 ns. Its 50–60 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
+                f"The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. {wells} The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 µA and holds the closer one. Each trial powers up from zero over 10 ns. Its 50–60 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
                 "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result averages 64 raw RO periods and subtracts the oscillator-off current over the same absolute window. The handoff and end time follow the measured raw period. Every successive divided-output period in each settled span is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
-                "The dummy switches into the implemented 6 x 6 µm MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
+                f"The dummy switches into the implemented 6 x 6 µm MIM load. Unlike {shown} it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
             ],
         },
     }
@@ -586,6 +653,22 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "bench's does. The two shifts then bound what the select dip and every other "
             "path inside the bank add to the detector current without rail motion. The "
             "claim is judged: each shift must stay within the assumed 10 nA resolution."
+        )
+    if control in RETURN_TIE:
+        addressed = (
+            "The bank addresses B50, as the switching-bank bench does."
+            if victim == "b50"
+            else f"The bank addresses the isolated {shown} pair in place of B50, so the "
+            f"drive, contact, select and count checks are those of the {shown} driver, "
+            "contact and select gate."
+        )
+        manifest["evidence"]["notes"].append(
+            "The pocket tie is the one DR-0004 proposes: the v_pw_iso pin goes to the "
+            "bank's victim return instead of local VDD. The ratified RF-SUB row ties both "
+            "wells to VDD, where no isolated detector reaches 30 µA, so this record does "
+            f"not qualify the ratified row. {addressed} The rail impedances, tester trim, "
+            "solver settings and limits are those of the switching-bank bench. Compare "
+            "each point with the switching-bank record of the same point."
         )
     if buffered:
         manifest["netlist_provenance"] = (
