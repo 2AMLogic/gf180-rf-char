@@ -30,7 +30,8 @@ else:
 
 #: Handoff phases per raw period.
 PHASES = 12
-#: Simulated time after each handoff. The recorded minima fall within 1 ns.
+#: Simulated time after each handoff. The recorded minima below 95% fall within
+#: 1.3 ns.
 TAIL_NS = 15
 #: The switched drivers are judged from this long after the handoff.
 DRIVEN_AFTER_NS = 5

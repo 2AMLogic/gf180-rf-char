@@ -3,6 +3,7 @@
 
 import csv
 import sys
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -55,12 +56,23 @@ def levels(lowest=0.94, dummy=0.985, pair=0.955) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("at_ns", "segment"),
-    [(120.0, "startup"), (200.0, "dummy"), (386.0, "handoff"), (401.0, "b50")],
+    ("at_ns", "segment", "fails"),
+    [
+        (120.0, "startup", "outside"),
+        (200.0, "dummy", "outside"),
+        (384.0, "dummy", "outside"),
+        (386.0, "handoff", "handoff"),
+        (399.0, "handoff", "handoff"),
+        # Past the 15 ns handoff interval, before the B50 window opens at 446 ns.
+        (401.0, "b50", "outside"),
+        (440.0, "b50", "outside"),
+    ],
 )
-def test_the_minimum_is_placed_by_its_time_after_the_handoff(at_ns, segment):
+def test_the_minimum_is_placed_by_its_time_after_the_handoff(at_ns, segment, fails):
+    # Both averaging windows pass, so only the time can say where the run fails.
     found = bank_handoff_pvt.location(bank_log(at_ns), levels(), bank_tb())
     assert found["segment"] == segment
+    assert found["select_fails"] == fails
     assert found["handoff_ns"] == pytest.approx(385.0)
     assert found["min_after_handoff_ns"] == pytest.approx(at_ns - 385.0)
     # 385 ns is 99.2 periods after the first edge of the dummy window.
@@ -70,7 +82,7 @@ def test_the_minimum_is_placed_by_its_time_after_the_handoff(at_ns, segment):
 @pytest.mark.parametrize(
     ("measured", "fails", "below"),
     [
-        # Passing windows and a deeper one-off minimum: only the handoff fails.
+        # Passing windows and a lower minimum 1 ns after the handoff.
         ({"lowest": 0.94, "pair": 0.955}, "handoff", 1.5),
         # The B50 window itself misses the limit, whatever the handoff does.
         ({"lowest": 0.94, "pair": 0.945}, "b50", 0.5),
@@ -212,6 +224,36 @@ def test_the_level_follows_the_phase_and_not_the_solver_setting() -> None:
         assert max(levels) - min(levels) >= 0.4, point
         # Every point has a swept phase below the limit and one above it.
         assert min(levels) < 95 < max(levels), point
+
+
+def test_the_readme_states_where_the_failing_minima_fall() -> None:
+    readme = (SIM_DIR / "benches/rf_sub/README.md").read_text()
+    rows = table("select_location")
+    failing = {
+        suffix: Counter(row[f"select_fails{suffix}"] for row in rows)
+        for suffix in ("", "_fine")
+    }
+    # No run fails with its minimum outside the windows and the handoff.
+    assert all(set(counts) == {"", "b50", "handoff"} for counts in failing.values())
+    after = [
+        float(row[f"min_after_handoff_ns{suffix}"])
+        for suffix in failing
+        for row in rows
+        if row[f"select_fails{suffix}"] == "handoff"
+    ]
+    for label, fails in (
+        ("Below 95% inside the B50 averaging window", "b50"),
+        (
+            (
+                "Below 95% with both averaging windows passing; minimum "
+                f"{min(after):.2f}–{max(after):.2f} ns after the handoff"
+            ),
+            "handoff",
+        ),
+        ("At or above 95% throughout", ""),
+    ):
+        stated = f"| {label} | {failing[''][fails]} | {failing['_fine'][fails]} |"
+        assert stated in readme, stated
 
 
 def test_the_readme_table_states_the_tabulated_levels() -> None:

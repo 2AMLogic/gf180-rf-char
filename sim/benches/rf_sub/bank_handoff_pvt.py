@@ -58,6 +58,13 @@ def location(text: str, values: dict, tb) -> dict:
     it. The log keeps six digits, so it is good to about 1 ps. The phase is
     that time after the preceding raw rising edge, with the edges extended at
     the period of the dummy window.
+
+    ``segment`` places the whole-run minimum by its time. ``b50`` starts where
+    the handoff interval ends, before the B50 averaging window opens.
+    ``select_fails`` names the averaging window that misses the limit. When
+    both pass and the whole run does not, it is ``handoff`` only if the minimum
+    falls in the handoff interval, and ``outside`` at any other time. The log
+    gives one minimum, so neither label excludes a second, shallower dip.
     """
     if not all(card in tb.analyses for card in HANDOFF_CARDS):
         raise ValueError("manifest does not size its handoff as expected")
@@ -90,7 +97,7 @@ def location(text: str, values: dict, tb) -> dict:
     elif pair < limit:
         fails = "b50"
     elif lowest < limit:
-        fails = "handoff"
+        fails = "handoff" if segment == "handoff" else "outside"
     else:
         fails = ""
     return {

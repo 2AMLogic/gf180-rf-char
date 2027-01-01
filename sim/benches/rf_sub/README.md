@@ -581,17 +581,19 @@ point.
 ### Where the select minimum falls
 
 **Fourteen points miss the select limit inside the B50 averaging window, at
-both solver settings. The other failing points, two at 5 ps and three at
-2.5 ps, miss it only about 1 ns after the handoff. There the level depends on
-the phase of the handoff in the raw clock cycle, not on the solver setting.**
+both solver settings. At the other failing points, two at 5 ps and three at
+2.5 ps, both averaging windows pass and the run's minimum falls about 1 ns
+after the handoff. That minimum depends on the phase of the handoff in the raw
+clock cycle, not on the solver setting.**
 
-Each switching-bank log gives the time of its select minimum.
+Each switching-bank log gives the select minimum of the whole run, with its
+time, and that of each averaging window.
 [Location of each minimum](pvt/20270101-c2291c5/select_location.csv)
 
 | Over the 45 points | 5 ps | 2.5 ps |
 |---|---:|---:|
 | Below 95% inside the B50 averaging window | 14 | 14 |
-| Below 95% only within 15 ns after the handoff | 2 | 3 |
+| Below 95% with both averaging windows passing; minimum 0.96–1.23 ns after the handoff | 2 | 3 |
 | At or above 95% throughout | 29 | 28 |
 
 - The 14 points read 94.265–94.978% in the B50 window at 2.5 ps. Between the
@@ -600,10 +602,13 @@ Each switching-bank log gives the time of its select minimum.
   points above it (`tt`, −40 °C, 2.97 V). These verdicts do not depend on the
   handoff.
 - In the dummy window the level is 98.08–99.19% at every point.
-- The points that fail only after the handoff are `fs`, 125 °C, 3.30 V; `ss`,
-  125 °C, 2.97 V; and, at 2.5 ps, `tt`, 125 °C, 3.30 V. Their minima fall
-  0.96–1.23 ns after `ctl_en` starts to fall and are 0.83–1.37 points below
+- The points that fail with both windows passing are `fs`, 125 °C, 3.30 V;
+  `ss`, 125 °C, 2.97 V; and, at 2.5 ps, `tt`, 125 °C, 3.30 V. Their minima fall
+  0.96–1.23 ns after `ctl_en` starts to fall and are 1.07–1.37 points below
   their B50-window levels of 95.45–95.94%.
+- These logs do not show that the level is below 95% only there. The B50
+  window opens 61–63 ns after the handoff at these points, and a shallower dip
+  outside both windows would not change any logged minimum.
 - `bank_supply` times its handoff from the lead-in period, so where the
   handoff falls in the raw clock cycle is not controlled. Each 2.5 ps run
   hands off 0.007–0.014 of a raw period later in the cycle than its 5 ps run.
@@ -627,15 +632,15 @@ fleet at both solver settings at the three points above and at nominal.
 | `ss`, 125 °C, 2.97 V | 95.605% | 94.534% at 0.468 | 94.537% at 0.475 | 94.662% at 0.500 | 95.621% | 2 |
 
 Levels are the minimum from the start of the `ctl_en` ramp to 15 ns later.
-The window and sweep columns are at 2.5 ps; the 5 ps sweep is within 0.002
-points of them.
+The window and sweep columns are at 2.5 ps; the lowest and highest levels at
+5 ps are within 0.002 points of them.
 
 - **Phase, not solver setting.** At one phase the two settings agree within
-  0.002 points at 47 of the 48 swept handoffs and within 0.010 at the other.
-  Across the twelve phases the level spans 0.41–1.48 points. The 0.263-point
-  change between the two switching-bank records of `tt`, 125 °C, 3.30 V goes
-  with its handoff moving from phase 0.494 to 0.505: at phase 0.500 both
-  settings read 94.95%.
+  0.0021 points at 47 of the 48 swept handoffs and differ by 0.0103 at the
+  other (`tt`, 125 °C, 3.30 V, phase 0.583). Across the twelve phases the level
+  spans 0.41–1.48 points. The 0.263-point change between the two switching-bank
+  records of `tt`, 125 °C, 3.30 V goes with its handoff moving from phase 0.494
+  to 0.505: at phase 0.500 both settings read 94.95%.
 - **One handoff does not show the lowest level.** Every point is below 95% at
   one or two of the twelve phases and at 95.04% or more at the others.
   Nominal meets the limit in its switching-bank records and reads 94.836% when
@@ -649,7 +654,8 @@ points of them.
   to fall.
 - **Controls.** At the three 125 °C points each recorded handoff reproduces
   the whole-run minimum of its switching-bank record to the three decimals
-  given. At nominal that minimum falls later, in settled B50 drive. The early
+  given. At nominal that minimum falls later: at 5 ps 53 ns after the handoff,
+  8 ns before the B50 window opens, and at 2.5 ps inside that window. The early
   repeat of the recorded phase reads within −0.019 to +0.037 points of the
   recorded handoff, and every swept phase is within 0.0004 of a period of its
   target.
