@@ -89,13 +89,31 @@ def _job_name(job_id: str) -> str:
 
 
 def submit(
-    root: Path, units: list[Unit], tb: Testbench, pdk: Pdk, timeout_s: float
+    root: Path,
+    units: list[Unit],
+    tb: Testbench,
+    pdk: Pdk,
+    timeout_s: float,
+    *,
+    max_workers: int | None = None,
+    job_timeout_s: float | None = None,
 ) -> str:
-    """Publish a job directory only after klt has accepted its private request."""
+    """Publish a job directory only after klt has accepted its private request.
+
+    ``max_workers`` and ``job_timeout_s`` pack more units into one job: that
+    many run at a time, inside that whole-job bound. The request records both.
+    """
     jobs = root / "jobs"
     jobs.mkdir(parents=True, exist_ok=True)
+    packing = {}
+    if max_workers is not None:
+        packing["max_workers"] = max_workers
+    if job_timeout_s is not None:
+        packing["job_timeout_s"] = job_timeout_s
     with tempfile.TemporaryDirectory(dir=jobs, prefix=".submit-") as scratch:
-        run = fleet.write_run(units, Path(scratch), pdk=pdk, timeout_s=timeout_s)
+        run = fleet.write_run(
+            units, Path(scratch), pdk=pdk, timeout_s=timeout_s, **packing
+        )
         testbench_mod.freeze(tb, run.directory / "frozen")
         binding = {
             "manifest_sha256": tb.manifest_sha256,

@@ -293,3 +293,71 @@ def test_resolution_crossing_survives_identical_displayed_shifts(
 def test_a_finer_point_without_a_reference_is_refused() -> None:
     with pytest.raises(ValueError, match="no reference row"):
         bank_supply_pvt.compare([], [_row("a", 1.0, 1.0)])
+
+
+CONTROLS = sorted(
+    path.parent for path in (SIM_DIR / "benches/rf_sub/pvt").glob("*/paired.csv")
+)
+CONTROL_PAIRS = [
+    ("bank_supply_clamped", "clamped-5p"),
+    ("bank_supply_buffered", "buffered-select"),
+]
+
+
+@pytest.mark.parametrize("directory", CONTROLS, ids=lambda p: p.name)
+def test_control_tables_rebuild_from_the_recorded_logs(directory: Path) -> None:
+    inputs, _ = pvt_tables.load_inputs(directory)
+    # Paired with the 5 ps matrix of the drawn bank, point for point.
+    assert inputs["reference"] == f"../{FULL_MATRIX.name}"
+    tables = bank_supply_pvt.control_tables(directory)
+    assert tables.keys() == {inputs["bench"], "paired"}
+    for name, expected in tables.items():
+        with (directory / f"{name}.csv").open(newline="") as handle:
+            assert list(csv.DictReader(handle)) == expected
+
+
+@pytest.mark.parametrize(("bench", "control"), CONTROL_PAIRS)
+def test_a_control_is_the_reference_with_its_declared_change(
+    tmp_path: Path, bench: str, control: str
+) -> None:
+    _freeze(tmp_path, "bank_supply", None)
+    _freeze(tmp_path, bench, control)
+    bank_supply_pvt.check_control_pair(tmp_path, "r", "r", bench)
+
+
+@pytest.mark.parametrize(
+    ("bench", "control"),
+    [
+        ("bank_supply_clamped", None),
+        ("bank_supply_clamped", "clamped"),  # the 2.5 ps clamp: other options
+        ("bank_supply_clamped", "buffered-select"),
+        ("bank_supply_buffered", None),
+        ("bank_supply_buffered", "clamped-5p"),
+        ("bank_supply_buffered", "shared-clock"),
+    ],
+)
+def test_a_control_name_cannot_hide_another_circuit(
+    tmp_path: Path, bench: str, control: str | None
+) -> None:
+    _freeze(tmp_path, "bank_supply", None)
+    _freeze(tmp_path, bench, control)
+    with pytest.raises(ValueError, match="only its declared change"):
+        bank_supply_pvt.check_control_pair(tmp_path, "r", "r", bench)
+
+
+@pytest.mark.parametrize(("bench", "control"), CONTROL_PAIRS)
+def test_a_control_with_a_relaxed_limit_is_refused(
+    tmp_path: Path, bench: str, control: str
+) -> None:
+    _freeze(tmp_path, "bank_supply", None)
+    manifest = _freeze(tmp_path, bench, control)
+    _edit_json(manifest, lambda m: m["checks"].update(selected_pair_frac={"min": 0.9}))
+    with pytest.raises(ValueError, match="only its declared change"):
+        bank_supply_pvt.check_control_pair(tmp_path, "r", "r", bench)
+
+
+def test_an_unknown_control_bench_is_refused(tmp_path: Path) -> None:
+    _freeze(tmp_path, "bank_supply", None)
+    _freeze(tmp_path, "bank_supply_fine", "fine")
+    with pytest.raises(ValueError, match="not a control bench"):
+        bank_supply_pvt.check_control_pair(tmp_path, "r", "r", "bank_supply_fine")

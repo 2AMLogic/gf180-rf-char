@@ -14,6 +14,12 @@ A finer-step campaign also names ``"bench": "bank_supply_fine"`` and a
 ``solver.csv``, which pairs each finer point with the reference point of the
 same circuit and manifest, solver settings aside.
 
+A control campaign names ``"bench": "bank_supply_clamped"`` or
+``"bank_supply_buffered"`` and its ``"reference"`` the same way. It writes
+``<bench>.csv`` and ``paired.csv``, which sets each control point beside the
+reference point. The control must be the reference circuit with only its
+declared change: the rail clamps, or the rewired decoders of the what-if.
+
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
 
@@ -30,12 +36,38 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 
 from benches import pvt_tables
+from benches.rf_sub import bank_supply
 from harness import testbench
 from harness.report import evaluate_checks
 from harness.runner import PointResult, first_fatal_diagnostic, parse_measurements
 
 BENCH = "bank_supply"
 FINE_BENCH = "bank_supply_fine"
+#: Control bench -> the suffix of its columns in ``paired.csv``.
+CONTROL_BENCHES = {"bank_supply_clamped": "clamped", "bank_supply_buffered": "buffered"}
+#: Paired column -> (measurement, scale, decimals), read in both campaigns.
+PAIRED = {
+    "select_b50_pct": ("selected_pair_frac", 100, 3),
+    "select_min_pct": ("selected_min_frac", 100, 3),
+    "drive_b50_pct": ("drive_pair_frac", 100, 2),
+    "contact_b50_pp_v": ("contact_pair_pp_v", 1, 3),
+    "supply_b50_ma": ("supply_pair_a", 1e3, 3),
+    "rail_b50_pp_mv": ("rail_pair_pp_v", 1e3, 2),
+    "raw_b50_mhz": ("raw_pair_hz", 1e-6, 2),
+    "shift_dummy_na": ("shift_dummy_a", 1e9, 2),
+    "shift_b50_na": ("shift_pair_a", 1e9, 2),
+}
+#: Columns of one control only -> (measurement, scale, decimals).
+CONTROL_ONLY = {
+    "clamped": {
+        f"{rail}_excursion_uv": (f"{rail}_excursion_v", 1e6, 3)
+        for rail in ("vd", "vs", "vq")
+    },
+    "buffered": {
+        "decode_b50_pct": ("decoded_pair_frac", 100, 3),
+        "decode_min_pct": ("decoded_min_frac", 100, 3),
+    },
+}
 RESOLUTION_FLAGS = {
     "shift_dummy_na": "below_res_dummy",
     "shift_b50_na": "below_res_pair",
@@ -276,6 +308,65 @@ def compare(reference: list[dict], fine: list[dict]) -> list[dict]:
     return out
 
 
+def check_control_pair(root: Path, reference_record: str, control_record: str, bench: str) -> None:
+    """Require the control to be the reference circuit with its declared change."""
+    netlist, reference = circuit_of(root, BENCH, reference_record)
+    control_netlist, control = circuit_of(root, bench, control_record)
+    if bench == "bank_supply_clamped":
+        clamps = re.compile(r"^(Varm|Vgoal_v[dsq]|Bclamp_v[dsq]) ")
+        kept = [card for card in control_netlist.splitlines() if not clamps.match(card)]
+        same_circuit = kept == netlist.splitlines()
+        # The reference limits stand, and each rail gains an excursion limit.
+        same_limits = (
+            reference["checks"].items() <= control["checks"].items()
+            and control["checks"].keys() - reference["checks"].keys()
+            == {f"{rail}_excursion_v" for rail in ("vd", "vs", "vq")}
+        )
+    elif bench == "bank_supply_buffered":
+        same_circuit = control_netlist.splitlines() == bank_supply.buffered_select(
+            netlist.splitlines()
+        )
+        same_limits = control["checks"] == reference["checks"]
+    else:
+        raise ValueError(f"{bench} is not a control bench")
+    if not same_circuit or not same_limits or control["options"] != reference["options"]:
+        raise ValueError(
+            f"{bench} must be the reference circuit, limits and solver options "
+            "with only its declared change"
+        )
+
+
+def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
+    """Tabulate a control campaign and set each point beside its reference point."""
+    inputs, digests = pvt_tables.load_inputs(directory)
+    bench = inputs["bench"]
+    suffix = CONTROL_BENCHES[bench]
+    base_inputs, base_digests = pvt_tables.load_inputs(directory / inputs["reference"])
+    reference = {
+        point: (values, failed_checks(tb.checks, point, values))
+        for _, point, tb, values, _ in units(base_inputs["records"], base_digests, root)
+    }
+    check_control_pair(root, base_inputs["records"][0], inputs["records"][0], bench)
+    paired = {}
+    for _, point, tb, values, _ in units(inputs["records"], digests, root, bench):
+        if point not in reference:
+            raise ValueError(f"{point}: no reference row")
+        base, base_failed = reference[point]
+        entry = {"point": point}
+        for column, (name, scale, decimals) in PAIRED.items():
+            entry[column] = f"{base[name] * scale:.{decimals}f}"
+            entry[f"{column}_{suffix}"] = f"{values[name] * scale:.{decimals}f}"
+        for column, (name, scale, decimals) in CONTROL_ONLY[suffix].items():
+            entry[column] = f"{values[name] * scale:.{decimals}f}"
+        entry["failed_checks"] = " ".join(base_failed)
+        entry[f"failed_checks_{suffix}"] = " ".join(
+            failed_checks(tb.checks, point, values)
+        )
+        paired[point] = entry
+    table = csv_rows(rows(inputs["records"], digests, root, bench))
+    return {bench: table, "paired": [paired[point] for point in sorted(paired)]}
+
+
 def finer_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
     inputs, digests = pvt_tables.load_inputs(directory)
     base_inputs, base_digests = pvt_tables.load_inputs(directory / inputs["reference"])
@@ -290,6 +381,8 @@ def write(directory: Path) -> None:
     inputs, digests = pvt_tables.load_inputs(directory)
     if inputs.get("bench", BENCH) == FINE_BENCH:
         tables = finer_tables(directory)
+    elif inputs.get("bench", BENCH) in CONTROL_BENCHES:
+        tables = control_tables(directory)
     else:
         tables = {BENCH: csv_rows(rows(inputs["records"], digests))}
     pvt_tables.write_tables(directory, tables)

@@ -15,6 +15,8 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `held_gain` | Does holding that setting through 50 Ω change the B50 gain verdict? | Same parked detector, driven calibrator on/off, and a second bank at the same DC bias with a stiff source |
 | `bank_supply` | How much does the B50 detector current move when the complete bank drives the dummy or the contact? | Same bank and held code with the oscillator off over the same time windows; the on-die loaded dummy selected by `ctl_en` |
 | `bank_handoff` | Does the B50 select level at the dummy-to-B50 handoff depend on the phase of the handoff? | Same bank driving its loaded dummy, over the two raw periods before each handoff |
+| `bank_supply_clamped` | With the three bank rails held still, does the B50 select level still drop, and how far does the detector current then move? | `bank_supply` at the same point: the rail clamps are the only change |
+| `bank_supply_buffered` | What would driving each victim select gate from its own half of the decoder cell fix, and what would the aggressor drive lose? A what-if that **no layout has**. | `bank_supply` at the same point: the rewired decoders and dummy driver are the only change |
 
 The replica benches come from `render.py`. The standalone benches come from
 `bias.py`, `held_gain.py`, `bank_supply.py` and `bank_handoff.py` and use the LVS reference for `rf_sub`.
