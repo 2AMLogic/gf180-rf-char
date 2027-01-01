@@ -799,3 +799,209 @@ def test_an_unknown_control_bench_is_refused(tmp_path: Path) -> None:
     _freeze(tmp_path, "bank_supply_fine", "fine")
     with pytest.raises(ValueError, match="not a control bench"):
         bank_supply_pvt.check_control_pair(tmp_path, "r", "r", "bank_supply_fine")
+
+
+# The switching bank with the isolated pockets on the victim return.
+RETURN_TIE = {"bank_supply_return": "B50", "bank_supply_i50": "I50"}
+RETURN_TIE_FAILURES = {
+    "tt": {"-40c": ("3.30v", "3.63v")},
+    "ff": {"-40c": ("2.97v", "3.30v", "3.63v"), "27c": ("3.63v",)},
+    "ss": {"-40c": ("2.97v", "3.30v", "3.63v"), "125c": ("2.97v",)},
+    "fs": {
+        "-40c": ("2.97v", "3.30v", "3.63v"),
+        "27c": ("2.97v", "3.30v", "3.63v"),
+        "125c": ("3.30v",),
+    },
+}
+
+
+def _return_tie_section() -> str:
+    readme = (SIM_DIR / "benches/rf_sub/README.md").read_text()
+    return readme.split("### Switching bank with the return tie", 1)[1].split(
+        "\n### What this leaves open", 1
+    )[0]
+
+
+def _return_tie_logs() -> dict[str, dict[str, dict[str, float]]]:
+    """Logged values of the drawn matrix and of the two return-tie campaigns."""
+    logs = {"bank_supply": _logged(*pvt_tables.load_inputs(FULL_MATRIX))}
+    for bench in RETURN_TIE:
+        logs[bench] = _logged(*pvt_tables.load_inputs(_control(bench)))
+    return logs
+
+
+def _number(value: float, decimals: int, signed: bool = False) -> str:
+    text = f"{abs(value):,.{decimals}f}"
+    if float(text.replace(",", "")) == 0:
+        return text
+    return ("−" if value < 0 else "+" if signed else "") + text
+
+
+def _span(values, scale: float, decimals: int, unit: str = "", signed: bool = False) -> str:
+    values = [scale * v for v in values]
+    low, high = _number(min(values), decimals, signed), _number(max(values), decimals, signed)
+    return f"{low} to {high}{unit}" if signed else f"{low}–{high}{unit}"
+
+
+def _return_tie_rows(logs: dict, failed: dict[str, dict[str, set[str]]]) -> list[str]:
+    """The README's table over the 45 points, one column per bench."""
+    benches = ("bank_supply", *RETURN_TIE)
+
+    def row(label: str, cell) -> str:
+        return f"| {label} | " + " | ".join(cell(bench) for bench in benches) + " |"
+
+    def of(name: str, scale: float, decimals: int, unit: str = "", signed: bool = False):
+        return lambda bench: _span(
+            (v[name] for v in logs[bench].values()), scale, decimals, unit, signed
+        )
+
+    def count(test) -> int:
+        return lambda bench: str(sum(test(v) for v in logs[bench].values()))
+
+    def passing(bench: str) -> str:
+        ok = [logs[bench][p] for p, checks in failed[bench].items() if not checks]
+        shifts = " / ".join(
+            _span((v[name] for v in ok), 1e9, 2, "", True)
+            for name in ("shift_dummy_a", "shift_pair_a")
+        )
+        return f"{len(ok)} points: {shifts}"
+
+    return [
+        row("Points failing a limit", lambda b: str(sum(map(bool, failed[b].values())))),
+        row("Select level in the pair window", of("selected_pair_frac", 100, 2, "%")),
+        row("Points below 95% in the pair window", count(lambda v: v["selected_pair_frac"] < 0.95)),
+        row("Points below 95% at any time in the run", count(lambda v: v["selected_min_frac"] < 0.95)),
+        row("Held code of 1023", of("held_code", 1, 0)),
+        row("Supply current, parked", of("parked_supply_a", 1e3, 2, " mA")),
+        row("Supply current, pair driven", of("supply_pair_a", 1e3, 2, " mA")),
+        row("Raw frequency, pair driven", of("raw_pair_hz", 1e-6, 1, " MHz")),
+        row(
+            "Driven contact above its return, lowest",
+            lambda b: f"{min(v['contact_min_pair_v'] for v in logs[b].values()):.3f} V",
+        ),
+        row("Dummy shift (nA)", of("shift_dummy_a", 1e9, 2, "", True)),
+        row("Pair shift (nA)", of("shift_pair_a", 1e9, 2, "", True)),
+        row("Passing points: dummy / pair shift (nA)", passing),
+        row(
+            "Shift within the assumed 10 nA: dummy / pair",
+            lambda b: " / ".join(
+                str(sum(v[flag] == 1 for v in logs[b].values()))
+                for flag in ("below_res_dummy", "below_res_pair")
+            ),
+        ),
+    ]
+
+
+def _return_tie_failed() -> dict[str, dict[str, set[str]]]:
+    failed = {}
+    for bench in RETURN_TIE:
+        rows = _paired(bench)
+        failed[bench] = {p: set(r["failed_checks_return"].split()) for p, r in rows.items()}
+        failed["bank_supply"] = {p: set(r["failed_checks"].split()) for p, r in rows.items()}
+    return failed
+
+
+def test_the_return_tie_keeps_every_switching_bank_verdict_but_one() -> None:
+    section = _return_tie_section()
+    logs, failed = _return_tie_logs(), _return_tie_failed()
+    drawn, b50, i50 = (logs[bench] for bench in ("bank_supply", *RETURN_TIE))
+    assert drawn.keys() == b50.keys() == i50.keys() and len(drawn) == 45
+    for line in _return_tie_rows(logs, failed):
+        assert line in section, line
+    # The same 17 points miss the same limits in both benches.
+    assert failed["bank_supply_return"] == failed["bank_supply_i50"]
+    failing = {p for p, checks in failed["bank_supply_return"].items() if checks}
+    assert failing == {
+        f"{process}_{temp}_{vdd}"
+        for process, temps in RETURN_TIE_FAILURES.items()
+        for temp, supplies in temps.items()
+        for vdd in supplies
+    }
+    assert len(failing) == 17
+    for process, temps in RETURN_TIE_FAILURES.items():
+        cells = [
+            {0: "none", 3: "all three"}.get(
+                len(temps.get(temp, ())),
+                ", ".join(v[:-1] for v in temps.get(temp, ())) + " V",
+            )
+            for temp in ("-40c", "27c", "125c")
+        ]
+        assert f"| `{process}` | {' | '.join(cells)} |" in section
+    assert "| `sf` | none | none | none |" in section
+    # One point more than with the pockets on VDD, and on the run minimum alone.
+    was = {p for p, checks in failed["bank_supply"].items() if checks}
+    (added,) = failing - was
+    assert added == "ss_-40c_2.97v" and not was - failing
+    assert failed["bank_supply_return"][added] == {"selected_min_frac"}
+    assert all(
+        failed["bank_supply_return"][p] == failed["bank_supply"][p] for p in was
+    )
+    levels = [
+        f"{100 * logs[bench][added][name]:.3f}%"
+        for name in ("selected_min_frac", "selected_pair_frac")
+        for bench in ("bank_supply", *RETURN_TIE)
+    ]
+    assert levels == ["95.043%", "94.982%", "94.984%", "95.073%", "95.010%", "95.012%"]
+    assert (
+        f"from {levels[0]} to {levels[1]} (B50) and {levels[2]} (I50)" in section
+        and f"reads {levels[4]} and {levels[5]}" in section
+    )
+    fast = {p for p, checks in failed["bank_supply_return"].items() if "raw_pair_hz" in checks}
+    assert fast == {"ff_-40c_2.97v", "ff_-40c_3.30v", "ff_-40c_3.63v", "ff_27c_3.63v"}
+    for bench in RETURN_TIE:
+        for point, values in logs[bench].items():
+            # Every point counts ÷32 in both modes and keeps the contact reverse biased.
+            for state in ("dummy", "pair"):
+                # The logged ratio is a measured period ratio, within the manifest's 1% band.
+                assert values[f"divide_{state}_min"] == pytest.approx(32, rel=0.01)
+                assert values[f"divide_{state}_max"] == pytest.approx(32, rel=0.01)
+            assert values["contact_min_pair_v"] >= 1.65
+            assert failed[bench][point] <= {
+                "selected_min_frac", "selected_pair_frac", "raw_dummy_hz", "raw_pair_hz"
+            }
+    # What the tie alone moves, B50 against B50.
+    change = lambda a, b, name, scale: [  # noqa: E731
+        scale * (b[p][name] - a[p][name]) for p in sorted(a)
+    ]
+    select = change(drawn, b50, "selected_pair_frac", 100)
+    assert f"by {_span(select, 1, 3, '', True)} percentage points" in section
+    parked = change(drawn, b50, "parked_supply_a", -1e3)
+    assert f"falls by {_span(parked, 1, 2, ' mA')}" in section
+    codes = change(drawn, b50, "held_code", 1)
+    assert f"is {_span(codes, 1, 0)} codes higher" in section
+    assert {v["held_code"] for v in b50.values()} >= {141, 298}
+    for name, label in (("shift_dummy_a", "dummy"), ("shift_pair_a", "B50")):
+        moved = change(drawn, b50, name, 1e9)
+        assert f"the {label} shift by {_span(moved, 1, 2, ' nA', True)}" in section
+    # What the pair moves under one tie, I50 against B50.
+    for name, label in (("shift_dummy_a", "dummy"), ("shift_pair_a", "pair")):
+        lower = change(b50, i50, name, -1e9)
+        assert min(lower) > 0
+        assert f"the {label} shift by {_span(lower, 1, 2, ' nA')}" in section
+        large = [p for p in b50 if abs(b50[p][name]) > 50e-9]
+        ratios = [i50[p][name] / b50[p][name] for p in large]
+        assert (
+            f"{len(large)} points where the B50 bench reads more than 50 nA of {label} "
+            f"shift, the I50 bench reads {min(ratios):.2f}–{max(ratios):.2f} of it"
+        ) in section
+    gate = max(abs(x) for x in change(b50, i50, "selected_pair_frac", 100))
+    assert f"within {gate:.3f} percentage points" in section
+    assert all(b50[p]["held_code"] == i50[p]["held_code"] for p in b50)
+    nominal = "tt_27c_3.30v"
+    for bench, label in (("bank_supply", "pockets on VDD"), *RETURN_TIE.items()):
+        values = logs[bench][nominal]
+        shifts = " and ".join(
+            _number(1e9 * values[name], 2, True) for name in ("shift_dummy_a", "shift_pair_a")
+        )
+        assert f"{shifts} nA" in section, (label, shifts)
+    # Four records of each bench fail and its `sf` record passes.
+    for bench in RETURN_TIE:
+        inputs, _ = pvt_tables.load_inputs(_control(bench))
+        status = {}
+        for record in inputs["records"]:
+            text = (SIM_DIR / "benches/rf_sub" / bench / "records" / f"{record}.md").read_text()
+            assert "(dirty)" not in text
+            process = re.search(r"^  - Process: (\w+)$", text, re.MULTILINE)[1]
+            status[process] = re.search(r"^\*\*Status\*\*: (\w+)$", text, re.MULTILINE)[1]
+        assert status == {"tt": "fail", "ff": "fail", "ss": "fail", "fs": "fail", "sf": "pass"}
+    assert "Eight of the ten records **fail**" in section
