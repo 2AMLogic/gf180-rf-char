@@ -114,7 +114,7 @@ def test_every_detector_reaches_the_target_with_the_return_tie(campaign):
     sourced = [-1e9 * v[f"sink_a_{tag}"] for v in points.values() for tag in pvt.TAGS]
     assert min(sourced) > 0
     assert f"sources {span(sourced, 1, ' nA')} |" in SECTION
-    assert f"The {span(sourced, 1, ' nA')} the tester sources" in SECTION
+    assert f"The {span(sourced, 1, ' nA')} the tester sources\n" in SECTION
     pocket = [float(row["pocket_na"]) for row in rows]
     assert f"| {span(pocket, 3, ' nA')} |" in SECTION
     worst = max(rows, key=lambda row: float(row["pocket_na"]))

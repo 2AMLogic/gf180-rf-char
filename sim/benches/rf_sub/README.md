@@ -937,10 +937,11 @@ wiring and reproduces its values.
 - **The tester still has to search.** The held code spans 141–298, from `ff`,
   125 °C, 3.63 V to `ss`, −40 °C, 2.97 V, and one code step moves the bus
   current by about 1.2 µA at nominal.
-- **The milliamp pin current is gone.** The 12.5–21.7 nA the tester sources is
-  the current of the numerical shunts: at nominal the pin carries 5.7 pA
-  without them. With the pockets on VDD the tester sinks 1.09–3.14 mA, which
-  the four pockets feed even when a baseline detector is selected.
+- **The milliamp pin current is gone.** The 12.5–21.7 nA the tester sources
+  includes the numerical shunts. At nominal it is their current: the pin
+  carries 5.7 pA without them. The other points have no unshunted run. With
+  the pockets on VDD the tester sinks 1.09–3.14 mA, which the four pockets
+  feed even when a baseline detector is selected.
 - The pocket pin current is largest at `ff`, 125 °C, 3.63 V. It is reported
   and not judged.
 - All five records **pass**. The `tt` record carries the harness's `(dirty)`
