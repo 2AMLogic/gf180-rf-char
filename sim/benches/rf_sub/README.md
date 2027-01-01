@@ -878,8 +878,9 @@ With the pockets on the victim return every detector reaches the target:
 ## Isolated pockets on the victim return
 
 **With the `v_pw_iso` pin on the victim return, all eight detectors reach the
-30 µA target at all 45 points. The isolated I50 detector then shows the gain
-limit B50 has: the largest 500 MHz tone exceeds the ratio limit at 11 of the
+30 µA target at all 45 points. The tie does not change the B50 gain verdict,
+and the isolated I50 detector shows the same limit: the largest 500 MHz tone
+exceeds the ratio limit at 11 of the
 15 points at −40 °C, and all six ratios pass at 27 and 125 °C.** This is the
 tie [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
 proposes. The ratified row ties both wells to decoupled `V_DD`, where
@@ -902,6 +903,7 @@ stay on VDD, and the pocket and deep-well access resistances are the assumed
 They ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
 2.97/3.30/3.63 V with the pinned PDK and ngspice 47, each process as one job.
 [Bias per point](pvt/20270101-782cb5e-return/bias_return.csv) ·
+[B50 gain per point](pvt/20270101-782cb5e-return/held_gain_return.csv) ·
 [I50 gain per point](pvt/20270101-782cb5e-return/held_gain_i50.csv) ·
 [Record list](pvt/20270101-782cb5e-return/inputs.json) ·
 [Log digests](pvt/20270101-782cb5e-return/log-sha256.json). Rebuild the tables
@@ -945,40 +947,52 @@ wiring and reproduces its values.
   flag because the table builder was being edited; its testbench, `bench.py`
   and the harness were at `782cb5e`.
 
-### I50 gain with the return tie: **fail** at −40 °C
+### Gain with the return tie: **fail** at −40 °C
 
-The isolated I50 detector does **not** support a qualified gain claim over the
-matrix. Every failure is the largest 500 MHz tone with a ratio above 1.1 at
-−40 °C. They occur at the 11 cold points where
-[B50 with the pockets on VDD](#held-bias-gain-fail-at-40-c) fails.
+Neither B50 nor the isolated I50 detector supports a qualified gain claim over
+the matrix with this tie. Every failure is the largest 500 MHz tone with a
+ratio above 1.1 at −40 °C, at the same 11 cold points as
+[B50 with the pockets on VDD](#held-bias-gain-fail-at-40-c).
 
-| Ratios, both bias arms | −40 °C | 27 and 125 °C |
-|---|---:|---:|
-| 100 MHz | 0.988–1.006 | 0.994–1.017 |
-| 200 MHz | 0.988–1.046 | 0.993–1.029 |
-| 500 MHz | 0.998–**1.109** | 0.999–1.076 |
+| Gain matrix | Pockets | Failing points | Failing with the 50 Ω / stiff source | Largest ratio | Smallest margin at 27 and 125 °C |
+|---|---|---:|---:|---:|---:|
+| B50, `held_gain` | VDD | 11 | 11 / 11 | 1.10991 | 0.024 |
+| B50, `held_gain_return` | victim return | 11 | 11 / 11 | 1.10990 | 0.023 |
+| I50, `held_gain_i50` | victim return | 11 | 11 / 9 | 1.10913 | 0.024 |
 
-- The limiting point is `fs`, −40 °C, 2.97 V with the 50 Ω source: 1.10913,
-  a margin of −0.0091. B50 with the pockets on VDD reads 1.10991 there.
-  Across the 90 rows the largest ratio of I50 differs from that of B50 by at
-  most 0.0015.
-- The smallest margin at 27 or 125 °C is 0.024 (`fs`, 27 °C, 2.97 V).
-- No other check fails: the drive frequency and swing, the driven contact
-  bias, the parked current and the calibrator-off feedthrough pass at all 45
-  points.
-- The two bias arms differ by at most 0.0010 in any checked ratio. Their
-  parked currents agree within 0.36 nA and stay within 0.65 µA of 30 µA.
-- The 50 Ω arm fails at all 11 points and the stiff arm at nine of them.
+Each largest ratio is at `fs`, −40 °C, 2.97 V with the 50 Ω source, and each
+smallest margin at `fs`, 27 °C, 2.97 V.
 
-| Injected tone, 50 Ω arm | 100 MHz, gate (mV) | 200 MHz, gate (mV) | 500 MHz, gate (mV) | Points at or below 10 nA (100 / 200 / 500 MHz) |
+| Ratios with the return tie, both bias arms | B50, −40 °C | B50, 27 and 125 °C | I50, −40 °C | I50, 27 and 125 °C |
+|---|---:|---:|---:|---:|
+| 100 MHz | 0.988–1.009 | 0.994–1.017 | 0.988–1.006 | 0.994–1.017 |
+| 200 MHz | 0.988–1.047 | 0.989–1.028 | 0.988–1.046 | 0.993–1.029 |
+| 500 MHz | 0.998–**1.110** | 1.000–1.077 | 0.998–**1.109** | 0.999–1.076 |
+
+- **The tie does not move the B50 gain.** Between the two ties any checked
+  B50 ratio moves by at most 0.0060, and the same 11 points fail with both
+  bias sources.
+- **The isolated detector reads as the baseline one.** With the return tie
+  any checked I50 ratio is within 0.0067 of the B50 one at the same point.
+  At two of the 11 points the I50 stiff arm is inside the limit, by 0.0003
+  and 0.0005.
+- No other check fails in either matrix: the drive frequency and swing, the
+  driven contact bias, the parked current and the calibrator-off feedthrough
+  pass at all 45 points.
+- In each matrix the two bias arms differ by at most 0.0010 in any checked
+  ratio. Their parked currents agree within 0.36 nA and stay within 0.65 µA
+  of 30 µA. B50 and I50 hold the same code at every point.
+- All ten records **fail**.
+
+| Injected tone at I50, 50 Ω arm | 100 MHz, gate (mV) | 200 MHz, gate (mV) | 500 MHz, gate (mV) | Points at or below 10 nA (100 / 200 / 500 MHz) |
 |---|---:|---:|---:|---|
 | Smallest | 1.15–1.89 | 2.15–3.18 | 3.91–4.57 | 45 / 45 / 9 |
 | Second | 3.83–6.31 | 7.16–10.58 | 13.03–15.22 | 3 / 0 / 0 |
 
-The calibrator reaches 33–75 mV at the gate across frequency and PVT. The tone
-is injected at the I50 gate through the assumed 20 fF, as for B50, so this is
-the gain of the detector at its gate. The path from the aggressor contact
-through the deep n-well and pocket is not in the model.
+The I50 calibrator reaches 33–75 mV at the gate across frequency and PVT. The
+tone is injected at the I50 gate through the assumed 20 fF, as for B50, so
+this is the gain of the detector at its gate. The path from the aggressor
+contact through the deep n-well and pocket is not in the model.
 
 ### Numerical shunt
 
@@ -1014,7 +1028,8 @@ unshunted gain run was made.
   EE and market reviews and the operator's ratification.
 - **The switching bank.** Every `bank_supply`, `bank_handoff` and control
   record was made with the pockets on VDD, feeding the shared bias pin. None
-  has been rerun with the return tie.
+  has been rerun with the return tie, so the B50 supply-coupling shifts are
+  those of the ratified tie.
 - **An isolated pair's supply-coupling bound.** No isolated pair has been
   driven in the standalone bank under either tie.
 - **Substrate transfer.** As everywhere here, the PDK has no substrate
@@ -1028,6 +1043,7 @@ python3 "$src/held_gain.py"                  # writes held_gain, held_gain_retur
 python3 "$src/bench.py" run-local bias_return --point tt:27:3.30
 export GF180_PDK_PATH=<the pinned gf180mcuD directory>   # sim/toolchain.json
 python3 "$src/bench.py" submit bias_return --slice tt    # nine points, one job; then status, attach, record
+python3 "$src/bench.py" submit held_gain_return --slice tt
 python3 "$src/bench.py" submit held_gain_i50 --slice tt
 python3 "$src/bias.py" --control no-shunt    # writes bias_return/_build/controls/no-shunt/testbench
 (cd sim && python3 -m harness.cli run benches/rf_sub/bias_return/_build/controls/no-shunt \

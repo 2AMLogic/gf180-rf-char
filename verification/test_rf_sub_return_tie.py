@@ -23,7 +23,7 @@ SECTION = README.split("## Isolated pockets on the victim return", 1)[1].split(
 )[0]
 VDD_NOMINAL = "20270101-141108-69db6a0"
 CONTROLS = BENCH_DIR / "bias_return/controls/20270101-134518-782cb5e"
-GAIN = ("held_gain_i50",)
+GAIN = ("held_gain_return", "held_gain_i50")
 FREQS = (100, 200, 500)
 
 
@@ -42,8 +42,10 @@ def logs(bench, records):
     found = {}
     for record in records[bench]:
         for log in sorted((BENCH_DIR / bench / "corners" / record).glob("*.log")):
-            assert log.stem not in found
-            found[log.stem] = parse_measurements(log.read_text())
+            values = parse_measurements(log.read_text())
+            if "code_r50" in values or "samples" in values:
+                assert log.stem not in found
+                found[log.stem] = values
     assert sorted(found) == sorted(pvt.POINTS)
     return found
 
@@ -152,82 +154,124 @@ def test_vdd_tie_still_fails_on_the_delivered_cell():
     assert f"| sinks {1e3 * new['sink_a_b50']:.3f} mA |" in SECTION
 
 
-def test_i50_gain_fails_where_b50_fails(campaign):
-    records, _, tables = campaign
-    rows = tables["held_gain_i50"]
-    with (BENCH_DIR / "pvt/20261230-fcb6db6/held_gain.csv").open(newline="") as handle:
-        b50 = {(row["point"], row["arm"]): row for row in csv.DictReader(handle)}
-    failed = [row for row in rows if row["failed_checks"]]
-    points = {row["point"] for row in failed}
-    assert points == {key[0] for key, row in b50.items() if row["failed_checks"]}
-    assert len(points) == 11 and all("_-40c_" in point for point in points)
-    assert "at 11 of the\n15 points at −40 °C" in SECTION
-    assert {row["failed_checks"] for row in failed} == {
-        "ratio_r50_500_4",
-        "ratio_stiff_500_4",
+def checked_ratios(values, point):
+    return {
+        (arm, freq, k): values[point][f"ratio_{arm}_{freq}_{k}"]
+        for arm in pvt.ARMS
+        for freq in FREQS
+        for k in pvt.CHECKED
     }
-    by_arm = {arm: sum(row["arm"] == arm for row in failed) for arm in pvt.ARMS}
-    assert by_arm == {"r50": 11, "stiff": 9}
-    assert "The 50 Ω arm fails at all 11 points and the stiff arm at nine" in SECTION
-    for record in records["held_gain_i50"]:
-        text = (BENCH_DIR / "held_gain_i50/records" / f"{record}.md").read_text()
-        assert "**Status**: fail" in text and "(dirty)" not in text
-    worst = max(rows, key=lambda row: float(row["max_ratio"]))
-    assert (worst["point"], worst["arm"]) == ("fs_-40c_2.97v", "r50")
-    reference = b50[worst["point"], worst["arm"]]["max_ratio"]
-    assert f"50 Ω source: {worst['max_ratio']}," in SECTION
-    assert f"a margin of {float(worst['margin']):.4f}".replace("-", "−") in SECTION
-    assert f"reads {reference} there" in SECTION
-    apart = max(
-        abs(float(row["max_ratio"]) - float(b50[row["point"], row["arm"]]["max_ratio"]))
-        for row in rows
-    )
-    assert f"by at\n  most {apart:.4f}" in SECTION
-    warm = [row for row in rows if "_-40c_" not in row["point"]]
-    tight = min(warm, key=lambda row: float(row["margin"]))
-    assert tight["point"] == "fs_27c_2.97v"
-    assert f"27 or 125 °C is {float(tight['margin']):.3f} (`fs`, 27 °C, 2.97 V)" in SECTION
 
-    values = logs("held_gain_i50", records)
+
+def test_gain_fails_at_the_same_cold_points_with_either_tie(campaign):
+    records, _, tables = campaign
+    with (BENCH_DIR / "pvt/20261230-fcb6db6/held_gain.csv").open(newline="") as handle:
+        matrices = {"held_gain": list(csv.DictReader(handle))}
+    matrices.update({name: tables[name] for name in GAIN})
+    labels = {
+        "held_gain": "| B50, `held_gain` | VDD |",
+        "held_gain_return": "| B50, `held_gain_return` | victim return |",
+        "held_gain_i50": "| I50, `held_gain_i50` | victim return |",
+    }
+    cold = None
+    for name, rows in matrices.items():
+        failed = [row for row in rows if row["failed_checks"]]
+        points = {row["point"] for row in failed}
+        cold = cold or points
+        assert points == cold and len(points) == 11
+        assert all("_-40c_" in point for point in points)
+        assert {row["failed_checks"] for row in failed} == {
+            "ratio_r50_500_4",
+            "ratio_stiff_500_4",
+        }
+        arms = [sum(row["arm"] == arm for row in failed) for arm in ("r50", "stiff")]
+        worst = max(rows, key=lambda row: float(row["max_ratio"]))
+        assert (worst["point"], worst["arm"]) == ("fs_-40c_2.97v", "r50")
+        warm = [row for row in rows if "_-40c_" not in row["point"]]
+        tight = min(warm, key=lambda row: float(row["margin"]))
+        assert tight["point"] == "fs_27c_2.97v"
+        assert (
+            f"{labels[name]} 11 | {arms[0]} / {arms[1]} | {worst['max_ratio']} "
+            f"| {float(tight['margin']):.3f} |"
+        ) in SECTION
+    assert "at 11 of the\n15 points at −40 °C" in SECTION
+    spared = sorted(
+        float(row["margin"])
+        for row in matrices["held_gain_i50"]
+        if row["point"] in cold and not row["failed_checks"]
+    )
+    assert f"inside the limit, by {spared[0]:.4f}\n  and {spared[1]:.4f}." in SECTION
+    assert len(spared) == 2
+    for name in GAIN:
+        for record in records[name]:
+            text = (BENCH_DIR / name / "records" / f"{record}.md").read_text()
+            assert "**Status**: fail" in text and "(dirty)" not in text
+    assert "All ten records **fail**" in SECTION
+
+    values = {name: logs(name, records) for name in GAIN}
+    earlier = json.loads((BENCH_DIR / "pvt/20261230-fcb6db6/inputs.json").read_text())
+    values["held_gain"] = logs("held_gain", earlier)
+    # What the tie moves on B50, and what the isolated detector adds to it.
+    def apart(one, other):
+        return max(
+            abs(ratio - checked_ratios(values[other], point)[key])
+            for point in pvt.POINTS
+            for key, ratio in checked_ratios(values[one], point).items()
+        )
+
+    tie = apart("held_gain_return", "held_gain")
+    assert f"B50 ratio moves by at most {tie:.4f}" in SECTION
+    isolated = apart("held_gain_i50", "held_gain_return")
+    assert f"any checked I50 ratio is within {isolated:.4f} of the B50 one" in SECTION
+    for point in pvt.POINTS:
+        assert (
+            values["held_gain_i50"][point]["code_r50"]
+            == values["held_gain_return"][point]["code_r50"]
+        )
     for freq in FREQS:
-        cold, warm = [], []
-        for point, v in values.items():
-            ratios = [
-                v[f"ratio_{arm}_{freq}_{k}"] for arm in pvt.ARMS for k in pvt.CHECKED
-            ]
-            (cold if "_-40c_" in point else warm).extend(ratios)
-        top = f"**{max(cold):.3f}**" if max(cold) > 1.1 else f"{max(cold):.3f}"
-        assert f"| {freq} MHz | {min(cold):.3f}–{top} | {span(warm, 3)} |" in SECTION
+        cells = []
+        for name in GAIN:
+            cold, warm = [], []
+            for point in pvt.POINTS:
+                ratios = [
+                    ratio
+                    for key, ratio in checked_ratios(values[name], point).items()
+                    if key[1] == freq
+                ]
+                (cold if "_-40c_" in point else warm).extend(ratios)
+            top = f"**{max(cold):.3f}**" if max(cold) > 1.1 else f"{max(cold):.3f}"
+            cells += [f"{min(cold):.3f}–{top}", span(warm, 3)]
+        assert f"| {freq} MHz | {' | '.join(cells)} |" in SECTION
     arms = max(
         abs(v[f"ratio_r50_{f}_{k}"] - v[f"ratio_stiff_{f}_{k}"])
-        for v in values.values()
+        for name in GAIN
+        for v in values[name].values()
         for f in FREQS
         for k in pvt.CHECKED
     )
-    assert f"differ by at most {arms:.4f} in any checked ratio" in SECTION
-    match = max(v["dc_match_a"] for v in values.values())
+    assert f"differ by at most {arms:.4f} in any checked\n  ratio" in SECTION
+    match = max(v["dc_match_a"] for name in GAIN for v in values[name].values())
     assert f"agree within {1e9 * match:.2f} nA" in SECTION
     error = max(
-        abs(v[f"bias_error_a_{arm}"]) for v in values.values() for arm in pvt.ARMS
+        abs(v[f"bias_error_a_{arm}"])
+        for name in GAIN
+        for v in values[name].values()
+        for arm in pvt.ARMS
     )
-    assert f"stay within {1e6 * error:.2f} µA of 30 µA" in SECTION
+    assert f"stay within {1e6 * error:.2f} µA\n  of 30 µA" in SECTION
+    i50 = values["held_gain_i50"].values()
     for tone, label in ((1, "Smallest"), (2, "Second")):
         cells, counts = [], []
         for freq in FREQS:
-            gate = [1e3 * v[f"gate_pk_v_r50_{freq}_tone{tone}"] for v in values.values()]
+            gate = [1e3 * v[f"gate_pk_v_r50_{freq}_tone{tone}"] for v in i50]
             cells.append(span(gate, 2))
             counts.append(
-                sum(
-                    abs(v[f"di_a_r50_{freq}_tone{tone}"]) <= pvt.I_RES_A
-                    for v in values.values()
-                )
+                sum(abs(v[f"di_a_r50_{freq}_tone{tone}"]) <= pvt.I_RES_A for v in i50)
             )
         row = f"| {label} | {' | '.join(cells)} | {' / '.join(map(str, counts))} |"
         assert row in SECTION
-    cal = [
-        1e3 * v[f"gate_pk_v_r50_{freq}_calon"] for v in values.values() for freq in FREQS
-    ]
-    assert f"The calibrator reaches {min(cal):.0f}–{max(cal):.0f} mV at the gate" in SECTION
+    cal = [1e3 * v[f"gate_pk_v_r50_{freq}_calon"] for v in i50 for freq in FREQS]
+    assert f"calibrator reaches {min(cal):.0f}–{max(cal):.0f} mV at the gate" in SECTION
 
 
 def test_unshunted_attempts_stopped_at_their_first_codes():
