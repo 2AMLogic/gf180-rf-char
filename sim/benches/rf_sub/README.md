@@ -681,6 +681,117 @@ python3 "$src/bench.py" submit bank_handoff_fine --slice tt:125:3.30
 python3 "$src/bank_handoff_pvt.py" "$src/pvt/20270101-c2291c5"   # rebuilds the three tables
 ```
 
+#### Rails held, and a buffered-select what-if
+
+**With the three bank rails held still, B50 select reads 94.35–95.64% in its
+window and the detector current moves by 0.55 nA or less. The level is lost
+inside the bank, rail movement shifts the reading by about a point either
+way, and the detector shifts of `bank_supply` need the rails to move. A
+what-if that drives
+the select gate from its own half of the decoder cell holds the gate at
+99.25% or more where it simulated, and takes 12–17% off the B50 contact
+swing. No layout has that circuit, and it did not simulate at 125 °C.**
+
+In `rf_sub` the decoded enable of each pair does two jobs. It gates the
+aggressor clock in both halves of the pair's `rf_bank_clk_cell`, whose two
+outputs together drive the aggressor, and it is the gate of the victim's
+select switch. Two control benches each change one thing in the `bank_supply`
+circuit. The rail impedances, tester trim, 5 ps solver settings and limits are
+those of `bank_supply`, and each point is set beside the same point of the
+[5 ps matrix](pvt/20270101-c79df74/bank_supply.csv).
+
+- `bank_supply_clamped` holds each bank rail at its parked level through
+  100 µΩ during the switching transients, as the nominal clamped-rail control
+  does. Each rail gains a 10 µV excursion limit.
+- `bank_supply_buffered` rewires each pair decoder. One half still gates the
+  clock and is the whole aggressor driver. The other half has its clock input
+  on the supply, so it repeats the decoded enable onto the select gate. The
+  dummy driver gives up the same half. The level of the decoded enable is
+  reported and not judged.
+
+**Rails held.** `tt`, `ff` and `fs` ran at all nine points and `ss` at −40 °C:
+30 of the 45 points, with all 14 B50-window failures among them.
+[Paired with the matrix](pvt/20270101-9962fb0-clamped/paired.csv) ·
+[All columns](pvt/20270101-9962fb0-clamped/bank_supply_clamped.csv)
+
+| Process | Points | B50 select in its window, `bank_supply` | Rails held | Below 95%: `bank_supply` / rails held | Largest shift with rails held, dummy / B50 (nA) |
+|---|---:|---:|---:|---:|---:|
+| `tt` | 9 | 94.71–96.37% | 94.77–95.33% | 2 / 5 | 0.05 / 0.49 |
+| `ff` | 9 | 94.27–95.87% | 95.04–95.64% | 4 / 0 | 0.04 / 0.50 |
+| `ss`, −40 °C | 3 | 94.87–95.07% | 94.65–94.71% | 2 / 3 | 0.02 / 0.55 |
+| `fs` | 9 | 94.30–95.90% | 94.35–94.94% | 6 / 9 | 0.04 / 0.42 |
+
+- **The level is lost inside the bank.** Every rail stayed within 1.17 µV of
+  its parked level, and B50 select still read 94.35–95.64% in its window.
+- **Rail movement moves the reading both ways.** The window level with real
+  rails is between 0.95 points below and 1.19 points above the level with the
+  rails held. The four `ff` failures read 95.04–95.35% with the rails held.
+  Seven points that meet the limit with real rails read 94.65–94.98% with
+  them held: `fs` at 125 °C, `ss`, −40 °C, 2.97 V, `tt`, −40 °C, 2.97 V and
+  `tt`, 27 °C at 2.97 and 3.30 V. With the rails held, 17 of the 30 points
+  are below 95%, against 14 with real rails.
+- **At these levels the detector does not move.** With the rails held the
+  shifts are −0.05 to +0.04 nA (dummy) and −0.55 to +0.50 nA (B50) at every
+  point, including the lowest select level, 94.35% at `fs`, −40 °C, 2.97 V.
+  With real rails the same points shift by +12 to +1,619 nA and −34 to
+  +1,171 nA. In this fixture the shifts are carried by the rails.
+- Held rails change the raw frequency by −0.01 to +2.52%. `fs` and `tt` at
+  −40 °C, 3.63 V move from 496.9 MHz to 503.5 and 503.7 MHz and join the four
+  `ff` points above 500 MHz.
+- At nominal the 5 ps run reads 94.975% with shifts of +0.01 and −0.17 nA.
+  The 2.5 ps nominal control read 94.974% with −0.05 and −0.24 nA.
+- All four records **fail**: the limits are those of `bank_supply`.
+
+**Buffered-select what-if.** `tt`, `ff` and `fs` ran at all nine points. The
+18 points at −40 and 27 °C completed; they include 12 of the 14 B50-window
+failures. `ss` and `sf` were not run.
+[Paired with the matrix](pvt/20270101-9962fb0-buffered/paired.csv) ·
+[All columns](pvt/20270101-9962fb0-buffered/bank_supply_buffered.csv) ·
+[Aborted points](pvt/20270101-9962fb0-buffered/aborted.csv)
+
+| Process | Points | Select gate, run minimum: `bank_supply` → what-if | Decoded enable, what-if | Drive swing (% of rail) | B50 contact swing (V) | Change in contact swing |
+|---|---:|---:|---:|---:|---:|---:|
+| `tt`, −40 and 27 °C | 6 | 94.70–95.31% → 99.33–99.47% | 95.99–96.38% | 98.12–101.25 → 90.98–94.67 | 2.580–3.188 → 2.177–2.796 | −15.6 to −11.7% |
+| `ff`, −40 and 27 °C | 6 | 94.27–95.31% → 99.25–99.36% | 95.39–96.33% | 98.33–102.55 → 90.78–93.78 | 2.613–3.301 → 2.181–2.916 | −16.5 to −11.7% |
+| `fs`, −40 and 27 °C | 6 | 94.30–94.83% → 99.32–99.45% | 95.58–96.06% | 97.82–100.65 → 89.98–93.87 | 2.559–3.164 → 2.141–2.765 | −16.3 to −12.1% |
+
+- **The gate holds.** The select gate reads 99.25% or more through the whole
+  run at all 18 points. Twelve of them are below 95% in `bank_supply`.
+- **The enable still drops,** to 95.39–96.38%, which is 0.99–1.46 points
+  above the level of the shared node in `bank_supply`. In the what-if it
+  gates one switching clock gate, not two, and no select switch hangs on it.
+- **The aggressor pays.** With one inverter driving it instead of two, the
+  drive swing falls by 5.9–8.9% and the B50 contact swing by 11.7–16.5%.
+  The drive, frequency-ratio and contact-bias checks still pass. Supply
+  current falls by 4.1–4.7% and the raw frequency by 0.08–0.23%.
+- **The shifts are not those of `bank_supply`.** The dummy shift is 15–98 nA
+  smaller. The B50 shift changes by −11 to +161 nA.
+- Fourteen points pass all 34 checks. The other four are the `ff` points
+  above 500 MHz, as in `bank_supply`.
+- **125 °C did not simulate.** At all nine 125 °C points ngspice stopped with
+  "Timestep too small" in 12 or more of the run's 15 transients, from the
+  tester's first trim trial on and each within 12 ns of its start. None of
+  these runs measured the oscillator period. These points say nothing about
+  the circuit. `bank_supply` runs at the same points. The three records are
+  **errors** for that reason.
+
+These are schematic results in this fixture. The what-if is not drawn: it has
+no layout, DRC, LVS or extraction, so wiring between the select and drive
+nets is not in it. The 95% limit is the assumed limit of `bank_supply`. No
+limit, circuit, spec row or earlier record changes: the 14 B50-window
+failures and the four frequency failures stand. These runs do not decide
+whether to redraw the decoders at that cost in aggressor swing or to restate
+the select limit.
+
+```sh
+src=sim/benches/rf_sub
+python3 "$src/bank_supply.py" --control clamped-5p       # writes bank_supply_clamped/testbench
+python3 "$src/bank_supply.py" --control buffered-select  # writes bank_supply_buffered/testbench
+python3 "$src/bench.py" submit bank_supply_clamped --slice fs  # nine points, one job; then status, attach, record
+python3 "$src/bank_supply_pvt.py" "$src/pvt/20270101-9962fb0-clamped"   # rebuilds its tables
+python3 "$src/bank_supply_pvt.py" "$src/pvt/20270101-9962fb0-buffered"
+```
+
 ## Standalone PVT matrix
 
 The standalone bias and held-gain benches ran on the batch fleet over tt/ff/ss/fs/sf,

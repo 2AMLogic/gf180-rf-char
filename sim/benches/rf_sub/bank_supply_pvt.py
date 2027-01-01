@@ -19,6 +19,9 @@ A control campaign names ``"bench": "bank_supply_clamped"`` or
 ``<bench>.csv`` and ``paired.csv``, which sets each control point beside the
 reference point. The control must be the reference circuit with only its
 declared change: the rail clamps, or the rewired decoders of the what-if.
+Points whose simulation stopped with a fatal diagnostic are named under
+``"aborted"``, per record. They are listed in ``aborted.csv`` and have no row
+elsewhere; an incomplete log that is not named there is refused.
 
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -139,12 +142,21 @@ def units(
     log_digests: dict[str, str],
     root: Path = HERE,
     bench: str = BENCH,
+    aborted: dict[str, list[str]] | None = None,
+    stopped: list[dict] | None = None,
 ):
     """Yield ``(record, point, testbench, values, log text)`` for each unit of a
     campaign: one submitted circuit and manifest, every unit completed by its
-    fleet job from the retained deck, and every log pinned and complete."""
+    fleet job from the retained deck, and every log pinned and complete.
+
+    ``aborted`` names, per record, the points whose simulation stopped with a
+    fatal diagnostic. Such a point yields nothing. Its pinned log must show
+    that diagnostic, which is appended to ``stopped``."""
     if not records:
         raise ValueError("no records in the campaign")
+    aborted = aborted or {}
+    if aborted.keys() - set(records):
+        raise ValueError("an aborted point names a record outside the campaign")
     campaign = None
     seen = set()
     for record in records:
@@ -165,10 +177,21 @@ def units(
             if point in seen:
                 raise ValueError(f"{point}: listed twice")
             seen.add(point)
-            check_unit(bundle, point, submitted)
             text = pvt_tables.read_pinned_log(log, root, log_digests).decode("utf-8")
             if not pvt_tables.circuit_headers_match(text, tb.name, point):
                 raise ValueError(f"{record}: log is not of {point}")
+            if point in aborted.get(record, ()):
+                diagnostic = first_fatal_diagnostic(text)
+                if point not in submitted["units"] or not diagnostic:
+                    raise ValueError(
+                        f"{record}: log of {point} does not show an aborted simulation"
+                    )
+                if stopped is not None:
+                    stopped.append(
+                        {"point": point, "record": record, "diagnostic": diagnostic}
+                    )
+                continue
+            check_unit(bundle, point, submitted)
             values = parse_measurements(text)
             if first_fatal_diagnostic(text) or not all(
                 math.isfinite(values.get(name, math.nan)) for name in tb.measure
@@ -177,6 +200,8 @@ def units(
             yield record, point, tb, values, text
         if [log.stem for log in logs] != sorted(submitted["units"]):
             raise ValueError(f"{record}: a submitted unit has no log")
+        if set(aborted.get(record, ())) - set(submitted["units"]):
+            raise ValueError(f"{record}: an aborted point is not a submitted unit")
 
 
 def rows(
@@ -184,10 +209,13 @@ def rows(
     log_digests: dict[str, str],
     root: Path = HERE,
     bench: str = BENCH,
+    aborted: dict[str, list[str]] | None = None,
 ) -> list[dict]:
     """Read pinned measurements and resolution flags at their logged precision."""
     table = {}
-    for record, point, tb, values, _ in units(records, log_digests, root, bench):
+    for record, point, tb, values, _ in units(
+        records, log_digests, root, bench, aborted
+    ):
         row = {"point": point, "record": record}
         for column, (name, scale, _) in COLUMNS.items():
             row[column] = values[name] * scale
@@ -347,8 +375,12 @@ def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
         for _, point, tb, values, _ in units(base_inputs["records"], base_digests, root)
     }
     check_control_pair(root, base_inputs["records"][0], inputs["records"][0], bench)
+    aborted = inputs.get("aborted")
+    stopped: list[dict] = []
     paired = {}
-    for _, point, tb, values, _ in units(inputs["records"], digests, root, bench):
+    for _, point, tb, values, _ in units(
+        inputs["records"], digests, root, bench, aborted, stopped
+    ):
         if point not in reference:
             raise ValueError(f"{point}: no reference row")
         base, base_failed = reference[point]
@@ -363,8 +395,11 @@ def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
             failed_checks(tb.checks, point, values)
         )
         paired[point] = entry
-    table = csv_rows(rows(inputs["records"], digests, root, bench))
-    return {bench: table, "paired": [paired[point] for point in sorted(paired)]}
+    table = csv_rows(rows(inputs["records"], digests, root, bench, aborted))
+    tables = {bench: table, "paired": [paired[point] for point in sorted(paired)]}
+    if stopped:
+        tables["aborted"] = sorted(stopped, key=lambda row: row["point"])
+    return tables
 
 
 def finer_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
