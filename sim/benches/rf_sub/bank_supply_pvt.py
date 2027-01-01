@@ -9,12 +9,18 @@ that the fleet completed its submitted unit (job, unit and deck). The harness
 grades the manifest's limits, so a failing point is tabulated as failing. The
 table covers only the points of the listed records.
 
+A finer-step campaign also names ``"bench": "bank_supply_fine"`` and a
+``"reference"`` campaign directory. It writes ``bank_supply_fine.csv`` and
+``solver.csv``, which pairs each finer point with the reference point of the
+same circuit and manifest, solver settings aside.
+
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
 
 import gzip
 import json
 import math
+import re
 import sys
 from hashlib import sha256
 from pathlib import Path
@@ -29,6 +35,9 @@ from harness.report import evaluate_checks
 from harness.runner import PointResult, first_fatal_diagnostic, parse_measurements
 
 BENCH = "bank_supply"
+FINE_BENCH = "bank_supply_fine"
+#: The assumed detector difference resolution (nA).
+RESOLUTION_NA = 10.0
 #: Column -> (measurement, scale, decimals).
 COLUMNS = {
     "raw_dummy_mhz": ("raw_dummy_hz", 1e-6, 2),
@@ -87,13 +96,18 @@ def failed_checks(checks: dict, point: str, values: dict) -> list[str]:
     return list(dict.fromkeys(failure["measurement"] for failure in failures))
 
 
-def rows(records: list[str], log_digests: dict[str, str], root: Path = HERE) -> list[dict]:
+def rows(
+    records: list[str],
+    log_digests: dict[str, str],
+    root: Path = HERE,
+    bench: str = BENCH,
+) -> list[dict]:
     if not records:
         raise ValueError("no records in the campaign")
     campaign = None
     table = {}
     for record in records:
-        bundle = root / BENCH / "corners" / record
+        bundle = root / bench / "corners" / record
         tb = testbench.load(bundle / "frozen")
         inputs = (tb.manifest_sha256, tb.netlist_sha256)
         submitted = json.loads((bundle / "submitted-inputs.json").read_text())
@@ -128,9 +142,73 @@ def rows(records: list[str], log_digests: dict[str, str], root: Path = HERE) -> 
     return [table[point] for point in sorted(table)]
 
 
+def circuit_of(root: Path, bench: str, record: str) -> tuple[str, dict]:
+    """The frozen netlist and the manifest without its solver settings."""
+    frozen = root / bench / "corners" / record / "frozen"
+    manifest = json.loads((frozen / "tb.json").read_text())
+    netlist = (frozen / manifest.pop("netlist")).read_text()
+    del manifest["name"]
+    manifest["options"] = [
+        option for option in manifest["options"] if not option.startswith("reltol=")
+    ]
+    # The switching transients' step; the parked trim keeps its own.
+    manifest["analyses"] = [
+        re.sub(r"(?<![\d.])(?:5p|2\.5p)\b", "<step>", card)
+        for card in manifest["analyses"]
+    ]
+    return netlist, manifest
+
+
+def compare(reference: list[dict], fine: list[dict]) -> list[dict]:
+    """Pair each finer-step point with its reference row and name verdict changes."""
+    coarse = {row["point"]: row for row in reference}
+    out = []
+    for row in fine:
+        base = coarse.get(row["point"])
+        if base is None:
+            raise ValueError(f"{row['point']}: no reference row")
+        entry = {"point": row["point"]}
+        changed = []
+        for column in ("shift_dummy_na", "shift_b50_na"):
+            old, new = float(base[column]), float(row[column])
+            entry[column] = base[column]
+            entry[f"{column}_fine"] = row[column]
+            entry[f"{column}_change"] = f"{new - old:.2f}"
+            if (abs(old) <= RESOLUTION_NA) != (abs(new) <= RESOLUTION_NA):
+                changed.append(f"{column}:resolution")
+            elif abs(old) > RESOLUTION_NA and old * new < 0:
+                changed.append(f"{column}:sign")
+        for column in ("select_min_pct", "raw_b50_mhz"):
+            entry[column] = base[column]
+            entry[f"{column}_fine"] = row[column]
+        if base["failed_checks"] != row["failed_checks"]:
+            changed.append("limits")
+        entry["failed_checks_fine"] = row["failed_checks"]
+        entry["changed"] = " ".join(changed)
+        out.append(entry)
+    return out
+
+
+def finer_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
+    inputs, digests = pvt_tables.load_inputs(directory)
+    base_inputs, base_digests = pvt_tables.load_inputs(directory / inputs["reference"])
+    reference = rows(base_inputs["records"], base_digests, root)
+    fine = rows(inputs["records"], digests, root, FINE_BENCH)
+    # ``rows`` has already required one circuit within each campaign.
+    if circuit_of(root, BENCH, base_inputs["records"][0]) != circuit_of(
+        root, FINE_BENCH, inputs["records"][0]
+    ):
+        raise ValueError("finer campaign differs from its reference beyond the solver")
+    return {FINE_BENCH: fine, "solver": compare(reference, fine)}
+
+
 def write(directory: Path) -> None:
     inputs, digests = pvt_tables.load_inputs(directory)
-    pvt_tables.write_tables(directory, {BENCH: rows(inputs["records"], digests)})
+    if inputs.get("bench", BENCH) == FINE_BENCH:
+        tables = finer_tables(directory)
+    else:
+        tables = {BENCH: rows(inputs["records"], digests)}
+    pvt_tables.write_tables(directory, tables)
 
 
 if __name__ == "__main__":
