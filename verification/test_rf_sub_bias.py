@@ -134,6 +134,8 @@ def test_held_bias_gates_each_source_and_each_frequency():
         ("bias", "fs:-40:2.97", (2.97,), 3400),
         ("bank_supply", "fs:-40:3.30", (3.30,), 3400),
         ("bank_supply_fine", "fs:-40:3.30", (3.30,), 3400),
+        ("bank_handoff", "fs:-40:3.30", (3.30,), 3400),
+        ("bank_handoff_fine", "fs:-40:3.30", (3.30,), 3400),
     ],
 )
 def test_fleet_slice_submits_the_requested_supplies(
@@ -161,18 +163,19 @@ def test_fleet_slice_submits_the_requested_supplies(
     monkeypatch.setattr(bench.kd, "submit", submit)
     assert bench.main(["submit", name, "--slice", selection]) == 0
     assert seen["points"] == [("fs", -40, v) for v in supplies]
-    bad_slice = "fs:31:3.30" if name == "bank_supply_fine" else "fs:31"
+    bad_slice = "fs:31:3.30" if name in bench.SINGLE_SUPPLY_ONLY else "fs:31"
     assert bench.main(["submit", name, "--slice", bad_slice]) == 2
 
 
+@pytest.mark.parametrize("name", bench.SINGLE_SUPPLY_ONLY)
 @pytest.mark.parametrize("action", ["submit", "status", "attach", "record"])
-def test_fine_fleet_actions_require_a_supply(action, monkeypatch, capsys):
+def test_fine_fleet_actions_require_a_supply(action, name, monkeypatch, capsys):
     def unexpected_plan(*_):
         pytest.fail("a fine slice without a supply must stop before planning")
 
     monkeypatch.setattr(bench, "plan", unexpected_plan)
     with pytest.raises(SystemExit) as exc:
-        bench.main([action, "bank_supply_fine", "--slice", "ss:-40"])
+        bench.main([action, name, "--slice", "ss:-40"])
     assert exc.value.code == 2
     assert "require --slice PROCESS:TEMP:VDD" in capsys.readouterr().err
 
