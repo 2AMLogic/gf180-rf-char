@@ -95,6 +95,18 @@ operator then ratifies, and the `2am/ratification` status turns green. The
 review instructions are not stored in this repo, and a new push to the PR
 starts the reviews over.
 
+## RF selection register
+
+`rf_sel_reg` is the 16-bit Mode 0 SPI register selected by `CS_N_RF`. It
+selects the device under test and controls measurement, oscillator and
+calibration enables. The [RTL register table](rtl/rf_sel_reg.sv#L14-L19)
+lists addresses, access modes and reset values for the implemented
+interface. No selector specification has been ratified.
+
+Follow the [selector reproduction steps](signoff/README.md#reproduce-from-a-clean-checkout)
+to check the synthesis, layout and verification records and reproduce the
+selector's evidence grade.
+
 ## Repo layout
 
 ```

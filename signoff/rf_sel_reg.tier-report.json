@@ -5,10 +5,10 @@
   "tier": null,
   "t1_item_count": 11,
   "build_t1_item_count": 11,
-  "t1_met_count": 5,
+  "t1_met_count": 6,
   "unmet_reason_counts": {
     "evidence_not_klt_native": 1,
-    "no_evidence": 5
+    "no_evidence": 4
   },
   "source_doc": "docs/design-evidence-tiers.md",
   "source_doc_content_hash": "sha256:6df22f04827861ce3f33e4a8753e1bcee7c78c79fdd806e2d04802efab2f05ca",
@@ -342,10 +342,36 @@
       "partition": null,
       "text": "a README stating what the block is, its spec table, and how to reproduce every result; a license; CI that at minimum keeps the harness and evidence formats valid.",
       "notes": [],
-      "status": "unmet",
-      "reason": "no_evidence",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": {
+        "file": "signoff/item10-hygiene.attest.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:ee074d3cf74b2cc9e407f969e9a641549cbeab275c83288a91a6f38467ea4cac",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 10,
+          "path": {
+            "path": "signoff/item10-hygiene.inventory.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:ee074d3cf74b2cc9e407f969e9a641549cbeab275c83288a91a6f38467ea4cac",
+          "input_verified": true,
+          "summary": "T1 item 10 (Repo hygiene): 6/6 attestation checks passed (klt signoff --attest)",
+          "source": "signoff/item10-hygiene.inventory.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 2,
+            "check_count": 6,
+            "passed_count": 6,
+            "description": "rf_sel_reg documentation, license and CI configuration. Audit the required fast PR and full nightly pytest commands and their fail-on-skip settings."
+          }
+        }
+      }
     },
     {
       "tier": "T1",

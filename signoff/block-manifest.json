@@ -13,6 +13,7 @@
     "Item 1 binds the design inputs and synthesized netlist. Item 2 binds the GDS",
     "bytes, also checked by DRC (3), gate-level LVS (4) and supply ERC. Item 11",
     "combines ERC, LVS and the P&R response, whose input is the synthesized netlist.",
+    "Item 10 pins the hygiene inventory and records the pytest workflow audit.",
     "See signoff/README.md for coverage limits and outstanding checks.",
     "disclosed_evidence names a committed non-klt artifact for an item the grader",
     "cannot read; it fixes the record, not the verdict: the row stays unmet."
@@ -50,6 +51,10 @@
     "4": {
       "file": "flow/par/rf_sel_reg.lvs.json",
       "content_hash": "sha256:8deeb91e3650720e0505698d13a87f47de4ea189e855a5d35fa67325aa18927d"
+    },
+    "10": {
+      "file": "signoff/item10-hygiene.attest.json",
+      "content_hash": "sha256:ee074d3cf74b2cc9e407f969e9a641549cbeab275c83288a91a6f38467ea4cac"
     },
     "11": [
       {

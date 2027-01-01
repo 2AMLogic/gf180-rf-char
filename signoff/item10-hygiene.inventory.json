@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 10,
+  "description": "rf_sel_reg documentation, license and CI configuration. Audit the required fast PR and full nightly pytest commands and their fail-on-skip settings.",
+  "hygiene": [
+    "README.md",
+    "LICENSE",
+    ".github/workflows/pytest-pr.yml",
+    ".github/workflows/pytest-nightly.yml",
+    "signoff/check_hygiene.py"
+  ],
+  "checks": [
+    {
+      "name": "pytest-workflows",
+      "argv": ["python3", "signoff/check_hygiene.py"]
+    }
+  ]
+}

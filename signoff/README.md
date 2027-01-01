@@ -7,12 +7,12 @@ repository-pinned `klt signoff` against the design-evidence tiers it ships.
 ```
 block: rf_sel_reg  kind: digital
 tier: none
-T1: 5/11 items met
+T1: 6/11 items met
 ```
 
 The [tier report](rf_sel_reg.tier-report.json) credits design sources (#1),
-layout (#2), curated DRC (#3), gate-level LVS (#4) and structural power
-delivery (#11). **No tier is awarded.** Items 5–10 remain unmet.
+layout (#2), curated DRC (#3), gate-level LVS (#4), repository hygiene (#10)
+and structural power delivery (#11). **No tier is awarded.** Items 5–9 remain unmet.
 
 ## Scope: the selector alone
 
@@ -106,16 +106,36 @@ deck, `erc_coverage.layers_in_stream_without_declaration` lists `21/10`,
 so ERC does not count unlabelled orphan conductors. This connectivity
 check excludes antenna ratios, IR drop and electromigration.
 
+## Repository hygiene (item 10)
+
+The [inventory](item10-hygiene.inventory.json) lists the
+[selector documentation](../README.md#rf-selection-register), [license](../LICENSE),
+[PR](../.github/workflows/pytest-pr.yml) and
+[nightly](../.github/workflows/pytest-nightly.yml) workflows and the
+[audit script](check_hygiene.py). The [attestation](item10-hygiene.attest.json)
+records each file's SHA-256 and the audit result. The manifest pins the
+inventory's digest from `provenance.input.content_hash`.
+
+Run `python3 signoff/check_hygiene.py` from the repository root to audit the
+workflow definitions independently. The script checks that pull requests
+run the fast pytest subset and the nightly schedule runs the full suite.
+Both jobs must require the test step and set `PYTEST_FAIL_ON_SKIP=1`.
+The audit reads the workflow YAML without running pytest or consulting
+the tier report. It makes no claim about a particular CI run.
+
 ## Reproduce from a clean checkout
 
 Run from the repository root with GF180MCU-D at the
 [`open_pdks` pin](../sim/toolchain.json) and the
 [layout tool pin](../layout/toolchain.json). The reports use KLayout
 0.30.14 as in CI. The pinned klt flags a version difference from its own
-0.30.13 test environment in the DRC and LVS provenance.
+0.30.13 test environment in the DRC and LVS provenance. The item 10
+audit needs Python 3.9+ with PyYAML on the caller's `PATH` outside the
+isolated `uvx` environment.
 
 ```bash
 export PDK_ROOT="$HOME/.ciel"
+python3 -c 'import yaml'
 klt() { uvx --from "$(jq -r .klt_install layout/toolchain.json)" --with klayout==0.30.14 klt "$@"; }
 klt --version    # klt 0.9.3.dev6665+g7ccd86879437
 ```
@@ -137,6 +157,8 @@ klt signoff --attest 2 --input flow/par/rf_sel_reg/rf_sel_reg.gds \
 klt drc --check flow/par/rf_sel_reg.drc.json --format json
 klt lvs --check flow/par/rf_sel_reg.lvs.json --format json
 klt erc --check flow/par/rf_sel_reg.erc.json --format json
+klt signoff --attest 10 --inventory signoff/item10-hygiene.inventory.json \
+  --check signoff/item10-hygiene.attest.json --format json
 klt signoff --manifest signoff/block-manifest.json --check signoff/rf_sel_reg.tier-report.json --format json
 ```
 
@@ -145,11 +167,24 @@ recorded input hashes with the checkout. After a matching scratch run,
 removing the RTL makes item 1 `unverifiable_provenance`. Editing the RTL
 or mapped netlist makes it `stale_evidence`. Changing one GDS timestamp
 byte makes item 2 `stale_evidence` and sets `input_verified: false` on
-items 3, 4 and 11. Those three retain their recorded verdicts. In each
-control the tier check exits 3 (`drifted`) and the met count drops from
-five to four.
+items 3, 4 and 11. Those three retain their recorded verdicts. Removing
+`LICENSE` makes only item 10 `unverifiable_provenance`. Each tier check
+exits 3 (`drifted`) and the met count drops from six to five.
+Disabling the PR pytest command or allowing nightly skips also fails
+a fresh item 10 audit, even without comparing hashes.
 
 ### Generate new evidence
+
+For changes to the hygiene inventory or any listed file, review the
+changes and mint item 10 again with the layout pin. Stage the inputs
+and attestation, update manifest entry `10` from the printed
+`manifest_entry`, then render the tier report below and repeat both
+item 10 and manifest checks. A hygiene-only change needs no new physical run.
+
+```bash
+klt signoff --attest 10 --inventory signoff/item10-hygiene.inventory.json \
+  -o signoff/item10-hygiene.attest.json --format json
+```
 
 For an RTL change, regenerate synthesis in a disposable checkout with
 Yosys. The output directory must be absent or empty.
@@ -184,7 +219,7 @@ klt signoff --manifest signoff/block-manifest.json -o signoff/rf_sel_reg.tier-re
 
 ## Unresolved checks
 
-The six remaining items can be inspected with
+The five remaining items can be inspected with
 `klt signoff --manifest signoff/block-manifest.json --format text`.
 
 | Item | Report says | Missing | Reproducer |
@@ -194,7 +229,6 @@ The six remaining items can be inspected with
 | #7 Post-layout verification | `unmet` / `no_evidence` | The as-built netlist exists. An SDF-annotated functional rerun is missing. | The render prints `reason: no_evidence`. |
 | #8 Characterization report | `unmet` / `no_evidence` | The route includes timing estimates but no characterization report with Fmax, area and power per corner. | Inspect `jq '.corners[0]' flow/par/rf_sel_reg.par.json`. |
 | #9 Testbenches shipped | `unmet` / `evidence_not_klt_native` | `verification/tb_rf_sel_reg.sv` is committed and passes under Icarus, but it is disclosed, not attested: `--attest 9` needs a cold-start command and an Icarus pin this repo has not decided (the dispatch workers run 13.0, the CI image Ubuntu 24.04's package). | `iverilog -g2012 -o /tmp/tb.vvp rtl/rf_sel_reg.sv verification/tb_rf_sel_reg.sv && vvp /tmp/tb.vvp` prints `PASS: tb_rf_sel_reg verified`; the row still reads `unmet`. |
-| #10 Repo hygiene | `unmet` / `no_evidence` | No `--attest 10` inventory of README, license and CI workflow. | The render prints `reason: no_evidence`. |
 
 Tiers T2–T4 render `tier_not_supported` by construction: they need commercial
 tools, silicon and an external user, none of which this repository can check.
