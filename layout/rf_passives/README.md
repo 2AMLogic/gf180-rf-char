@@ -46,7 +46,10 @@ Full RF-SUB qualification is open in [#11](https://github.com/2AMLogic/gf180-rf-
 - the `LVPWELL` pocket tie of the isolated victims on its own pin, `v_pw_iso`.
   The ratified row ties it to decoupled `V_DD`, and
   [DR-0004](../../spec/decision-records/DR-0004-rf-sub-well-bias.md) (proposed)
-  to the victim return. The pin allows either; it settles neither;
+  to the victim return. The pin allows either; it settles neither. With it on
+  VDD no isolated detector reaches its bias target, and with it on the victim
+  return all eight do
+  ([bench records](../../sim/benches/rf_sub/README.md#isolated-pockets-on-the-victim-return));
 - `i500` on a third row. In the MVP bay the `i200` and `i500` pairs share a row
   and overlap, so each has the other's contact between its own two.
 

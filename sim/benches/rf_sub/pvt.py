@@ -3,13 +3,17 @@
 
 ``<dir>/inputs.json`` names the records of each bench. ``<dir>/log-sha256.json``
 pins the retained logs by path relative to this bench family. The slices must
-share the same frozen circuit and manifest and match their submission digests.
-Each log must match its digest and point. A
+share the same frozen circuit and manifest, which must be those of the bench
+they are listed under, and match their submission digests. Each log must match
+its digest and point. A
 point whose unit did not finish is taken from a later single-supply record. A
 point no record completed is refused unless ``inputs.json`` names it under
 ``unfinished``; it is then tabulated without values. Limits are the manifest's, so a failing point is tabulated as failing.
 The script writes ``held_gain.csv`` (one row per point and bias source) and
-``bias.csv`` (one row per point and detector).
+``bias.csv`` (one row per point and detector). A failed check that belongs to
+no single source or detector is listed in every row of its point. A campaign of the return-tie
+benches names ``bias_return``, ``held_gain_return`` and ``held_gain_i50``
+instead and gets a table of each; it may name any of them alone.
 
     python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -55,6 +59,10 @@ def completed_points(
         submitted = json.loads((bundle / "submitted-inputs.json").read_text())
         if inputs != (submitted["manifest_sha256"], submitted["netlist_sha256"]):
             raise ValueError(f"{bench}/{record}: frozen inputs differ from their submitted SHA-256")
+        # Two benches may share every measurement name, so a bundle listed
+        # under the wrong one would otherwise tabulate without complaint.
+        if tb.name != f"rf_sub_{bench}":
+            raise ValueError(f"{bench}/{record}: frozen testbench is {tb.name}")
         if campaign_inputs is not None and inputs != campaign_inputs:
             raise ValueError(f"{bench}/{record}: campaign mixes different testbenches")
         campaign_inputs = inputs
@@ -97,6 +105,19 @@ def failed_checks(manifest: dict, values: dict[str, float]) -> list[str]:
     ]
 
 
+def row_failures(failed: list[str], owner: str, owners: tuple[str, ...]) -> str:
+    """The failures of one row: its own, and those of the whole point.
+
+    A check names the source or detector it judges. One that names none, such
+    as ``ro_en_max_frac``, invalidates every row of the point.
+    """
+    return " ".join(
+        name
+        for name in failed
+        if owner in name.split("_") or not set(owners) & set(name.split("_"))
+    )
+
+
 def held_gain_rows(manifest: dict, points: dict) -> list[dict]:
     rows = []
     for point in POINTS:
@@ -107,18 +128,19 @@ def held_gain_rows(manifest: dict, points: dict) -> list[dict]:
                 (f, k): v[f"ratio_{arm}_{f}_{k}"] for f, k in product(FREQS, CHECKED)
             }
             worst = max(ratios, key=lambda key: abs(ratios[key] - 1))
+            margin = 0.1 - abs(ratios[worst] - 1)
+            # Five decimals, or the log's own digits where five print no margin.
+            digits = 5 if round(margin, 5) else 9
             row = {
                 "point": point,
                 "arm": arm,
                 "record": record,
                 "code": f"{v['code_r50']:.0f}",
-                "min_ratio": f"{min(ratios.values()):.5f}",
-                "max_ratio": f"{max(ratios.values()):.5f}",
+                "min_ratio": f"{min(ratios.values()):.{digits}f}",
+                "max_ratio": f"{max(ratios.values()):.{digits}f}",
                 "limiting_tone": f"{worst[0]}MHz_tone{worst[1]}",
-                "margin": f"{0.1 - abs(ratios[worst] - 1):.5f}",
-                "failed_checks": " ".join(
-                    n for n in failed if f"_{arm}" in n or n == "dc_match_a"
-                ),
+                "margin": f"{margin:.{digits}f}",
+                "failed_checks": row_failures(failed, arm, ARMS),
             }
             for f in FREQS:
                 tones = [v[f"gate_pk_v_{arm}_{f}_tone{k}"] for k in range(1, 5)]
@@ -135,11 +157,15 @@ def held_gain_rows(manifest: dict, points: dict) -> list[dict]:
 
 
 def bias_rows(manifest: dict, points: dict) -> list[dict]:
+    # With the pockets on the return the pin carries nanoamps, below the
+    # digits of the milliamp column, and the bench meters the pocket pin.
+    returned = f"pocket_a_{TAGS[0]}" in manifest["measure"]
+    currents = ("sink_na", "pocket_na") if returned else ("sink_ma",)
     rows = []
     for point in POINTS:
         if point not in points:
             empty = dict.fromkeys(
-                ("record", "reachable", "code", "pin_v", "bus_ua", "sink_ma"), ""
+                ("record", "reachable", "code", "pin_v", "bus_ua", *currents), ""
             )
             rows.extend(
                 {"point": point, "detector": tag, **empty, "failed_checks": "unfinished"}
@@ -149,6 +175,13 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
         record, v = points[point]
         failed = failed_checks(manifest, v)
         for tag in TAGS:
+            if returned:
+                pin = {
+                    "sink_na": f"{1e9 * v[f'sink_a_{tag}']:.2f}",
+                    "pocket_na": f"{1e9 * v[f'pocket_a_{tag}']:.3f}",
+                }
+            else:
+                pin = {"sink_ma": f"{1e3 * v[f'sink_a_{tag}']:.3f}"}
             rows.append(
                 {
                     "point": point,
@@ -158,27 +191,42 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
                     "code": f"{v[f'code_{tag}']:.0f}",
                     "pin_v": f"{v[f'pin_v_{tag}']:.5f}",
                     "bus_ua": f"{1e6 * v[f'bus_a_{tag}']:.3f}",
-                    "sink_ma": f"{1e3 * v[f'sink_a_{tag}']:.3f}",
-                    "failed_checks": " ".join(n for n in failed if n.endswith(f"_{tag}")),
+                    **pin,
+                    "failed_checks": row_failures(failed, tag, TAGS),
                 }
             )
     return rows
 
 
+#: The table of each bench. A return-tie bench keeps the measurement names of
+#: the bench it varies, so it shares that bench's rows.
+ROWS = {
+    "held_gain": held_gain_rows,
+    "held_gain_return": held_gain_rows,
+    "held_gain_i50": held_gain_rows,
+    "bias": bias_rows,
+    "bias_return": bias_rows,
+}
+
+
 def tabulate(records: dict, log_digests: dict[str, str], root: Path = HERE) -> dict:
+    benches = [bench for bench in ROWS if bench in records]
+    unknown = records.keys() - ROWS.keys() - {"unfinished"}
+    unfinished = records.get("unfinished", {})
+    # Only a bias table has rows for a point that no record completed.
+    unlisted = [b for b in unfinished if b not in benches or ROWS[b] is not bias_rows]
+    if not benches or unknown or unlisted:
+        raise ValueError(
+            f"campaign must name benches among {sorted(ROWS)}; unknown "
+            f"{sorted(unknown)}, unfinished points not tabulated for {sorted(unlisted)}"
+        )
     return {
-        "held_gain": held_gain_rows(
-            *completed_points("held_gain", records["held_gain"], log_digests, root)
-        ),
-        "bias": bias_rows(
+        bench: ROWS[bench](
             *completed_points(
-                "bias",
-                records["bias"],
-                log_digests,
-                root,
-                tuple(records.get("unfinished", {}).get("bias", ())),
+                bench, records[bench], log_digests, root, tuple(unfinished.get(bench, ()))
             )
-        ),
+        )
+        for bench in benches
     }
 
 

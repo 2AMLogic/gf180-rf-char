@@ -1,0 +1,12 @@
+{
+  "manifest_sha256": "bb98eaabf30be21d87dd97bda22b96b6d96c6616c59a130c9fe1b05d0a226c71",
+  "netlist_sha256": "26113613b935dedd7747407ef363ead332ebe96d458da7ef634263efe89441ed",
+  "request_sha256": "7415d1278fc165182f31b7d719a42b3dc839cbdbac42379bd1b7945ad3954f4c",
+  "units": {
+    "tt_27c_3.30v": {
+      "deck": "59df95f44184e2209e33d4786dd2bb13cc63c3b029bcaf78c64a1b3b4b3806d9",
+      "inputs": {}
+    }
+  },
+  "job_id": "klt-sim-02f3bd3ed97a"
+}

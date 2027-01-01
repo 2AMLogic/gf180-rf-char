@@ -1,0 +1,60 @@
+{
+  "name": "rf_sub_bias_return_no_shunt",
+  "netlist": "bias_return.spice",
+  "claim": "At codes 215 to 217 of B50 and I50 the return-tie bank converges with and without its numerical shunt, and every code is sampled.",
+  "netlist_provenance": "schematic (standalone rf_sub LVS reference with contact and well junction models)",
+  "model_families": [
+    "diode"
+  ],
+  "options": [
+    "klu",
+    "reltol=1e-5"
+  ],
+  "analyses": [
+    "save v(code) v(cmd) v(bias) i(vbus) v(vdd) v(address) v(xbank.ro_en) v(xbank.psel_0) v(xbank.psel_1) v(xbank.psel_2) v(xbank.psel_3) v(xbank.psel_4) v(xbank.psel_5) v(xbank.psel_6) v(xbank.psel_7) v(xbank.vc_b50) v(xbank.vc_b100) v(xbank.vc_b200) v(xbank.vc_b500) v(xbank.vc_i50) v(xbank.vc_i100) v(xbank.vc_i200) v(xbank.vc_i500)",
+    "dc Vcode 215 217 1 Vaddress 0 4 4",
+    "let ibus = -i(vbus)"
+  ],
+  "measure": {
+    "samples": "length(ibus)",
+    "code_b50": "v(code)[1]",
+    "address_b50": "v(address)[1]",
+    "bus_a_b50": "ibus[1]",
+    "sink_a_b50": "(v(bias)[1]-v(cmd)[1])/50",
+    "code_i50": "v(code)[4]",
+    "address_i50": "v(address)[4]",
+    "bus_a_i50": "ibus[4]",
+    "sink_a_i50": "(v(bias)[4]-v(cmd)[4])/50"
+  },
+  "checks": {
+    "samples": {
+      "min": 6,
+      "max": 6
+    },
+    "code_b50": {
+      "min": 216,
+      "max": 216
+    },
+    "address_b50": {
+      "min": 0,
+      "max": 0
+    },
+    "code_i50": {
+      "min": 216,
+      "max": 216
+    },
+    "address_i50": {
+      "min": 4,
+      "max": 4
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-SUB",
+    "claim_scope": "measurability",
+    "question": "What does the numerical shunt of the return-tie sweep add to the bus and tester currents at the nominal held code?",
+    "on_die_reference": "Selected detector on sub_det_out with its aggressor and calibrator off.",
+    "notes": [
+      "The bank, supplies, bus and 50 ohm bias source are those of rf_sub_bias_return, with the pocket pin tied straight to the return. The sweep is three codes of B50 and of I50."
+    ]
+  }
+}

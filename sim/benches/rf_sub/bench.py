@@ -39,7 +39,10 @@ EXPERIMENTS = (
     "detector",
     "supply",
     "bias",
+    "bias_return",
     "held_gain",
+    "held_gain_return",
+    "held_gain_i50",
     "bank_supply",
     "bank_supply_fine",
     "bank_supply_clamped",
@@ -55,7 +58,10 @@ SINGLE_SUPPLY_TIMEOUT_S = 3400.0
 # Fine runs need the single-supply budget even at the fastest points.
 SLICED_TIMEOUT_S = {
     "bias": 1100.0,
+    "bias_return": 1100.0,
     "held_gain": 1100.0,
+    "held_gain_return": 1100.0,
+    "held_gain_i50": 1100.0,
     "bank_supply": 1100.0,
     "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
     "bank_supply_clamped": 1100.0,
@@ -66,16 +72,31 @@ SLICED_TIMEOUT_S = {
 #: Benches whose every fleet job is one point: a unit needs the longer budget.
 SINGLE_SUPPLY_ONLY = ("bank_supply_fine", "bank_handoff", "bank_handoff_fine")
 #: Benches that take a three-supply slice or, with VDD, one longer point.
-EITHER_SLICE = ("bias", "bank_supply", "bank_supply_clamped", "bank_supply_buffered")
+EITHER_SLICE = (
+    "bias",
+    "bias_return",
+    "bank_supply",
+    "bank_supply_clamped",
+    "bank_supply_buffered",
+)
 #: Benches that also take a whole process as one job: its nine points share
 #: one worker, eight at a time, inside the fleet's whole-job ceiling.
-PROCESS_SLICE = ("bank_supply_clamped", "bank_supply_buffered")
+PROCESS_SLICE = (
+    "bias_return",
+    "held_gain_return",
+    "held_gain_i50",
+    "bank_supply_clamped",
+    "bank_supply_buffered",
+)
 PROCESS_WORKERS = 8
 PROCESS_UNIT_TIMEOUT_S = 1500.0
 PROCESS_JOB_TIMEOUT_S = 3400.0
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
+    "bias_return": "RF-SUB bias trim sweep with the isolated pockets on the victim return",
     "held_gain": "RF-SUB held-bias gain",
+    "held_gain_return": "RF-SUB held-bias gain of B50 with the isolated pockets on the victim return",
+    "held_gain_i50": "RF-SUB held-bias gain of I50 with the isolated pockets on the victim return",
     "bank_supply": "RF-SUB switching-bank supply coupling",
     "bank_supply_fine": "RF-SUB switching-bank finer-step replay",
     "bank_supply_clamped": "RF-SUB switching bank with clamped rails",
@@ -110,16 +131,19 @@ def plan(experiment: str, point: tuple[str, float, float] | None = None):
     return tb, pdk, [kd.Unit(p, fleet.portable_deck(tb, pdk, p)) for p in points]
 
 
-def record(run, tb, pdk, points, subset_reason: str = "") -> int:
+def record(
+    run, tb, pdk, points, subset_reason: str = "", slice_reason: str = ""
+) -> int:
     """Append the evidence record; nonzero when the recorded grid did not pass.
 
     The worker's PDK stamp and engine are checked against the pins before an
     evidence record is reserved.
-    A subset of the mandated PVT matrix needs a nonblank justification, given
-    here or at `submit`.
+    A subset of the mandated PVT matrix needs a nonblank justification: the
+    one given here, else the one kept at `submit`, else the slice's own.
     """
     if not subset_reason.strip() and (run.directory / SUBSET_REASON).is_file():
         subset_reason = (run.directory / SUBSET_REASON).read_text(encoding="utf-8")
+    subset_reason = subset_reason.strip() or slice_reason
     if not cli.subset_reason_ok(tb, points, subset_reason):
         return 2
     fleet.read_report(run)
@@ -157,8 +181,8 @@ def main(argv: list[str] | None = None) -> int:
         help="fleet slice over the three supplies by default. "
         "bias and the 5 ps bank_supply benches accept VDD for a longer single-supply job. "
         "bank_supply_fine and the bank_handoff benches require VDD. "
-        "bank_supply_clamped and bank_supply_buffered also accept PROCESS alone: "
-        "its nine points as one job",
+        "bias_return, held_gain_return, held_gain_i50, bank_supply_clamped and "
+        "bank_supply_buffered also accept PROCESS alone: its nine points as one job",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
@@ -176,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     if not sliced and args.slice is not None:
         parser.error("--slice is only supported by standalone bank fleet actions")
     point = None
+    given_reason = args.subset_reason
     if args.action == "run-local":
         try:
             name, temp, vdd = (args.point or "").split(":")
@@ -299,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             else:
                 points = [u.point for u in units]
-                return record(run, tb, pdk, points, args.subset_reason)
+                return record(run, tb, pdk, points, given_reason, args.subset_reason)
     except (fleet.FleetError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
