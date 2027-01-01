@@ -98,17 +98,19 @@ def failed_checks(checks: dict, point: str, values: dict) -> list[str]:
     return list(dict.fromkeys(failure["measurement"] for failure in failures))
 
 
-def rows(
+def units(
     records: list[str],
     log_digests: dict[str, str],
     root: Path = HERE,
     bench: str = BENCH,
-) -> list[dict]:
-    """Read pinned measurements and resolution flags at their logged precision."""
+):
+    """Yield ``(record, point, testbench, values, log text)`` for each unit of a
+    campaign: one submitted circuit and manifest, every unit completed by its
+    fleet job from the retained deck, and every log pinned and complete."""
     if not records:
         raise ValueError("no records in the campaign")
     campaign = None
-    table = {}
+    seen = set()
     for record in records:
         bundle = root / bench / "corners" / record
         tb = testbench.load(bundle / "frozen")
@@ -124,8 +126,9 @@ def rows(
             raise ValueError(f"{record}: no logs")
         for log in logs:
             point = log.stem
-            if point in table:
+            if point in seen:
                 raise ValueError(f"{point}: listed twice")
+            seen.add(point)
             check_unit(bundle, point, submitted)
             text = pvt_tables.read_pinned_log(log, root, log_digests).decode("utf-8")
             if not pvt_tables.circuit_headers_match(text, tb.name, point):
@@ -135,17 +138,29 @@ def rows(
                 math.isfinite(values.get(name, math.nan)) for name in tb.measure
             ):
                 raise ValueError(f"{record}: log of {point} is incomplete")
-            row = {"point": point, "record": record}
-            for column, (name, scale, _) in COLUMNS.items():
-                row[column] = values[name] * scale
-            for flag in RESOLUTION_FLAGS.values():
-                if values.get(flag) not in (0.0, 1.0):
-                    raise ValueError(f"{record}: log of {point} needs a binary {flag}")
-                row[flag] = bool(values[flag])
-            row["failed_checks"] = " ".join(failed_checks(tb.checks, point, values))
-            table[point] = row
+            yield record, point, tb, values, text
         if [log.stem for log in logs] != sorted(submitted["units"]):
             raise ValueError(f"{record}: a submitted unit has no log")
+
+
+def rows(
+    records: list[str],
+    log_digests: dict[str, str],
+    root: Path = HERE,
+    bench: str = BENCH,
+) -> list[dict]:
+    """Read pinned measurements and resolution flags at their logged precision."""
+    table = {}
+    for record, point, tb, values, _ in units(records, log_digests, root, bench):
+        row = {"point": point, "record": record}
+        for column, (name, scale, _) in COLUMNS.items():
+            row[column] = values[name] * scale
+        for flag in RESOLUTION_FLAGS.values():
+            if values.get(flag) not in (0.0, 1.0):
+                raise ValueError(f"{record}: log of {point} needs a binary {flag}")
+            row[flag] = bool(values[flag])
+        row["failed_checks"] = " ".join(failed_checks(tb.checks, point, values))
+        table[point] = row
     return [table[point] for point in sorted(table)]
 
 
@@ -172,10 +187,16 @@ def circuit_of(root: Path, bench: str, record: str) -> tuple[str, dict]:
     return (frozen / manifest["netlist"]).read_text(), manifest
 
 
-def check_solver_pair(root: Path, coarse_record: str, fine_record: str) -> None:
+def check_solver_pair(
+    root: Path,
+    coarse_record: str,
+    fine_record: str,
+    benches: tuple[str, str] = (BENCH, FINE_BENCH),
+    transients: int = 3,
+) -> None:
     """Require the declared refinement of the reference's frozen inputs."""
-    coarse_netlist, coarse = circuit_of(root, BENCH, coarse_record)
-    fine_netlist, fine = circuit_of(root, FINE_BENCH, fine_record)
+    coarse_netlist, coarse = circuit_of(root, benches[0], coarse_record)
+    fine_netlist, fine = circuit_of(root, benches[1], fine_record)
 
     reltol = re.compile(r"(?<!\S)(reltol\s*=\s*)(\S+)", re.IGNORECASE)
     tolerances = [
@@ -185,7 +206,7 @@ def check_solver_pair(root: Path, coarse_record: str, fine_record: str) -> None:
         raise ValueError("reference must set reltol=1e-5 exactly once")
     options = [reltol.sub(r"\g<1>2e-6", card) for card in coarse["options"]]
 
-    # Change the output and maximum steps of the three switching transients.
+    # Change the output and maximum steps of the switching transients.
     # The parked trim uses a different step and keeps its original command.
     switching_tran = re.compile(r"^(\s*tran\s+)5p(\s+\S+\s+\S+\s+)5p(?=\s|$)")
     analyses = []
@@ -194,11 +215,13 @@ def check_solver_pair(root: Path, coarse_record: str, fine_record: str) -> None:
         refined, count = switching_tran.subn(r"\g<1>2.5p\g<2>2.5p", card)
         analyses.append(refined)
         switching_count += count
-    if switching_count != 3:
-        raise ValueError("reference must have three switching transients with 5 ps steps")
+    if switching_count != transients:
+        raise ValueError(
+            f"reference must have {transients} switching transients with 5 ps steps"
+        )
 
     expected = dict(
-        coarse, name=f"rf_sub_{FINE_BENCH}", options=options, analyses=analyses
+        coarse, name=f"rf_sub_{benches[1]}", options=options, analyses=analyses
     )
     if coarse_netlist != fine_netlist or fine != expected:
         raise ValueError(

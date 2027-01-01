@@ -175,9 +175,13 @@ def test_finer_tables_rebuild_from_the_recorded_logs(directory: Path) -> None:
             assert list(csv.DictReader(handle)) == expected
 
 
-def test_a_finer_campaign_covers_every_pvt_point() -> None:
-    inputs, _ = pvt_tables.load_inputs(FINER[-1])
-    with (FINER[-1] / "solver.csv").open(newline="") as handle:
+FINER_MATRIX = SIM_DIR / "benches/rf_sub/pvt/20270101-d7b1471"
+
+
+def test_the_finer_matrix_campaign_covers_every_pvt_point() -> None:
+    # Named, so a later partial finer campaign does not stand in for this one.
+    inputs, _ = pvt_tables.load_inputs(FINER_MATRIX)
+    with (FINER_MATRIX / "solver.csv").open(newline="") as handle:
         points = [row["point"] for row in csv.DictReader(handle)]
     with (FULL_MATRIX / "bank_supply.csv").open(newline="") as handle:
         matrix = [row["point"] for row in csv.DictReader(handle)]
