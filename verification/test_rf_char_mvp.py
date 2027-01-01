@@ -25,6 +25,12 @@ MVP_DIR = ROOT / "layout" / "rf_char_mvp"
 BUILD_DIR = artifacts.current("slot_a")
 BUILD_SLOT_B_DIR = artifacts.current("slot_b")
 
+
+def git_builds(target: str) -> list[Path]:
+    """The Git baseline keeps its checks after a later record is selected."""
+    return list(dict.fromkeys((artifacts.ROOT / artifacts.BUILDS[target], artifacts.current(target))))
+
+
 SLOT_A_LC_CELLS = (
     "rf_lc_l1_base",
     "rf_lc_l2_t3p5",
@@ -62,7 +68,7 @@ def _parse_subckts(spice_path: Path) -> dict[str, list[str]]:
     return subckts
 
 
-def test_div2_stage_and_lc_prescaler_circuit_invariants() -> None:
+def check_circuit_invariants() -> None:
     """Guard against regressions of:
       1. `rf_div2_stage` TSPC divide-by-2 feedback (`Xmp1`/`Xmn1` gated by `qn`, never `q_out`)
          and Branch-3 dynamic latch pulldown (`Xmn5` gated by `s2`, never `s1`).
@@ -71,10 +77,12 @@ def test_div2_stage_and_lc_prescaler_circuit_invariants() -> None:
          Slot A LC oscillators and all 11 Slot B LC oscillators.
     """
     checks = (
-        (BUILD_DIR / "rf_char_block.spice", SLOT_A_LC_CELLS),
-        (BUILD_SLOT_B_DIR / "rf_char_block.spice", SLOT_A_LC_CELLS + SLOT_B_EXTRA_LC_CELLS),
+        ("slot_a", SLOT_A_LC_CELLS),
+        ("slot_b", SLOT_A_LC_CELLS + SLOT_B_EXTRA_LC_CELLS),
     )
-    for spice_path, expected_lc_cells in checks:
+    for spice_path, expected_lc_cells in (
+        (build / "rf_char_block.spice", cells) for target, cells in checks for build in git_builds(target)
+    ):
         subckts = _parse_subckts(spice_path)
         assert "rf_div2_stage" in subckts, f"Missing rf_div2_stage in {spice_path}"
         div_cards = {ln.split()[0]: ln.split() for ln in subckts["rf_div2_stage"]}
@@ -122,6 +130,38 @@ def test_div2_stage_and_lc_prescaler_circuit_invariants() -> None:
             assert by_inst["Xdiv32"] == "Xdiv32 osc_buf div_out vdd vss rf_div32_cell"
 
 
+def test_div2_stage_and_lc_prescaler_circuit_invariants() -> None:
+    check_circuit_invariants()
+
+
+@pytest.mark.parametrize("target", ["slot_a", "slot_b"])
+@pytest.mark.parametrize("fault", ["baseline", "record"])
+def test_circuit_invariants_cover_baseline_and_selected_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str, fault: str
+) -> None:
+    revision = "a" * 40
+    monkeypatch.setattr(artifacts, "ROOT", tmp_path)
+    monkeypatch.setattr(artifacts, "RECORDS", tmp_path / "records")
+    for slot in ("slot_a", "slot_b"):
+        baseline = tmp_path / artifacts.BUILDS[slot]
+        baseline.mkdir(parents=True)
+        shutil.copyfile(ROOT / artifacts.BUILDS[slot] / "rf_char_block.spice", baseline / "rf_char_block.spice")
+    record = artifacts.record_dir(target, revision)
+    record.mkdir(parents=True)
+    (record.parent / "current").write_text(revision + "\n")
+    baseline = tmp_path / artifacts.BUILDS[target]
+    shutil.copyfile(baseline / "rf_char_block.spice", record / "rf_char_block.spice")
+    assert git_builds(target) == [baseline, record]
+    check_circuit_invariants()
+
+    path = (baseline if fault == "baseline" else record) / "rf_char_block.spice"
+    text = path.read_text()
+    assert text.count("Xmp1 p12 qn vdd vdd") == 1
+    path.write_text(text.replace("Xmp1 p12 qn vdd vdd", "Xmp1 p12 q_out vdd vdd"))
+    with pytest.raises(AssertionError):
+        check_circuit_invariants()
+
+
 def test_spec_tables_derivation() -> None:
     proc = subprocess.run(
         [sys.executable, str(ROOT / "spec" / "scripts" / "derive_spec_tables.py"), "--check"],
@@ -143,7 +183,8 @@ def test_toolchain_pin() -> None:
     assert proc.returncode == 0, f"toolchain_pin.py failed:\n{proc.stdout}\n{proc.stderr}"
 
 
-def test_rf_sel_reg_spi_simulation() -> None:
+@pytest.mark.parametrize("build", git_builds("slot_a"), ids=lambda build: build.name)
+def test_rf_sel_reg_spi_simulation(build: Path) -> None:
     iverilog = shutil.which("iverilog")
     vvp = shutil.which("vvp")
     if iverilog is None or vvp is None:
@@ -161,7 +202,7 @@ def test_rf_sel_reg_spi_simulation() -> None:
                 "-o",
                 str(sim_bin),
                 str(ROOT / "rtl" / "rf_sel_reg.sv"),
-                str(BUILD_DIR / "rf_char_block.v"),
+                str(build / "rf_char_block.v"),
                 str(ROOT / "verification" / "tb_rf_sel_reg.sv"),
             ],
             capture_output=True,
@@ -232,8 +273,9 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
 
         rep = json.loads((out_dir / "verification_report.json").read_text())
         committed = json.loads((BUILD_DIR / "verification_report.json").read_text())
-        assert (BUILD_DIR / "rf_char_block.lib").exists()
-        assert (BUILD_DIR / "rf_char_block.pnl.v").exists()
+        for build in git_builds("slot_a"):
+            assert (build / "rf_char_block.lib").exists()
+            assert (build / "rf_char_block.pnl.v").exists()
         assert rep["version"] == "v2"
         if rep["toolchain"].get("klayout_python_version") == committed["toolchain"].get("klayout_python_version"):
             assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
@@ -290,12 +332,12 @@ def test_rf_char_block_slot_b_expansion() -> None:
 
         rep = json.loads((out_dir / "verification_report.json").read_text())
         committed = json.loads((BUILD_SLOT_B_DIR / "verification_report.json").read_text())
-        manifest = json.loads((BUILD_SLOT_B_DIR / "manifest.json").read_text())
-        assert (BUILD_SLOT_B_DIR / "rf_char_block.lib").exists()
-        assert (BUILD_SLOT_B_DIR / "rf_char_block.pnl.v").exists()
+        for build in git_builds("slot_b"):
+            assert (build / "rf_char_block.lib").exists()
+            assert (build / "rf_char_block.pnl.v").exists()
+            assert json.loads((build / "manifest.json").read_text())["rf_dut_count"] == 146
         assert rep["version"] == "v3-slot-b"
         assert rep["variant"] == "slot_b"
-        assert manifest["rf_dut_count"] == 146
         if rep["toolchain"].get("klayout_python_version") == committed["toolchain"].get("klayout_python_version"):
             assert rep["deterministic_gds_sha256"] == committed["deterministic_gds_sha256"]
         assert rep["cob_passivation_check"]["layer_37_0_shapes"] == 0

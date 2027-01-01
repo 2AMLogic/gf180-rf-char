@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -17,9 +18,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from layout import artifacts as a
+from layout.rf_char_mvp import generate as macro
+from layout.rf_t import generate as rf_t
 from layout.toolchain_pin import klt_python, run_klt
 
 REV = "a" * 40
+REQUIRE_CHECKOUT = a.require_checkout
 PINS = {"klt": "1" * 40, "klayout": "0.30.14", "gf180mcuD": "open_pdks " + "2" * 40}
 
 
@@ -94,12 +98,16 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(a, "SCRATCH", tmp_path / "scratch")
     a.SCRATCH.mkdir()
     (tmp_path / "README.md").write_text("# Fixture\n")
+    # REV is no real commit. The publish tests restore this check and use a Git repository.
+    monkeypatch.setattr(a, "require_checkout", lambda revision: None)
     state = SimpleNamespace(objects={}, releases={}, gets=[], error=None)
 
     def klt(args):
         def arg(flag):
             return args[args.index(flag) + 1]
 
+        if args == ["version"]:
+            return {"git_commit": PINS["klt"], "dirty": False}
         assert args[0] == "artifact" and "--local" not in args
         if args[1] == "put":
             path = Path(args[2])
@@ -173,8 +181,8 @@ def sandbox(tmp_path, monkeypatch):
     return state
 
 
-def build_fixture(target, *, byte=b"x", gds_size=5_000_001):
-    build = a.SCRATCH / target
+def build_fixture(target, *, byte=b"x", gds_size=5_000_001, build=None):
+    build = build or a.SCRATCH / target
     build.mkdir(exist_ok=True)
     if target == "rf_t":
         sizes = {"rf_t_3v": 5_000_000, "rf_t_6v": 5_000_001, "rf_t_10v": 5_000_002}
@@ -356,3 +364,149 @@ def test_replay_fetches_before_use_and_never_falls_back(sandbox, target):
         with pytest.raises((RuntimeError, ValueError)):
             a.replay(target, REV, build)
         assert old.read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("change", [None, "round_trip", "switch", "edit", "switch_at_release"])
+def test_publish_binds_bytes_to_the_selected_commit(sandbox, monkeypatch, change):
+    """Move the checkout from A to B during publication. B must never be released as A."""
+
+    def git(*args):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        return subprocess.check_output(["git", *identity, *args], cwd=a.ROOT, text=True).strip()
+
+    design = a.ROOT / "design"
+    (a.ROOT / ".gitignore").write_text("/scratch/\n")
+    git("init", "-q")
+    commits = {}
+    for name in "AB":
+        design.write_text(name)
+        git("add", ".")
+        git("commit", "-qm", name)
+        commits[name] = git("rev-parse", "HEAD")
+    git("checkout", "-q", commits["A"])
+    pdk = a.SCRATCH / "pdk"
+    pdk.mkdir()
+    (pdk / "SOURCES").write_text(PINS["gf180mcuD"] + "\n")
+    monkeypatch.setenv("GF180MCUD_PDK", str(pdk))
+    gh = a.subprocess.run
+
+    def run(args, **kwargs):
+        if args[0] == "gh":
+            result = gh(args, **kwargs)
+            if change == "switch_at_release" and args[2] == "create":
+                git("checkout", "-q", commits["B"])
+            return result
+        if args[0] != sys.executable:
+            return subprocess.run(args, check=kwargs.pop("check", False), **kwargs)
+        if change in ("switch", "round_trip"):
+            git("checkout", "-q", commits["B"])
+        elif change == "edit":
+            design.write_text("B")
+        byte = (Path(kwargs["cwd"]) / "design").read_bytes()
+        build_fixture("slot_a", byte=byte, build=Path(args[args.index("--build") + 1]))
+        if change == "round_trip":
+            git("checkout", "-q", commits["A"])
+
+    monkeypatch.setattr(a, "subprocess", SimpleNamespace(run=run, check_output=subprocess.check_output))
+    monkeypatch.setattr(a, "require_checkout", REQUIRE_CHECKOUT)
+    if change in (None, "round_trip"):
+        a.publish("slot_a")
+        assert a.current("slot_a").name == commits["A"]
+        a.validate(a.current("slot_a"), "slot_a", commits["A"])
+    else:
+        with pytest.raises(ValueError, match="checkout changed"):
+            a.publish("slot_a")
+        assert not a.RECORDS.exists()
+        assert (a.ROOT / "README.md").read_text() == "# Fixture\n"
+    assert bool(sandbox.releases) == (change not in ("switch", "edit"))
+    assert bool(sandbox.objects) == bool(sandbox.releases)
+    for url, data in sandbox.releases.items():
+        assert commits["A"] in url and set(data) == {ord("A")}
+    assert all(set(data) == {ord("A")} for data in sandbox.objects.values())
+
+
+@pytest.mark.parametrize("script", ["layout/rf_char_mvp/verify.py", "layout/rf_t/verify.py"])
+@pytest.mark.parametrize("revision", ["", "abc1234", "A" * 40, "current"])
+def test_replay_requires_a_full_revision(script, revision):
+    """An empty shell variable must not turn a replay into a passing local run."""
+    proc = subprocess.run(
+        [klt_python(), str(ROOT / script), "--replay", revision],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "argument --replay: invalid design_commit value" in proc.stderr
+
+
+@pytest.mark.parametrize("target", a.BUILDS)
+def test_replay_ignores_an_earlier_scratch_report(sandbox, target):
+    build = build_fixture(target, byte=b"o")
+    earlier = (build / a.report_name(target)).read_bytes()
+    a.record(target, REV, build_fixture(target), PINS)
+    report = build / a.report_name(target)
+    report.write_bytes(earlier)
+    with pytest.raises(ValueError, match="disagree"):
+        a.replay(target, REV, build)
+    assert not sandbox.gets
+    a.start_build(target, build)
+    a.replay(target, REV, build)
+    assert set(sandbox.gets) == set(a.validate(a.current(target), target, REV))
+
+
+def generate_into(target, build, cache):
+    """Enter the real generators. The macro stops at its first export, after the output checks."""
+    if target == "rf_t":
+        rf_t.export_family(next(f for f in rf_t.FAMILIES if f.key == "nvt"), build, cache)
+    else:
+        with pytest.raises(InterruptedError):
+            macro.build_macro(build, variant=target)
+
+
+@pytest.fixture
+def stop_macro(monkeypatch):
+    def stop(*args, **kwargs):
+        raise InterruptedError
+
+    monkeypatch.setattr(macro, "export_standalone_cells", stop)
+
+
+@pytest.mark.parametrize("target", a.BUILDS)
+def test_generators_drop_an_earlier_scratch_report(sandbox, stop_macro, tmp_path, target):
+    build = build_fixture(target)
+    generate_into(target, build, tmp_path / "cache")
+    assert not (build / a.report_name(target)).exists()
+
+
+@pytest.mark.parametrize("link", [os.symlink, os.link])
+@pytest.mark.parametrize(
+    ("target", "name"),
+    [
+        ("slot_a", "rf_char_block.spice"),
+        ("slot_b", "verification_report.json"),
+        ("slot_a", "cells/rf_r_bank.spice"),
+        ("rf_t", "rf_t_nvt.spice"),
+        ("rf_t", "rf_t_nvt.json"),
+        ("rf_t", "rf_t_nvt.gds.gz"),
+    ],
+)
+def test_links_in_scratch_cannot_reach_git_evidence(sandbox, stop_macro, tmp_path, link, target, name):
+    build = build_fixture(target)
+    evidence = a.ROOT / a.BUILDS[target] / name
+    evidence.parent.mkdir(parents=True)
+    evidence.write_text("recorded")
+    path = build / name
+    path.parent.mkdir(exist_ok=True)
+    path.unlink(missing_ok=True)
+    link(evidence, path)
+    with pytest.raises(ValueError, match="is a link"):
+        generate_into(target, build, tmp_path / "cache")
+    if target == "rf_t":
+        hashes = {p.stem: a.digest(p) for p in build.glob("*.gds")}
+        with pytest.raises(ValueError, match="is a link"):
+            a.archive_banks(build, hashes)
+        with pytest.raises(ValueError, match="is a link"):
+            rf_t.export_standalone_cells(build, tmp_path / "cache")
+    assert evidence.read_text() == "recorded"
+    assert path.exists()

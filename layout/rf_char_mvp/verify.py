@@ -1112,7 +1112,12 @@ def check_rtl_compile(build_dir: Path) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=None)
-    parser.add_argument("--replay", metavar="REVISION", help="Fetch the recorded layouts before physical checks")
+    parser.add_argument(
+        "--replay",
+        metavar="REVISION",
+        type=artifacts.design_commit,
+        help="Fetch the recorded layouts before physical checks",
+    )
     parser.add_argument(
         "--variant",
         choices=("slot_a", "slot_b", "slot-a", "slot-b"),
@@ -1148,7 +1153,7 @@ def main() -> None:
         "python_version": sys.version.split()[0],
     }
     gds_sha = check_determinism(build_dir, variant=variant)
-    if args.replay:
+    if args.replay is not None:
         artifacts.replay(variant, args.replay, build_dir)
     fill_order_res = check_fill_order_independence()
     manifest = json.loads((build_dir / "manifest.json").read_text())

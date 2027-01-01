@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -33,10 +34,21 @@ MEDIA = {".gds": "application/octet-stream", ".lef": "text/plain"}
 
 
 def require_scratch(path: Path) -> None:
+    """Refuse recorded evidence and any link inside scratch that a write could follow to it."""
     path = path.resolve()
     for protected in (RECORDS, *(ROOT / d for d in BUILDS.values())):
-        if path.is_relative_to(protected):
+        if path.is_relative_to(protected.resolve()):
             raise ValueError(f"{path} holds recorded evidence. Use a scratch directory.")
+    for entry in path.rglob("*") if path.is_dir() else [path] if path.exists() else []:
+        info = entry.lstat()
+        if stat.S_ISLNK(info.st_mode) or (stat.S_ISREG(info.st_mode) and info.st_nlink > 1):
+            raise ValueError(f"{entry} is a link. Use a scratch directory without links.")
+
+
+def start_build(target: str, build: Path) -> None:
+    """Call before generating into `build`. An earlier run's report does not describe the new layouts."""
+    require_scratch(build)
+    (build / report_name(target)).unlink(missing_ok=True)
 
 
 def names(target: str) -> list[str]:
@@ -76,10 +88,15 @@ def archive_banks(build: Path, hashes: dict[str, str]) -> dict[str, str]:
     return archives
 
 
-def record_dir(target: str, revision: str) -> Path:
+def design_commit(revision: str) -> str:
+    """Also the argparse type, so an empty or short revision is a usage error."""
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Specify the full design commit")
-    return RECORDS / target / revision
+    return revision
+
+
+def record_dir(target: str, revision: str) -> Path:
+    return RECORDS / target / design_commit(revision)
 
 
 def current(target: str) -> Path:
@@ -318,6 +335,22 @@ def command(target: str) -> list[str]:
     return ["python", str(script)] + ([] if target == "rf_t" else ["--variant", target])
 
 
+def require_checkout(revision: str) -> None:
+    """The record and README links must land on the same clean commit that was built."""
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    if head != revision or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT):
+        raise ValueError(f"The checkout changed while recording {revision}. No record was written.")
+
+
+def snapshot(revision: str, source: Path) -> None:
+    """Extract the commit, so later checkout changes cannot reach the verifier."""
+    archive = source.with_suffix(".tar")
+    subprocess.run(["git", "archive", "--format=tar", "-o", str(archive), revision], cwd=ROOT, check=True)
+    source.mkdir()
+    subprocess.run(["tar", "-xf", str(archive), "-C", str(source)], check=True)
+    archive.unlink()
+
+
 def record(target: str, revision: str, build: Path, pins: dict) -> None:
     """Promote one fresh verifier run. Stage outside Git until every check passes."""
     require_scratch(build)
@@ -330,6 +363,7 @@ def record(target: str, revision: str, build: Path, pins: dict) -> None:
     stored = {name: item for name, item in outputs.items() if item["size"] > LIMIT}
     if not stored:
         raise ValueError("No oversized layout to store")
+    require_checkout(revision)
     with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
         stage = Path(tmp) / revision
         stage.mkdir()
@@ -370,7 +404,9 @@ def record(target: str, revision: str, build: Path, pins: dict) -> None:
         (stage / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
         validated = validate(stage, target, revision, build)
         custody(stage, validated)
+        require_checkout(revision)
         publish_assets(target, revision, build, validated)
+        require_checkout(revision)
         destination.parent.mkdir(parents=True, exist_ok=True)
         stage.rename(destination)
     (destination.parent / "current").write_text(revision + "\n")
@@ -398,8 +434,10 @@ def publish(target: str) -> None:
     }
     SCRATCH.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=SCRATCH) as tmp:
-        build = Path(tmp)
-        subprocess.run([sys.executable, *command(target)[1:], "--build", tmp], cwd=ROOT, check=True)
+        source, build = Path(tmp) / "source", Path(tmp) / "build"
+        snapshot(revision, source)
+        build.mkdir()
+        subprocess.run([sys.executable, *command(target)[1:], "--build", str(build)], cwd=source, check=True)
         record(target, revision, build, pins)
 
 
@@ -413,7 +451,7 @@ def main() -> None:
             action, help="Offline rebuild comparison" if action == "check" else "Live custody"
         )
         sub.add_argument("target", choices=BUILDS)
-        sub.add_argument("revision")
+        sub.add_argument("revision", type=design_commit)
         if action == "check":
             sub.add_argument("--build", type=Path, required=True)
     args = parser.parse_args()

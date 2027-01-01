@@ -1211,7 +1211,7 @@ def build_macro(
     if is_slot_b and include_ldmos:
         raise ValueError("--include-ldmos is not supported with --variant slot_b")
 
-    artifacts.require_scratch(out_dir)
+    artifacts.start_build(variant, out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     standalone_cells = export_standalone_cells(out_dir, variant=variant)
 

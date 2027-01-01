@@ -20,7 +20,10 @@ The macro and RF-T generators and verifiers write to ignored
 `layout/.scratch/{slot_a,slot_b,rf_t}/` by default. Use `--out` (generator)
 or `--build` (verifier) for another scratch directory. Fresh builds, DRC and
 LVS work offline. The original Git builds, archives and reports stay at
-their pinned paths.
+their pinned paths and keep their own checks after a later record is
+selected. A build directory must not contain symbolic or hard links, since a
+write could follow one into recorded evidence. Each rebuild removes the
+previous verification report from its scratch directory.
 
 For a new revision, measure each raw file separately. **5 MB means
 5,000,000 bytes.** At the limit a file remains eligible for Git. Above it,
@@ -43,7 +46,11 @@ python -m layout.artifacts publish slot_b
 python -m layout.artifacts publish rf_t
 ```
 
-Each command runs the physical verifier in fresh scratch. Each oversized
+Each command extracts the selected commit and runs that copy of the physical
+verifier in fresh scratch, so later changes to the checkout cannot alter the
+layouts. Leave the checkout clean at that commit until the command finishes.
+It stops before the upload, the release or the record if HEAD or a file has
+changed. Each oversized
 file's manifest name is the full intended raw path, such as
 `layout/rf_char_mvp/build/rf_char_block.gds`,
 `layout/rf_char_mvp/build_slot_b/rf_char_block.gds` or
@@ -83,7 +90,8 @@ when an older Git file has the same name. Neither an offline comparison,
 a successful `--local` check nor a public download establishes custody.
 
 On a connected worker, recheck custody and run the physical checks on the
-requested revision. Replay compares a fresh build and calls
+requested revision. `--replay` accepts only a full commit, so an empty shell
+variable is an error instead of a local run. Replay compares a fresh build and calls
 `klt artifact get MANIFEST#NAME` into empty scratch for every stored layout.
 An error or a wrong digest stops the run before DRC or LVS.
 

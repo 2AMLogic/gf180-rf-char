@@ -354,7 +354,12 @@ def check_native_open_pdks_klayout_drc(build_dir: Path, cache_dir: Path) -> dict
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=artifacts.SCRATCH / "rf_t")
-    parser.add_argument("--replay", metavar="REVISION", help="Fetch the recorded banks before physical checks")
+    parser.add_argument(
+        "--replay",
+        metavar="REVISION",
+        type=artifacts.design_commit,
+        help="Fetch the recorded banks before physical checks",
+    )
     parser.add_argument("--skip-native-drc", action="store_true")
     parser.add_argument("--only", action="append", help="restrict to these cell tags (debug)")
     args = parser.parse_args()
@@ -380,7 +385,7 @@ def main() -> None:
         determinism = check_determinism(cache)
         if determinism != {item["family"]: item["gds_sha256"] for item in manifest["families"]}:
             raise AssertionError("Exported RF-T bank differs from the determinism builds")
-        if args.replay:
+        if args.replay is not None:
             artifacts.replay("rf_t", args.replay, build)
         cells = check_all_cells(build / "cells")
         faults = check_fault_controls(build / "cells", cache)

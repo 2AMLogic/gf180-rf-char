@@ -374,11 +374,13 @@ def test_rf_t_verifier_rebuilds_pcells_after_switching_klt(tmp_path: Path) -> No
 def test_rf_t_probe_cells_drc_lvs_match_committed_record() -> None:
     if not RECORD.is_file():
         pytest.skip("layout/rf_t/build/verification.json not present")
-    record = json.loads(RECORD.read_text())
-    assert record["cells"]["cells_checked"] == 252
-    assert record["cells"]["clean"] == 252
-    assert set(record["fault_controls"].values()) == {"mismatch"}
-    assert record["native_open_pdks_klayout_drc"]["status"] in ("clean", "pcell_baseline")
+    # The Git baseline keeps its checks after a later record is selected.
+    for path in {ROOT / artifacts.BUILDS["rf_t"] / "verification.json", RECORD}:
+        record = json.loads(path.read_text())
+        assert record["cells"]["cells_checked"] == 252
+        assert record["cells"]["clean"] == 252
+        assert set(record["fault_controls"].values()) == {"mismatch"}
+        assert record["native_open_pdks_klayout_drc"]["status"] in ("clean", "pcell_baseline")
     require_rf_t_build()
     with tempfile.TemporaryDirectory() as td:
         proc = subprocess.run(
