@@ -17,6 +17,8 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `bank_handoff` | Does the B50 select level at the dummy-to-B50 handoff depend on the phase of the handoff? | Same bank driving its loaded dummy, over the two raw periods before each handoff |
 | `bank_supply_clamped` | With the three bank rails held still, does the B50 select level still drop, and how far does the detector current then move? | `bank_supply` at the same point: the rail clamps are the only change |
 | `bank_supply_buffered` | What would driving each victim select gate from its own half of the decoder cell fix, and what would the aggressor drive lose? A what-if that **no layout has**. | `bank_supply` at the same point: the rewired decoders and dummy driver are the only change |
+| `bias_return` | With the isolated pockets on the victim return, the tie DR-0004 proposes, can the tester set 30 µA on each of the eight detectors? | `bias` at the same point: the `v_pw_iso` connection and a numerical shunt are the only changes |
+| `held_gain_return`, `held_gain_i50` | With that tie, does the calibrator of B50, and of the isolated I50, recover the transfer gain? | `held_gain`: the tie, the shunt and, for I50, the selected pair are the only changes |
 
 The replica benches come from `render.py`. The standalone benches come from
 `bias.py`, `held_gain.py`, `bank_supply.py` and `bank_handoff.py` and use the LVS reference for `rf_sub`.
@@ -268,8 +270,10 @@ therefore exceeds the small ratio change between the two impedances.
 [Refined deck, log and simulator report](held_gain/solver-check/20261230-182241-f18d0a6/)
 
 The standalone switching-bank experiment below exercises the free-running
-oscillator, buffer, divider and selection path at B50. Isolated RF gain and
-spacing- or guard-dependent substrate attenuation remain unresolved.
+oscillator, buffer, divider and selection path at B50. The gain of an isolated
+detector has been run with its pocket on the victim return only
+([below](#isolated-pockets-on-the-victim-return)). Spacing- or guard-dependent
+substrate attenuation remains unresolved.
 
 Run the following commands from the repository root with the pinned tools and PDK.
 
@@ -867,6 +871,168 @@ result**: it timed out again (job `klt-sim-fe068b4a10f9`,
 [report](pvt/20261230-fcb6db6/unfinished-sf_-40c_2.97v.report.json.gz)) and is
 listed as unfinished. Its held-gain point
 completed, using the trim sweep inside that fixture.
+
+With the pockets on the victim return every detector reaches the target:
+[next section](#isolated-pockets-on-the-victim-return).
+
+## Isolated pockets on the victim return
+
+**With the `v_pw_iso` pin on the victim return, all eight detectors reach the
+30 µA target at all 45 points. The isolated I50 detector then shows the gain
+limit B50 has: the largest 500 MHz tone exceeds the ratio limit at 11 of the
+15 points at −40 °C, and all six ratios pass at 27 and 125 °C.** This is the
+tie [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
+proposes. The ratified row ties both wells to decoupled `V_DD`, where
+[no isolated detector reaches the target](#bias-trim). These records describe
+the proposed tie only. DR-0004 is still proposed, the ratified row is
+unchanged, and its qualification stays open.
+
+Each bench is a recorded bench with the pocket pin moved. The deep n-wells
+stay on VDD, and the pocket and deep-well access resistances are the assumed
+50 Ω and 10 Ω.
+
+- `bias_return` is `bias` with `v_pw_iso` on the victim return through a 0 V
+  meter, which reads the current of the pocket pin.
+- `held_gain_return` is `held_gain` (B50) with `v_pw_iso` on the victim return.
+- `held_gain_i50` selects the isolated I50 pair as well. Its own driver and
+  contact carry the drive and contact-bias checks.
+- All three add a 1 GΩ numerical shunt on every node (`rshunt`), as the RF-TL
+  Kelvin grid does: [why, and what it adds](#numerical-shunt).
+
+They ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
+2.97/3.30/3.63 V with the pinned PDK and ngspice 47, each process as one job.
+[Bias per point](pvt/20270101-782cb5e-return/bias_return.csv) ·
+[I50 gain per point](pvt/20270101-782cb5e-return/held_gain_i50.csv) ·
+[Record list](pvt/20270101-782cb5e-return/inputs.json) ·
+[Log digests](pvt/20270101-782cb5e-return/log-sha256.json). Rebuild the tables
+with `python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/20270101-782cb5e-return`.
+
+### Bias trim with the return tie: **pass** at all 45 points
+
+| Delivered cell at tt, 27 °C, 3.30 V | Pockets on VDD ([record, **fail**](bias/records/20270101-141108-69db6a0.md)) | Pockets on the victim return ([record, **pass**](bias_return/records/20270101-134518-782cb5e.md)) |
+|---|---:|---:|
+| Baseline detectors: held code, bus current | 189, 29.877 µA | 216, 30.354 µA |
+| Isolated detectors: closest code, bus current | 0, 1,684.873 µA | 216, 30.354 µA |
+| Isolated detector gate at that code | 2.456 V | 0.697 V |
+| Tester current at the bias pin, baseline held | sinks 1.717 mA | sources 17.4 nA |
+
+The left column repeats the earlier nominal record on the present clock
+wiring and reproduces its values.
+
+| Over the PVT matrix | Pockets on VDD ([`bias`](#bias-trim), 44 points, earlier clock wiring) | Pockets on the victim return (`bias_return`, 45 points) |
+|---|---:|---:|
+| Detectors reaching 30 µA | the four baseline | all eight |
+| Held bus current | 29.47–30.60 µA (baseline) | 29.35–30.62 µA |
+| Held code of 1023 | 97–282 | 141–298 |
+| Isolated bus current at code 0 | 1.07–2.34 mA | 3.6–14.9 nA |
+| Tester current at the held code | sinks 1.09–3.14 mA | sources 12.5–21.7 nA |
+| Pocket pin current at the held code | not metered | 0.014–0.187 nA |
+
+- **Every detector brackets the target.** At each point the eight detectors
+  hold the same code and the same bus current to the table's digits. In this
+  schematic an isolated detector differs from a baseline one only in its
+  contact and well junction models.
+- **The tester still has to search.** The held code spans 141–298, from `ff`,
+  125 °C, 3.63 V to `ss`, −40 °C, 2.97 V, and one code step moves the bus
+  current by about 1.2 µA at nominal.
+- **The milliamp pin current is gone.** The 12.5–21.7 nA the tester sources is
+  the current of the numerical shunts: at nominal the pin carries 5.7 pA
+  without them. With the pockets on VDD the tester sinks 1.09–3.14 mA, which
+  the four pockets feed even when a baseline detector is selected.
+- The pocket pin current is largest at `ff`, 125 °C, 3.63 V. It is reported
+  and not judged.
+- All five records **pass**. The `tt` record carries the harness's `(dirty)`
+  flag because the table builder was being edited; its testbench, `bench.py`
+  and the harness were at `782cb5e`.
+
+### I50 gain with the return tie: **fail** at −40 °C
+
+The isolated I50 detector does **not** support a qualified gain claim over the
+matrix. Every failure is the largest 500 MHz tone with a ratio above 1.1 at
+−40 °C. They occur at the 11 cold points where
+[B50 with the pockets on VDD](#held-bias-gain-fail-at-40-c) fails.
+
+| Ratios, both bias arms | −40 °C | 27 and 125 °C |
+|---|---:|---:|
+| 100 MHz | 0.988–1.006 | 0.994–1.017 |
+| 200 MHz | 0.988–1.046 | 0.993–1.029 |
+| 500 MHz | 0.998–**1.109** | 0.999–1.076 |
+
+- The limiting point is `fs`, −40 °C, 2.97 V with the 50 Ω source: 1.10913,
+  a margin of −0.0091. B50 with the pockets on VDD reads 1.10991 there.
+  Across the 90 rows the largest ratio of I50 differs from that of B50 by at
+  most 0.0015.
+- The smallest margin at 27 or 125 °C is 0.024 (`fs`, 27 °C, 2.97 V).
+- No other check fails: the drive frequency and swing, the driven contact
+  bias, the parked current and the calibrator-off feedthrough pass at all 45
+  points.
+- The two bias arms differ by at most 0.0010 in any checked ratio. Their
+  parked currents agree within 0.36 nA and stay within 0.65 µA of 30 µA.
+- The 50 Ω arm fails at all 11 points and the stiff arm at nine of them.
+
+| Injected tone, 50 Ω arm | 100 MHz, gate (mV) | 200 MHz, gate (mV) | 500 MHz, gate (mV) | Points at or below 10 nA (100 / 200 / 500 MHz) |
+|---|---:|---:|---:|---|
+| Smallest | 1.15–1.89 | 2.15–3.18 | 3.91–4.57 | 45 / 45 / 9 |
+| Second | 3.83–6.31 | 7.16–10.58 | 13.03–15.22 | 3 / 0 / 0 |
+
+The calibrator reaches 33–75 mV at the gate across frequency and PVT. The tone
+is injected at the I50 gate through the assumed 20 fF, as for B50, so this is
+the gain of the detector at its gate. The path from the aggressor contact
+through the deep n-well and pocket is not in the model.
+
+### Numerical shunt
+
+Without the shunt the return-tie sweep does not get going. The first nominal
+run of the unshunted sweep failed gmin and source stepping at codes 0 and 1,
+fell back to a transient operating point each time, and was stopped by hand
+after ten minutes with two of its 8,192 codes solved. An unshunted run of
+codes 215–217 over all eight addresses failed both steppings at its first
+point and hit its 250 s limit there. With the shunt the nine `tt` sweeps took
+76 s of simulation together.
+[Stopped sweep: deck and partial log](bias_return/controls/20270101-134518-782cb5e/unshunted-sweep/) ·
+[Timed-out run: deck, log and report](bias_return/controls/20270101-134518-782cb5e/no-shunt-metered/)
+
+Two nominal controls differ in the `rshunt` option alone. They sweep codes
+215–217 of B50 and I50 with the pocket pin tied straight to the return, a
+form that converges unshunted.
+[With the shunt](bias_return/controls/20270101-134518-782cb5e/shunt/) ·
+[Without](bias_return/controls/20270101-134518-782cb5e/no-shunt/)
+
+| At code 216, B50 and I50 alike | Without the shunt | With the shunt | Added |
+|---|---:|---:|---:|
+| Bus current | 30.35294 µA | 30.35401 µA | 1.07 nA |
+| Tester current at the bias pin | sources 5.7 pA | sources 17.4 nA | 17.4 nA |
+
+The shunt is in the trim sweep and in the transient of both gain benches.
+Their gains are differences from a parked current in the same run. No
+unshunted gain run was made.
+
+### What this leaves open
+
+- **The ratified row.** These records do not qualify it and do not change it.
+  Changing it takes a dedicated ratification PR for DR-0004, with independent
+  EE and market reviews and the operator's ratification.
+- **The switching bank.** Every `bank_supply`, `bank_handoff` and control
+  record was made with the pockets on VDD, feeding the shared bias pin. None
+  has been rerun with the return tie.
+- **An isolated pair's supply-coupling bound.** No isolated pair has been
+  driven in the standalone bank under either tie.
+- **Substrate transfer.** As everywhere here, the PDK has no substrate
+  network. Nothing above says what a guard ring or deep n-well attenuates.
+- The other three isolated detectors were trimmed but their gain was not run.
+
+```sh
+src=sim/benches/rf_sub
+python3 "$src/bias.py"                       # writes bias and bias_return
+python3 "$src/held_gain.py"                  # writes held_gain, held_gain_return and held_gain_i50
+python3 "$src/bench.py" run-local bias_return --point tt:27:3.30
+export GF180_PDK_PATH=<the pinned gf180mcuD directory>   # sim/toolchain.json
+python3 "$src/bench.py" submit bias_return --slice tt    # nine points, one job; then status, attach, record
+python3 "$src/bench.py" submit held_gain_i50 --slice tt
+python3 "$src/bias.py" --control no-shunt    # writes bias_return/_build/controls/no-shunt/testbench
+(cd sim && python3 -m harness.cli run benches/rf_sub/bias_return/_build/controls/no-shunt \
+    --backend klt --point tt,27,3.30 --no-write)
+```
 
 ## Solver settings
 
