@@ -42,6 +42,8 @@ EXPERIMENTS = (
     "held_gain",
     "bank_supply",
     "bank_supply_fine",
+    "bank_handoff",
+    "bank_handoff_fine",
 )
 
 TIMEOUT_S = 70.0
@@ -54,12 +56,18 @@ SLICED_TIMEOUT_S = {
     "held_gain": 1100.0,
     "bank_supply": 1100.0,
     "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
+    "bank_handoff": SINGLE_SUPPLY_TIMEOUT_S,
+    "bank_handoff_fine": SINGLE_SUPPLY_TIMEOUT_S,
 }
+#: Benches whose every fleet job is one point: a unit needs the longer budget.
+SINGLE_SUPPLY_ONLY = ("bank_supply_fine", "bank_handoff", "bank_handoff_fine")
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
     "held_gain": "RF-SUB held-bias gain",
     "bank_supply": "RF-SUB switching-bank supply coupling",
     "bank_supply_fine": "RF-SUB switching-bank finer-step replay",
+    "bank_handoff": "RF-SUB handoff-phase sweep",
+    "bank_handoff_fine": "RF-SUB handoff-phase sweep at the finer step",
 }
 #: The justification given at `submit` for a subset of the PVT matrix, kept in
 #: the job's directory for `record`.
@@ -134,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PROCESS:TEMP[:VDD]",
         help="fleet slice over the three supplies by default. "
         "bias and bank_supply accept VDD for a longer single-supply job. "
-        "bank_supply_fine requires VDD",
+        "bank_supply_fine and the bank_handoff benches require VDD",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
@@ -143,8 +151,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--point is only supported by run-local")
     sliced = args.action != "run-local" and args.experiment in SLICED_TIMEOUT_S
     slice_fields = args.slice.split(":") if args.slice is not None else []
-    if sliced and args.experiment == "bank_supply_fine" and len(slice_fields) != 3:
-        parser.error("bank_supply_fine fleet actions require --slice PROCESS:TEMP:VDD")
+    if sliced and args.experiment in SINGLE_SUPPLY_ONLY and len(slice_fields) != 3:
+        parser.error(
+            f"{args.experiment} fleet actions require --slice PROCESS:TEMP:VDD"
+        )
     if sliced and args.slice is None:
         parser.error("standalone bank fleet actions require --slice PROCESS:TEMP[:VDD]")
     if not sliced and args.slice is not None:
@@ -173,12 +183,13 @@ def main(argv: list[str] | None = None) -> int:
             over = "over the three supplies"
             if supply:
                 if (
-                    args.experiment not in ("bias", "bank_supply", "bank_supply_fine")
+                    args.experiment not in ("bias", "bank_supply", *SINGLE_SUPPLY_ONLY)
                     or len(supply) != 1
                 ):
                     raise ValueError(
                         f"invalid single-supply slice for {args.experiment}. "
-                        "Use one VDD with bias, bank_supply, or bank_supply_fine"
+                        "Use one VDD with bias, bank_supply, bank_supply_fine "
+                        "or a bank_handoff bench"
                     )
                 vdd = float(supply[0])
                 units = [u for u in units if abs(u.point.vdd - vdd) < 1e-6]
