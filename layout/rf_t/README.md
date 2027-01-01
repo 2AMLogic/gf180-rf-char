@@ -133,11 +133,15 @@ RF_T_KLT="$(jq -r .klt_evidence_pins.rf_t.klt_install layout/toolchain.json)"
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python "$RF_T_KLT" klayout==0.30.14 pytest
 export PATH="$PWD/.venv/bin:$PATH"
-python layout/rf_t/generate.py     # banks + standalone cells into build/
-python layout/rf_t/verify.py       # everything above, writes build/verification.json
+python layout/rf_t/generate.py     # banks + standalone cells into layout/.scratch/rf_t/
+python layout/rf_t/verify.py       # writes layout/.scratch/rf_t/verification.json
 python -m pytest verification/test_rf_t.py
 ```
 
 `verify.py` needs `klt` (`drc`, `lvs`, `gen`), and `klayout` plus a
 `gf180mcuD` install (`~/.ciel/gf180mcuD` or `$GF180MCUD_PDK`) for the native
 deck. It takes about eight minutes on two workers.
+
+The original `build/` archives stay in Git. The verifier now gzips only
+banks at or below 5,000,000 raw bytes. See [layout revisions](../README.md#layout-revisions)
+to record or replay a new bank set.

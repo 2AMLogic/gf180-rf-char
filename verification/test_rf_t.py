@@ -26,8 +26,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from layout.toolchain_pin import KLT, check_klt_capabilities, klt_python, sha256_hex  # noqa: I001
-RECORD = ROOT / "layout" / "rf_t" / "build" / "verification.json"
+from layout import artifacts
+from layout.toolchain_pin import KLT, check_klt_capabilities, klt_python, sha256_hex
+
+RECORD = artifacts.current("rf_t") / "verification.json"
 
 
 MATRIX_PROBE = r"""
@@ -348,6 +350,11 @@ def test_rf_t_all_cells_match_the_committed_record(tmp_path: Path) -> None:
         for gds in (tmp_path / "cells").glob("*.gds")
     }
     assert generated == expected
+    assert {
+        bank.stem: sha256_hex(bank.read_bytes()) for bank in tmp_path.glob("*.gds")
+    } == record["deterministic_gds_sha256"]
+    if RECORD.is_relative_to(artifacts.RECORDS):
+        artifacts.validate(RECORD.parent, "rf_t", RECORD.parent.name, tmp_path)
 
 
 @pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
@@ -367,11 +374,13 @@ def test_rf_t_verifier_rebuilds_pcells_after_switching_klt(tmp_path: Path) -> No
 def test_rf_t_probe_cells_drc_lvs_match_committed_record() -> None:
     if not RECORD.is_file():
         pytest.skip("layout/rf_t/build/verification.json not present")
-    record = json.loads(RECORD.read_text())
-    assert record["cells"]["cells_checked"] == 252
-    assert record["cells"]["clean"] == 252
-    assert set(record["fault_controls"].values()) == {"mismatch"}
-    assert record["native_open_pdks_klayout_drc"]["status"] in ("clean", "pcell_baseline")
+    # The Git baseline keeps its checks after a later record is selected.
+    for path in {ROOT / artifacts.BUILDS["rf_t"] / "verification.json", RECORD}:
+        record = json.loads(path.read_text())
+        assert record["cells"]["cells_checked"] == 252
+        assert record["cells"]["clean"] == 252
+        assert set(record["fault_controls"].values()) == {"mismatch"}
+        assert record["native_open_pdks_klayout_drc"]["status"] in ("clean", "pcell_baseline")
     require_rf_t_build()
     with tempfile.TemporaryDirectory() as td:
         proc = subprocess.run(

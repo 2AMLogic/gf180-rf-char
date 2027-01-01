@@ -40,9 +40,11 @@ from pathlib import Path
 import klayout.db as db
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+from layout import artifacts
 from primitives import (  # noqa: E402
     BEOL_RULES,
     LEF_LAYERS,
@@ -112,9 +114,6 @@ from rf_slot_b import (  # noqa: E402
     build_slot_b_lc_tile,
     build_rf_rg_tl_rcx_bay,
 )
-
-DEFAULT_OUT = HERE / "build"
-DEFAULT_OUT_SLOT_B = HERE / "build_slot_b"
 
 MACRO = "rf_char_block"
 MACRO_W = 1_400_000  # 1,400.000 um in nm (dbu = 0.001 um)
@@ -1212,6 +1211,7 @@ def build_macro(
     if is_slot_b and include_ldmos:
         raise ValueError("--include-ldmos is not supported with --variant slot_b")
 
+    artifacts.start_build(variant, out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     standalone_cells = export_standalone_cells(out_dir, variant=variant)
 
@@ -2541,6 +2541,7 @@ def build_macro(
         "size_um": [macro_w / 1000.0, macro_h / 1000.0],
         "area_mm2": round((macro_w / 1e6) * (macro_h / 1e6), 4),
         "gds_sha256": gds_sha,
+        "lef_sha256": artifacts.digest(out_dir / f"{MACRO}.lef"),
         "pin_count": len(pins),
         "rf_dut_count": total_rf_duts,
         "families": families_dict,
@@ -2575,7 +2576,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     variant = normalize_variant(args.variant, args.profile)
-    out_dir = args.out if args.out is not None else (DEFAULT_OUT_SLOT_B if variant == "slot_b" else DEFAULT_OUT)
+    out_dir = args.out or artifacts.SCRATCH / variant
     manifest = build_macro(out_dir, include_ldmos=args.include_ldmos, variant=variant)
     print(
         f"Generated {manifest['macro']} {manifest['version']} "
