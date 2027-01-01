@@ -13,13 +13,20 @@ from layout.netlist import subckt_blocks  # noqa: E402
 BUILD = ROOT / "layout/rf_passives/build"
 MAX_CODE = 1023  # Assumed external 10-bit source spanning [0, VDD].
 TARGET_A = 30e-6
+#: Where the `v_pw_iso` pin goes. The ratified RF-SUB row ties the isolated
+#: pockets to decoupled VDD; DR-0004 (proposed) ties them to the victim return.
+POCKETS = ("vdd", "return")
+#: Bench directory and netlist stem of each pocket tie.
+BENCH = {"vdd": "bias", "return": "bias_return"}
+#: Numerical shunt of the return-tie sweep, as in the RF-TL Kelvin grid.
+RSHUNT_OHM = 1e9
 
 
 def layout_pairs():
     return json.loads((BUILD / "manifest.json").read_text())["cells"]["rf_sub"]["pairs"]
 
 
-def bank_circuit(pairs, *, fixed_clock=False):
+def bank_circuit(pairs, *, fixed_clock=False, victim="b50"):
     blocks = subckt_blocks((BUILD / "rf_sub.spice").read_text())
     top = blocks["rf_sub"]
     # The LVS reference omits the unmarked diffusion junctions. Add the
@@ -42,7 +49,7 @@ def bank_circuit(pairs, *, fixed_clock=False):
         # The ideal rails isolate the detector from divider switching current.
         top.remove("Xaggr_ro ro_en aggr_raw div_clk vdd vss k1_ro21_3v3_fb")
         top.remove("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
-        top[0] += " aggr_raw vc_b50"
+        top[0] += f" aggr_raw vc_{victim}"
     contact = HERE / "junctions/sub_isolated_contact.spice"
     return contact.read_text().splitlines() + [
         line for block in blocks.values() for line in block
@@ -70,8 +77,11 @@ def bank_instance(circuit, instance, **ports):
     return " ".join([instance, *(ports[pin] for pin in pins), "rf_sub"])
 
 
-def fixture(pairs):
+def fixture(pairs, pocket="vdd"):
     circuit = bank_circuit(pairs)
+    # The return tie goes through a 0 V meter: this fixture's victim return
+    # is the ideal node 0, and the meter reads what the pocket pin carries.
+    tie = {"vdd": {}, "return": {"v_pw_iso": "pocket"}}[pocket]
     # Select the bank with s6/s7. meas_en stops the ring independently of
     # the address decoder, so the tester sees the selected aggressor-off bus.
     circuit.extend(
@@ -86,7 +96,9 @@ def fixture(pairs):
                 v_sub_bias="bias",
                 sub_det_out="bus",
                 sub_div_out="count",
+                **tie,
             ),
+            *(["Vpocket pocket 0 0"] if tie else []),
             "Vdd vdd 0 {vdd_val}",
             "Vbus vread 0 1.2",
             "Rbus vread bus 100",
@@ -105,9 +117,10 @@ def fixture(pairs):
     return "\n".join(circuit) + "\n"
 
 
-def render():
+def render(pocket="vdd"):
     pairs = layout_pairs()
     tags = [pair["tag"] for pair in pairs]
+    returned = pocket == "return"
     nodes = [
         "v(code)",
         "v(cmd)",
@@ -119,6 +132,8 @@ def render():
     ]
     nodes += [f"v(xbank.psel_{i})" for i in range(len(tags))]
     nodes += [f"v(xbank.vc_{tag})" for tag in tags]
+    if returned:
+        nodes.append("i(vpocket)")
     analyses = [
         "save " + " ".join(nodes),
         f"dc Vcode 0 {MAX_CODE} 1 Vaddress 0 {len(tags) - 1} 1",
@@ -159,6 +174,9 @@ def render():
             "sink_a": f"(v(bias)[{idx}]-v(cmd)[{idx}])/50",
             "reachable": f"(m_min_a_{tag} le {TARGET_A:g}) and (m_max_a_{tag} ge {TARGET_A:g})",
         }
+        if returned:
+            # Current leaving the pocket pin into the return at the held code.
+            values["pocket_a"] = f"i(vpocket)[{idx}]"
         # The selected output must be high throughout the corresponding
         # sweep and low throughout every other sweep (one-hot decoding).
         select = f"v(xbank.psel_{i})"
@@ -167,13 +185,27 @@ def render():
         measure.update({f"{name}_{tag}": expr for name, expr in values.items()})
         checks[f"select_error_{tag}"] = {"max": 0.05}
         checks[f"reachable_{tag}"] = {"min": 1}
+    wells = "both isolated wells on VDD"
+    notes = []
+    options = ["klu", "reltol=1e-5"]
+    if returned:
+        # With every gate near 0 V the parked bank has nodes with no DC path
+        # and the sweep does not leave its first codes. The shunt is the one
+        # the RF-TL Kelvin grid uses.
+        options.append(f"rshunt={RSHUNT_OHM:g}")
+        wells = "the isolated pockets on the victim return and their deep n-wells on VDD"
+        notes = [
+            "The only change from rf_sub_bias is the v_pw_iso pin: it goes to the victim return through a 0 V meter instead of to VDD. This is the tie DR-0004 proposes. The ratified RF-SUB row ties both wells to VDD, so this record does not qualify the ratified row.",
+            "pocket_a is the current leaving the pocket pin into the return at the held code, summed over the four isolated pockets. It is reported and not judged.",
+            f"Every node has a {RSHUNT_OHM:g} ohm numerical shunt to ground (rshunt). Without it the sweep does not converge at its first codes, where every detector gate is near 0 V. At tt, 27 C, 3.30 V and code 216 the shunts add 1.07 nA to the bus current, against the 30 µA target, and make the tester source 17.4 nA.",
+        ]
     manifest = {
-        "name": "rf_sub_bias",
-        "netlist": "bias.spice",
-        "claim": "The external bias source can bracket a 30 µA aggressor-off bus current on each selected detector with both isolated wells on VDD.",
+        "name": f"rf_sub_{BENCH[pocket]}",
+        "netlist": f"{BENCH[pocket]}.spice",
+        "claim": f"The external bias source can bracket a 30 µA aggressor-off bus current on each selected detector with {wells}.",
         "netlist_provenance": "schematic (standalone rf_sub LVS reference with contact and well junction models)",
         "model_families": ["diode"],
-        "options": ["klu", "reltol=1e-5"],
+        "options": options,
         "analyses": analyses,
         "measure": measure,
         "checks": checks,
@@ -186,17 +218,25 @@ def render():
                 "All eight victim bias resistors load the same pin. Each code is an external source voltage behind 50 ohm. The return and supply are ideal at DC. The bus is driven from 1.2 V through 100 ohm.",
                 "The tester sweeps 1024 codes from zero to the applied supply and holds the one giving the smallest bus-current error from 30 µA. Positive sink_a is current the tester must absorb. Source accuracy and current compliance are assumed ideal.",
                 "A failed reachable flag means the target lies outside the simulated current range. The closest code then reports the residual error. This is a DC operating-point test. RF gain, bias impedance at the tone, and substrate attenuation require separate evidence.",
+                *notes,
             ],
         },
     }
     return {
-        "bias.spice": fixture(pairs),
+        f"{BENCH[pocket]}.spice": fixture(pairs, pocket),
         "tb.json": json.dumps(manifest, indent=2) + "\n",
     }
 
 
-if __name__ == "__main__":
-    out = HERE / "bias/testbench"
+def write(pocket="vdd"):
+    out = HERE / BENCH[pocket] / "testbench"
     out.mkdir(parents=True, exist_ok=True)
-    for name, content in render().items():
+    for name, content in render(pocket).items():
         (out / name).write_text(content)
+    return out
+
+
+if __name__ == "__main__":
+    # Both ties: the ratified one and the one DR-0004 proposes.
+    for tie in POCKETS:
+        write(tie)

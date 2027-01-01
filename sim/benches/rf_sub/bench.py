@@ -39,7 +39,9 @@ EXPERIMENTS = (
     "detector",
     "supply",
     "bias",
+    "bias_return",
     "held_gain",
+    "held_gain_i50",
     "bank_supply",
     "bank_supply_fine",
     "bank_supply_clamped",
@@ -55,7 +57,9 @@ SINGLE_SUPPLY_TIMEOUT_S = 3400.0
 # Fine runs need the single-supply budget even at the fastest points.
 SLICED_TIMEOUT_S = {
     "bias": 1100.0,
+    "bias_return": 1100.0,
     "held_gain": 1100.0,
+    "held_gain_i50": 1100.0,
     "bank_supply": 1100.0,
     "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
     "bank_supply_clamped": 1100.0,
@@ -66,16 +70,29 @@ SLICED_TIMEOUT_S = {
 #: Benches whose every fleet job is one point: a unit needs the longer budget.
 SINGLE_SUPPLY_ONLY = ("bank_supply_fine", "bank_handoff", "bank_handoff_fine")
 #: Benches that take a three-supply slice or, with VDD, one longer point.
-EITHER_SLICE = ("bias", "bank_supply", "bank_supply_clamped", "bank_supply_buffered")
+EITHER_SLICE = (
+    "bias",
+    "bias_return",
+    "bank_supply",
+    "bank_supply_clamped",
+    "bank_supply_buffered",
+)
 #: Benches that also take a whole process as one job: its nine points share
 #: one worker, eight at a time, inside the fleet's whole-job ceiling.
-PROCESS_SLICE = ("bank_supply_clamped", "bank_supply_buffered")
+PROCESS_SLICE = (
+    "bias_return",
+    "held_gain_i50",
+    "bank_supply_clamped",
+    "bank_supply_buffered",
+)
 PROCESS_WORKERS = 8
 PROCESS_UNIT_TIMEOUT_S = 1500.0
 PROCESS_JOB_TIMEOUT_S = 3400.0
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
+    "bias_return": "RF-SUB bias trim sweep with the isolated pockets on the victim return",
     "held_gain": "RF-SUB held-bias gain",
+    "held_gain_i50": "RF-SUB held-bias gain of I50 with the isolated pockets on the victim return",
     "bank_supply": "RF-SUB switching-bank supply coupling",
     "bank_supply_fine": "RF-SUB switching-bank finer-step replay",
     "bank_supply_clamped": "RF-SUB switching bank with clamped rails",

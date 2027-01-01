@@ -20,26 +20,32 @@ SETTLE_NS = 20
 # transfer slots the clock is parked and a sine couples through the 20 fF
 # fixture to the selected contact, as in the detector grid.
 STATES = ("tone1", "tone2", "tone3", "tone4", "caloff", "calon")
+#: The recorded bench, and the isolated detector under the pocket tie that
+#: DR-0004 proposes: bench directory -> (victim, pocket tie).
+BENCHES = {"held_gain": ("b50", "vdd"), "held_gain_i50": ("i50", "return")}
 
 
-def fixture():
-    cards = bias.bank_circuit(bias.layout_pairs(), fixed_clock=True)
+def fixture(victim="b50", pocket="vdd"):
+    pairs = bias.layout_pairs()
+    index = [pair["tag"] for pair in pairs].index(victim)
+    cards = bias.bank_circuit(pairs, fixed_clock=True, victim=victim)
     cards.extend(["Vdd vdd 0 {vdd_val}", "Vcode code 0 0"])
     save = ["v(vdd)"]
+    # The victim return of this fixture is the ideal node 0.
+    tie = {"vdd": {}, "return": {"v_pw_iso": "0"}}[pocket]
     for arm in ARMS:
         cards.append(
             bias.bank_instance(
                 cards,
                 "X" + arm,
                 cal_en="cal",
-                s0="0",
-                s1="0",
-                s2="0",
+                **{f"s{bit}": "vdd" if index >> bit & 1 else "0" for bit in range(3)},
                 v_sub_bias=f"pin_{arm}",
                 sub_det_out=f"bus_{arm}",
                 sub_div_out=f"count_{arm}",
                 aggr_raw="raw",
-                vc_b50=f"gate_{arm}",
+                **{f"vc_{victim}": f"gate_{arm}"},
+                **tie,
             )
         )
         cards.extend(
@@ -54,8 +60,8 @@ def fixture():
                 f"v(pin_{arm})",
                 f"v(gate_{arm})",
                 f"i(vbus_{arm})",
-                f"v(x{arm}.adrv_0)",
-                f"v(x{arm}.ag_b50)",
+                f"v(x{arm}.adrv_{index})",
+                f"v(x{arm}.ag_{victim})",
             ]
         )
     cards.extend(
@@ -66,7 +72,7 @@ def fixture():
             "Vhold_stiff pin_stiff 0 0",
         ]
     )
-    return cards, save
+    return cards, save, index
 
 
 def stimulus():
@@ -110,8 +116,10 @@ def stimulus():
     return cards, windows
 
 
-def experiment():
-    cards, save = fixture()
+def experiment(bench="held_gain"):
+    victim, pocket = BENCHES[bench]
+    cards, save, index = fixture(victim, pocket)
+    drive, contact = f"adrv_{index}", f"ag_{victim}"
     stimuli, windows = stimulus()
     cards.extend(stimuli)
     # Match the controls at the loaded pin, including DC current from the
@@ -168,11 +176,11 @@ def experiment():
             if state == "calon":
                 analyses.extend(
                     [
-                        f"meas tran contact_{tag} min v(x{arm}.ag_b50) {window}",
-                        f"meas tran swing_{tag} pp v(x{arm}.adrv_0) {window}",
+                        f"meas tran contact_{tag} min v(x{arm}.{contact}) {window}",
+                        f"meas tran swing_{tag} pp v(x{arm}.{drive}) {window}",
                         (
-                            f"meas tran period_{tag} trig v(x{arm}.adrv_0) val=$&mid rise=1 td={lo}n "
-                            f"targ v(x{arm}.adrv_0) val=$&mid rise=2 td={lo}n"
+                            f"meas tran period_{tag} trig v(x{arm}.{drive}) val=$&mid rise=1 td={lo}n "
+                            f"targ v(x{arm}.{drive}) val=$&mid rise=2 td={lo}n"
                         ),
                     ]
                 )
@@ -190,36 +198,52 @@ def experiment():
                         "max": 1 + render.CAL_GAIN_TOL,
                     }
 
+    name = victim.upper()
+    wells = "Both isolated wells go to VDD."
+    claim = f"At the nearest code to a 30 µA baseline, the {name} calibrator"
+    kind, notes = "baseline", []
+    options = ["klu", "method=gear", "reltol=1e-5"]
+    if pocket == "return":
+        wells = "The isolated pockets go to the victim return and their deep n-wells to VDD."
+        claim = f"With the isolated pockets on the victim return, at the nearest code to a 30 µA baseline, the {name} calibrator"
+        kind = "isolated"
+        # The trim sweep starts with every gate near 0 V: see rf_sub_bias_return.
+        options.append(f"rshunt={bias.RSHUNT_OHM:g}")
+        notes = [
+            f"The pocket tie is the one DR-0004 proposes. The ratified RF-SUB row ties both wells to VDD, where no isolated detector reaches 30 µA, so this record does not qualify the ratified row. Every node has a {bias.RSHUNT_OHM:g} ohm numerical shunt to ground (rshunt), as in rf_sub_bias_return, in the trim sweep and in the transient.",
+        ]
     manifest = {
-        "name": "rf_sub_held_gain",
-        "netlist": "held_gain.spice",
-        "claim": "At the nearest code to a 30 µA baseline, the B50 calibrator recovers the gain of the two largest tones at 100, 200 and 500 MHz with a 50 ohm bias source and a DC-matched stiff control.",
+        "name": f"rf_sub_{bench}",
+        "netlist": f"{bench}.spice",
+        "claim": f"{claim} recovers the gain of the two largest tones at 100, 200 and 500 MHz with a 50 ohm bias source and a DC-matched stiff control.",
         "netlist_provenance": "schematic (standalone rf_sub bank, ideal clock at aggressor pre-driver input)",
         "model_families": ["diode"],
-        "options": ["klu", "method=gear", "reltol=1e-5"],
+        "options": options,
         "analyses": analyses,
         "measure": measure,
         "checks": checks,
         "evidence": {
             "structure_id": "RF-SUB",
             "claim_scope": "measurability",
-            "question": "How much does finite bias-source impedance and code quantization change the recovered detector gain on the selected baseline victim?",
-            "on_die_reference": "The same B50 detector parked, then driven through its implemented switched calibrator. A driven cal-off window checks feedthrough.",
+            "question": f"How much does finite bias-source impedance and code quantization change the recovered detector gain on the selected {kind} victim?",
+            "on_die_reference": f"The same {name} detector parked, then driven through its implemented switched calibrator. A driven cal-off window checks feedthrough.",
             "notes": [
-                "The two arms contain all eight victim branches. Both isolated wells go to VDD. The 10-bit, 50 ohm source holds the code closest to 30 µA on its parked bus. The zero-ohm control holds that same loaded DC pin voltage. Their parked bus currents must agree within 1 nA.",
+                f"The two arms contain all eight victim branches. {wells} The 10-bit, 50 ohm source holds the code closest to 30 µA on its parked bus. The zero-ohm control holds that same loaded DC pin voltage. Their parked bus currents must agree within 1 nA.",
                 "Gain is the change in average bus current from the parked baseline divided by mean-square victim gate voltage about that baseline. The gate is referred to the quiet return. Ratios compare calibrated square-wave and injected sine gain. Four sine amplitudes from 30 mV to 1 V couple through an assumed 20 fF. The six ratio checks use the 0.3 V and 1 V tones.",
                 "An ideal fixed clock drives the delivered buffer and selection path. This fixture omits the RO and its count branch. The waveform at the calibrator divider/pass switch includes the aggressor drive path. Ideal supplies and returns isolate the bias experiment. Detector sensitivity is stated at the gate. Substrate attenuation, package impedance and free-running aggressor supply coupling remain unqualified.",
+                *notes,
             ],
         },
     }
     return {
-        "held_gain.spice": "\n".join(cards) + "\n",
+        f"{bench}.spice": "\n".join(cards) + "\n",
         "tb.json": json.dumps(manifest, indent=2) + "\n",
     }
 
 
 if __name__ == "__main__":
-    out = HERE / "held_gain/testbench"
-    out.mkdir(parents=True, exist_ok=True)
-    for name, content in experiment().items():
-        (out / name).write_text(content)
+    for bench in BENCHES:
+        out = HERE / bench / "testbench"
+        out.mkdir(parents=True, exist_ok=True)
+        for name, content in experiment(bench).items():
+            (out / name).write_text(content)
