@@ -901,8 +901,65 @@ def _return_tie_failed() -> dict[str, dict[str, set[str]]]:
     return failed
 
 
+def _check_pair_agreement(section: str, b50: dict, i50: dict) -> None:
+    """Compare matched points before rounding, keeping parked and driven readings separate."""
+
+    def largest(*names: str) -> float:
+        return max(abs(i50[p][name] - b50[p][name]) for p in b50 for name in names)
+
+    assert largest("held_code") == 0
+    # Subtracting the logged currents as floats puts the maximum just above 0.1 nA.
+    assert largest("parked_a", "ref_dummy_a", "ref_pair_a") * 1e9 == pytest.approx(0.1)
+    assert "oscillator-off bus currents agree within 0.1 nA" in section
+    assert largest("supply_dummy_a", "supply_pair_a") <= 0.25e-6
+    assert "supply currents agree within 0.25 µA with either load driven" in section
+    parked, point = max(
+        (abs(i50[p]["parked_supply_a"] - b50[p]["parked_supply_a"]), p) for p in b50
+    )
+    assert point == "fs_-40c_3.30v"
+    assert (
+        f"When parked, they differ by up to {parked * 1e6:.3f} µA (`fs`, −40 °C, 3.30 V)"
+    ) in section
+    for mode in ("dummy", "pair"):
+        assert largest(f"rail_{mode}_pp_v", f"quiet_{mode}_pp_v") <= 1e-3
+    assert "Peak-to-peak rail voltages agree within 1 mV in both modes" in section
+
+    window = largest("selected_pair_frac") * 100
+    run = largest("selected_min_frac") * 100
+    assert (
+        f"difference in select level is {window:.5f} percentage points in the pair window "
+        f"and {run:.5f} percentage points for the whole-run minimum"
+    ) in section
+    for bench in (b50, i50):
+        swing = _span((v["contact_pair_pp_v"] for v in bench.values()), 1, 3, " V")
+        assert f"driven contact swing spans {swing} in both benches" in section
+
+
+def _check_return_tie_extremes(section: str, drawn: dict, b50: dict, i50: dict) -> None:
+    """Check the ranges and limiting points quoted outside the table."""
+    worst = min(b50, key=lambda p: b50[p]["selected_pair_frac"])
+    assert worst == "ff_-40c_3.63v"
+    assert (
+        f"worst B50 window level is {100 * b50[worst]['selected_pair_frac']:.2f}% "
+        f"at `ff`, −40 °C, 3.63 V ({100 * drawn[worst]['selected_pair_frac']:.2f}% "
+        "with the pockets on VDD)"
+    ) in section
+    for points in (b50, i50):
+        fast = {p for p, v in points.items() if v["raw_pair_hz"] > 500e6}
+        assert fast == {"ff_-40c_2.97v", "ff_-40c_3.30v", "ff_-40c_3.63v", "ff_27c_3.63v"}
+        assert {p for p, v in points.items() if v["raw_dummy_hz"] > 500e6} == fast
+        band = _span((points[p]["raw_pair_hz"] for p in fast), 1e-6, 1, " MHz")
+        assert f"four `ff` points above 500 MHz ({band} with the pair driven)" in section
+        floor, point = min((v["contact_min_pair_v"], p) for p, v in points.items())
+        assert point == "ff_-40c_2.97v" and floor >= 1.65
+        assert (
+            f"at least 1.65 V above the aggressor return, lowest {floor:.3f} V "
+            "at `ff`, −40 °C, 2.97 V"
+        ) in section
+
+
 def test_the_return_tie_keeps_every_switching_bank_verdict_but_one() -> None:
-    section = _return_tie_section()
+    section = " ".join(_return_tie_section().split())
     logs, failed = _return_tie_logs(), _return_tie_failed()
     drawn, b50, i50 = (logs[bench] for bench in ("bank_supply", *RETURN_TIE))
     assert drawn.keys() == b50.keys() == i50.keys() and len(drawn) == 45
@@ -943,50 +1000,62 @@ def test_the_return_tie_keeps_every_switching_bank_verdict_but_one() -> None:
     ]
     assert levels == ["95.043%", "94.982%", "94.984%", "95.073%", "95.010%", "95.012%"]
     assert (
-        f"from {levels[0]} to {levels[1]} (B50) and {levels[2]} (I50)" in section
-        and f"reads {levels[4]} and {levels[5]}" in section
-    )
-    fast = {p for p, checks in failed["bank_supply_return"].items() if "raw_pair_hz" in checks}
-    assert fast == {"ff_-40c_2.97v", "ff_-40c_3.30v", "ff_-40c_3.63v", "ff_27c_3.63v"}
+        f"from {levels[0]} to {levels[1]} (B50) and {levels[2]} (I50), "
+        f"while the pair window reads {levels[4]} and {levels[5]} "
+        f"({levels[3]} with the pockets on VDD)"
+    ) in section
+    with (FINER_MATRIX / "solver.csv").open(newline="") as handle:
+        fine = {r["point"] for r in csv.DictReader(handle) if r["failed_checks_fine"]}
+    assert fine == was | {"tt_125c_3.30v"}
+    assert (
+        f"also fails at {len(fine)} points but adds a different point (`tt`, 125 °C, 3.30 V)"
+    ) in section
+
+    _check_return_tie_extremes(section, drawn, b50, i50)
     for bench in RETURN_TIE:
         for point, values in logs[bench].items():
             # Every point counts ÷32 in both modes and keeps the contact reverse biased.
             for state in ("dummy", "pair"):
+                raw = f"raw_{state}_hz"
+                assert (raw in failed[bench][point]) == (values[raw] > 500e6)
                 # The logged ratio is a measured period ratio, within the manifest's 1% band.
                 assert values[f"divide_{state}_min"] == pytest.approx(32, rel=0.01)
                 assert values[f"divide_{state}_max"] == pytest.approx(32, rel=0.01)
-            assert values["contact_min_pair_v"] >= 1.65
             assert failed[bench][point] <= {
                 "selected_min_frac", "selected_pair_frac", "raw_dummy_hz", "raw_pair_hz"
             }
     # What the tie alone moves, B50 against B50.
-    change = lambda a, b, name, scale: [  # noqa: E731
-        scale * (b[p][name] - a[p][name]) for p in sorted(a)
-    ]
+    def change(a, b, name, scale):
+        return [scale * (b[p][name] - a[p][name]) for p in a]
+
     select = change(drawn, b50, "selected_pair_frac", 100)
     assert f"by {_span(select, 1, 3, '', True)} percentage points" in section
+    for name in ("raw_dummy_hz", "raw_pair_hz"):
+        assert max(map(abs, change(drawn, b50, name, 1e-6))) <= 0.56
+    assert "raw frequency moves by at most 0.56 MHz across both modes" in section
     parked = change(drawn, b50, "parked_supply_a", -1e3)
     assert f"falls by {_span(parked, 1, 2, ' mA')}" in section
     codes = change(drawn, b50, "held_code", 1)
     assert f"is {_span(codes, 1, 0)} codes higher" in section
     assert {v["held_code"] for v in b50.values()} >= {141, 298}
+    counts = []
     for name, label in (("shift_dummy_a", "dummy"), ("shift_pair_a", "B50")):
         moved = change(drawn, b50, name, 1e9)
         assert f"the {label} shift by {_span(moved, 1, 2, ' nA', True)}" in section
+        counts.append(sum(abs(delta) > 10 for delta in moved))
+    assert f"at {counts[0]} and {counts[1]} points by more than the assumed 10 nA" in section
     # What the pair moves under one tie, I50 against B50.
+    _check_pair_agreement(section, b50, i50)
     for name, label in (("shift_dummy_a", "dummy"), ("shift_pair_a", "pair")):
         lower = change(b50, i50, name, -1e9)
         assert min(lower) > 0
-        assert f"the {label} shift by {_span(lower, 1, 2, ' nA')}" in section
+        assert f"{_span(lower, 1, 2, ' nA')} for the {label} shift" in section
         large = [p for p in b50 if abs(b50[p][name]) > 50e-9]
         ratios = [i50[p][name] / b50[p][name] for p in large]
         assert (
             f"{len(large)} points where the B50 bench reads more than 50 nA of {label} "
             f"shift, the I50 bench reads {min(ratios):.2f}–{max(ratios):.2f} of it"
         ) in section
-    gate = max(abs(x) for x in change(b50, i50, "selected_pair_frac", 100))
-    assert f"within {gate:.3f} percentage points" in section
-    assert all(b50[p]["held_code"] == i50[p]["held_code"] for p in b50)
     nominal = "tt_27c_3.30v"
     for bench, label in (("bank_supply", "pockets on VDD"), *RETURN_TIE.items()):
         values = logs[bench][nominal]

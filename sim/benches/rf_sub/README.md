@@ -1113,24 +1113,28 @@ change.
 - **The same 16 points fail the same limits, and both benches fail alike.**
   The four `ff` points above 500 MHz (516.7–580.4 MHz with the pair driven)
   fail the oscillator check in both modes, and the same 14 points are below
-  95% in the pair window. The worst window level is 94.23% at `ff`, −40 °C,
+  95% in the pair window. The worst B50 window level is 94.23% at `ff`, −40 °C,
   3.63 V (94.27% with the pockets on VDD).
-- **One point more, on the run minimum alone.** At `ss`, −40 °C, 2.97 V the
+- **One point more at 5 ps, on the run minimum alone.** At `ss`, −40 °C, 2.97 V the
   whole-run select minimum falls from 95.043% to 94.982% (B50) and 94.984% (I50),
   while the pair window reads 95.010% and 95.012% (95.073% with the pockets on
   VDD). Both averaging windows pass there, as at the two points of the drawn
   bank whose minimum falls [outside the windows](#where-the-select-minimum-falls).
-  The handoff-phase sweep has not been rerun with the tie.
+  With the pockets on VDD, the
+  [2.5 ps replay](#finer-step-replay-over-the-matrix-fail-at-17-of-45-points)
+  also fails at 17 points but adds a different point (`tt`, 125 °C, 3.30 V).
+  Neither the finer step nor the handoff-phase sweep has been run with the
+  return tie.
 - **All 45 points count ÷32 in both modes in both benches**, and the driven
   contact stays at least 1.65 V above the aggressor return, lowest 1.654 V at
   `ff`, −40 °C, 2.97 V. The drive-swing and contact-bias checks pass at every
   point.
 - **What the tie alone moves, B50 against B50.** The select level in the pair
-  window moves by −0.125 to +0.062 percentage points and the raw frequency by
-  at most 0.56 MHz. On VDD the four isolated pockets fed the shared bias pin;
-  on the victim return they do not draw from the bank supply, so the parked
-  supply current falls by 0.89–3.13 mA and the held code is 16–44 codes higher,
-  141–298, the range of the
+  window moves by −0.125 to +0.062 percentage points. The raw frequency moves
+  by at most 0.56 MHz across both modes. On VDD the four isolated pockets fed
+  the shared bias pin. On the victim return they no longer draw from the bank
+  supply, so the parked supply current falls by 0.89–3.13 mA and the held code
+  is 16–44 codes higher. Its range of 141–298 matches the
   [`bias_return` trim](#bias-trim-with-the-return-tie-pass-at-all-45-points).
   The shifts move with the rails: against the pockets on VDD
   the dummy shift by −184.51 to +25.17 nA and the B50 shift by −116.74 to +23.05 nA,
@@ -1138,14 +1142,18 @@ change.
   3.30 V) the dummy and pair shifts read +117.35 and +44.76 nA with the pockets
   on VDD and +114.56 and +48.86 nA with the return tie.
 - **What the pair moves under one tie, I50 against B50.** The two benches park
-  at the same code and read the same oscillator-off bus current within 0.1 nA,
-  the same supply current within 0.25 µA and the same rail movement within
-  1 mV. The I50 select gate is within 0.003 percentage points of B50's at
-  every point, and the I50 contact swings the same 2.476–3.312 V. The driven
-  bus current moves less: the dummy shift by 4.15–348.51 nA and the pair shift by 2.88–262.71 nA
-  below the B50 bench at every point. There are
-  37 points where the B50 bench reads more than 50 nA of dummy shift, the I50 bench reads 0.34–0.78 of it,
-  and 20 points where the B50 bench reads more than 50 nA of pair shift, the I50 bench reads 0.24–0.75 of it.
+  at the same code. Their oscillator-off bus currents agree within 0.1 nA.
+  The supply currents agree within 0.25 µA with either load driven. When
+  parked, they differ by up to 0.566 µA (`fs`, −40 °C, 3.30 V).
+  Peak-to-peak rail voltages agree within 1 mV in both modes. The largest
+  difference in select level is 0.00306 percentage points in the pair window
+  and 0.01567 percentage points for the whole-run minimum. The driven contact
+  swing spans 2.476–3.312 V in both benches. The I50 bench reads lower by
+  4.15–348.51 nA for the dummy shift and 2.88–262.71 nA for the pair shift
+  across the 45 points. At the 37 points where the B50 bench reads more than
+  50 nA of dummy shift, the I50 bench reads 0.34–0.78 of it. At the 20 points
+  where the B50 bench reads more than 50 nA of pair shift, the I50 bench reads
+  0.24–0.75 of it.
   At nominal the I50 shifts read +73.68 and +16.73 nA. The two benches differ
   in which contact is driven and which detector is read; these runs do not
   separate the two.
