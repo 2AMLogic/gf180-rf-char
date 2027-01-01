@@ -563,6 +563,7 @@ percentage points of 95%.
 [Record list](pvt/20270101-963325e/inputs.json) ·
 [Log digests](pvt/20270101-963325e/log-sha256.json). Rebuild both tables with
 `python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/20270101-963325e`.
+Fine fleet slices require an explicit supply and allow 3,400 s per point.
 `python3 "$src/bench.py" submit bank_supply_fine --slice ss:-40:2.97` runs one
 point.
 

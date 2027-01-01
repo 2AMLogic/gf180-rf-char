@@ -30,10 +30,9 @@ def test_a_campaign_is_recorded() -> None:
 @pytest.mark.parametrize("directory", DIRECTORIES, ids=lambda p: p.name)
 def test_table_rebuilds_from_the_recorded_logs(directory: Path) -> None:
     inputs, digests = pvt_tables.load_inputs(directory)
+    rows = bank_supply_pvt.rows(inputs["records"], digests)
     with (directory / "bank_supply.csv").open(newline="") as handle:
-        assert list(csv.DictReader(handle)) == bank_supply_pvt.rows(
-            inputs["records"], digests
-        )
+        assert list(csv.DictReader(handle)) == bank_supply_pvt.csv_rows(rows)
 
 
 def test_an_unpinned_log_is_refused() -> None:
@@ -185,38 +184,96 @@ def test_the_committed_testbench_is_the_generated_one(bench: str, control) -> No
         assert (directory / name).read_text() == content
 
 
-def _circuit(tmp_path: Path, control) -> tuple[str, dict]:
-    frozen = tmp_path / str(control) / "corners/r/frozen"
+def _freeze(root: Path, bench: str, control: str | None) -> Path:
+    frozen = root / bench / "corners/r/frozen"
     frozen.mkdir(parents=True)
     for name, content in bank_supply.experiment(control).items():
         (frozen / name).write_text(content)
-    return bank_supply_pvt.circuit_of(tmp_path, str(control), "r")
+    return frozen / "tb.json"
 
 
 def test_only_the_solver_settings_separate_the_finer_bench(tmp_path: Path) -> None:
-    coarse = _circuit(tmp_path, None)
-    assert _circuit(tmp_path, "fine") == coarse
-    assert _circuit(tmp_path, "clamped") != coarse
+    _freeze(tmp_path, "bank_supply", None)
+    _freeze(tmp_path, "bank_supply_fine", "fine")
+    bank_supply_pvt.check_solver_pair(tmp_path, "r", "r")
 
 
-def _row(point: str, dummy: float, b50: float, failed: str = "") -> dict[str, str]:
+@pytest.mark.parametrize("control", [None, "clamped"])
+def test_the_fine_name_cannot_hide_an_unrefined_or_different_circuit(
+    tmp_path: Path, control: str | None
+) -> None:
+    _freeze(tmp_path, "bank_supply", None)
+    manifest = _freeze(tmp_path, "bank_supply_fine", control)
+    _edit_json(manifest, lambda m: m.update(name="rf_sub_bank_supply_fine"))
+    with pytest.raises(ValueError, match="declared solver refinement"):
+        bank_supply_pvt.check_solver_pair(tmp_path, "r", "r")
+
+
+def test_extra_options_on_the_reltol_card_are_refused(tmp_path: Path) -> None:
+    _freeze(tmp_path, "bank_supply", None)
+    manifest = _freeze(tmp_path, "bank_supply_fine", "fine")
+
+    def add_gmin(m):
+        index = m["options"].index("reltol=2e-6")
+        m["options"][index] = "reltol=2e-6 gmin=1e-9"
+
+    _edit_json(manifest, add_gmin)
+    with pytest.raises(ValueError, match="declared solver refinement"):
+        bank_supply_pvt.check_solver_pair(tmp_path, "r", "r")
+
+
+def test_partially_refined_switching_transient_is_refused(tmp_path: Path) -> None:
+    _freeze(tmp_path, "bank_supply", None)
+    manifest = _freeze(tmp_path, "bank_supply_fine", "fine")
+
+    def coarsen_max_step(m):
+        index = m["analyses"].index("tran 2.5p 200n 0 2.5p uic")
+        m["analyses"][index] = "tran 2.5p 200n 0 5p uic"
+
+    _edit_json(manifest, coarsen_max_step)
+    with pytest.raises(ValueError, match="declared solver refinement"):
+        bank_supply_pvt.check_solver_pair(tmp_path, "r", "r")
+
+
+def _row(
+    point: str, dummy: float, b50: float, failed: str = "", *, dummy_unresolved=False
+) -> dict:
     return {
         "point": point,
-        "shift_dummy_na": f"{dummy:.2f}",
-        "shift_b50_na": f"{b50:.2f}",
-        "select_min_pct": "95.100",
-        "raw_b50_mhz": "400.00",
+        "shift_dummy_na": dummy,
+        "shift_b50_na": b50,
+        "below_res_dummy": dummy_unresolved,
+        "below_res_pair": False,
+        "select_min_pct": 95.1,
+        "raw_b50_mhz": 400.0,
         "failed_checks": failed,
     }
 
 
 def test_a_comparison_names_each_verdict_that_changed() -> None:
     reference = [_row("a", 12.0, -20.0), _row("b", 40.0, 30.0)]
-    fine = [_row("a", 8.0, 15.0), _row("b", 39.0, 31.0, "selected_min_frac")]
+    fine = [
+        _row("a", 8.0, 15.0, dummy_unresolved=True),
+        _row("b", 39.0, 31.0, "selected_min_frac"),
+    ]
     first, second = bank_supply_pvt.compare(reference, fine)
     assert first["changed"] == "shift_dummy_na:resolution shift_b50_na:sign"
     assert first["shift_dummy_na_change"] == "-4.00"
     assert second["changed"] == "limits"
+
+
+@pytest.mark.parametrize(("old", "new"), [(9.999, 10.004), (10.0, 10.0)])
+def test_resolution_crossing_survives_identical_displayed_shifts(
+    old: float, new: float
+) -> None:
+    reference = [_row("a", old, 10.004, dummy_unresolved=True)]
+    fine = [_row("a", new, 10.006)]
+    [entry] = bank_supply_pvt.compare(reference, fine)
+    assert entry["shift_dummy_na"] == entry["shift_dummy_na_fine"] == "10.00"
+    assert entry["changed"] == "shift_dummy_na:resolution"
+    assert entry["shift_b50_na"] == "10.00"
+    assert entry["shift_b50_na_fine"] == "10.01"
+    assert entry["shift_b50_na_change"] == "0.00"
 
 
 def test_a_finer_point_without_a_reference_is_refused() -> None:

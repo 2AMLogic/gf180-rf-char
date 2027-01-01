@@ -36,8 +36,10 @@ from harness.runner import PointResult, first_fatal_diagnostic, parse_measuremen
 
 BENCH = "bank_supply"
 FINE_BENCH = "bank_supply_fine"
-#: The assumed detector difference resolution (nA).
-RESOLUTION_NA = 10.0
+RESOLUTION_FLAGS = {
+    "shift_dummy_na": "below_res_dummy",
+    "shift_b50_na": "below_res_pair",
+}
 #: Column -> (measurement, scale, decimals).
 COLUMNS = {
     "raw_dummy_mhz": ("raw_dummy_hz", 1e-6, 2),
@@ -102,6 +104,7 @@ def rows(
     root: Path = HERE,
     bench: str = BENCH,
 ) -> list[dict]:
+    """Read pinned measurements and resolution flags at their logged precision."""
     if not records:
         raise ValueError("no records in the campaign")
     campaign = None
@@ -133,8 +136,12 @@ def rows(
             ):
                 raise ValueError(f"{record}: log of {point} is incomplete")
             row = {"point": point, "record": record}
-            for column, (name, scale, decimals) in COLUMNS.items():
-                row[column] = f"{values[name] * scale:.{decimals}f}"
+            for column, (name, scale, _) in COLUMNS.items():
+                row[column] = values[name] * scale
+            for flag in RESOLUTION_FLAGS.values():
+                if values.get(flag) not in (0.0, 1.0):
+                    raise ValueError(f"{record}: log of {point} needs a binary {flag}")
+                row[flag] = bool(values[flag])
             row["failed_checks"] = " ".join(failed_checks(tb.checks, point, values))
             table[point] = row
         if [log.stem for log in logs] != sorted(submitted["units"]):
@@ -142,21 +149,62 @@ def rows(
     return [table[point] for point in sorted(table)]
 
 
+def csv_rows(table: list[dict]) -> list[dict]:
+    """Format campaign measurements for display in the existing CSV columns."""
+    return [
+        {
+            "point": row["point"],
+            "record": row["record"],
+            **{
+                column: f"{row[column]:.{decimals}f}"
+                for column, (_, _, decimals) in COLUMNS.items()
+            },
+            "failed_checks": row["failed_checks"],
+        }
+        for row in table
+    ]
+
+
 def circuit_of(root: Path, bench: str, record: str) -> tuple[str, dict]:
-    """The frozen netlist and the manifest without its solver settings."""
+    """Read the frozen netlist and complete manifest."""
     frozen = root / bench / "corners" / record / "frozen"
     manifest = json.loads((frozen / "tb.json").read_text())
-    netlist = (frozen / manifest.pop("netlist")).read_text()
-    del manifest["name"]
-    manifest["options"] = [
-        option for option in manifest["options"] if not option.startswith("reltol=")
+    return (frozen / manifest["netlist"]).read_text(), manifest
+
+
+def check_solver_pair(root: Path, coarse_record: str, fine_record: str) -> None:
+    """Require the declared refinement of the reference's frozen inputs."""
+    coarse_netlist, coarse = circuit_of(root, BENCH, coarse_record)
+    fine_netlist, fine = circuit_of(root, FINE_BENCH, fine_record)
+
+    reltol = re.compile(r"(?<!\S)(reltol\s*=\s*)(\S+)", re.IGNORECASE)
+    tolerances = [
+        match[2] for card in coarse["options"] for match in reltol.finditer(card)
     ]
-    # The switching transients' step; the parked trim keeps its own.
-    manifest["analyses"] = [
-        re.sub(r"(?<![\d.])(?:5p|2\.5p)\b", "<step>", card)
-        for card in manifest["analyses"]
-    ]
-    return netlist, manifest
+    if tolerances != ["1e-5"]:
+        raise ValueError("reference must set reltol=1e-5 exactly once")
+    options = [reltol.sub(r"\g<1>2e-6", card) for card in coarse["options"]]
+
+    # Change the output and maximum steps of the three switching transients.
+    # The parked trim uses a different step and keeps its original command.
+    switching_tran = re.compile(r"^(\s*tran\s+)5p(\s+\S+\s+\S+\s+)5p(?=\s|$)")
+    analyses = []
+    switching_count = 0
+    for card in coarse["analyses"]:
+        refined, count = switching_tran.subn(r"\g<1>2.5p\g<2>2.5p", card)
+        analyses.append(refined)
+        switching_count += count
+    if switching_count != 3:
+        raise ValueError("reference must have three switching transients with 5 ps steps")
+
+    expected = dict(
+        coarse, name=f"rf_sub_{FINE_BENCH}", options=options, analyses=analyses
+    )
+    if coarse_netlist != fine_netlist or fine != expected:
+        raise ValueError(
+            "finer campaign must match the reference circuit and apply only "
+            "the declared solver refinement (2.5 ps steps and reltol=2e-6)"
+        )
 
 
 def compare(reference: list[dict], fine: list[dict]) -> list[dict]:
@@ -169,18 +217,20 @@ def compare(reference: list[dict], fine: list[dict]) -> list[dict]:
             raise ValueError(f"{row['point']}: no reference row")
         entry = {"point": row["point"]}
         changed = []
-        for column in ("shift_dummy_na", "shift_b50_na"):
-            old, new = float(base[column]), float(row[column])
-            entry[column] = base[column]
-            entry[f"{column}_fine"] = row[column]
-            entry[f"{column}_change"] = f"{new - old:.2f}"
-            if (abs(old) <= RESOLUTION_NA) != (abs(new) <= RESOLUTION_NA):
+        for column, flag in RESOLUTION_FLAGS.items():
+            old, new = base[column], row[column]
+            if base[flag] != row[flag]:
                 changed.append(f"{column}:resolution")
-            elif abs(old) > RESOLUTION_NA and old * new < 0:
+            elif not base[flag] and old * new < 0:
                 changed.append(f"{column}:sign")
+            decimals = COLUMNS[column][2]
+            entry[column] = f"{old:.{decimals}f}"
+            entry[f"{column}_fine"] = f"{new:.{decimals}f}"
+            entry[f"{column}_change"] = f"{new - old:.{decimals}f}"
         for column in ("select_min_pct", "raw_b50_mhz"):
-            entry[column] = base[column]
-            entry[f"{column}_fine"] = row[column]
+            decimals = COLUMNS[column][2]
+            entry[column] = f"{base[column]:.{decimals}f}"
+            entry[f"{column}_fine"] = f"{row[column]:.{decimals}f}"
         if base["failed_checks"] != row["failed_checks"]:
             changed.append("limits")
         entry["failed_checks_fine"] = row["failed_checks"]
@@ -195,11 +245,8 @@ def finer_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
     reference = rows(base_inputs["records"], base_digests, root)
     fine = rows(inputs["records"], digests, root, FINE_BENCH)
     # ``rows`` has already required one circuit within each campaign.
-    if circuit_of(root, BENCH, base_inputs["records"][0]) != circuit_of(
-        root, FINE_BENCH, inputs["records"][0]
-    ):
-        raise ValueError("finer campaign differs from its reference beyond the solver")
-    return {FINE_BENCH: fine, "solver": compare(reference, fine)}
+    check_solver_pair(root, base_inputs["records"][0], inputs["records"][0])
+    return {FINE_BENCH: csv_rows(fine), "solver": compare(reference, fine)}
 
 
 def write(directory: Path) -> None:
@@ -207,7 +254,7 @@ def write(directory: Path) -> None:
     if inputs.get("bench", BENCH) == FINE_BENCH:
         tables = finer_tables(directory)
     else:
-        tables = {BENCH: rows(inputs["records"], digests)}
+        tables = {BENCH: csv_rows(rows(inputs["records"], digests))}
     pvt_tables.write_tables(directory, tables)
 
 
