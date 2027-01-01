@@ -15,7 +15,7 @@ SIM_DIR = Path(__file__).resolve().parents[1] / "sim"
 sys.path.insert(0, str(SIM_DIR))
 
 from benches import pvt_tables  # noqa: E402
-from benches.rf_sub import bank_supply_pvt  # noqa: E402
+from benches.rf_sub import bank_supply, bank_supply_pvt  # noqa: E402
 
 DIRECTORIES = sorted(
     path.parent
@@ -157,3 +157,68 @@ def test_a_submitted_unit_without_its_log_is_refused(tmp_path: Path) -> None:
     sorted(bundle.glob("*.log"))[-1].unlink()
     with pytest.raises(ValueError, match="has no log"):
         bank_supply_pvt.rows([record], digests, tmp_path)
+
+
+FINER = sorted(
+    path.parent
+    for path in (SIM_DIR / "benches/rf_sub/pvt").glob("*/bank_supply_fine.csv")
+)
+
+
+def test_a_finer_campaign_is_recorded() -> None:
+    assert FINER
+
+
+@pytest.mark.parametrize("directory", FINER, ids=lambda p: p.name)
+def test_finer_tables_rebuild_from_the_recorded_logs(directory: Path) -> None:
+    for name, expected in bank_supply_pvt.finer_tables(directory).items():
+        with (directory / f"{name}.csv").open(newline="") as handle:
+            assert list(csv.DictReader(handle)) == expected
+
+
+@pytest.mark.parametrize(
+    "bench, control", [("bank_supply", None), ("bank_supply_fine", "fine")]
+)
+def test_the_committed_testbench_is_the_generated_one(bench: str, control) -> None:
+    directory = SIM_DIR / "benches/rf_sub" / bench / "testbench"
+    for name, content in bank_supply.experiment(control).items():
+        assert (directory / name).read_text() == content
+
+
+def _circuit(tmp_path: Path, control) -> tuple[str, dict]:
+    frozen = tmp_path / str(control) / "corners/r/frozen"
+    frozen.mkdir(parents=True)
+    for name, content in bank_supply.experiment(control).items():
+        (frozen / name).write_text(content)
+    return bank_supply_pvt.circuit_of(tmp_path, str(control), "r")
+
+
+def test_only_the_solver_settings_separate_the_finer_bench(tmp_path: Path) -> None:
+    coarse = _circuit(tmp_path, None)
+    assert _circuit(tmp_path, "fine") == coarse
+    assert _circuit(tmp_path, "clamped") != coarse
+
+
+def _row(point: str, dummy: float, b50: float, failed: str = "") -> dict[str, str]:
+    return {
+        "point": point,
+        "shift_dummy_na": f"{dummy:.2f}",
+        "shift_b50_na": f"{b50:.2f}",
+        "select_min_pct": "95.100",
+        "raw_b50_mhz": "400.00",
+        "failed_checks": failed,
+    }
+
+
+def test_a_comparison_names_each_verdict_that_changed() -> None:
+    reference = [_row("a", 12.0, -20.0), _row("b", 40.0, 30.0)]
+    fine = [_row("a", 8.0, 15.0), _row("b", 39.0, 31.0, "selected_min_frac")]
+    first, second = bank_supply_pvt.compare(reference, fine)
+    assert first["changed"] == "shift_dummy_na:resolution shift_b50_na:sign"
+    assert first["shift_dummy_na_change"] == "-4.00"
+    assert second["changed"] == "limits"
+
+
+def test_a_finer_point_without_a_reference_is_refused() -> None:
+    with pytest.raises(ValueError, match="no reference row"):
+        bank_supply_pvt.compare([], [_row("a", 1.0, 1.0)])

@@ -456,7 +456,9 @@ ring node.
 ```sh
 src=sim/benches/rf_sub
 python3 "$src/bench.py" run-local bank_supply --point tt:27:3.30
-for control in fine finer clamped shared-clock; do
+python3 "$src/bank_supply.py" --control fine  # writes benches/rf_sub/bank_supply_fine
+python3 "$src/bench.py" run-local bank_supply_fine --point tt:27:3.30
+for control in finer clamped shared-clock; do
     python3 "$src/bank_supply.py" --control "$control"
     (cd sim && python3 -m harness.cli run \
         "benches/rf_sub/bank_supply/_build/controls/$control" --backend klt \
@@ -492,8 +494,9 @@ the nominal pass does not carry over the matrix.
 - All 45 points counted ÷32 in both modes, and the driven contact stayed at
   least 1.65 V above the aggressor return. No other manifest check failed.
 - The select minimum is not monotonic in supply (for example `fs`, 125 °C:
-  95.865, 94.245 and 95.206% at 2.97, 3.30 and 3.63 V). No failing point has a
-  finer-step run, so the size of each margin is not established.
+  95.865, 94.245 and 95.206% at 2.97, 3.30 and 3.63 V). Five failing points
+  have a [finer-step replay](#finer-step-replay-near-the-limits); the other
+  eleven do not.
 - The oscillator spans 263.7–580.8 MHz over both modes.
 - Among the 29 passing points the dummy shift spans −14.32 to +426.67 nA and
   the B50 shift −46.43 to +242.45 nA. Over all points they reach +1619.42 and
@@ -515,6 +518,53 @@ status grades only the points of its job.
 These are schematic results with the assumed rail impedances. They bound
 electrical feedthrough for this fixture and say nothing about substrate
 attenuation.
+
+### Finer-step replay near the limits
+
+**No manifest pass/fail changed at the finer setting, but the 10 nA
+resolution verdict changed at five points.** `bank_supply_fine` is the same
+circuit and manifest with the switching transients at a 2.5 ps maximum step and
+`reltol=2e-6` instead of 5 ps and 1e-5. It ran at 22 points: those with
+either shift below 29.3 nA (the 10 nA resolution plus the 19.29 nA largest
+change seen at nominal between 5 and 1.25 ps) or a select minimum within 0.1
+percentage points of 95%.
+
+| Across the 22 points, 5 ps to 2.5 ps | Change |
+|---|---:|
+| Supply shifts, dummy and B50 | −27.58 to +5.93 nA |
+| B50 select minimum | at most 0.020 percentage points |
+| B50 raw frequency | at most 0.056% |
+
+| Point | Shift | 5 ps (nA) | 2.5 ps (nA) | At 2.5 ps |
+|---|---|---:|---:|---|
+| `fs`, −40 °C, 2.97 V | B50 | −1.46 | −15.24 | resolved |
+| `tt`, −40 °C, 2.97 V | B50 | −8.60 | −28.61 | resolved |
+| `tt`, 27 °C, 2.97 V | B50 | −6.76 | −10.05 | resolved, by 0.05 nA |
+| `tt`, 125 °C, 2.97 V | B50 | 6.92 | 11.47 | resolved |
+| `ss`, −40 °C, 2.97 V | dummy | 12.04 | 6.56 | unresolved |
+
+- At 2.5 ps the replayed points with a shift at or below 10 nA are `ss`,
+  −40 °C and 27 °C at 2.97 V (dummy), and `sf`, 125 °C, 2.97 V, `sf`, 27 °C,
+  3.30 V and `ss`, 125 °C, 3.63 V (B50).
+- Only two settings were compared at these points. At nominal, refining from
+  2.5 to 1.25 ps moved the shifts by up to 4.10 nA, so a value within a few
+  nanoamps of 10 nA is not settled either way.
+- The largest change here exceeds the 19.29 nA used to choose the points.
+  Three points outside the set have a shift within 10 nA plus 27.58 nA
+  (`ss`, 125 °C, 2.97 V; `tt`, 125 °C, 3.30 and 3.63 V) and were not replayed.
+- The five replayed points that failed a limit at 5 ps still fail the same
+  limits. The other 17 still pass. The smallest select margin among them is
+  0.013 percentage points (`tt`, −40 °C, 2.97 V).
+- Two jobs were interrupted on the Spot fleet and resubmitted; the
+  interrupted attempts produced no record.
+
+[Comparison](pvt/20270101-963325e/solver.csv) ·
+[Finer table](pvt/20270101-963325e/bank_supply_fine.csv) ·
+[Record list](pvt/20270101-963325e/inputs.json) ·
+[Log digests](pvt/20270101-963325e/log-sha256.json). Rebuild both tables with
+`python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/20270101-963325e`.
+`python3 "$src/bench.py" submit bank_supply_fine --slice ss:-40:2.97` runs one
+point.
 
 ## Standalone PVT matrix
 
