@@ -1,23 +1,42 @@
 tt_025C_1v80
 Clock wire (ps): 2
 MISO release (ps): 370
+Select to Z=1 (ps): 1707
+Select to Z=0 (ps): 2189
 PASS: tb_rf_sel_reg verified reset, tri-state, RF_ID, writes, readbacks, RF_CTRL/DUT_SEL per-bit walking patterns, unmapped-address immunity, R1 write-zero MISO, R2 CS_N_RF fall glitch-free MISO, <16-clock abort immunity, >16-clock frame truncation, and mid-frame reset
 ss_125C_1v62
 Clock wire (ps): 2
 MISO release (ps): 737
+Select to Z=1 (ps): 4899
+Select to Z=0 (ps): 6259
 PASS: tb_rf_sel_reg verified reset, tri-state, RF_ID, writes, readbacks, RF_CTRL/DUT_SEL per-bit walking patterns, unmapped-address immunity, R1 write-zero MISO, R2 CS_N_RF fall glitch-free MISO, <16-clock abort immunity, >16-clock frame truncation, and mid-frame reset
 ss_n40C_1v62
 Clock wire (ps): 2
 MISO release (ps): 617
+Select to Z=1 (ps): 5706
+Select to Z=0 (ps): 7242
 PASS: tb_rf_sel_reg verified reset, tri-state, RF_ID, writes, readbacks, RF_CTRL/DUT_SEL per-bit walking patterns, unmapped-address immunity, R1 write-zero MISO, R2 CS_N_RF fall glitch-free MISO, <16-clock abort immunity, >16-clock frame truncation, and mid-frame reset
 ff_125C_1v98
 Clock wire (ps): 2
 MISO release (ps): 278
+Select to Z=1 (ps): 794
+Select to Z=0 (ps): 1045
 PASS: tb_rf_sel_reg verified reset, tri-state, RF_ID, writes, readbacks, RF_CTRL/DUT_SEL per-bit walking patterns, unmapped-address immunity, R1 write-zero MISO, R2 CS_N_RF fall glitch-free MISO, <16-clock abort immunity, >16-clock frame truncation, and mid-frame reset
 ff_n40C_1v98
 Clock wire (ps): 2
 MISO release (ps): 216
+Select to Z=1 (ps): 666
+Select to Z=0 (ps): 858
 PASS: tb_rf_sel_reg verified reset, tri-state, RF_ID, writes, readbacks, RF_CTRL/DUT_SEL per-bit walking patterns, unmapped-address immunity, R1 write-zero MISO, R2 CS_N_RF fall glitch-free MISO, <16-clock abort immunity, >16-clock frame truncation, and mid-frame reset
 fault
 Clock wire (ps): 2
 FAIL: miso_oe: miso_oe must release combinationally when CS_N_RF rises
+fault_select_first
+Clock wire (ps): 2
+MISO release (ps): 370
+FAIL: dut_sel_pins: DUT_SEL output updated to 0xA5
+fault_select_second
+Clock wire (ps): 2
+MISO release (ps): 370
+Select to Z=1 (ps): 1707
+FAIL: dut_sel_pins: DUT_SEL walking one: DUT_SEL write 0x01, got 0x05

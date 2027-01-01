@@ -78,32 +78,55 @@ observe timing without driving signals or moving any sample.
 [Transcript excerpts](../flow/postroute/simulation.rpt) show 2 ps between
 `clkbuf_0_clk/Z` and `clkbuf_2_0__f_clk/I` in every run. The first CS
 release matches the falling `_165_/A2 → ZN` delay at each corner. Both
-adjacent wires individually round to zero at 1 ps resolution.
+adjacent wires individually round to zero at 1 ps resolution. The first
+rise and fall of `_176_/Z` after `_176_/S` rises match the STA's two
+select delays at each corner. At slow, 125 °C they are 4.899 ns and 6.259 ns.
 
-Icarus 13.0 needs two changes confined to build copies. Nine continuous
+Icarus 13.0 needs three changes confined to build copies. Nine continuous
 assignments alias `miso_q` and the eight `dut_sel_q` bits to ports.
 Replacing those wire names with their port names throughout lets
 Icarus resolve the nine nonzero port interconnects. For `mux2_1` the
 two edge-sensitive S-to-Z paths are the only paths from S. Removing
 their redundant `ifnone` qualifiers keeps Icarus from discarding them.
-Cell logic, pins and the STA-generated SDF are unchanged. The runner
-recreates both copies and checks their source hashes.
+Cell logic and pins are unchanged.
+
+The third change is to the SDF. OpenSTA writes two unqualified
+`IOPATH S Z` entries for each of the 12 muxes. The first holds the
+positive-unate delays (S↑ to Z↑, S↓ to Z↓) and the second the
+negative-unate delays (S↓ to Z↑, S↑ to Z↓). Icarus applies each entry to
+both S-to-Z paths, so the second silently replaces the first. The runner
+regroups the same four triples into one `posedge S` and one `negedge S`
+entry, which Icarus applies separately. No value is changed or merged.
+It rejects any SDF that still repeats an arc. An
+[independent OpenSTA report](../flow/postroute/mux_select.rpt) of these arcs by
+edge, made with OpenROAD 26Q3-1510-g6cb3f2b704, matches all 240 max
+delays. The [STA files](../flow/postroute/) stay as written. The runner
+recreates all three build copies from them and checks the hashes.
 
 All runs use the max member of each corner's own SDF triplets.
 **Annotation is partial.** The files contain 545 interconnect entries
 and 493 unconditional IOPATH entries. klt drops 519 compound-condition
 IOPATH entries unsupported by Icarus. The corresponding unconditional
-arcs remain, losing state-dependent detail. Icarus also ignores all 50
+arcs remain, losing state-dependent detail. The klt report does not
+count 48 more entries with simple conditions on the mux data inputs.
+Icarus ignores them, warning only in its verbose SDF mode. They
+differ from their unconditional arcs by less than 1 ps. Across all 567
+conditional entries, no max delay exceeds its unconditional arc by more
+than 0.14 ps. Icarus also ignores all 50
 TIMINGCHECK sections. Setup and hold come from STA. The runner requires
 `annotated: true`, these specific omissions, matching source and SDF
 hashes, and the measured delays. A simulator pass alone is insufficient.
 
-The [negative control](../flow/postroute/fault.fv.json) changes only the
+Three negative controls each edit one entry of the TT STA file before the
+regrouping. The [release control](../flow/postroute/fault.fv.json) changes only the
 fall triple of the TT `_165_` A2-to-ZN arc to `2:2:2` ns in scratch.
 It compiles and annotates with the same sources. The 370 ps passing
 control becomes `FAIL: miso_oe: miso_oe must release combinationally when CS_N_RF rises`
-on the first 1 ns sample. The fault is excluded from the five passing
-manifest citations.
+on the first 1 ns sample. Setting both delays of the
+[first](../flow/postroute/fault_select_first.fv.json) or the
+[second](../flow/postroute/fault_select_second.fv.json) `_176_` select entry
+to 100 ns fails `dut_sel_pins`, on the 0xA5 write and the 0x01 write
+respectively. The faults are excluded from the five passing manifest citations.
 
 See [reproduction and grading](README.md#post-route-verification-and-characterization)
 for the tool revisions, checks and regeneration commands.

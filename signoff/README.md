@@ -113,7 +113,10 @@ check excludes antenna ratios, IR drop and electromigration.
 `klt functional-verification` runs passed on the same routed logic with
 the original 1 ns MISO release checks. Simulated release took 216–737 ps.
 A 2 ns fault planted in a scratch SDF failed the first release check.
-Icarus omits compound conditional delays and timing checks. See the
+A 100 ns fault in either of a mux's two select entries failed the
+`DUT_SEL` pin check. The runs use scratch SDFs that regroup those entries
+by select edge, because Icarus would otherwise drop the first.
+Icarus omits conditional delays and timing checks. See the
 [delay coverage and fault control](rf_sel_reg.characterization.md#delay-coverage-and-fault-control)
 for the exact omissions, build-copy changes and observed net and gate delays.
 
@@ -173,8 +176,8 @@ klt signoff --manifest signoff/block-manifest.json --check signoff/rf_sel_reg.ti
 python -m pytest -q verification/test_signoff.py verification/test_rf_sel_reg_faults.py
 ```
 
-`--check-fv` reconstructs the scratch sources and negative-control SDF
-and runs all six native `functional-verification --check` comparisons.
+`--check-fv` reconstructs the scratch sources and SDFs
+and runs all eight native `functional-verification --check` comparisons.
 Use the layout pin for these comparisons. The CI build computes a different
 aggregate FV source digest. The item-8 check runs `python3 flow/postroute.py --check`,
 which re-reads the raw reports, checks the transcripts, hashes the inputs
@@ -216,6 +219,11 @@ The Linux x86-64 OpenROAD archive used here has SHA-256
 python flow/postroute.py --run
 python flow/postroute.py --check-fv
 ```
+
+Use `--run-fv` instead of `--run` to rerun only the gate simulations from
+the committed STA files. It needs Icarus and klt but not OpenROAD. The
+committed [mux select report](../flow/postroute/mux_select.rpt) came from
+OpenROAD `26Q3-1510-g6cb3f2b704` as a cross-check on the pinned build's SDF.
 
 The [runner](../flow/postroute.py) writes [postroute/](../flow/postroute/)
 and scratch files under `flow/build/`. It normalizes the SPEF date and

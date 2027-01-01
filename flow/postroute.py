@@ -21,7 +21,12 @@ SC = PDK / "libs.ref" / LIB
 TT = "tt_025C_1v80"
 CORNERS = (TT, "ss_125C_1v62", "ss_n40C_1v62", "ff_125C_1v98", "ff_n40C_1v98")
 OPENROAD = "26Q4-5157-gb9ea992711"
-FAIL = "FAIL: miso_oe: miso_oe must release combinationally when CS_N_RF rises"
+# Each control edits one STA entry and must fail the named bench check.
+FAULTS = {
+    "fault": "FAIL: miso_oe: miso_oe must release combinationally when CS_N_RF rises",
+    "fault_select_first": "FAIL: dut_sel_pins: DUT_SEL output updated to 0xA5",
+    "fault_select_second": "FAIL: dut_sel_pins: DUT_SEL walking one: DUT_SEL write 0x01, got 0x05",
+}
 PASS = "PASS: tb_rf_sel_reg verified"
 
 
@@ -34,9 +39,9 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def openroad(corner):
+def openroad(corner, script="flow/postroute.tcl"):
     run = subprocess.run(
-        ["openroad", "-no_init", "-threads", "1", "-exit", "flow/postroute.tcl"],
+        ["openroad", "-no_init", "-threads", "1", "-exit", script],
         env={**os.environ, "RF_CORNER": corner},
         text=True,
         stdout=subprocess.PIPE,
@@ -45,18 +50,28 @@ def openroad(corner):
     )
     require(run.returncode == 0, run.stdout)
     log = run.stdout.expandtabs().replace(str(PDK.parent), "$PDK_ROOT")
-    (OUT / f"{corner}.rpt").write_text(
-        "\n".join(line.rstrip() for line in log.splitlines()).rstrip() + "\n"
-    )
+    return "\n".join(line.rstrip() for line in log.splitlines()).rstrip() + "\n"
 
 
 def extract():
-    openroad("extract")
+    (OUT / "extract.rpt").write_text(openroad("extract"))
     spef = (BUILD / "rf_sel_reg.spef").read_bytes()
     spef = re.sub(rb"(?m)^\*DATE .*", b'*DATE ""', spef)
     (OUT / "nom.spef.gz").write_bytes(gzip.compress(spef, mtime=0))
     for corner in CORNERS:
-        openroad(corner)
+        (OUT / f"{corner}.rpt").write_text(openroad(corner))
+
+
+def report_selects():
+    rows = ["corner mux S^->Z^ S^->Zv Sv->Z^ Sv->Zv (max ns)"]
+    for corner in CORNERS:
+        log = openroad(corner, "flow/postroute_mux.tcl")
+        for mux in sorted(log.split("\nMux ")[1:]):
+            arcs = dict(re.findall(r"\nS ([v^] -> Z [v^])\n(?:.+\n|\n)*?Delay = (\S+)", mux))
+            delays = [arcs[f"{s} -> Z {z}"] for s in "^v" for z in "^v"]
+            rows.append(" ".join([corner, mux.split("\n", 1)[0], *delays]))
+    version = log.split("\n", 1)[0]
+    (OUT / "mux_select.rpt").write_text("\n".join([version, *rows]) + "\n")
 
 
 def simulation_sources():
@@ -82,6 +97,37 @@ def simulation_sources():
         require(mux.count("ifnone\n\t" + path) == 1, f"unexpected mux model: {path}")
         mux = mux.replace("ifnone\n\t" + path, path)
     return netlist, cells[:start] + mux + cells[end:]
+
+
+def simulation_sdf(sdf):
+    # OpenSTA writes the two unqualified S-to-Z entries of a mux2_1 by sense:
+    # first positive unate (S^->Z^, Sv->Zv), then negative (Sv->Z^, S^->Zv).
+    # Icarus applies each to both edge-sensitive paths, so the second would
+    # silently replace the first. Regroup the same four triples by S edge.
+    entry = r"\n    \(IOPATH S Z (\([^()]+\)) (\([^()]+\))\)"
+    regrouped = r"\n    (IOPATH (posedge S) Z \1 \4)\n    (IOPATH (negedge S) Z \3 \2)"
+    sdf, count = re.subn(entry + entry, regrouped, sdf)
+    require(count == 12 and "(IOPATH S Z " not in sdf, "unexpected mux select entries")
+    for cell in sdf.split("\n (CELL\n")[1:]:
+        arcs = re.findall(r"\n    \(IOPATH (\w+ \w+|\(\w+ \w+\) \w+) ", cell)
+        require(len(arcs) == len(set(arcs)), f"Icarus would overwrite a repeated arc: {arcs}")
+    return sdf
+
+
+def select_delays(sdf):
+    """Max S^->Z^, S^->Zv, Sv->Z^ and Sv->Zv of each mux in a simulation SDF."""
+    triple = r"\([^:()]+:[^:()]+:([^:()]+)\)"
+    return {
+        cell.split("(INSTANCE ")[1].split(")")[0]: arcs[0]
+        for cell in sdf.split("\n (CELL\n")[1:]
+        if (
+            arcs := re.findall(
+                rf"\(IOPATH \(posedge S\) Z {triple} {triple}\)"
+                rf"\s+\(IOPATH \(negedge S\) Z {triple} {triple}\)",
+                cell,
+            )
+        )
+    }
 
 
 def request(sdf):
@@ -118,10 +164,22 @@ def release_arc(sdf):
     return arc
 
 
-def plant_fault():
-    text = (OUT / f"{TT}.sdf").read_text()
-    arc = release_arc(text)
-    return text[: arc.start(1)] + "2:2:2" + text[arc.end(1) :]
+def plant_fault(name, text):
+    """Break one entry of the STA's own SDF, before simulation_sdf()."""
+    if name == "fault":
+        arc = release_arc(text)
+        return text[: arc.start(1)] + "2:2:2" + text[arc.end(1) :]
+    start = text.index("(IOPATH S Z ", text.index("(INSTANCE _176_)"))
+    if name == "fault_select_second":
+        start = text.index("(IOPATH S Z ", start + 1)
+    slow = "(IOPATH S Z (100:100:100) (100:100:100))"
+    return text[:start] + slow + text[text.index("\n", start) :]
+
+
+def run_sdf(name):
+    if name in FAULTS:
+        return simulation_sdf(plant_fault(name, (OUT / f"{TT}.sdf").read_text()))
+    return simulation_sdf((OUT / f"{name}.sdf").read_text())
 
 
 def simulate(check_only):
@@ -130,11 +188,10 @@ def simulate(check_only):
     (BUILD / "cells.v").write_text(cells)
     # Keep the source path ordering in klt's combined digest independent of PDK_ROOT.
     shutil.copyfile(SC / "verilog/primitives.v", BUILD / "primitives.v")
-    (BUILD / "fault.sdf").write_text(plant_fault())
     excerpts = []
-    for name in (*CORNERS, "fault"):
-        fault = name == "fault"
-        sdf = (BUILD if fault else OUT) / f"{name}.sdf"
+    for name in (*CORNERS, *FAULTS):
+        sdf = BUILD / f"{name}.sdf"
+        sdf.write_text(run_sdf(name))
         report = OUT / f"{name}.fv.json"
         work = BUILD / name
         args = ["--check", report] if check_only else ["-o", work]
@@ -148,10 +205,10 @@ def simulate(check_only):
         if check_only:
             require(run.returncode == 0 and json.loads(run.stdout)["status"] == "match", run.stdout)
             continue
-        require(run.returncode == (3 if fault else 0), run.stdout)
+        require(run.returncode == (3 if name in FAULTS else 0), run.stdout)
         report.write_text(run.stdout)
         log = (work / "test_icarus.log").read_text()
-        markers = ("Clock wire", "MISO release", "PASS:", "FAIL:")
+        markers = ("Clock wire", "MISO release", "Select to", "PASS:", "FAIL:")
         lines = [s for s in log.splitlines() if s.startswith(markers)]
         excerpts.extend([name, *lines])
     if not check_only:
@@ -199,8 +256,7 @@ def timing(corner):
 
 
 def verify_simulation(name, lines, sources):
-    fault = name == "fault"
-    sdf = plant_fault() if fault else (OUT / f"{name}.sdf").read_text()
+    sdf = run_sdf(name)
     report = json.loads((OUT / f"{name}.fv.json").read_text())
     env = report["environment"]
     pin = json.loads(Path("layout/toolchain.json").read_text())["klt_last_verified_commit"]
@@ -221,13 +277,15 @@ def verify_simulation(name, lines, sources):
         f"{name}: SDF binding",
     )
     require([s["sha256"] for s in env["sources"]] == sources, f"{name}: simulation inputs")
-    # Only unsupported compound conditions (each has a plain IOPATH)
-    # and timing checks may be omitted. Never accept lost net delays.
+    # Only conditional arcs (each has a plain IOPATH) and timing checks may
+    # be omitted. klt drops 519 compound conditions and Icarus ignores the
+    # other 48, warning only under -sdf-verbose. Never accept lost net delays.
     drops = {key: value["count"] for key, value in annotation["dropped"].items()}
     require(
         drops == {"iopath_cond_expression": 519, "timingcheck": 50}
         and sdf.count("(INTERCONNECT ") == 545
-        and sdf.count("\n    (IOPATH ") == 493,
+        and sdf.count("\n    (IOPATH ") == 493
+        and sdf.count("(COND ") == 519 + 48,
         f"{name}: annotation coverage",
     )
     for cell in sdf.split("\n (CELL\n")[1:]:
@@ -240,22 +298,26 @@ def verify_simulation(name, lines, sources):
         wire_ps > 0 and lines and lines[0] == f"Clock wire (ps): {wire_ps}",
         f"{name}: missing clock net delay",
     )
-    if fault:
+    if name in FAULTS:
         require(
             report["status"] == "fail"
             and report["failed_count"] == 1
-            and lines[1:] == [FAIL]
+            and lines[-1] == FAULTS[name]
             and report["tests"][0]["error_type"] == "VerilogBenchFailure",
-            "fault escaped",
+            f"{name} escaped",
         )
         return
     require(
         report["status"] == "pass"
         and report["passed_count"] == 1
-        and len(lines) == 3
-        and lines[2].startswith(PASS),
+        and len(lines) == 5
+        and lines[4].startswith(PASS),
         f"{name}: functional rerun",
     )
+    # One measured arc from each of the STA's two select entries.
+    for z, value in zip("10", select_delays(sdf)["_176_"][:2], strict=True):
+        expected = f"Select to Z={z} (ps): {int(float(value) * 1000 + 0.5)}"
+        require(expected in lines[2:4], f"{name}: measured select delay does not match SDF")
     # Both wires on this path round to zero at the bench's 1 ps resolution.
     expected_ps = int(float(release_arc(sdf)[1].split(":")[2]) * 1000 + 0.5)
     require(
@@ -285,7 +347,9 @@ def collect():
         OUT / "extract.rpt",
         OUT / "nom.spef.gz",
         OUT / "simulation.rpt",
-        OUT / "fault.fv.json",
+        Path("flow/postroute_mux.tcl"),
+        OUT / "mux_select.rpt",
+        *(OUT / f"{name}.fv.json" for name in FAULTS),
     ]
     spef = gzip.decompress((OUT / "nom.spef.gz").read_bytes())
     require(
@@ -300,16 +364,28 @@ def collect():
         digest(cells.encode()),
     ]
     lines = (OUT / "simulation.rpt").read_text().splitlines()
+    selects = (OUT / "mux_select.rpt").read_text().splitlines()[2:]
     corners = {}
     for corner in CORNERS:
         files.extend(OUT / f"{corner}.{ext}" for ext in ("sdf", "rpt", "fv.json"))
         row = timing(corner)
         require(lines.pop(0) == corner, corner)
-        row["release_ps"] = verify_simulation(corner, lines[:3], sources)
-        del lines[:3]
+        arcs = select_delays(run_sdf(corner))
+        require(
+            len(arcs) == 12
+            and [f"{corner} {mux} {' '.join(arcs[mux])}" for mux in sorted(arcs)] == selects[:12],
+            f"{corner}: select edges disagree with OpenSTA",
+        )
+        del selects[:12]
+        row["release_ps"] = verify_simulation(corner, lines[:5], sources)
+        del lines[:5]
         corners[corner] = row
-    require(lines.pop(0) == "fault", "missing negative control")
-    verify_simulation("fault", lines, sources)
+    for name in FAULTS:
+        require(lines.pop(0) == name, "missing negative control")
+        end = next(i for i, line in enumerate(lines) if line.startswith("FAIL:")) + 1
+        verify_simulation(name, lines[:end], sources)
+        del lines[:end]
+    require(not lines and not selects, "unexpected trailing evidence")
     return {
         "openroad": OPENROAD,
         "pdk": version,
@@ -323,23 +399,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run", action="store_true", help="regenerate in a disposable checkout")
+    mode.add_argument("--run-fv", action="store_true", help="rerun only the gate simulations")
     mode.add_argument("--check", action="store_true", help="recompute the table and check hashes")
     mode.add_argument("--check-fv", action="store_true", help="also run the pinned klt FV checks")
     args = parser.parse_args()
     os.environ["PDK_ROOT"] = str(PDK.parent)
     record = OUT / "results.json"
-    if args.run or args.check_fv:
+    if args.run or args.run_fv or args.check_fv:
         BUILD.mkdir(exist_ok=True)
         OUT.mkdir(exist_ok=True)
         if args.run:
             extract()
+            report_selects()
         simulate(args.check_fv)
     result = collect()
-    if args.run:
+    if args.run or args.run_fv:
         record.write_text(json.dumps(result, indent=2) + "\n")
     else:
         require(result == json.loads(record.read_text()), "post-route evidence or inputs drifted")
-    print("Verified five extracted corners and the MISO release fault")
+    print("Verified five extracted corners and three SDF fault controls")
 
 
 if __name__ == "__main__":

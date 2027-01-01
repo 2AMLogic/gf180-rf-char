@@ -119,7 +119,7 @@ to exercise the committed record and negative controls.
 Start from the committed route using the [signoff instructions](../signoff/README.md#generate-new-evidence).
 The [OpenROAD request](postroute.tcl) extracts the DEF once, then reads
 the as-built Verilog and nominal SPEF in a fresh timing process per Liberty
-corner. The [runner](postroute.py) drives the five SDF regressions and a
-timing fault control. The earlier P&R report retains its original estimates.
+corner. The [runner](postroute.py) drives the five SDF regressions and
+three timing fault controls. The earlier P&R report retains its original estimates.
 See the [characterization report](../signoff/rf_sel_reg.characterization.md)
 for extracted results, constraints, coverage limits and power assumptions.

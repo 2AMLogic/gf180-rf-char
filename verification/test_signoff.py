@@ -21,6 +21,7 @@ from klayout import db
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from flow import postroute
 from layout.toolchain_pin import KLT, PIN_FILE, sha256_hex
 
 SIGNOFF_DIR = ROOT / "signoff"
@@ -270,9 +271,13 @@ def test_manifest_is_scoped_to_the_selector_alone() -> None:
         "flow/par/rf_sel_reg/rf_sel_reg.v",
         "flow/postroute.py",
         "flow/postroute.tcl",
+        "flow/postroute_mux.tcl",
         "flow/postroute/extract.rpt",
         "flow/postroute/nom.spef.gz",
         "flow/postroute/fault.fv.json",
+        "flow/postroute/fault_select_first.fv.json",
+        "flow/postroute/fault_select_second.fv.json",
+        "flow/postroute/mux_select.rpt",
         "flow/postroute/results.json",
         "flow/postroute/simulation.rpt",
         *(f"flow/postroute/{c}.{ext}" for c in CORNERS for ext in ("sdf", "rpt", "fv.json")),
@@ -439,9 +444,9 @@ def test_postroute_metrics_and_reruns_bind_the_same_five_corners() -> None:
         assert entry["content_hash"] == report["provenance"]["input"]["content_hash"]
         sdf = report["environment"]["sdf"]
         assert sdf["annotated"] is True and sdf["entries"] == "all"
-        path = f"flow/postroute/{name}.sdf"
-        assert sdf["file"]["path"] == path
-        assert report["provenance"]["sdf_sha256"] == results["sha256"][path]
+        assert sdf["file"]["path"] == f"flow/build/{name}.sdf"
+        simulated = postroute.simulation_sdf((POST / f"{name}.sdf").read_text())
+        assert report["provenance"]["sdf_sha256"] == sha256_hex(simulated.encode())
         row = results["corners"][name]
         assert metrics[name, "area"] == row["cell_area_um2"] == 7818.048
         assert metrics[name, "power"] == row["power_w"] > 0
@@ -455,6 +460,38 @@ def test_postroute_metrics_and_reruns_bind_the_same_five_corners() -> None:
             f"{row['clk_hold_ns']:.6f} | {row['fmax_mhz']:.6f} | {row['cell_area_um2']:.3f} | "
             f"{row['power_w'] * 1e6:.5f} | {row['release_ps']} |"
         ) in table
+
+
+def test_both_mux_select_entries_reach_the_simulated_sdf() -> None:
+    """Icarus kept only the second of two unqualified S-to-Z entries per mux."""
+    opensta = [s.split() for s in (POST / "mux_select.rpt").read_text().splitlines()[2:]]
+    assert len(opensta) == 60
+    for name in CORNERS:
+        sta = (POST / f"{name}.sdf").read_text()
+        simulated = postroute.simulation_sdf(sta)
+        # The edge labels agree with OpenSTA's own report for every mux.
+        expected = {mux: tuple(arcs) for corner, mux, *arcs in opensta if corner == name}
+        assert postroute.select_delays(simulated) == expected
+        # An edit to either entry changes its own two arcs and no others.
+        for fault, arcs in {"fault_select_first": (0, 3), "fault_select_second": (1, 2)}.items():
+            broken = postroute.select_delays(
+                postroute.simulation_sdf(postroute.plant_fault(fault, sta))
+            )
+            slow = tuple("100" if i in arcs else v for i, v in enumerate(expected["_176_"]))
+            assert broken == {**expected, "_176_": slow}
+    for fault in ("fault_select_first", "fault_select_second"):
+        report = _json(POST / f"{fault}.fv.json")
+        assert (report["status"], report["failed_count"]) == ("fail", 1)
+        broken = postroute.plant_fault(fault, (POST / f"{CORNERS[0]}.sdf").read_text())
+        simulated = postroute.simulation_sdf(broken).encode()
+        assert report["provenance"]["sdf_sha256"] == sha256_hex(simulated)
+
+
+def test_a_repeated_sdf_arc_is_refused() -> None:
+    sta = (POST / f"{CORNERS[0]}.sdf").read_text()
+    entry = next(line for line in sta.splitlines() if line.startswith("    (IOPATH I0 Z "))
+    with pytest.raises(ValueError, match="repeated arc"):
+        postroute.simulation_sdf(sta.replace(entry, f"{entry}\n{entry}", 1))
 
 
 def test_tier_report_binds_only_the_supported_items() -> None:
