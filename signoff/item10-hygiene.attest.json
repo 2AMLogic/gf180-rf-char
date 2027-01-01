@@ -45,7 +45,7 @@
         "role": "hygiene",
         "path": "signoff/check_hygiene.py",
         "passed": true,
-        "content_hash": "sha256:e25f3b8f364a7028c22d5a74d7c91f2e4867e72376e7f0d3facf340201baa794"
+        "content_hash": "sha256:2cf09c3ad0e4d2c815ad31b418a637ea1dcc82efe11c60e16594da683dda4a34"
       },
       {
         "check": "command",

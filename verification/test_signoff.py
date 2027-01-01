@@ -562,11 +562,49 @@ def test_removing_the_license_loses_only_item10(tmp_path: Path) -> None:
     assert _item(drifted["fresh"], 10)["reason"] == "unverifiable_provenance"
 
 
+_FAIL_ON_SKIP = "PYTEST_FAIL_ON_SKIP: '1'"
+_TEST_STEP = "- name: Run the full suite\n"
+_PR_TRIGGERS = "on:\n  pull_request:\n  workflow_dispatch:\n"
+
+
 @pytest.mark.parametrize(
     "workflow,before,after",
     [
-        ("pr", "run: python -m pytest", "run: echo python -m pytest"),
-        ("nightly", "PYTEST_FAIL_ON_SKIP: '1'", "PYTEST_FAIL_ON_SKIP: '0'"),
+        pytest.param("pr", "run: python -m pytest", "run: echo python -m pytest", id="echo"),
+        pytest.param("nightly", _FAIL_ON_SKIP, "PYTEST_FAIL_ON_SKIP: '0'", id="allow-skips"),
+        pytest.param(
+            "nightly",
+            _FAIL_ON_SKIP,
+            f"{_FAIL_ON_SKIP}\n      PYTEST_ADDOPTS: --collect-only",
+            id="job-addopts",
+        ),
+        pytest.param(
+            "nightly",
+            "jobs:\n",
+            "env:\n  PYTEST_ADDOPTS: --collect-only\n\njobs:\n",
+            id="workflow-addopts",
+        ),
+        pytest.param(
+            "nightly",
+            _TEST_STEP,
+            f"{_TEST_STEP}        env:\n          PYTEST_ADDOPTS: --collect-only\n",
+            id="step-addopts",
+        ),
+        pytest.param(
+            "nightly",
+            _TEST_STEP,
+            "- run: echo PYTEST_ADDOPTS=--collect-only >> $GITHUB_ENV\n\n      " + _TEST_STEP,
+            id="exported-addopts",
+        ),
+        pytest.param(
+            "nightly", _TEST_STEP, f"{_TEST_STEP}        shell: echo {{0}}\n", id="step-shell"
+        ),
+        pytest.param("nightly", "shell: bash", "shell: echo {0}", id="default-shell"),
+        pytest.param("pr", _PR_TRIGGERS, "on: pull_request_target\n", id="scalar-event"),
+        pytest.param("pr", _PR_TRIGGERS, "on: [pull_request_target]\n", id="list-event"),
+        pytest.param(
+            "pr", "  pull_request:\n", "  pull_request:\n    types: [closed]\n", id="event-filter"
+        ),
     ],
 )
 def test_broken_workflow_fails_a_fresh_audit(
@@ -580,7 +618,9 @@ def test_broken_workflow_fails_a_fresh_audit(
     _, control = _run_klt(ATTEST_HYGIENE, cwd=scratch, codes=(0,))
     assert control["status"] == "pass"
     path = scratch / f".github/workflows/pytest-{workflow}.yml"
-    path.write_text(path.read_text(encoding="utf-8").replace(before, after), encoding="utf-8")
+    text = path.read_text(encoding="utf-8")
+    assert text.count(before) == 1
+    path.write_text(text.replace(before, after), encoding="utf-8")
     _, result = _run_klt(ATTEST_HYGIENE, cwd=scratch, codes=(3,))
     assert result["status"] == "fail"
     assert [c["role"] for c in result["attestation"]["checks"] if not c["passed"]] == ["audit"]

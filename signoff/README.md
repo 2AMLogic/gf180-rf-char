@@ -117,11 +117,16 @@ records each file's SHA-256 and the audit result. The manifest pins the
 inventory's digest from `provenance.input.content_hash`.
 
 Run `python3 signoff/check_hygiene.py` from the repository root to audit the
-workflow definitions independently. The script checks that pull requests
-run the fast pytest subset and the nightly schedule runs the full suite.
-Both jobs must require the test step and set `PYTEST_FAIL_ON_SKIP=1`.
-The audit reads the workflow YAML without running pytest or consulting
-the tier report. It makes no claim about a particular CI run.
+workflow definitions independently. The script checks that every pull request
+runs the fast pytest subset and the nightly schedule runs the full suite.
+Each job must check out the repository, install the toolchain and end with
+the test step. `PYTEST_FAIL_ON_SKIP=1` must be the only environment variable
+the workflow sets. The audit rejects any setting it does not list, including
+shell overrides, conditions and `continue-on-error`.
+
+The audit reads only the two workflow files. It does not inspect the toolchain
+action, `pytest.ini` or `conftest.py`, run pytest or consult the tier report.
+It makes no claim about a particular CI run.
 
 ## Reproduce from a clean checkout
 
@@ -170,8 +175,9 @@ byte makes item 2 `stale_evidence` and sets `input_verified: false` on
 items 3, 4 and 11. Those three retain their recorded verdicts. Removing
 `LICENSE` makes only item 10 `unverifiable_provenance`. Each tier check
 exits 3 (`drifted`) and the met count drops from six to five.
-Disabling the PR pytest command or allowing nightly skips also fails
-a fresh item 10 audit, even without comparing hashes.
+A fresh item 10 audit also fails, even without comparing hashes, when a
+workflow disables the pytest command, allows skips, injects pytest options,
+overrides the shell or replaces or filters the `pull_request` trigger.
 
 ### Generate new evidence
 
