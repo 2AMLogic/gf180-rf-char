@@ -254,8 +254,8 @@ The four remaining items can be inspected with
 
 | Item | Report says | Missing | Reproducer |
 |---|---|---|---|
-| #5 Full corner verification vs a ratified spec | `unmet` / `no_evidence` | No ratified selector spec row binds the extracted STA and functional results. See #168. | Inspect `jq '.evidence["5"]' signoff/block-manifest.json`. |
-| #6 Statistical claims carry Monte Carlo evidence | `unmet` / `no_evidence` | The digital `not_applicable` outcome needs a ratified spec with no statistical row, bound by content hash. There is no such spec. | Inspect `jq '.evidence["6"]' signoff/block-manifest.json`. |
+| #5 Full corner verification vs a ratified spec | `unmet` / `no_evidence` | The [selector requirements](../spec/decision-records/DR-0005-rf-sel-reg.md) await ratification. The OpenSTA setup and hold reports and the gate reruns are not bound to its rows, and there is no multi-corner `klt sta` report. | `grep '^Status:' spec/decision-records/DR-0005-*.md` shows `Status: proposed`. `jq '.evidence["5"]' signoff/block-manifest.json` returns `null`. |
+| #6 Statistical claims carry Monte Carlo evidence | `unmet` / `no_evidence` | [DR-0005 accounts for every proposed row](../spec/decision-records/DR-0005-rf-sel-reg.md#t1-disposition) as nonstatistical. A digital `not_applicable` verdict still needs ratification and content hashes binding both the spec and the rationale. | Check the proposed status as in #5. `jq '.evidence["6"]' signoff/block-manifest.json` returns `null`. |
 | #9 Testbenches shipped | `unmet` / `evidence_not_klt_native` | `verification/tb_rf_sel_reg.sv` is committed and passes under Icarus, but it is disclosed, not attested: `--attest 9` needs a cold-start command and an Icarus pin this repo has not decided (the dispatch workers run 13.0, the CI image Ubuntu 24.04's package). | `iverilog -g2012 -o /tmp/tb.vvp rtl/rf_sel_reg.sv verification/tb_rf_sel_reg.sv && vvp /tmp/tb.vvp` prints `PASS: tb_rf_sel_reg verified`; the row still reads `unmet`. |
 | #10 Repo hygiene | `unmet` / `no_evidence` | No `--attest 10` inventory of README, license and CI workflow. | The render prints `reason: no_evidence`. |
 
