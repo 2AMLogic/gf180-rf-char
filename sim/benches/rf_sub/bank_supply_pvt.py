@@ -91,6 +91,16 @@ CONTROL_ONLY = {
     },
     "return": {},
 }
+#: Further paired columns of one control only, read in both campaigns. The
+#: pocket tie changes what the bias pin carries, so the held code, the parked
+#: supply current and the driven contact's lowest level are set side by side.
+PAIRED_ONLY = {
+    "return": {
+        "code": ("held_code", 1, 0),
+        "parked_supply_ma": ("parked_supply_a", 1e3, 3),
+        "contact_min_v": ("contact_min_pair_v", 1, 3),
+    },
+}
 RESOLUTION_FLAGS = {
     "shift_dummy_na": "below_res_dummy",
     "shift_b50_na": "below_res_pair",
@@ -472,6 +482,11 @@ def pair_column(bench: str, column: str) -> str:
     return column.replace("b50", RETURN_TIE.get(bench, "b50"))
 
 
+def paired_columns(suffix: str) -> dict[str, tuple[str, float, int]]:
+    """Paired column -> (measurement, scale, decimals) of one control."""
+    return {**PAIRED, **PAIRED_ONLY.get(suffix, {})}
+
+
 def control_columns(bench: str) -> dict[str, list[str]]:
     """Headers of a control campaign's tables, which may have no rows."""
     suffix = CONTROL_BENCHES[bench]
@@ -491,7 +506,7 @@ def control_columns(bench: str) -> dict[str, list[str]]:
             "point",
             *(
                 name
-                for column in PAIRED
+                for column in paired_columns(suffix)
                 for name in (column, f"{pair_column(bench, column)}_{suffix}")
             ),
             *only,
@@ -523,7 +538,7 @@ def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
             raise ValueError(f"{point}: no reference row")
         base, base_failed = reference[point]
         entry = {"point": point}
-        for column, (name, scale, decimals) in PAIRED.items():
+        for column, (name, scale, decimals) in paired_columns(suffix).items():
             entry[column] = f"{base[name] * scale:.{decimals}f}"
             entry[f"{pair_column(bench, column)}_{suffix}"] = (
                 f"{values[name] * scale:.{decimals}f}"
