@@ -228,6 +228,59 @@ def render(pocket="vdd"):
     }
 
 
+#: Codes of the shunt control: the nominal held code of the return-tie sweep
+#: and its two neighbours, where the sweep converges with or without the shunt.
+CONTROL_CODES = (215, 216, 217)
+CONTROLS = ("shunt", "no-shunt")
+
+
+def shunt_control(control):
+    """The return-tie bank at three codes per detector, with or without its shunt.
+
+    The two decks differ only in the `rshunt` option, so the difference of
+    their currents is what the shunt adds to the return-tie sweep.
+    """
+    if control not in CONTROLS:
+        raise ValueError(f"Unknown bias control {control!r}")
+    files = render("return")
+    manifest = json.loads(files["tb.json"])
+    tags = [pair["tag"] for pair in layout_pairs()]
+    lo, held, hi = CONTROL_CODES
+    span = hi - lo + 1
+    save, sweep, *_ = manifest["analyses"]
+    manifest["name"] += "_" + control.replace("-", "_")
+    manifest["claim"] = (
+        f"At codes {lo} to {hi} the return-tie bank converges with and "
+        "without its numerical shunt, and every code is sampled."
+    )
+    if control == "no-shunt":
+        manifest["options"] = [o for o in manifest["options"] if "rshunt" not in o]
+    manifest["analyses"] = [
+        save,
+        sweep.replace(f"dc Vcode 0 {MAX_CODE} 1", f"dc Vcode {lo} {hi} 1"),
+        "let ibus = -i(vbus)",
+    ]
+    samples = span * len(tags)
+    manifest["measure"] = {"samples": "length(ibus)"}
+    manifest["checks"] = {"samples": {"min": samples, "max": samples}}
+    for i, tag in enumerate(tags):
+        idx = i * span + held - lo
+        manifest["measure"].update(
+            {
+                f"code_{tag}": f"v(code)[{idx}]",
+                f"bus_a_{tag}": f"ibus[{idx}]",
+                f"sink_a_{tag}": f"(v(bias)[{idx}]-v(cmd)[{idx}])/50",
+                f"pocket_a_{tag}": f"i(vpocket)[{idx}]",
+            }
+        )
+        manifest["checks"][f"code_{tag}"] = {"min": held, "max": held}
+    manifest["evidence"]["question"] = (
+        "What does the numerical shunt of the return-tie sweep add to the "
+        "bus, tester and pocket currents at the nominal held code?"
+    )
+    return {**files, "tb.json": json.dumps(manifest, indent=2) + "\n"}
+
+
 def write(pocket="vdd"):
     out = HERE / BENCH[pocket] / "testbench"
     out.mkdir(parents=True, exist_ok=True)
@@ -237,6 +290,17 @@ def write(pocket="vdd"):
 
 
 if __name__ == "__main__":
-    # Both ties: the ratified one and the one DR-0004 proposes.
-    for tie in POCKETS:
-        write(tie)
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--control", choices=CONTROLS)
+    chosen = parser.parse_args().control
+    if chosen:
+        dest = HERE / BENCH["return"] / "_build" / "controls" / chosen / "testbench"
+        dest.mkdir(parents=True, exist_ok=True)
+        for name, content in shunt_control(chosen).items():
+            (dest / name).write_text(content)
+    else:
+        # Both ties: the ratified one and the one DR-0004 proposes.
+        for tie in POCKETS:
+            write(tie)
