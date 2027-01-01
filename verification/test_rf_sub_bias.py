@@ -29,6 +29,7 @@ POINT = "tt_27c_3.30v"
         ("bias", bias.render),
         ("bias_return", lambda: bias.render("return")),
         ("held_gain", held_gain.experiment),
+        ("held_gain_return", lambda: held_gain.experiment("held_gain_return")),
         ("held_gain_i50", lambda: held_gain.experiment("held_gain_i50")),
         ("bank_supply", bank_supply.experiment),
     ],
@@ -76,9 +77,10 @@ def test_bank_benches_follow_the_verified_cell(name, render):
             # The return tie goes through the bench's 0 V pocket meter.
             assert pins["v_pw_iso"] == "pocket" and pins["vss_q"] == "0"
             assert deck.count("\nVpocket pocket 0 0\n") == 1
-        elif name == "held_gain_i50":
+        elif name in ("held_gain_return", "held_gain_i50"):
             assert pins["v_pw_iso"] == pins["vss_q"] == "0"
-            assert (pins["s2"], pins["s1"], pins["s0"]) == ("vdd", "0", "0")
+            address = ("vdd", "0", "0") if name == "held_gain_i50" else ("0", "0", "0")
+            assert (pins["s2"], pins["s1"], pins["s0"]) == address
         else:
             assert pins["v_pw_iso"] == pins["vdd"]
         if name == "bank_supply":
@@ -122,6 +124,23 @@ def test_return_tie_bias_bench_changes_only_the_pocket_pin_and_the_shunt():
     assert all(new["checks"][f"reachable_{tag}"] == {"min": 1} for tag in TAGS)
 
 
+def test_b50_return_tie_gain_bench_changes_only_the_pocket_pin_and_the_shunt():
+    reference = held_gain.experiment()
+    variant = held_gain.experiment("held_gain_return")
+    arms = "cal 0 0 0 vdd vdd pin_{0} bus_{0} count_{0} vdd 0 raw gate_{0} rf_sub"
+    assert changed(reference["held_gain.spice"], variant["held_gain_return.spice"]) == (
+        ["Xstiff 0 0 vdd 0 " + arms.format("stiff"), "Xr50 0 0 vdd 0 " + arms.format("r50")],
+        ["Xstiff 0 0 0 0 " + arms.format("stiff"), "Xr50 0 0 0 0 " + arms.format("r50")],
+    )
+    old, new = (json.loads(files["tb.json"]) for files in (reference, variant))
+    assert new["name"] == "rf_sub_held_gain_return"
+    assert new["options"] == [*old["options"], "rshunt=1e+09"]
+    for key in ("analyses", "measure", "checks"):
+        assert new[key] == old[key]
+    assert "pockets on the victim return" in new["claim"] and "B50" in new["claim"]
+    assert "baseline victim" in new["evidence"]["question"]
+
+
 def test_i50_gain_bench_changes_only_the_victim_the_pocket_pin_and_the_shunt():
     reference = held_gain.experiment()
     variant = held_gain.experiment("held_gain_i50")
@@ -150,6 +169,7 @@ def test_i50_gain_bench_changes_only_the_victim_the_pocket_pin_and_the_shunt():
     assert "Xsub_pdec_4 sub_en s2 s1_n s0_n aggr_pair aggr_pair psel_4 adrv_4 adrv_4 vdd vss rf_bank_clk_cell" in cell
     assert "Xcac_i50 ag_i50 adrv_4 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u" in cell
     assert "pockets on the victim return" in new["claim"] and "I50" in new["claim"]
+    assert "isolated victim" in new["evidence"]["question"]
 
 
 def test_isolation_fixture_models_both_wells_and_the_contact():
@@ -203,6 +223,7 @@ def test_held_bias_gates_each_source_and_each_frequency():
     ("name", "selection", "supplies", "budget"),
     [
         ("held_gain", "fs:-40", (2.97, 3.30, 3.63), 1100),
+        ("held_gain_return", "fs:-40", (2.97, 3.30, 3.63), 1100),
         ("held_gain_i50", "fs:-40", (2.97, 3.30, 3.63), 1100),
         ("bias", "fs:-40:2.97", (2.97,), 3400),
         ("bias_return", "fs:-40:2.97", (2.97,), 3400),

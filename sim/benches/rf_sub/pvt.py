@@ -10,8 +10,8 @@ point no record completed is refused unless ``inputs.json`` names it under
 ``unfinished``; it is then tabulated without values. Limits are the manifest's, so a failing point is tabulated as failing.
 The script writes ``held_gain.csv`` (one row per point and bias source) and
 ``bias.csv`` (one row per point and detector). A campaign of the return-tie
-benches names ``bias_return`` and ``held_gain_i50`` instead and gets
-``bias_return.csv`` and ``held_gain_i50.csv``; it may name one bench alone.
+benches names ``bias_return``, ``held_gain_return`` and ``held_gain_i50``
+instead and gets a table of each; it may name any of them alone.
 
     python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -182,6 +182,7 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
 #: the bench it varies, so it shares that bench's rows.
 ROWS = {
     "held_gain": held_gain_rows,
+    "held_gain_return": held_gain_rows,
     "held_gain_i50": held_gain_rows,
     "bias": bias_rows,
     "bias_return": bias_rows,

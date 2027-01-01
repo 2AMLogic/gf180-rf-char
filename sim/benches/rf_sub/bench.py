@@ -41,6 +41,7 @@ EXPERIMENTS = (
     "bias",
     "bias_return",
     "held_gain",
+    "held_gain_return",
     "held_gain_i50",
     "bank_supply",
     "bank_supply_fine",
@@ -59,6 +60,7 @@ SLICED_TIMEOUT_S = {
     "bias": 1100.0,
     "bias_return": 1100.0,
     "held_gain": 1100.0,
+    "held_gain_return": 1100.0,
     "held_gain_i50": 1100.0,
     "bank_supply": 1100.0,
     "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
@@ -81,6 +83,7 @@ EITHER_SLICE = (
 #: one worker, eight at a time, inside the fleet's whole-job ceiling.
 PROCESS_SLICE = (
     "bias_return",
+    "held_gain_return",
     "held_gain_i50",
     "bank_supply_clamped",
     "bank_supply_buffered",
@@ -92,6 +95,7 @@ SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
     "bias_return": "RF-SUB bias trim sweep with the isolated pockets on the victim return",
     "held_gain": "RF-SUB held-bias gain",
+    "held_gain_return": "RF-SUB held-bias gain of B50 with the isolated pockets on the victim return",
     "held_gain_i50": "RF-SUB held-bias gain of I50 with the isolated pockets on the victim return",
     "bank_supply": "RF-SUB switching-bank supply coupling",
     "bank_supply_fine": "RF-SUB switching-bank finer-step replay",

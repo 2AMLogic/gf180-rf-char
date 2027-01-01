@@ -20,9 +20,13 @@ SETTLE_NS = 20
 # transfer slots the clock is parked and a sine couples through the 20 fF
 # fixture to the selected contact, as in the detector grid.
 STATES = ("tone1", "tone2", "tone3", "tone4", "caloff", "calon")
-#: The recorded bench, and the isolated detector under the pocket tie that
-#: DR-0004 proposes: bench directory -> (victim, pocket tie).
-BENCHES = {"held_gain": ("b50", "vdd"), "held_gain_i50": ("i50", "return")}
+#: The recorded bench, then a baseline and an isolated detector under the
+#: pocket tie that DR-0004 proposes: bench directory -> (victim, pocket tie).
+BENCHES = {
+    "held_gain": ("b50", "vdd"),
+    "held_gain_return": ("b50", "return"),
+    "held_gain_i50": ("i50", "return"),
+}
 
 
 def fixture(victim="b50", pocket="vdd"):
@@ -201,12 +205,12 @@ def experiment(bench="held_gain"):
     name = victim.upper()
     wells = "Both isolated wells go to VDD."
     claim = f"At the nearest code to a 30 µA baseline, the {name} calibrator"
-    kind, notes = "baseline", []
+    kind = "isolated" if bias.layout_pairs()[index]["isolated"] else "baseline"
+    notes = []
     options = ["klu", "method=gear", "reltol=1e-5"]
     if pocket == "return":
         wells = "The isolated pockets go to the victim return and their deep n-wells to VDD."
         claim = f"With the isolated pockets on the victim return, at the nearest code to a 30 µA baseline, the {name} calibrator"
-        kind = "isolated"
         # The trim sweep starts with every gate near 0 V: see rf_sub_bias_return.
         options.append(f"rshunt={bias.RSHUNT_OHM:g}")
         notes = [
