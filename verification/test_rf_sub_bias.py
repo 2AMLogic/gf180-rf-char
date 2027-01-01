@@ -27,7 +27,9 @@ POINT = "tt_27c_3.30v"
     ("name", "render"),
     [
         ("bias", bias.render),
+        ("bias_return", lambda: bias.render("return")),
         ("held_gain", held_gain.experiment),
+        ("held_gain_i50", lambda: held_gain.experiment("held_gain_i50")),
         ("bank_supply", bank_supply.experiment),
     ],
 )
@@ -39,7 +41,7 @@ def test_bank_benches_follow_the_verified_cell(name, render):
     blocks = subckt_blocks(deck)
     layout = subckt_blocks((bias.BUILD / "rf_sub.spice").read_text())
     expected = layout["rf_sub"][1:-1]
-    if name == "held_gain":
+    if name.startswith("held_gain"):
         # Only the two branches on the forced raw-clock node can be omitted.
         expected = [
             line
@@ -67,10 +69,18 @@ def test_bank_benches_follow_the_verified_cell(name, render):
         for s in deck.splitlines()
         if s.endswith(" rf_sub") and s.startswith("X")
     ]
-    assert len(copies) == (2 if name == "held_gain" else 1)
+    assert len(copies) == (2 if name.startswith("held_gain") else 1)
     for copy in copies:
         pins = dict(zip(header, copy[1:-1], strict=True))
-        assert pins["v_pw_iso"] == pins["vdd"]
+        if name == "bias_return":
+            # The return tie goes through the bench's 0 V pocket meter.
+            assert pins["v_pw_iso"] == "pocket" and pins["vss_q"] == "0"
+            assert deck.count("\nVpocket pocket 0 0\n") == 1
+        elif name == "held_gain_i50":
+            assert pins["v_pw_iso"] == pins["vss_q"] == "0"
+            assert (pins["s2"], pins["s1"], pins["s0"]) == ("vdd", "0", "0")
+        else:
+            assert pins["v_pw_iso"] == pins["vdd"]
         if name == "bank_supply":
             assert pins["vss"] == pins["cal_en"] == "vs"
             assert pins["vss_q"] == "vq" and pins["vdd"] == "vd"
@@ -78,6 +88,68 @@ def test_bank_benches_follow_the_verified_cell(name, render):
         else:
             assert pins["vdd"] == "vdd"
             assert pins["vss"] == pins["vss_q"] == pins["meas_en"] == "0"
+
+
+def changed(reference: str, variant: str) -> tuple[list[str], list[str]]:
+    """The lines only the reference has, and the lines only the variant has."""
+    before, after = reference.splitlines(), variant.splitlines()
+    return (
+        [line for line in before if line not in after],
+        [line for line in after if line not in before],
+    )
+
+
+def test_return_tie_bias_bench_changes_only_the_pocket_pin_and_the_shunt():
+    reference, variant = bias.render(), bias.render("return")
+    assert changed(reference["bias.spice"], variant["bias_return.spice"]) == (
+        ["Xbank 0 0 vdd 0 0 s0 s1 s2 vdd vdd bias bus count vdd 0 rf_sub"],
+        [
+            "Xbank 0 0 pocket 0 0 s0 s1 s2 vdd vdd bias bus count vdd 0 rf_sub",
+            "Vpocket pocket 0 0",
+        ],
+    )
+    old, new = (json.loads(files["tb.json"]) for files in (reference, variant))
+    assert new["name"] == "rf_sub_bias_return" and new["netlist"] == "bias_return.spice"
+    assert new["options"] == [*old["options"], "rshunt=1e+09"]
+    assert new["checks"] == old["checks"]
+    assert [a.replace(" i(vpocket)", "") for a in new["analyses"]] == old["analyses"]
+    extra = new["measure"].keys() - old["measure"].keys()
+    assert extra == {f"pocket_a_{tag}" for tag in TAGS}
+    assert {k: v for k, v in new["measure"].items() if k not in extra} == old["measure"]
+    # The claim names the tie it judges, and the checks judge every detector.
+    assert "pockets on the victim return" in new["claim"]
+    assert "both isolated wells on VDD" in old["claim"]
+    assert all(new["checks"][f"reachable_{tag}"] == {"min": 1} for tag in TAGS)
+
+
+def test_i50_gain_bench_changes_only_the_victim_the_pocket_pin_and_the_shunt():
+    reference = held_gain.experiment()
+    variant = held_gain.experiment("held_gain_i50")
+    header = ".subckt rf_sub ctl_en vss_q v_pw_iso meas_en cal_en s0 s1 s2 s6 s7 v_sub_bias sub_det_out sub_div_out vdd vss aggr_raw "
+    arms = "pin_{0} bus_{0} count_{0} vdd 0 raw gate_{0} rf_sub"
+    assert changed(reference["held_gain.spice"], variant["held_gain_i50.spice"]) == (
+        [
+            header + "vc_b50",
+            "Xstiff 0 0 vdd 0 cal 0 0 0 vdd vdd " + arms.format("stiff"),
+            "Xr50 0 0 vdd 0 cal 0 0 0 vdd vdd " + arms.format("r50"),
+        ],
+        [
+            header + "vc_i50",
+            "Xstiff 0 0 0 0 cal 0 0 vdd vdd vdd " + arms.format("stiff"),
+            "Xr50 0 0 0 0 cal 0 0 vdd vdd vdd " + arms.format("r50"),
+        ],
+    )
+    old, new = (json.loads(files["tb.json"]) for files in (reference, variant))
+    assert new["name"] == "rf_sub_held_gain_i50"
+    assert new["options"] == [*old["options"], "rshunt=1e+09"]
+    assert new["checks"] == old["checks"] and new["measure"] == old["measure"]
+    # Pair 4 is I50: its own driver and contact carry the calibrator checks.
+    probes = [a.replace(".adrv_4)", ".adrv_0)").replace(".ag_i50)", ".ag_b50)") for a in new["analyses"]]
+    assert probes == old["analyses"] != new["analyses"]
+    cell = subckt_blocks(variant["held_gain_i50.spice"])["rf_sub"]
+    assert "Xsub_pdec_4 sub_en s2 s1_n s0_n aggr_pair aggr_pair psel_4 adrv_4 adrv_4 vdd vss rf_bank_clk_cell" in cell
+    assert "Xcac_i50 ag_i50 adrv_4 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u" in cell
+    assert "pockets on the victim return" in new["claim"] and "I50" in new["claim"]
 
 
 def test_isolation_fixture_models_both_wells_and_the_contact():
@@ -131,7 +203,9 @@ def test_held_bias_gates_each_source_and_each_frequency():
     ("name", "selection", "supplies", "budget"),
     [
         ("held_gain", "fs:-40", (2.97, 3.30, 3.63), 1100),
+        ("held_gain_i50", "fs:-40", (2.97, 3.30, 3.63), 1100),
         ("bias", "fs:-40:2.97", (2.97,), 3400),
+        ("bias_return", "fs:-40:2.97", (2.97,), 3400),
         ("bank_supply", "fs:-40:3.30", (3.30,), 3400),
         ("bank_supply_fine", "fs:-40:3.30", (3.30,), 3400),
         ("bank_handoff", "fs:-40:3.30", (3.30,), 3400),
@@ -299,6 +373,54 @@ def test_isolated_bracket_control_changes_only_the_pocket_connection():
         assert high[f"bus_a_{code}"] > 1.68e-3
         assert high[f"sink_a_{code}"] > 1.63e-3
         assert abs(low[f"sink_a_{code}"]) < 1e-9
+
+
+def test_shunt_control_measures_what_the_numerical_shunt_adds():
+    record_id = "20270101-134518-782cb5e"
+    root = bench.HERE / "bias_return"
+    controls = root / "controls" / record_id
+    shunted, with_shunt = archived_point(controls / "shunt", compressed=True)
+    plain, without = archived_point(controls / "no-shunt", compressed=True)
+    assert changed(plain, shunted) == (
+        ["* rf_sub_bias_return_no_shunt @ tt_27c_3.30v -- GENERATED by sim/harness, do not edit"],
+        [
+            "* rf_sub_bias_return_shunt @ tt_27c_3.30v -- GENERATED by sim/harness, do not edit",
+            ".options rshunt=1e+09",
+        ],
+    )
+    for control in bias.CONTROLS:
+        files = bias.shunt_control(control)
+        assert (controls / control / "tb.json").read_text() == files["tb.json"]
+        assert files["bias_return.spice"] in (shunted if control == "shunt" else plain)
+    # The control bank is the recorded one with the pocket pin tied directly.
+    frozen = (root / "corners" / record_id / "frozen/bias_return.spice").read_text()
+    assert changed(frozen, bias.shunt_control("shunt")["bias_return.spice"]) == (
+        [
+            "Xbank 0 0 pocket 0 0 s0 s1 s2 vdd vdd bias bus count vdd 0 rf_sub",
+            "Vpocket pocket 0 0",
+        ],
+        ["Xbank 0 0 0 0 0 s0 s1 s2 vdd vdd bias bus count vdd 0 rf_sub"],
+    )
+    assert "dc Vcode 215 217 1 Vaddress 0 4 4" in shunted
+    for values in (with_shunt, without):
+        assert values["samples"] == 6
+        for tag, address in bias.CONTROL_DETECTORS:
+            assert values[f"code_{tag}"] == 216 and values[f"address_{tag}"] == address
+        assert values["bus_a_b50"] == values["bus_a_i50"]
+    added = with_shunt["bus_a_i50"] - without["bus_a_i50"]
+    assert abs(without["sink_a_i50"]) < 1e-11
+    # The figures the recorded manifest quotes for the shunt.
+    notes = " ".join(json.loads((root / "testbench/tb.json").read_text())["evidence"]["notes"])
+    assert f"the shunts add {1e9 * added:.2f} nA to the bus current" in notes
+    assert f"make the tester source {-1e9 * with_shunt['sink_a_i50']:.1f} nA" in notes
+    # The recorded sweep holds the same code at that current.
+    point = runner.parse_measurements(
+        (root / "corners" / record_id / f"{POINT}.log").read_text()
+    )
+    for tag in TAGS:
+        assert point[f"code_{tag}"] == 216
+        assert point[f"bus_a_{tag}"] == pytest.approx(with_shunt["bus_a_i50"], rel=1e-6)
+        assert point[f"sink_a_{tag}"] == pytest.approx(with_shunt["sink_a_i50"], rel=1e-4)
 
 
 def test_solver_replay_preserves_gain_and_current_resolution_verdicts():

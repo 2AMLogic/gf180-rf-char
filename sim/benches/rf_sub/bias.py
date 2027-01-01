@@ -229,56 +229,74 @@ def render(pocket="vdd"):
 
 
 #: Codes of the shunt control: the nominal held code of the return-tie sweep
-#: and its two neighbours, where the sweep converges with or without the shunt.
+#: and its two neighbours.
 CONTROL_CODES = (215, 216, 217)
+#: Its detectors, one baseline and one isolated, as (tag, address).
+CONTROL_DETECTORS = (("b50", 0), ("i50", 4))
 CONTROLS = ("shunt", "no-shunt")
 
 
 def shunt_control(control):
-    """The return-tie bank at three codes per detector, with or without its shunt.
+    """The return-tie bank at three codes of B50 and I50, with or without its shunt.
 
     The two decks differ only in the `rshunt` option, so the difference of
-    their currents is what the shunt adds to the return-tie sweep.
+    their currents is what the shunt adds to the return-tie sweep. The pocket
+    pin goes straight to the return: without the shunt the bank with the 0 V
+    meter, or swept over all eight addresses, does not converge at its first
+    point either.
     """
     if control not in CONTROLS:
         raise ValueError(f"Unknown bias control {control!r}")
     files = render("return")
+    name = f"{BENCH['return']}.spice"
+    deck = files[name]
+    for metered, direct in (
+        ("\nXbank 0 0 pocket 0 ", "\nXbank 0 0 0 0 "),
+        ("\nVpocket pocket 0 0\n", "\n"),
+    ):
+        if deck.count(metered) != 1:
+            raise ValueError("The return-tie fixture no longer meters its pocket pin")
+        deck = deck.replace(metered, direct)
     manifest = json.loads(files["tb.json"])
-    tags = [pair["tag"] for pair in layout_pairs()]
     lo, held, hi = CONTROL_CODES
     span = hi - lo + 1
+    (first, low), (second, high) = CONTROL_DETECTORS
     save, sweep, *_ = manifest["analyses"]
     manifest["name"] += "_" + control.replace("-", "_")
     manifest["claim"] = (
-        f"At codes {lo} to {hi} the return-tie bank converges with and "
-        "without its numerical shunt, and every code is sampled."
+        f"At codes {lo} to {hi} of B50 and I50 the return-tie bank converges "
+        "with and without its numerical shunt, and every code is sampled."
     )
     if control == "no-shunt":
         manifest["options"] = [o for o in manifest["options"] if "rshunt" not in o]
     manifest["analyses"] = [
-        save,
-        sweep.replace(f"dc Vcode 0 {MAX_CODE} 1", f"dc Vcode {lo} {hi} 1"),
+        save.replace(" i(vpocket)", ""),
+        f"dc Vcode {lo} {hi} 1 Vaddress {low} {high} {high - low}",
         "let ibus = -i(vbus)",
     ]
-    samples = span * len(tags)
+    samples = span * len(CONTROL_DETECTORS)
     manifest["measure"] = {"samples": "length(ibus)"}
     manifest["checks"] = {"samples": {"min": samples, "max": samples}}
-    for i, tag in enumerate(tags):
+    for i, (tag, address) in enumerate(CONTROL_DETECTORS):
         idx = i * span + held - lo
         manifest["measure"].update(
             {
                 f"code_{tag}": f"v(code)[{idx}]",
+                f"address_{tag}": f"v(address)[{idx}]",
                 f"bus_a_{tag}": f"ibus[{idx}]",
                 f"sink_a_{tag}": f"(v(bias)[{idx}]-v(cmd)[{idx}])/50",
-                f"pocket_a_{tag}": f"i(vpocket)[{idx}]",
             }
         )
         manifest["checks"][f"code_{tag}"] = {"min": held, "max": held}
+        manifest["checks"][f"address_{tag}"] = {"min": address, "max": address}
     manifest["evidence"]["question"] = (
         "What does the numerical shunt of the return-tie sweep add to the "
-        "bus, tester and pocket currents at the nominal held code?"
+        "bus and tester currents at the nominal held code?"
     )
-    return {**files, "tb.json": json.dumps(manifest, indent=2) + "\n"}
+    manifest["evidence"]["notes"] = [
+        "The bank, supplies, bus and 50 ohm bias source are those of rf_sub_bias_return, with the pocket pin tied straight to the return. The sweep is three codes of B50 and of I50.",
+    ]
+    return {name: deck, "tb.json": json.dumps(manifest, indent=2) + "\n"}
 
 
 def write(pocket="vdd"):
