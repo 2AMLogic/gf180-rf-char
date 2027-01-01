@@ -14,9 +14,10 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `bias` | Can an external tester set 30 µA on each of the eight standalone detectors? | Selected detector on the guarded bus, with aggressor and calibrator off |
 | `held_gain` | Does holding that setting through 50 Ω change the B50 gain verdict? | Same parked detector, driven calibrator on/off, and a second bank at the same DC bias with a stiff source |
 | `bank_supply` | How much does the B50 detector current move when the complete bank drives the dummy or the contact? | Same bank and held code with the oscillator off over the same time windows; the on-die loaded dummy selected by `ctl_en` |
+| `bank_handoff` | Does the B50 select level at the dummy-to-B50 handoff depend on the phase of the handoff? | Same bank driving its loaded dummy, over the two raw periods before each handoff |
 
 The replica benches come from `render.py`. The standalone benches come from
-`bias.py`, `held_gain.py` and `bank_supply.py` and use the LVS reference for `rf_sub`.
+`bias.py`, `held_gain.py`, `bank_supply.py` and `bank_handoff.py` and use the LVS reference for `rf_sub`.
 Runs go through `bench.py`
 (`klt sim` batch fleet, `--wait-for-capacity 600`). Corners come from the
 shared harness selection, so `python3 -m harness.cli run benches/rf_sub/<bench>`
