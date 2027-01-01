@@ -14,11 +14,15 @@ A finer-step campaign also names ``"bench": "bank_supply_fine"`` and a
 ``solver.csv``, which pairs each finer point with the reference point of the
 same circuit and manifest, solver settings aside.
 
-A control campaign names ``"bench": "bank_supply_clamped"`` or
-``"bank_supply_buffered"`` and its ``"reference"`` the same way. It writes
+A control campaign names ``"bench": "bank_supply_clamped"``,
+``"bank_supply_buffered"``, ``"bank_supply_return"`` or ``"bank_supply_i50"``
+and its ``"reference"`` the same way. It writes
 ``<bench>.csv`` and ``paired.csv``, which sets each control point beside the
 reference point. The control must be the reference circuit with only its
-declared change: the rail clamps, or the rewired decoders of the what-if.
+declared change: the rail clamps, the rewired decoders of the what-if, or the
+pocket pin moved to the victim return (and, for ``bank_supply_i50``, the I50
+pair addressed and probed in place of B50, whose columns are then named
+``i50``).
 Everything that runs or judges is compared (netlist, options, analysis
 commands, measurements and limits), so only the descriptive text may differ.
 The clamped bench is graded on its claim, that neither detector shift reaches
@@ -52,7 +56,17 @@ from harness.runner import PointResult, first_fatal_diagnostic, parse_measuremen
 BENCH = "bank_supply"
 FINE_BENCH = "bank_supply_fine"
 #: Control bench -> the suffix of its columns in ``paired.csv``.
-CONTROL_BENCHES = {"bank_supply_clamped": "clamped", "bank_supply_buffered": "buffered"}
+CONTROL_BENCHES = {
+    "bank_supply_clamped": "clamped",
+    "bank_supply_buffered": "buffered",
+    "bank_supply_return": "return",
+    "bank_supply_i50": "return",
+}
+#: Return-tie bench -> the pair it addresses.
+RETURN_TIE = {
+    bank_supply.RECORDED[control]: pair
+    for control, pair in bank_supply.RETURN_TIE.items()
+}
 #: Paired column -> (measurement, scale, decimals), read in both campaigns.
 PAIRED = {
     "select_b50_pct": ("selected_pair_frac", 100, 3),
@@ -74,6 +88,17 @@ CONTROL_ONLY = {
     "buffered": {
         "decode_b50_pct": ("decoded_pair_frac", 100, 3),
         "decode_min_pct": ("decoded_min_frac", 100, 3),
+    },
+    "return": {},
+}
+#: Further paired columns of one control only, read in both campaigns. The
+#: pocket tie changes what the bias pin carries, so the held code, the parked
+#: supply current and the driven contact's lowest level are set side by side.
+PAIRED_ONLY = {
+    "return": {
+        "code": ("held_code", 1, 0),
+        "parked_supply_ma": ("parked_supply_a", 1e3, 3),
+        "contact_min_v": ("contact_min_pair_v", 1, 3),
     },
 }
 RESOLUTION_FLAGS = {
@@ -421,6 +446,10 @@ def declared_control(netlist: str, reference: dict, bench: str) -> tuple[list[st
                 [f"meas tran decode_{state} min decoded {window}"],
             )
             measure[f"decoded_{state}_frac"] = f"decode_{state}"
+    elif bench in RETURN_TIE:
+        # The pocket pin, and the pair that is addressed and probed.
+        cards = bank_supply.return_tie(cards, RETURN_TIE[bench])
+        analyses = bank_supply.probe_pair(analyses, RETURN_TIE[bench])
     else:
         raise ValueError(f"{bench} is not a control bench")
     manifest = dict(
@@ -448,6 +477,16 @@ def check_control_pair(root: Path, reference_record: str, control_record: str, b
         )
 
 
+def pair_column(bench: str, column: str) -> str:
+    """Name a B50 column after the pair that the control ``bench`` addresses."""
+    return column.replace("b50", RETURN_TIE.get(bench, "b50"))
+
+
+def paired_columns(suffix: str) -> dict[str, tuple[str, float, int]]:
+    """Paired column -> (measurement, scale, decimals) of one control."""
+    return {**PAIRED, **PAIRED_ONLY.get(suffix, {})}
+
+
 def control_columns(bench: str) -> dict[str, list[str]]:
     """Headers of a control campaign's tables, which may have no rows."""
     suffix = CONTROL_BENCHES[bench]
@@ -456,12 +495,20 @@ def control_columns(bench: str) -> dict[str, list[str]]:
         bench: [
             "point",
             "record",
-            *(c for c in csv_formats() if c not in OPTIONAL_COLUMNS or c in only),
+            *(
+                pair_column(bench, c)
+                for c in csv_formats()
+                if c not in OPTIONAL_COLUMNS or c in only
+            ),
             "failed_checks",
         ],
         "paired": [
             "point",
-            *(name for column in PAIRED for name in (column, f"{column}_{suffix}")),
+            *(
+                name
+                for column in paired_columns(suffix)
+                for name in (column, f"{pair_column(bench, column)}_{suffix}")
+            ),
             *only,
             "failed_checks",
             f"failed_checks_{suffix}",
@@ -491,9 +538,11 @@ def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
             raise ValueError(f"{point}: no reference row")
         base, base_failed = reference[point]
         entry = {"point": point}
-        for column, (name, scale, decimals) in PAIRED.items():
+        for column, (name, scale, decimals) in paired_columns(suffix).items():
             entry[column] = f"{base[name] * scale:.{decimals}f}"
-            entry[f"{column}_{suffix}"] = f"{values[name] * scale:.{decimals}f}"
+            entry[f"{pair_column(bench, column)}_{suffix}"] = (
+                f"{values[name] * scale:.{decimals}f}"
+            )
         for column, (name, scale, decimals) in CONTROL_ONLY[suffix].items():
             entry[column] = f"{values[name] * scale:.{decimals}f}"
         entry["failed_checks"] = " ".join(base_failed)
@@ -501,7 +550,10 @@ def control_tables(directory: Path, root: Path = HERE) -> dict[str, list[dict]]:
             failed_checks(graded_limits(bench, tb.checks), point, values)
         )
         paired[point] = entry
-    table = csv_rows(rows(inputs["records"], digests, root, bench, aborted))
+    table = [
+        {pair_column(bench, column): value for column, value in row.items()}
+        for row in csv_rows(rows(inputs["records"], digests, root, bench, aborted))
+    ]
     tables = {bench: table, "paired": [paired[point] for point in sorted(paired)]}
     if stopped:
         tables["aborted"] = sorted(stopped, key=lambda row: row["point"])

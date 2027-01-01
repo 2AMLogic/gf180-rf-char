@@ -27,15 +27,23 @@ SHIFT = {"dummy": 400e-9, "pair": 150e-9}
 
 
 def fake_bank(
-    period_ns: float, count: str, select: float = 1, decode: float = 1, shift: dict = SHIFT
+    period_ns: float,
+    count: str,
+    select: float = 1,
+    decode: float = 1,
+    shift: dict = SHIFT,
+    live: tuple[int, str] = (0, "b50"),
 ) -> str:
     """Ideal clock, divider and bus sink with drift and known mode offsets.
 
     ``select`` and ``decode`` are the levels of the victim select gate and of
     the decoded enable, as fractions of the rail. ``shift`` is the detector
     current added in each mode. The rails are ideal, so the clamp references
-    that the clamped control sets are not connected to them.
+    that the clamped control sets are not connected to them. ``live`` is the
+    address and tag of the pair that is selected and driven. When that is not
+    B50, the B50 driver, contact and select gate stay at their parked levels.
     """
+    k, tag = live
     run = "(v(enable) > 1.6 ? 1 : 0)"
     phase = f"(time/{period_ns}n)"
     square = lambda div: f"(sin(6.283185307*{phase}/{div}) > 0 ? 3.3 : 0)"  # noqa: E731
@@ -52,14 +60,16 @@ def fake_bank(
         "vq": "0",
         "xbank.aggr_raw": f"{run}*{square(1)}",
         "xbank.adrv_ctl": f"{run}*{mode}*{square(1)}",
-        "xbank.adrv_0": f"{run}*(1-{mode})*{square(1)}",
-        "xbank.ag_b50": "1.65 + v(xbank.adrv_0)/4",
+        f"xbank.adrv_{k}": f"{run}*(1-{mode})*{square(1)}",
+        f"xbank.ag_{tag}": f"1.65 + v(xbank.adrv_{k})/4",
         "xbank.ag_ctl": "v(xbank.adrv_ctl)",
         "xbank.ro_en": "v(enable)",
-        "xbank.psel_0": f"{select}*v(vdd)",
+        f"xbank.psel_{k}": f"{select}*v(vdd)",
         "xbank.pdec_0": f"{decode}*v(vdd)",
         **{f"xbank.xaggr_div.d{i}": f"{run}*{square(2**i)}" for i in range(1, 5)},
     }
+    if live != (0, "b50"):
+        nodes |= {"xbank.adrv_0": "0", "xbank.ag_b50": "1.65", "xbank.psel_0": "0"}
     cards = [
         ".param vdd_val=3.3",
         "Vdd vd 0 PWL(0 0 10n 3.3)",
@@ -257,6 +267,83 @@ def test_clamped_bench_is_the_switching_bank_with_clamps_only():
     assert len(switching) == 3 and all(a.startswith("tran 5p ") for a in switching)
     armed = control["analyses"].index("alter varm = 1")
     assert armed < control["analyses"].index(switching[0])
+
+
+def _bank_ports(cards: list[str]) -> dict[str, str]:
+    pins = next(c for c in cards if c.startswith(".subckt rf_sub ")).split()[2:]
+    (bank,) = [card.split() for card in cards if card.startswith("Xbank ")]
+    return dict(zip(pins, bank[1:-1], strict=True))
+
+
+@pytest.mark.parametrize(
+    ("control", "address", "tag"), [("return", 0, "b50"), ("i50", 4, "i50")]
+)
+def test_return_tie_moves_only_the_pocket_pin_and_the_addressed_pair(control, address, tag):
+    bank = bank_supply.experiment()
+    tied = bank_supply.experiment(control)
+    drawn = bank["bank_supply.spice"].splitlines()
+    moved = tied["bank_supply.spice"].splitlines()
+    changed = [(a, b) for a, b in zip(drawn, moved, strict=True) if a != b]
+    assert [a.split()[0] for a, _ in changed] == ["Xbank"]
+    was, now = _bank_ports(drawn), _bank_ports(moved)
+    # The pocket pin leaves local VDD for the victim return of the bank.
+    assert was["v_pw_iso"] == was["vdd"] == "vd"
+    assert now["v_pw_iso"] == now["vss_q"] == "vq" != now["vss"]
+    select = {f"s{bit}": "vd" if address >> bit & 1 else "vs" for bit in range(3)}
+    assert {pin: net for pin, net in now.items() if was[pin] != net} == {
+        "v_pw_iso": "vq",
+        **{pin: net for pin, net in select.items() if net != "vs"},
+    }
+    assert {pin: now[pin] for pin in select} == select
+    # The address is that of the pair in the layout, and the probed driver,
+    # contact and select gate are the ones of that pair in the netlist.
+    assert [pair["tag"] for pair in bias.layout_pairs()].index(tag) == address
+    assert bias.layout_pairs()[address]["isolated"] == (tag == "i50")
+    assert f"Xcac_{tag} ag_{tag} adrv_{address} " in "\n".join(moved)
+    assert f"Xmsel_{tag}_f0 sub_det_out psel_{address} det_mid_{tag} " in "\n".join(moved)
+    assert f"Xvc_{tag} vc_{tag} v_pw_iso vdd vss_q sub_isolated_contact" in moved or tag == "b50"
+    main, control_manifest = json.loads(bank["tb.json"]), json.loads(tied["tb.json"])
+    for key in ("options", "measure", "checks", "model_families", "netlist"):
+        assert control_manifest[key] == main[key]
+    probes = {"adrv_0": f"adrv_{address}", "ag_b50": f"ag_{tag}", "psel_0": f"psel_{address}"}
+    expected = []
+    for card in main["analyses"]:
+        for old, new in probes.items():
+            card = card.replace(f"v(xbank.{old})", f"v(xbank.{new})")
+        expected.append(card)
+    assert control_manifest["analyses"] == expected
+    assert (expected != main["analyses"]) == (tag != "b50")
+    assert "does not qualify the ratified row" in control_manifest["evidence"]["notes"][-1]
+    assert tag.upper() in control_manifest["claim"]
+    # The change applies to the drawn fixture only, and to its B50 probes only.
+    with pytest.raises(ValueError, match="unexpected bank instance"):
+        bank_supply.return_tie(moved, tag)
+    with pytest.raises(ValueError, match="do not probe the B50 pair"):
+        bank_supply.probe_pair(["let pair = v(xbank.adrv_4)-v(vs)"], tag)
+
+
+@pytest.mark.parametrize(
+    ("select", "failed"),
+    [
+        (1, set()),
+        (0.94, {"selected_min_frac", "selected_dummy_frac", "selected_pair_frac"}),
+    ],
+    ids=("i50-selected", "i50-gate-low"),
+)
+def test_i50_bench_judges_the_i50_driver_contact_and_select_gate(tmp_path, select, failed):
+    # In this bank B50 is parked: no drive, no contact swing, select gate low.
+    # The bench passes on the I50 nodes alone and follows the I50 select gate.
+    divided = "(sin(6.283185307*time/64n) > 0 ? 3.3 : 0)"
+    values, manifest = run(
+        tmp_path, 2.0, "{run}*" + divided, "i50", live=(4, "i50"), select=select
+    )
+    point = SimpleNamespace(corner_id="tt_27c_3.30v")
+    result = runner.PointResult(point, "ok", values)
+    failures = evaluate_checks(manifest["checks"], [result], {})
+    assert {failure["measurement"] for failure in failures} == failed
+    assert values["contact_switched"] == 1 and values["drive_pair_frac"] > 0.9
+    assert count_failures(values, manifest) == []
+    assert_currents(values)
 
 
 @pytest.mark.parametrize(
