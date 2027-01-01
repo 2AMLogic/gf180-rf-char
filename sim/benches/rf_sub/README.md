@@ -494,9 +494,9 @@ the nominal pass does not carry over the matrix.
 - All 45 points counted ÷32 in both modes, and the driven contact stayed at
   least 1.65 V above the aggressor return. No other manifest check failed.
 - The select minimum is not monotonic in supply (for example `fs`, 125 °C:
-  95.865, 94.245 and 95.206% at 2.97, 3.30 and 3.63 V). Five failing points
-  have a [finer-step replay](#finer-step-replay-near-the-limits); the other
-  eleven do not.
+  95.865, 94.245 and 95.206% at 2.97, 3.30 and 3.63 V). All 45 points have
+  a [finer-step replay](#finer-step-replay-over-the-matrix), where one more
+  point fails.
 - The oscillator spans 263.7–580.8 MHz over both modes.
 - Among the 29 passing points the dummy shift spans −14.32 to +426.67 nA and
   the B50 shift −46.43 to +242.45 nA. Over all points they reach +1619.42 and
@@ -519,50 +519,58 @@ These are schematic results with the assumed rail impedances. They bound
 electrical feedthrough for this fixture and say nothing about substrate
 attenuation.
 
-### Finer-step replay near the limits
+### Finer-step replay over the matrix: **fail** at 17 of 45 points
 
-**No manifest pass/fail changed at the finer setting, but the 10 nA
-resolution verdict changed at five points.** `bank_supply_fine` is the same
-circuit and manifest with the switching transients at a 2.5 ps maximum step and
-`reltol=2e-6` instead of 5 ps and 1e-5. It ran at 22 points: those with
-either shift below 29.3 nA (the 10 nA resolution plus the 19.29 nA largest
-change seen at nominal between 5 and 1.25 ps) or a select minimum within 0.1
-percentage points of 95%.
+**At the finer setting `tt`, 125 °C, 3.30 V also fails the B50 select limit,
+and the 10 nA resolution verdict changes at five points.** `bank_supply_fine`
+is the same circuit and manifest with the switching transients at a 2.5 ps
+maximum step and `reltol=2e-6` instead of 5 ps and 1e-5. It has now run at all
+45 points. The first 22 were chosen as
+[near a limit](pvt/20270101-963325e/solver.csv); their rows are unchanged here.
 
-| Across the 22 points, 5 ps to 2.5 ps | Change |
+| Across the 45 points, 5 ps to 2.5 ps | Change |
 |---|---:|
-| Supply shifts, dummy and B50 | −27.58 to +5.93 nA |
-| B50 select minimum | at most 0.020 percentage points |
-| B50 raw frequency | at most 0.056% |
+| Supply shifts, dummy and B50 | −33.06 to +37.20 nA |
+| B50 select minimum | at most 0.263 percentage points |
+| B50 raw frequency | at most 0.059% |
 
-| Point | Shift | 5 ps (nA) | 2.5 ps (nA) | At 2.5 ps |
-|---|---|---:|---:|---|
-| `fs`, −40 °C, 2.97 V | B50 | −1.46 | −15.24 | resolved |
-| `tt`, −40 °C, 2.97 V | B50 | −8.60 | −28.61 | resolved |
-| `tt`, 27 °C, 2.97 V | B50 | −6.76 | −10.05 | resolved, by 0.05 nA |
-| `tt`, 125 °C, 2.97 V | B50 | 6.92 | 11.47 | resolved |
-| `ss`, −40 °C, 2.97 V | dummy | 12.04 | 6.56 | unresolved |
+| Point | Change of verdict | 5 ps | 2.5 ps |
+|---|---|---:|---:|
+| `tt`, 125 °C, 3.30 V | B50 select now fails (≥ 95%) | 95.112% | 94.849% |
+| `fs`, −40 °C, 2.97 V | B50 shift resolved | −1.46 nA | −15.24 nA |
+| `tt`, −40 °C, 2.97 V | B50 shift resolved | −8.60 nA | −28.61 nA |
+| `tt`, 27 °C, 2.97 V | B50 shift resolved, by 0.05 nA | −6.76 nA | −10.05 nA |
+| `tt`, 125 °C, 2.97 V | B50 shift resolved | 6.92 nA | 11.47 nA |
+| `ss`, −40 °C, 2.97 V | dummy shift unresolved | 12.04 nA | 6.56 nA |
 
-- At 2.5 ps the replayed points with a shift at or below 10 nA are `ss`,
-  −40 °C and 27 °C at 2.97 V (dummy), and `sf`, 125 °C, 2.97 V, `sf`, 27 °C,
-  3.30 V and `ss`, 125 °C, 3.63 V (B50).
-- Only two settings were compared at these points. At nominal, refining from
-  2.5 to 1.25 ps moved the shifts by up to 4.10 nA, so a value within a few
-  nanoamps of 10 nA is not settled either way.
-- The largest change here exceeds the 19.29 nA used to choose the points.
-  Three points outside the set have a shift within 10 nA plus 27.58 nA
-  (`ss`, 125 °C, 2.97 V; `tt`, 125 °C, 3.30 and 3.63 V) and were not replayed.
-- The five replayed points that failed a limit at 5 ps still fail the same
-  limits. The other 17 still pass. The smallest select margin among them is
-  0.013 percentage points (`tt`, −40 °C, 2.97 V).
-- Two jobs were interrupted on the Spot fleet and resubmitted; the
-  interrupted attempts produced no record.
+| Failing points at 2.5 ps, by process | −40 °C | 27 °C | 125 °C |
+|---|---|---|---|
+| `tt` | 3.30, 3.63 V | none | 3.30 V |
+| `ff` | all three | 3.63 V | none |
+| `ss` | 3.30, 3.63 V | none | 2.97 V |
+| `fs` | all three | all three | 3.30 V |
+| `sf` | none | none | none |
 
-[Comparison](pvt/20270101-963325e/solver.csv) ·
-[Finer table](pvt/20270101-963325e/bank_supply_fine.csv) ·
-[Record list](pvt/20270101-963325e/inputs.json) ·
-[Log digests](pvt/20270101-963325e/log-sha256.json). Rebuild both tables with
-`python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/20270101-963325e`.
+- All 17 miss the B50 select limit; the worst is 94.080% (`fs`, 125 °C,
+  3.30 V). The four `ff` points also exceed 500 MHz, up to 581.0 MHz. All 16
+  points that failed at 5 ps still fail the same limits.
+- All 45 points count ÷32 in both modes, and the driven contact stays at least
+  1.65 V above the aggressor return. The held trim code spans 97–282.
+- Among the 28 passing points the dummy shift spans −11.50 to +402.40 nA and
+  the B50 shift −41.51 to +216.45 nA.
+- The dummy shift is at or below 10 nA at two points (`ss`, −40 and 27 °C,
+  2.97 V) and the B50 shift at three (`sf`, 125 °C, 2.97 V; `sf`, 27 °C,
+  3.30 V; `ss`, 125 °C, 3.63 V).
+- Only two settings are compared over the matrix. The select minimum moved by
+  up to 0.263 percentage points and 16 points sit within that of 95% at 2.5 ps,
+  eight on each side, so their pass or fail is not settled. A value within a
+  few nanoamps of 10 nA is not settled either.
+
+[Comparison](pvt/20270101-d7b1471/solver.csv) ·
+[Finer table](pvt/20270101-d7b1471/bank_supply_fine.csv) ·
+[Record list](pvt/20270101-d7b1471/inputs.json) ·
+[Log digests](pvt/20270101-d7b1471/log-sha256.json). Rebuild both tables with
+`python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/20270101-d7b1471`.
 Fine fleet slices require an explicit supply and allow 3,400 s per point.
 `python3 "$src/bench.py" submit bank_supply_fine --slice ss:-40:2.97` runs one
 point.
