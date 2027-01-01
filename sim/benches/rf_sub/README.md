@@ -19,6 +19,7 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `bank_supply_buffered` | What would driving each victim select gate from its own half of the decoder cell fix, and what would the aggressor drive lose? A what-if that **no layout has**. | `bank_supply` at the same point: the rewired decoders and dummy driver are the only change |
 | `bias_return` | With the isolated pockets on the victim return, the tie DR-0004 proposes, can the tester set 30 µA on each of the eight detectors? | `bias` at the same point: the `v_pw_iso` connection and a numerical shunt are the only changes |
 | `held_gain_return`, `held_gain_i50` | With that tie, does the calibrator of B50, and of the isolated I50, recover the transfer gain? | `held_gain`: the tie, the shunt and, for I50, the selected pair are the only changes |
+| `bank_supply_return`, `bank_supply_i50` | With that tie, how far does the switching bank move the B50 detector, and the isolated I50 detector? | `bank_supply` at the same point: the `v_pw_iso` connection and, for I50, the addressed and probed pair are the only changes |
 
 The replica benches come from `render.py`. The standalone benches come from
 `bias.py`, `held_gain.py`, `bank_supply.py` and `bank_handoff.py` and use the LVS reference for `rf_sub`.
@@ -901,6 +902,10 @@ stay on VDD, and the pocket and deep-well access resistances are the assumed
   contact carry the drive and contact-bias checks.
 - All three add a 1 GΩ numerical shunt on every node (`rshunt`), as the RF-TL
   Kelvin grid does: [why, and what it adds](#numerical-shunt).
+- `bank_supply_return` and `bank_supply_i50` put the switching bank on this
+  tie, addressing B50 and the isolated I50 pair:
+  [results](#switching-bank-with-the-return-tie). They keep the options of
+  `bank_supply` and add no shunt.
 
 They ran on the batch fleet over tt/ff/ss/fs/sf, −40/27/125 °C and
 2.97/3.30/3.63 V with the pinned PDK and ngspice 47, each process as one job.
@@ -1050,17 +1055,138 @@ The shunt is in the trim sweep and in the transient of both gain benches.
 Their gains are differences from a parked current in the same run. No
 unshunted gain run was made.
 
+### Switching bank with the return tie
+
+**With the pockets on the victim return the switching bank fails the same
+limits as with them on VDD, at one point more, and the isolated I50 detector
+reads a smaller shift than B50 under the same rails.** Two benches, each
+`bank_supply` with one declared change, ran at all 45 points on the batch
+fleet at the 5 ps setting, each process as one job. Every point is set beside
+the switching-bank record of the same point.
+
+- `bank_supply_return` moves the bank's `v_pw_iso` pin from local VDD to the
+  victim return. B50 stays addressed, and its driver, contact and select gate
+  stay probed.
+- `bank_supply_i50` makes the same move and addresses the isolated I50 pair.
+  The I50 driver, contact and select gate take the place of B50's in the
+  drive, contact-bias and select checks, and B50 stays parked. Its table
+  columns say `i50` where the others say `b50`.
+
+The rail impedances, tester trim, solver settings, limits and manifest checks
+are those of `bank_supply`, without the numerical shunt. The table builder
+refuses a control that differs from `bank_supply` by more than its declared
+change.
+
+[Paired, B50](pvt/20270101-f9b3cc8-bank-return/paired.csv) ·
+[All columns, B50](pvt/20270101-f9b3cc8-bank-return/bank_supply_return.csv) ·
+[Record list](pvt/20270101-f9b3cc8-bank-return/inputs.json) ·
+[Log digests](pvt/20270101-f9b3cc8-bank-return/log-sha256.json) ·
+[Paired, I50](pvt/20270101-f9b3cc8-bank-i50/paired.csv) ·
+[All columns, I50](pvt/20270101-f9b3cc8-bank-i50/bank_supply_i50.csv) ·
+[Record list](pvt/20270101-f9b3cc8-bank-i50/inputs.json) ·
+[Log digests](pvt/20270101-f9b3cc8-bank-i50/log-sha256.json)
+
+| Over the 45 points | Pockets on VDD, `bank_supply` | Pockets on the victim return, B50 | Pockets on the victim return, I50 |
+|---|---:|---:|---:|
+| Points failing a limit | 16 | 17 | 17 |
+| Select level in the pair window | 94.27–96.85% | 94.23–96.80% | 94.24–96.80% |
+| Points below 95% in the pair window | 14 | 14 | 14 |
+| Points below 95% at any time in the run | 16 | 17 | 17 |
+| Held code of 1023 | 97–282 | 141–298 | 141–298 |
+| Supply current, parked | 1.06–5.38 mA | 0.15–2.83 mA | 0.15–2.83 mA |
+| Supply current, pair driven | 2.47–7.13 mA | 1.42–4.51 mA | 1.42–4.51 mA |
+| Raw frequency, pair driven | 263.7–580.8 MHz | 263.8–580.4 MHz | 263.8–580.4 MHz |
+| Driven contact above its return, lowest | 1.654 V | 1.654 V | 1.654 V |
+| Dummy shift (nA) | −34.47 to +1,619.42 | −21.88 to +1,434.91 | −26.03 to +1,086.40 |
+| Pair shift (nA) | −59.56 to +1,171.19 | −47.50 to +1,054.45 | −50.38 to +791.74 |
+| Passing points: dummy / pair shift (nA) | 29 points: −14.32 to +426.67 / −46.43 to +242.45 | 28 points: +3.04 to +375.54 / −31.69 to +214.97 | 28 points: −11.48 to +284.44 / −44.09 to +152.44 |
+| Shift within the assumed 10 nA: dummy / pair | 1 / 7 | 1 / 5 | 5 / 8 |
+
+| Failing points, both benches | −40 °C | 27 °C | 125 °C |
+|---|---|---|---|
+| `tt` | 3.30, 3.63 V | none | none |
+| `ff` | all three | 3.63 V | none |
+| `ss` | all three | none | 2.97 V |
+| `fs` | all three | all three | 3.30 V |
+| `sf` | none | none | none |
+
+- **The same 16 points fail the same limits, and both benches fail alike.**
+  The four `ff` points above 500 MHz (516.7–580.4 MHz with the pair driven)
+  fail the oscillator check in both modes, and the same 14 points are below
+  95% in the pair window. The worst window level is 94.23% at `ff`, −40 °C,
+  3.63 V (94.27% with the pockets on VDD).
+- **One point more, on the run minimum alone.** At `ss`, −40 °C, 2.97 V the
+  whole-run select minimum falls from 95.043% to 94.982% (B50) and 94.984% (I50),
+  while the pair window reads 95.010% and 95.012% (95.073% with the pockets on
+  VDD). Both averaging windows pass there, as at the two points of the drawn
+  bank whose minimum falls [outside the windows](#where-the-select-minimum-falls).
+  The handoff-phase sweep has not been rerun with the tie.
+- **All 45 points count ÷32 in both modes in both benches**, and the driven
+  contact stays at least 1.65 V above the aggressor return, lowest 1.654 V at
+  `ff`, −40 °C, 2.97 V. The drive-swing and contact-bias checks pass at every
+  point.
+- **What the tie alone moves, B50 against B50.** The select level in the pair
+  window moves by −0.125 to +0.062 percentage points and the raw frequency by
+  at most 0.56 MHz. On VDD the four isolated pockets fed the shared bias pin;
+  on the victim return they do not draw from the bank supply, so the parked
+  supply current falls by 0.89–3.13 mA and the held code is 16–44 codes higher,
+  141–298, the range of the
+  [`bias_return` trim](#bias-trim-with-the-return-tie-pass-at-all-45-points).
+  The shifts move with the rails: against the pockets on VDD
+  the dummy shift by −184.51 to +25.17 nA and the B50 shift by −116.74 to +23.05 nA,
+  at 25 and 26 points by more than the assumed 10 nA. At nominal (`tt`, 27 °C,
+  3.30 V) the dummy and pair shifts read +117.35 and +44.76 nA with the pockets
+  on VDD and +114.56 and +48.86 nA with the return tie.
+- **What the pair moves under one tie, I50 against B50.** The two benches park
+  at the same code and read the same oscillator-off bus current within 0.1 nA,
+  the same supply current within 0.25 µA and the same rail movement within
+  1 mV. The I50 select gate is within 0.003 percentage points of B50's at
+  every point, and the I50 contact swings the same 2.476–3.312 V. The driven
+  bus current moves less: the dummy shift by 4.15–348.51 nA and the pair shift by 2.88–262.71 nA
+  below the B50 bench at every point. There are
+  37 points where the B50 bench reads more than 50 nA of dummy shift, the I50 bench reads 0.34–0.78 of it,
+  and 20 points where the B50 bench reads more than 50 nA of pair shift, the I50 bench reads 0.24–0.75 of it.
+  At nominal the I50 shifts read +73.68 and +16.73 nA. The two benches differ
+  in which contact is driven and which detector is read; these runs do not
+  separate the two.
+- **Resolution.** With the return tie the dummy shift is within the assumed
+  10 nA at one point (`ss`, 125 °C, 3.30 V) and the pair shift at five; with
+  I50 addressed at five and eight. As in the matrix, a shift of that order is
+  not established in size or sign, and only one solver setting was run.
+- Eight of the ten records **fail**: the `tt`, `ff`, `ss` and `fs` record of
+  each bench. The `sf` records pass. None carries the `(dirty)` flag. Each
+  record's own status grades only the points of its job.
+
+These are schematic results in this fixture, with the assumed rail
+impedances and no substrate network. They describe the tie DR-0004 proposes
+and do not qualify the ratified row, which ties both wells to VDD. No limit,
+circuit, spec row or earlier record changes: the 14 B50-window failures and
+the four frequency failures stand.
+
+```sh
+src=sim/benches/rf_sub
+python3 "$src/bank_supply.py" --control return   # writes bank_supply_return/testbench
+python3 "$src/bank_supply.py" --control i50      # writes bank_supply_i50/testbench
+python3 "$src/bench.py" submit bank_supply_return --slice tt  # nine points, one job; then status, attach, record
+python3 "$src/bench.py" submit bank_supply_i50 --slice tt
+python3 "$src/bank_supply_pvt.py" "$src/pvt/20270101-f9b3cc8-bank-return"   # rebuilds its tables
+python3 "$src/bank_supply_pvt.py" "$src/pvt/20270101-f9b3cc8-bank-i50"
+```
+
 ### What this leaves open
 
 - **The ratified row.** These records do not qualify it and do not change it.
   Changing it takes a dedicated ratification PR for DR-0004, with independent
   EE and market reviews and the operator's ratification.
-- **The switching bank.** Every `bank_supply`, `bank_handoff` and control
-  record was made with the pockets on VDD, feeding the shared bias pin. None
-  has been rerun with the return tie, so the B50 supply-coupling shifts are
-  those of the ratified tie.
-- **An isolated pair's supply-coupling bound.** No isolated pair has been
-  driven in the standalone bank under either tie.
+- **The switching bank under the ratified tie.** With the pockets on VDD no
+  isolated detector trims, so every `bank_supply`, `bank_handoff` and control
+  record with that tie addresses B50 alone. With the return tie the bank has
+  run for B50 and I50 at the 5 ps setting
+  ([above](#switching-bank-with-the-return-tie)); the handoff-phase sweep and
+  the finer-step replay have not been rerun under it.
+- **An isolated pair's supply-coupling bound.** I50 has been driven in the
+  standalone bank under the return tie only. I100, I200 and I500 have not
+  been driven under either tie.
 - **Substrate transfer.** As everywhere here, the PDK has no substrate
   network. Nothing above says what a guard ring or deep n-well attenuates.
 - The other three isolated detectors were trimmed but their gain was not run.
