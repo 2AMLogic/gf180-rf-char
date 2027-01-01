@@ -687,21 +687,62 @@ def test_removing_the_license_loses_only_item10(tmp_path: Path) -> None:
     assert _item(drifted["fresh"], 10)["reason"] == "unverifiable_provenance"
 
 
+# Mutate a known-good control so runner, schedule and action pin updates in
+# the real workflows don't break the fixtures. Keep the YAML text for duplicate keys.
+_PR_TRIGGER = "on: pull_request"
+_NIGHTLY_TRIGGER = "on:\n  schedule:\n    - cron: '23 5 * * *'"
+_RUNNER = "    runs-on: ubuntu-latest\n"
 _FAIL_ON_SKIP = "PYTEST_FAIL_ON_SKIP: '1'"
-_TEST_STEP = "- name: Run the full suite\n"
-_PR_TRIGGERS = "on:\n  pull_request:\n  workflow_dispatch:\n"
-_SCHEDULE = "  schedule:\n    - cron: '17 4 * * *'\n"
+_TEST_STEP = "- name: Run tests\n"
 _CHECKOUT_INPUT = "          persist-credentials: false\n"
-_TOOLCHAIN = "        uses: ./.github/actions/pytest-toolchain\n"
-_CHECKOUT = re.search(
-    r"uses: actions/checkout@.*", (ROOT / ".github/workflows/pytest-pr.yml").read_text("utf-8")
-)[0]
+_TOOLCHAIN = "      - uses: ./.github/actions/pytest-toolchain\n"
+_CHECKOUT = "uses: actions/checkout@v4"
+
+
+def _workflow_control(workflow: str) -> str:
+    trigger, options = {
+        "pr": (_PR_TRIGGER, ' -m "not slow"'),
+        "nightly": (_NIGHTLY_TRIGGER, ""),
+    }[workflow]
+    return f"""\
+{trigger}
+defaults:
+  run:
+    shell: bash
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    env:
+      PYTEST_FAIL_ON_SKIP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/pytest-toolchain
+      - name: Run tests
+        run: python -m pytest -q{options}
+"""
 
 
 @pytest.mark.parametrize(
     "workflow,before,after",
     [
         pytest.param("pr", "run: python -m pytest", "run: echo python -m pytest", id="echo"),
+        pytest.param("nightly", _RUNNER, "", id="missing-runner"),
+        pytest.param("pr", _RUNNER, "    runs-on:\n", id="empty-runner"),
+        pytest.param("nightly", _RUNNER, "    runs-on: '   '\n", id="blank-runner"),
+        pytest.param("pr", _RUNNER, "    runs-on: null\n", id="null-runner"),
+        pytest.param("nightly", _RUNNER, "    runs-on: []\n", id="empty-runner-list"),
+        pytest.param(
+            "pr",
+            _RUNNER,
+            "    runs-on: {group: '', labels: linux}\n",
+            id="empty-runner-group",
+        ),
+        pytest.param(
+            "nightly", _TEST_STEP, f"{_TEST_STEP}        run: echo disabled\n", id="duplicate-run"
+        ),
+        pytest.param("pr", _PR_TRIGGER, f"'on': push\n{_PR_TRIGGER}", id="duplicate-on"),
         pytest.param("nightly", _FAIL_ON_SKIP, "PYTEST_FAIL_ON_SKIP: '0'", id="allow-skips"),
         pytest.param(
             "nightly",
@@ -731,10 +772,10 @@ _CHECKOUT = re.search(
             "nightly", _TEST_STEP, f"{_TEST_STEP}        shell: echo {{0}}\n", id="step-shell"
         ),
         pytest.param("nightly", "shell: bash", "shell: echo {0}", id="default-shell"),
-        pytest.param("pr", _PR_TRIGGERS, "on: pull_request_target\n", id="scalar-event"),
-        pytest.param("pr", _PR_TRIGGERS, "on: [pull_request_target]\n", id="list-event"),
+        pytest.param("pr", _PR_TRIGGER, "on: pull_request_target", id="scalar-event"),
+        pytest.param("pr", _PR_TRIGGER, "on: [pull_request_target]", id="list-event"),
         pytest.param(
-            "pr", "  pull_request:\n", "  pull_request:\n    types: [closed]\n", id="event-filter"
+            "pr", _PR_TRIGGER, "on:\n  pull_request:\n    types: [closed]", id="event-filter"
         ),
         pytest.param(
             "pr", _CHECKOUT_INPUT, f"{_CHECKOUT_INPUT}          ref: main\n", id="checkout-ref"
@@ -754,11 +795,14 @@ _CHECKOUT = re.search(
         ),
         pytest.param("pr", _CHECKOUT, "uses: actions/checkout", id="checkout-unversioned"),
         pytest.param("pr", _CHECKOUT, "uses: actions/checkout@", id="checkout-empty-version"),
-        pytest.param("nightly", _SCHEDULE, "  schedule: []\n", id="empty-schedule"),
+        pytest.param("nightly", _NIGHTLY_TRIGGER, "on:\n  schedule: []", id="empty-schedule"),
+        pytest.param("nightly", _NIGHTLY_TRIGGER, "on: schedule", id="no-cron"),
         pytest.param(
-            "nightly", f"on:\n{_SCHEDULE}  workflow_dispatch:\n", "on: schedule\n", id="no-cron"
+            "nightly",
+            _NIGHTLY_TRIGGER,
+            "on:\n  schedule:\n    - cron: '17 4 1 1 *'",
+            id="yearly-cron",
         ),
-        pytest.param("nightly", "'17 4 * * *'", "'17 4 1 1 *'", id="yearly-cron"),
     ],
 )
 def test_broken_workflow_fails_a_fresh_audit(
@@ -769,10 +813,11 @@ def test_broken_workflow_fails_a_fresh_audit(
     scratch = _scratch_checkout(tmp_path / "checkout")
     for record in (HYGIENE_ATTESTATION, TIER_REPORT):
         (scratch / record.relative_to(ROOT)).unlink()
+    path = scratch / f".github/workflows/pytest-{workflow}.yml"
+    text = _workflow_control(workflow)
+    path.write_text(text, encoding="utf-8")
     _, control = _run_klt(ATTEST_HYGIENE, cwd=scratch, codes=(0,))
     assert control["status"] == "pass"
-    path = scratch / f".github/workflows/pytest-{workflow}.yml"
-    text = path.read_text(encoding="utf-8")
     assert text.count(before) == 1
     path.write_text(text.replace(before, after), encoding="utf-8")
     _, result = _run_klt(ATTEST_HYGIENE, cwd=scratch, codes=(3,))

@@ -147,18 +147,20 @@ records each file's SHA-256 and the audit result. The manifest pins the
 inventory's digest from `provenance.input.content_hash`.
 
 Run `python3 signoff/check_hygiene.py` from the repository root to audit the
-workflow definitions independently. The script checks that every pull request
-runs the fast pytest subset and a daily cron schedule runs the full suite.
-Each `pytest` job must check out the triggering commit, install the toolchain
-and end with the test step. `PYTEST_FAIL_ON_SKIP=1` must be the only environment
-variable the workflow sets. Names, permissions, concurrency, the runner and the
-timeout may take any value. `actions/checkout` needs a version but may use any;
-the audit does not look it up. The local toolchain action's path must match
-exactly. The audit rejects every other setting on the workflow, this job or its
-steps, including other checkout inputs, shell overrides, conditions and
-`continue-on-error`. Extra triggers and jobs are allowed.
+workflow definitions independently. The script rejects duplicate YAML keys at
+any depth. It requires the fast pytest subset on every pull request and a
+daily cron schedule for the full suite. Each `pytest` job must specify a
+nonempty `runs-on`, check out the triggering commit, install the toolchain and
+end with the test step. `PYTEST_FAIL_ON_SKIP=1` must be the only environment
+variable the workflow sets. The runner choice, names, permissions, concurrency
+and timeout are left open. `actions/checkout` needs a version. The local
+toolchain action's path must match exactly. The audit rejects every other
+setting on the workflow, this job or its steps, including other checkout
+inputs, shell overrides, conditions and `continue-on-error`. Extra triggers and
+jobs are allowed.
 
-The audit reads only the two workflow files. It does not inspect the toolchain
+The audit reads only the two workflow files. It does not validate the full
+Actions schema, look up runners or checkout versions, inspect the toolchain
 action, `pytest.ini` or `conftest.py`, run pytest or consult the tier report.
 It makes no claim about a particular CI run.
 
@@ -225,9 +227,10 @@ eight to seven. Changing the characterization inventory also produces drift,
 with item 8 still met and `input_verified: false`. Substituting one
 corner's SDF for another fails the separate item-8 attestation check.
 A fresh item 10 audit also fails, even without comparing hashes, when a
-workflow disables the pytest command, allows skips, injects pytest options,
-overrides the shell, changes a setup step or its action reference, replaces
-or filters the `pull_request` trigger or lacks a daily schedule.
+workflow repeats a YAML key, omits the runner, disables the pytest command,
+allows skips, injects pytest options, overrides the shell, changes a setup
+step or its action reference, replaces or filters the `pull_request` trigger
+or lacks a daily schedule.
 
 ### Generate new evidence
 

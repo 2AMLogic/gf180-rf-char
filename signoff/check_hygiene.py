@@ -21,6 +21,41 @@ SETUP_STEPS = [
 DAILY_CRON = re.compile(r"[0-5]?\d (?:[01]?\d|2[0-3]) \* \* \*")
 
 
+class WorkflowLoader(yaml.BaseLoader):
+    """Keep 'on' and '1' as strings and reject duplicate keys at every depth."""
+
+    def construct_mapping(self, node, deep=False):
+        mapping = {}
+        for key_node, value_node in node.value:
+            key = self.construct_scalar(key_node)
+            if key in mapping:
+                line = key_node.start_mark.line + 1
+                raise yaml.YAMLError(f"duplicate key {key!r} on line {line}")
+            mapping[key] = self.construct_object(value_node, deep=deep)
+        return mapping
+
+    def construct_scalar(self, node):
+        value = super().construct_scalar(node)
+        # Treat plain YAML nulls like an omitted value, preserving quoted labels.
+        if node.style is None and value in ("~", "null", "Null", "NULL"):
+            return ""
+        return value
+
+
+def has_runner(runner: object) -> bool:
+    """Allow a runner label, a list of labels or a runner group with optional labels."""
+
+    def nonempty(value: object) -> bool:
+        return isinstance(value, str) and bool(value.strip())
+
+    if isinstance(runner, dict):
+        if "group" in runner and not nonempty(runner["group"]):
+            return False
+        runner = runner.get("labels", runner.get("group"))
+    labels = runner if isinstance(runner, list) else [runner]
+    return bool(labels) and all(nonempty(label) for label in labels)
+
+
 def check_workflow(name: str, event: str, command: str) -> None:
     path = Path(f".github/workflows/pytest-{name}.yml")
 
@@ -28,8 +63,10 @@ def check_workflow(name: str, event: str, command: str) -> None:
         if not condition:
             raise SystemExit(f"{path} {message}")
 
-    # Keep Actions keys and environment values such as 'on' and '1' as strings.
-    workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    try:
+        workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=WorkflowLoader)
+    except yaml.YAMLError as error:
+        raise SystemExit(f"{path} {error}") from error
     triggers = workflow["on"]
     if isinstance(triggers, str):
         triggers = [triggers]
@@ -44,6 +81,7 @@ def check_workflow(name: str, event: str, command: str) -> None:
         )
 
     job = workflow["jobs"]["pytest"]
+    require(has_runner(job.get("runs-on")), "pytest job must have a nonempty runs-on")
     *setup, test = job["steps"]
     for scope, allowed in ((workflow, WORKFLOW_KEYS), (job, JOB_KEYS), (test, STEP_KEYS)):
         extra = sorted(scope.keys() - allowed)
