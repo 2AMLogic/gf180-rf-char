@@ -54,6 +54,10 @@ COLUMNS = {
     "trim_error_na": ("trim_error_a", 1e9, 2),
     "code": ("held_code", 1, 0),
 }
+#: Columns only of the campaigns whose manifest has the measurement, placed after
+#: the named column. The bank with a buffered select gate reports the decoded
+#: enable inside the cell apart from the gate.
+OPTIONAL_COLUMNS = {"decode_min_pct": ("decoded_min_frac", 100, 3, "select_min_pct")}
 
 
 #: Limit kinds that one point can be graded against; spreads need a grid.
@@ -155,6 +159,9 @@ def rows(
         row = {"point": point, "record": record}
         for column, (name, scale, _) in COLUMNS.items():
             row[column] = values[name] * scale
+        for column, (name, scale, _, _) in OPTIONAL_COLUMNS.items():
+            if name in tb.measure:
+                row[column] = values[name] * scale
         for flag in RESOLUTION_FLAGS.values():
             if values.get(flag) not in (0.0, 1.0):
                 raise ValueError(f"{record}: log of {point} needs a binary {flag}")
@@ -166,13 +173,20 @@ def rows(
 
 def csv_rows(table: list[dict]) -> list[dict]:
     """Format campaign measurements for display in the existing CSV columns."""
+    formats = {}
+    for column, (_, _, decimals) in COLUMNS.items():
+        formats[column] = decimals
+        for extra, (_, _, extra_decimals, after) in OPTIONAL_COLUMNS.items():
+            if after == column:
+                formats[extra] = extra_decimals
     return [
         {
             "point": row["point"],
             "record": row["record"],
             **{
                 column: f"{row[column]:.{decimals}f}"
-                for column, (_, _, decimals) in COLUMNS.items()
+                for column, decimals in formats.items()
+                if column in row
             },
             "failed_checks": row["failed_checks"],
         }

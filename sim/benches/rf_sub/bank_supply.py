@@ -189,6 +189,46 @@ SETTLE_NS = {"dummy": 55, "pair": 60}
 OBSERVE_PERIODS = 100
 # Raw period assumed if the lead-in cannot measure one: the slowest intended.
 SLOWEST_PERIOD_NS = 10
+# Assumed lowest level of the victim select gate, as a fraction of the local rail.
+SELECT_MIN_FRAC = 0.95
+# Controls that are recorded benches of their own: control -> bench directory.
+RECORDED = {
+    "fine": "bank_supply_fine",
+    "clamped-5p": "bank_supply_clamped",
+    "buffered-select": "bank_supply_buffered",
+}
+CONTROLS = ("fine", "finer", "clamped", "clamped-5p", "buffered-select", "stages", "shared-clock")
+
+
+def buffered_select(cards: list[str]) -> list[str]:
+    """What-if: take each victim select gate off its decoder's clock-gating enable.
+
+    In the drawn bank the decoded enable of a pair gates the clock in both
+    halves of its `rf_bank_clk_cell` and is also the victim select gate. Here
+    only the first half gates the clock. The second, with its clock input on
+    VDD, buffers the enable (`pdec_k`) onto the select gate (`psel_k`), so each
+    aggressor driver is one inverter instead of two. The dummy driver is wired
+    the same way. No layout has this wiring.
+    """
+    drawn = ["aggr_pair", "aggr_pair", "psel_{k}", "adrv_{k}", "adrv_{k}"]
+    out, pairs, dummies = [], 0, 0
+    for card in cards:
+        fields = card.split()
+        if fields and fields[0].startswith("Xsub_pdec_"):
+            k = fields[0].rsplit("_", 1)[1]
+            if fields[5:10] != [net.format(k=k) for net in drawn]:
+                raise ValueError(f"unexpected pair decoder: {card}")
+            fields[5:10] = ["aggr_pair", "vdd", f"pdec_{k}", f"adrv_{k}", f"psel_{k}"]
+            pairs += 1
+        elif fields and fields[0] == "Xsub_ctl_drv":
+            if fields[5:10] != ["aggr_buf", "aggr_buf", "ctl_sel", "adrv_ctl", "adrv_ctl"]:
+                raise ValueError(f"unexpected dummy driver: {card}")
+            fields[5:10] = ["aggr_buf", "vdd", "ctl_sel", "adrv_ctl", "ctl_p2_unused"]
+            dummies += 1
+        out.append(" ".join(fields) if fields else card)
+    if (pairs, dummies) != (8, 1):
+        raise ValueError("expected eight pair decoders and one dummy driver")
+    return out
 
 
 def edges(node: str, name: str, state: str) -> list[str]:
@@ -241,14 +281,18 @@ def edges(node: str, name: str, state: str) -> list[str]:
 def experiment(control: str | None = None) -> dict[str, str]:
     if control in ARCHIVED_WINDOWS_NS:
         return archived_reference(control)
-    if control not in (None, "fine", "finer", "clamped", "stages", "shared-clock"):
+    if control not in (None, *CONTROLS):
         raise ValueError(f"Unknown bank supply control {control!r}")
+    clamped = control in ("clamped", "clamped-5p")
+    buffered = control == "buffered-select"
     step, reltol = ("5p", "1e-5")
     if control in ("fine", "clamped"):
         step, reltol = ("2.5p", "2e-6")
     elif control == "finer":
         step, reltol = ("1.25p", "1e-6")
-    cards = fixture(clamped=control == "clamped")
+    cards = fixture(clamped=clamped)
+    if buffered:
+        cards = buffered_select(cards)
     if control == "shared-clock":
         divider = cards.index("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
         cards[divider] = "Xaggr_div aggr_raw sub_div_out vdd vss rf_div32_cell"
@@ -256,9 +300,9 @@ def experiment(control: str | None = None) -> dict[str, str]:
         (
             "save i(vbus) i(vdd) v(vdd) v(vd) v(vq) v(vs) v(count) v(xbank.aggr_raw) "
             "v(xbank.adrv_ctl) v(xbank.adrv_0) v(xbank.ag_b50) v(xbank.ag_ctl) "
-            "v(xbank.ro_en) v(xbank.psel_0)"
+            "v(xbank.ro_en) v(xbank.psel_0)" + (" v(xbank.pdec_0)" if buffered else "")
         ),
-        *trim(control == "clamped"),
+        *trim(clamped),
         # A short lead-in measures the raw period that sizes both modes.
         f"tran {step} 200n 0 {step} uic",
         "let mid = vecmax(v(vdd))/2",
@@ -314,8 +358,16 @@ def experiment(control: str | None = None) -> dict[str, str]:
         "hold_repeat_error_a": {"min": -render.I_RES_A, "max": render.I_RES_A},
         "trim_error_a": {"min": -1e-6, "max": 1e-6},
         "parked_enable_frac": {"max": 0.05},
-        "selected_min_frac": {"min": 0.95},
+        "selected_min_frac": {"min": SELECT_MIN_FRAC},
     }
+    if buffered:
+        # The enable inside the B50 decoder cell, which the gated clock still
+        # kicks back. It is reported: the gates it drives carry the limits.
+        analyses += [
+            "let decoded = (v(xbank.pdec_0)-v(vs))/rail",
+            "meas tran decode_min min decoded from=60n to=$stop_s",
+        ]
+        measure["decoded_min_frac"] = "decode_min"
     for rail in ("vd", "vs", "vq"):
         key = f"{rail}_excursion_v"
         analyses += [
@@ -325,7 +377,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
         ]
         measure[f"parked_{rail}_v"] = f"parked_{rail}"
         measure[key] = f"excursion_{rail}"
-        if control == "clamped":
+        if clamped:
             checks[key] = {"max": 1e-5}
     if control == "stages":
         analyses[0] += "".join(f" v(xbank.xaggr_div.d{i})" for i in range(1, 5))
@@ -352,6 +404,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
             f"meas tran junction_{state} min contact {window}",
             f"meas tran contact_pp_{state} pp contact {window}",
             f"meas tran select_{state} min selected {window}",
+            *([f"meas tran decode_{state} min decoded {window}"] if buffered else []),
             f"meas tran load_{state} pp dummy_load {window}",
         ]
         outputs = [("divided", state, "", 32)]
@@ -402,10 +455,12 @@ def experiment(control: str | None = None) -> dict[str, str]:
                 f"below_res_{state}": f"abs(m_{shift}) le {render.I_RES_A:g}",
             }
         )
+        if buffered:
+            measure[f"decoded_{state}_frac"] = f"decode_{state}"
         checks.update(
             {
                 f"window_slack_{state}_s": {"min": 0},
-                f"selected_{state}_frac": {"min": 0.95},
+                f"selected_{state}_frac": {"min": SELECT_MIN_FRAC},
                 f"bus_{state}_a": {"min": render.MIN_VICTIM_CURRENT_A},
                 f"raw_{state}_hz": {"min": 100e6, "max": 500e6},
                 f"drive_to_raw_{state}": {"min": 0.99, "max": 1.01},
@@ -455,7 +510,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
     checks["contact_switched"] = {"min": 1}
     measure["pair_minus_dummy_a"] = "m_shift_pair_a-m_shift_dummy_a"
     manifest = {
-        "name": "rf_sub_bank_supply_fine" if control == "fine" else "rf_sub_bank_supply",
+        "name": f"rf_sub_{RECORDED.get(control, 'bank_supply')}",
         "netlist": "bank_supply.spice",
         "claim": "The selected B50 detector stays biased while the standalone oscillator drives its loaded dummy or the B50 contact, with a countable /32 output and reverse-biased B50 contact.",
         "netlist_provenance": "schematic (standalone RF-SUB LVS reference with junction models and assumed external rail impedances)",
@@ -488,11 +543,50 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "Fault control: move only the divider clock input from the buffered RO output "
             "onto the feedback node shared with the aggressor pre-driver."
         )
-    if control == "clamped":
+    if clamped:
         manifest["evidence"]["notes"].append(
             "External 100 µohm voltage clamps track each rail's own parked level in the "
             "final transient. The unclamped trim measures these levels at the held code. "
             "Each rail must move at most 10 µV from its parked voltage while switching."
+        )
+    if control == "clamped-5p":
+        manifest["claim"] = (
+            "With the three bank rails clamped at their parked levels, the B50 detector "
+            "current does not move by the assumed 10 nA resolution when the bank switches."
+        )
+        manifest["evidence"]["question"] = (
+            "How much of the B50 detector shift remains when the bank rails cannot move, "
+            "with the gated clock still kicking the B50 select gate?"
+        )
+        manifest["evidence"]["notes"].append(
+            "Control for the select level: the circuit, limits and solver settings are "
+            "those of the switching-bank bench, so its select check fails where that "
+            "bench's does. The two shifts then bound what the select dip and every other "
+            "path inside the bank add to the detector current without rail motion."
+        )
+    if buffered:
+        manifest["netlist_provenance"] = (
+            "schematic (standalone RF-SUB LVS reference with junction models and assumed "
+            "external rail impedances; pair decoders and dummy driver rewired as a what-if "
+            "that no layout has)"
+        )
+        manifest["claim"] = (
+            "With each victim select gate buffered inside its decoder cell, the B50 select "
+            "gate stays within 5% of the local rail while the bank switches."
+        )
+        manifest["evidence"]["question"] = (
+            "Is the B50 select dip the gated clock kicking the decoded enable, and what "
+            "does taking the select gate off that enable cost in aggressor drive?"
+        )
+        manifest["evidence"]["notes"].append(
+            "What-if, not the drawn bank: in each pair decoder only one half of the cell "
+            "gates the clock. The other half, with its clock input on VDD, buffers the "
+            "decoded enable (pdec_k) onto the victim select gate (psel_k). The dummy "
+            "driver is wired the same way. Each aggressor driver is then one 4 µm / 2 µm "
+            "inverter instead of two. selected_* is the select gate, under the unchanged "
+            "95% limit. decoded_* is the enable inside the cell and is reported without a "
+            "limit. Compare drive_*_frac and contact_*_pp_v with the switching-bank record "
+            "of the same point."
         )
     return {
         "bank_supply.spice": "\n".join(cards) + "\n",
@@ -502,12 +596,12 @@ def experiment(control: str | None = None) -> dict[str, str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--control", choices=("fine", "finer", "clamped", "stages", "shared-clock", *ARCHIVED_WINDOWS_NS))
+    parser.add_argument("--control", choices=(*CONTROLS, *ARCHIVED_WINDOWS_NS))
     control = parser.parse_args().control
     root = Path(__file__).resolve().parent / "bank_supply"
-    if control == "fine":
-        # The finer-step replay is a recorded bench of its own.
-        dest = root.parent / "bank_supply_fine" / "testbench"
+    if control in RECORDED:
+        # These controls are recorded benches of their own.
+        dest = root.parent / RECORDED[control] / "testbench"
     else:
         dest = (root / "_build" / "controls" / control if control else root) / "testbench"
     dest.mkdir(parents=True, exist_ok=True)

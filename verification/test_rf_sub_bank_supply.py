@@ -24,8 +24,12 @@ DRIFT_A_PER_S = -20e-3  # -20 nA/us of parked drift
 SHIFT = {"dummy": 400e-9, "pair": 150e-9}
 
 
-def fake_bank(period_ns: float, count: str) -> str:
-    """Ideal clock, divider and bus sink with drift and known mode offsets."""
+def fake_bank(period_ns: float, count: str, select: float = 1, decode: float = 1) -> str:
+    """Ideal clock, divider and bus sink with drift and known mode offsets.
+
+    ``select`` and ``decode`` are the levels of the victim select gate and of
+    the decoded enable, as fractions of the rail.
+    """
     run = "(v(enable) > 1.6 ? 1 : 0)"
     phase = f"(time/{period_ns}n)"
     square = lambda div: f"(sin(6.283185307*{phase}/{div}) > 0 ? 3.3 : 0)"  # noqa: E731
@@ -46,7 +50,8 @@ def fake_bank(period_ns: float, count: str) -> str:
         "xbank.ag_b50": "1.65 + v(xbank.adrv_0)/4",
         "xbank.ag_ctl": "v(xbank.adrv_ctl)",
         "xbank.ro_en": "v(enable)",
-        "xbank.psel_0": "v(vdd)",
+        "xbank.psel_0": f"{select}*v(vdd)",
+        "xbank.pdec_0": f"{decode}*v(vdd)",
         **{f"xbank.xaggr_div.d{i}": f"{run}*{square(2**i)}" for i in range(1, 5)},
     }
     cards = [
@@ -69,14 +74,14 @@ def fake_bank(period_ns: float, count: str) -> str:
     return "\n".join(cards)
 
 
-def run(tmp_path: Path, period_ns: float, count: str, control_name=None):
+def run(tmp_path: Path, period_ns: float, count: str, control_name=None, **levels):
     manifest = json.loads(bank_supply.experiment(control_name)["tb.json"])
     # 40 points per raw period is ample for ideal edges.
     step = f"{period_ns / 40:g}n"
     lines = [line.replace("tran 5p ", f"tran {step} ").replace(" 0 5p uic", f" 0 {step} uic") for line in manifest["analyses"]]
     lines += [f"let m_{k} = {v}\nprint m_{k}" for k, v in manifest["measure"].items()]
     deck = "\n".join(
-        ["* fake bank", fake_bank(period_ns, count), ".control", "set numdgt=10", *lines, ".endc", ".end", ""]
+        ["* fake bank", fake_bank(period_ns, count, **levels), ".control", "set numdgt=10", *lines, ".endc", ".end", ""]
     )
     (tmp_path / "deck.spice").write_text(deck)
     done = subprocess.run(
@@ -135,6 +140,102 @@ def test_bad_divider_fails_the_count_and_keeps_both_currents(tmp_path, count):
     for state in SHIFT:
         assert f"divide_{state}_min" in failed
     assert_currents(values)
+
+
+@pytest.mark.parametrize(
+    ("levels", "failed"),
+    [
+        # The kicked enable of the drawn bank, which is there also the gate.
+        ({"decode": 0.94}, set()),
+        ({"select": 0.94}, {"selected_min_frac", "selected_dummy_frac", "selected_pair_frac"}),
+    ],
+    ids=("kicked-enable", "low-gate"),
+)
+def test_buffered_what_if_judges_the_gate_and_reports_the_enable(tmp_path, levels, failed):
+    divided = "(sin(6.283185307*time/64n) > 0 ? 3.3 : 0)"
+    values, manifest = run(tmp_path, 2.0, "{run}*" + divided, "buffered-select", **levels)
+    checks = manifest["checks"]
+    assert checks == json.loads(bank_supply.experiment()["tb.json"])["checks"]
+    assert checks["selected_min_frac"] == checks["selected_pair_frac"] == {"min": 0.95}
+    for key in ("decoded_min_frac", "decoded_dummy_frac", "decoded_pair_frac"):
+        assert values[key] == pytest.approx(levels.get("decode", 1), abs=1e-3)
+    missed = {
+        key
+        for key, limit in checks.items()
+        if key.startswith("selected_") and values[key] < limit["min"]
+    }
+    assert missed == failed
+    assert count_failures(values, manifest) == []
+    assert_currents(values)
+
+
+def test_buffered_what_if_rewires_only_the_decoders_and_the_dummy_driver():
+    drawn = bank_supply.experiment()["bank_supply.spice"].splitlines()
+    what_if = bank_supply.experiment("buffered-select")["bank_supply.spice"].splitlines()
+    changed = [(a, b) for a, b in zip(drawn, what_if, strict=True) if a != b]
+    assert len(changed) == 9
+    for k in range(8):
+        before, after = changed[k][0].split(), changed[k][1].split()
+        assert before[0] == after[0] == f"Xsub_pdec_{k}"
+        assert before[1:5] == after[1:5] and before[10:] == after[10:]
+        # clock, clock, enable (also the select gate), driver, driver
+        assert before[5:10] == ["aggr_pair", "aggr_pair", f"psel_{k}", f"adrv_{k}", f"adrv_{k}"]
+        # clock, VDD, enable inside the cell, driver, buffered select gate
+        assert after[5:10] == ["aggr_pair", "vdd", f"pdec_{k}", f"adrv_{k}", f"psel_{k}"]
+        # nothing else connects to the enable; the select switches stay on psel_k
+        assert sum(f"pdec_{k}" in card.split() for card in what_if) == 1
+        assert sum(f"psel_{k}" in card.split() for card in what_if) == 3
+    assert changed[8][1].split()[5:10] == ["aggr_buf", "vdd", "ctl_sel", "adrv_ctl", "ctl_p2_unused"]
+    with pytest.raises(ValueError, match="unexpected pair decoder"):
+        bank_supply.buffered_select(what_if)
+    with pytest.raises(ValueError, match="eight pair decoders"):
+        bank_supply.buffered_select(
+            [card for card in drawn if not card.startswith("Xsub_pdec_7 ")]
+        )
+
+
+def test_clamped_bench_is_the_switching_bank_with_clamps_only():
+    bank = bank_supply.experiment()
+    clamped = bank_supply.experiment("clamped-5p")
+    extra = [
+        card
+        for card in clamped["bank_supply.spice"].splitlines()
+        if card not in bank["bank_supply.spice"].splitlines()
+    ]
+    assert [card.split()[0] for card in extra] == [
+        "Varm", "Vgoal_vd", "Bclamp_vd", "Vgoal_vs", "Bclamp_vs", "Vgoal_vq", "Bclamp_vq",
+    ]
+    main, control = json.loads(bank["tb.json"]), json.loads(clamped["tb.json"])
+    assert control["options"] == main["options"]
+    assert main["measure"].items() <= control["measure"].items()
+    assert main["checks"].items() <= control["checks"].items()
+    assert control["checks"].keys() - main["checks"].keys() == {
+        "vd_excursion_v", "vs_excursion_v", "vq_excursion_v",
+    }
+    # the same transients, plus one unclamped read of the parked rails before
+    # the clamps are armed for the switching runs
+    read = "tran 0.25n 60n 0 0.25n uic"
+    transients = {
+        name: [a for a in manifest["analyses"] if a.startswith("tran ")]
+        for name, manifest in (("main", main), ("control", control))
+    }
+    assert transients["control"].count(read) == transients["main"].count(read) + 1
+    switching = [a for a in transients["main"] if a != read]
+    assert [a for a in transients["control"] if a != read] == switching
+    assert len(switching) == 3 and all(a.startswith("tran 5p ") for a in switching)
+    armed = control["analyses"].index("alter varm = 1")
+    assert armed < control["analyses"].index(switching[0])
+
+
+@pytest.mark.parametrize(
+    ("control", "bench_name"), list(bank_supply.RECORDED.items())
+)
+def test_recorded_controls_are_the_committed_testbenches(control, bench_name):
+    testbench = ROOT / "sim/benches/rf_sub" / bench_name / "testbench"
+    files = bank_supply.experiment(control)
+    assert json.loads(files["tb.json"])["name"] == f"rf_sub_{bench_name}"
+    for name, content in files.items():
+        assert (testbench / name).read_text() == content
 
 
 def test_stage_probes_report_each_cumulative_ratio(tmp_path):
