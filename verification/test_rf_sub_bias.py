@@ -22,6 +22,8 @@ TAGS = ("b50", "b100", "b200", "b500", "i50", "i100", "i200", "i500")
 BIAS_ID = "20261230-182246-f18d0a6"
 GAIN_ID = "20261230-182241-f18d0a6"
 POINT = "tt_27c_3.30v"
+#: The isolated-detector gain benches and the pair index each one addresses.
+ISOLATED_GAIN = {f"held_gain_{tag}": TAGS.index(tag) for tag in TAGS[4:]}
 
 
 @pytest.mark.parametrize(
@@ -31,12 +33,12 @@ POINT = "tt_27c_3.30v"
         ("bias_return", lambda: bias.render("return")),
         ("held_gain", held_gain.experiment),
         ("held_gain_return", lambda: held_gain.experiment("held_gain_return")),
-        ("held_gain_i50", lambda: held_gain.experiment("held_gain_i50")),
+        *((name, name) for name in ISOLATED_GAIN),
         ("bank_supply", bank_supply.experiment),
     ],
 )
 def test_bank_benches_follow_the_verified_cell(name, render):
-    files = render()
+    files = held_gain.experiment(name) if render == name else render()
     for file, generated in files.items():
         assert (bench.HERE / name / "testbench" / file).read_text() == generated
     deck = files[f"{name}.spice"]
@@ -78,9 +80,11 @@ def test_bank_benches_follow_the_verified_cell(name, render):
             # The return tie goes through the bench's 0 V pocket meter.
             assert pins["v_pw_iso"] == "pocket" and pins["vss_q"] == "0"
             assert deck.count("\nVpocket pocket 0 0\n") == 1
-        elif name in ("held_gain_return", "held_gain_i50"):
+        elif name in ("held_gain_return", *ISOLATED_GAIN):
             assert pins["v_pw_iso"] == pins["vss_q"] == "0"
-            address = ("vdd", "0", "0") if name == "held_gain_i50" else ("0", "0", "0")
+            # B50 is pair 0, and the isolated pairs follow the four baselines.
+            index = ISOLATED_GAIN.get(name, 0)
+            address = tuple("vdd" if index >> bit & 1 else "0" for bit in (2, 1, 0))
             assert (pins["s2"], pins["s1"], pins["s0"]) == address
         else:
             assert pins["v_pw_iso"] == pins["vdd"]
@@ -142,35 +146,79 @@ def test_b50_return_tie_gain_bench_changes_only_the_pocket_pin_and_the_shunt():
     assert "baseline victim" in new["evidence"]["question"]
 
 
-def test_i50_gain_bench_changes_only_the_victim_the_pocket_pin_and_the_shunt():
+@pytest.mark.parametrize(("name", "index"), ISOLATED_GAIN.items())
+def test_isolated_gain_bench_changes_only_the_victim_the_pocket_pin_and_the_shunt(
+    name, index
+):
+    tag = TAGS[index]
     reference = held_gain.experiment()
-    variant = held_gain.experiment("held_gain_i50")
+    variant = held_gain.experiment(name)
     header = ".subckt rf_sub ctl_en vss_q v_pw_iso meas_en cal_en s0 s1 s2 s6 s7 v_sub_bias sub_det_out sub_div_out vdd vss aggr_raw "
     arms = "pin_{0} bus_{0} count_{0} vdd 0 raw gate_{0} rf_sub"
-    assert changed(reference["held_gain.spice"], variant["held_gain_i50.spice"]) == (
+    s0, s1, s2 = ("vdd" if index >> bit & 1 else "0" for bit in range(3))
+    assert changed(reference["held_gain.spice"], variant[f"{name}.spice"]) == (
         [
             header + "vc_b50",
             "Xstiff 0 0 vdd 0 cal 0 0 0 vdd vdd " + arms.format("stiff"),
             "Xr50 0 0 vdd 0 cal 0 0 0 vdd vdd " + arms.format("r50"),
         ],
         [
-            header + "vc_i50",
-            "Xstiff 0 0 0 0 cal 0 0 vdd vdd vdd " + arms.format("stiff"),
-            "Xr50 0 0 0 0 cal 0 0 vdd vdd vdd " + arms.format("r50"),
+            header + f"vc_{tag}",
+            f"Xstiff 0 0 0 0 cal {s0} {s1} {s2} vdd vdd " + arms.format("stiff"),
+            f"Xr50 0 0 0 0 cal {s0} {s1} {s2} vdd vdd " + arms.format("r50"),
         ],
     )
     old, new = (json.loads(files["tb.json"]) for files in (reference, variant))
-    assert new["name"] == "rf_sub_held_gain_i50"
+    assert new["name"] == f"rf_sub_{name}" and new["netlist"] == f"{name}.spice"
     assert new["options"] == [*old["options"], "rshunt=1e+09"]
     assert new["checks"] == old["checks"] and new["measure"] == old["measure"]
-    # Pair 4 is I50: its own driver and contact carry the calibrator checks.
-    probes = [a.replace(".adrv_4)", ".adrv_0)").replace(".ag_i50)", ".ag_b50)") for a in new["analyses"]]
+    # Its own driver and contact carry the calibrator checks.
+    probes = [
+        a.replace(f".adrv_{index})", ".adrv_0)").replace(f".ag_{tag})", ".ag_b50)")
+        for a in new["analyses"]
+    ]
     assert probes == old["analyses"] != new["analyses"]
-    cell = subckt_blocks(variant["held_gain_i50.spice"])["rf_sub"]
-    assert "Xsub_pdec_4 sub_en s2 s1_n s0_n aggr_pair aggr_pair psel_4 adrv_4 adrv_4 vdd vss rf_bank_clk_cell" in cell
-    assert "Xcac_i50 ag_i50 adrv_4 cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u" in cell
-    assert "pockets on the victim return" in new["claim"] and "I50" in new["claim"]
+    cell = subckt_blocks(variant[f"{name}.spice"])["rf_sub"]
+    select = " ".join(
+        f"s{bit}" if index >> bit & 1 else f"s{bit}_n" for bit in (2, 1, 0)
+    )
+    assert (
+        f"Xsub_pdec_{index} sub_en {select} aggr_pair aggr_pair psel_{index} "
+        f"adrv_{index} adrv_{index} vdd vss rf_bank_clk_cell"
+    ) in cell
+    assert (
+        f"Xcac_{tag} ag_{tag} adrv_{index} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u"
+        in cell
+    )
+    assert f"Xvc_{tag} vc_{tag} v_pw_iso vdd vss_q sub_isolated_contact" in cell
+    assert "pockets on the victim return" in new["claim"]
+    assert f"the {tag.upper()} calibrator" in new["claim"]
     assert "isolated victim" in new["evidence"]["question"]
+    assert f"The same {tag.upper()} detector parked" in new["evidence"]["on_die_reference"]
+
+
+def test_isolated_gain_benches_differ_only_in_the_addressed_pair():
+    """The schematic has no spacing: one isolated bench is another with the address moved."""
+    first, *others = ISOLATED_GAIN
+    base = held_gain.experiment(first)
+    tag, index = TAGS[ISOLATED_GAIN[first]], ISOLATED_GAIN[first]
+    for name in others:
+        other_tag, other_index = TAGS[ISOLATED_GAIN[name]], ISOLATED_GAIN[name]
+        files = held_gain.experiment(name)
+        removed, added = changed(base[f"{first}.spice"], files[f"{name}.spice"])
+        # The exposed gate in the cell header, and the address of each arm.
+        assert len(removed) == len(added) == 3
+        assert removed[0].endswith(f" vc_{tag}") and added[0].endswith(f" vc_{other_tag}")
+        assert all(line.startswith(("Xstiff ", "Xr50 ")) for line in removed[1:] + added[1:])
+        old, new = json.loads(base["tb.json"]), json.loads(files["tb.json"])
+        renamed = json.loads(
+            json.dumps(new)
+            .replace(name, first)
+            .replace(f".adrv_{other_index})", f".adrv_{index})")
+            .replace(f".ag_{other_tag})", f".ag_{tag})")
+            .replace(other_tag.upper(), tag.upper())
+        )
+        assert renamed == old
 
 
 def test_isolation_fixture_models_both_wells_and_the_contact():
@@ -225,7 +273,7 @@ def test_held_bias_gates_each_source_and_each_frequency():
     [
         ("held_gain", "fs:-40", (2.97, 3.30, 3.63), 1100),
         ("held_gain_return", "fs:-40", (2.97, 3.30, 3.63), 1100),
-        ("held_gain_i50", "fs:-40", (2.97, 3.30, 3.63), 1100),
+        *((name, "fs:-40", (2.97, 3.30, 3.63), 1100) for name in ISOLATED_GAIN),
         ("bias", "fs:-40:2.97", (2.97,), 3400),
         ("bias_return", "fs:-40:2.97", (2.97,), 3400),
         ("bank_supply", "fs:-40:3.30", (3.30,), 3400),
