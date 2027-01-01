@@ -167,6 +167,72 @@ def test_fleet_slice_submits_the_requested_supplies(
     assert bench.main(["submit", name, "--slice", bad_slice]) == 2
 
 
+@pytest.mark.parametrize("name", bench.PROCESS_SLICE)
+def test_a_whole_process_is_one_packed_job(name, tmp_path, monkeypatch, capsys):
+    seen = {}
+
+    def submit(root, units, tb, pdk, timeout, *, max_workers, job_timeout_s):
+        seen["root"] = root
+        seen["points"] = sorted(
+            (u.point.corner.name, u.point.temp_c, u.point.vdd) for u in units
+        )
+        # Units run max_workers at a time: every wave fits the stated job bound.
+        waves = -(-len(units) // max_workers)
+        assert waves * timeout + bench.cli.FLEET_JOB_OVERHEAD_S <= job_timeout_s
+        assert job_timeout_s <= bench.cli.FLEET_MAX_JOB_SECONDS
+        assert timeout >= bench.SLICED_TIMEOUT_S[name]
+        (root / "jobs" / "sample").mkdir(parents=True)
+        return "sample"
+
+    for bench_name in (name, "bank_supply"):
+        shutil.copytree(
+            bench.HERE / bench_name / "testbench", tmp_path / bench_name / "testbench"
+        )
+    monkeypatch.setattr(bench, "HERE", tmp_path)
+    monkeypatch.setattr(bench.kd, "resolve_pdk", lambda: None)
+    monkeypatch.setattr(bench.fleet, "portable_deck", lambda *_: "* fixture")
+    monkeypatch.setattr(bench.kd, "submit", submit)
+    assert bench.main(["submit", name, "--slice", "fs"]) == 0
+    assert seen["points"] == sorted(
+        ("fs", t, v) for t in (-40, 27, 125) for v in (2.97, 3.30, 3.63)
+    )
+    # Its own directory: a process job never becomes a narrower slice's latest.
+    assert seen["root"] == tmp_path / name / "_build" / "fleet" / "fs"
+    reason = (seen["root"] / "jobs" / "sample" / bench.SUBSET_REASON).read_text()
+    assert "at fs over the three temperatures and supplies" in reason
+    assert bench.main(["submit", name, "--slice", "zz"]) == 2
+    capsys.readouterr()
+    # The main bench keeps its recorded slicing.
+    assert bench.main(["submit", "bank_supply", "--slice", "fs"]) == 2
+    assert "a whole process is one job only for" in capsys.readouterr().err
+
+
+def test_packing_reaches_the_fleet_request(tmp_path, monkeypatch):
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def write_run(units, directory, **options):
+        seen.update(options)
+        raise Stop
+
+    monkeypatch.setattr(bench.kd.fleet, "write_run", write_run)
+    with pytest.raises(Stop):
+        bench.kd.submit(tmp_path, [], None, None, 1500.0)
+    assert seen == {"pdk": None, "timeout_s": 1500.0}
+    with pytest.raises(Stop):
+        bench.kd.submit(
+            tmp_path, [], None, None, 1500.0, max_workers=8, job_timeout_s=3400.0
+        )
+    assert seen == {
+        "pdk": None,
+        "timeout_s": 1500.0,
+        "max_workers": 8,
+        "job_timeout_s": 3400.0,
+    }
+
+
 @pytest.mark.parametrize("name", bench.SINGLE_SUPPLY_ONLY)
 @pytest.mark.parametrize("action", ["submit", "status", "attach", "record"])
 def test_fine_fleet_actions_require_a_supply(action, name, monkeypatch, capsys):

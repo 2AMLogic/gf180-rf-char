@@ -42,6 +42,8 @@ EXPERIMENTS = (
     "held_gain",
     "bank_supply",
     "bank_supply_fine",
+    "bank_supply_clamped",
+    "bank_supply_buffered",
     "bank_handoff",
     "bank_handoff_fine",
 )
@@ -56,16 +58,28 @@ SLICED_TIMEOUT_S = {
     "held_gain": 1100.0,
     "bank_supply": 1100.0,
     "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
+    "bank_supply_clamped": 1100.0,
+    "bank_supply_buffered": 1100.0,
     "bank_handoff": SINGLE_SUPPLY_TIMEOUT_S,
     "bank_handoff_fine": SINGLE_SUPPLY_TIMEOUT_S,
 }
 #: Benches whose every fleet job is one point: a unit needs the longer budget.
 SINGLE_SUPPLY_ONLY = ("bank_supply_fine", "bank_handoff", "bank_handoff_fine")
+#: Benches that take a three-supply slice or, with VDD, one longer point.
+EITHER_SLICE = ("bias", "bank_supply", "bank_supply_clamped", "bank_supply_buffered")
+#: Benches that also take a whole process as one job: its nine points share
+#: one worker, eight at a time, inside the fleet's whole-job ceiling.
+PROCESS_SLICE = ("bank_supply_clamped", "bank_supply_buffered")
+PROCESS_WORKERS = 8
+PROCESS_UNIT_TIMEOUT_S = 1500.0
+PROCESS_JOB_TIMEOUT_S = 3400.0
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
     "held_gain": "RF-SUB held-bias gain",
     "bank_supply": "RF-SUB switching-bank supply coupling",
     "bank_supply_fine": "RF-SUB switching-bank finer-step replay",
+    "bank_supply_clamped": "RF-SUB switching bank with clamped rails",
+    "bank_supply_buffered": "RF-SUB switching bank with the buffered-select what-if",
     "bank_handoff": "RF-SUB handoff-phase sweep",
     "bank_handoff_fine": "RF-SUB handoff-phase sweep at the finer step",
 }
@@ -139,10 +153,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--slice",
-        metavar="PROCESS:TEMP[:VDD]",
+        metavar="PROCESS[:TEMP[:VDD]]",
         help="fleet slice over the three supplies by default. "
-        "bias and bank_supply accept VDD for a longer single-supply job. "
-        "bank_supply_fine and the bank_handoff benches require VDD",
+        "bias and the 5 ps bank_supply benches accept VDD for a longer single-supply job. "
+        "bank_supply_fine and the bank_handoff benches require VDD. "
+        "bank_supply_clamped and bank_supply_buffered also accept PROCESS alone: "
+        "its nine points as one job",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")
     parser.add_argument("--max-wait-s", type=float, default=1500.0)
@@ -171,7 +187,38 @@ def main(argv: list[str] | None = None) -> int:
         root = build / "fleet"
         tb, pdk, units = plan(args.experiment, point)
         unit_timeout = SLICED_TIMEOUT_S.get(args.experiment, TIMEOUT_S)
-        if sliced:
+        packing = {}
+        if sliced and len(slice_fields) == 1:
+            if args.experiment not in PROCESS_SLICE:
+                raise ValueError(
+                    f"{args.experiment} needs --slice PROCESS:TEMP[:VDD]; a whole "
+                    f"process is one job only for {' and '.join(PROCESS_SLICE)}"
+                )
+            [process] = slice_fields
+            units = [u for u in units if u.point.corner.name == process]
+            unit_timeout = PROCESS_UNIT_TIMEOUT_S
+            packing = {
+                "max_workers": PROCESS_WORKERS,
+                "job_timeout_s": PROCESS_JOB_TIMEOUT_S,
+            }
+            # Every unit must be able to start and finish inside the job bound.
+            waves = -(-len(units) // PROCESS_WORKERS)
+            if (
+                not units
+                or waves * unit_timeout + cli.FLEET_JOB_OVERHEAD_S
+                > PROCESS_JOB_TIMEOUT_S
+                or PROCESS_JOB_TIMEOUT_S > cli.FLEET_MAX_JOB_SECONDS
+            ):
+                raise ValueError(
+                    "slice must name a manifest process within the fleet budget"
+                )
+            root = root / process
+            if not args.subset_reason:
+                args.subset_reason = (
+                    f"{SLICE_REASONS[args.experiment]} at {process} over the "
+                    "three temperatures and supplies."
+                )
+        elif sliced:
             process, temp, *supply = slice_fields
             temp_c = float(temp)
             units = [
@@ -183,13 +230,12 @@ def main(argv: list[str] | None = None) -> int:
             over = "over the three supplies"
             if supply:
                 if (
-                    args.experiment not in ("bias", "bank_supply", *SINGLE_SUPPLY_ONLY)
+                    args.experiment not in (*EITHER_SLICE, *SINGLE_SUPPLY_ONLY)
                     or len(supply) != 1
                 ):
                     raise ValueError(
                         f"invalid single-supply slice for {args.experiment}. "
-                        "Use one VDD with bias, bank_supply, bank_supply_fine "
-                        "or a bank_handoff bench"
+                        "Use one VDD with bias or a bank_supply or bank_handoff bench"
                     )
                 vdd = float(supply[0])
                 units = [u for u in units if abs(u.point.vdd - vdd) < 1e-6]
@@ -208,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.subset_reason:
                 args.subset_reason = f"{SLICE_REASONS[args.experiment]} at {process}, {temp_c:g} °C {over}."
         if args.action == "run-local":
-            if args.experiment == "bank_supply":
+            if args.experiment.startswith("bank_supply"):
                 unit_timeout = SINGLE_SUPPLY_TIMEOUT_S
             # This probe's own request, decks, logs and report.
             workdir = cli.allocate_workspace(build, "local")
@@ -233,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
             points = [u.point for u in units]
             if not cli.subset_reason_ok(tb, points, args.subset_reason):
                 return 2
-            job = kd.submit(root, units, tb, pdk, unit_timeout)
+            job = kd.submit(root, units, tb, pdk, unit_timeout, **packing)
             if args.subset_reason.strip():
                 (root / "jobs" / job / SUBSET_REASON).write_text(
                     args.subset_reason.strip(), encoding="utf-8"

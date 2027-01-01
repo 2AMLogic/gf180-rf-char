@@ -1,0 +1,10 @@
+point,record,diagnostic
+ff_125c_2.97v,20270101-112852-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 2.56549e-10, timestep = 3.125e-22: trouble with node ""xbank.xaggr_ro.xnand.nmid"""
+ff_125c_3.30v,20270101-112852-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 3.04313e-11, timestep = 3.125e-22: trouble with node ""xbank.xaggr_ro.xnand.nmid"""
+ff_125c_3.63v,20270101-112852-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 9.45951e-11, timestep = 3.125e-22: trouble with node ""xbank.xaggr_ro.xnand.nmid"""
+fs_125c_2.97v,20270101-112007-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 2.54373e-12, timestep = 3.125e-22: trouble with node ""bcontrol#branch"""
+fs_125c_3.30v,20270101-112007-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 2.73533e-11, timestep = 3.125e-22: trouble with node ""xbank.xaggr_ro.xnand.nmid"""
+fs_125c_3.63v,20270101-112007-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 8.71005e-11, timestep = 3.125e-22: trouble with node ""xbank.xaggr_ro.xnand.nmid"""
+tt_125c_2.97v,20270101-113622-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 2.5e-12, timestep = 3.125e-22: trouble with node ""xbank.xaggr_ro.xnand.nmid"""
+tt_125c_3.30v,20270101-113622-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 2.50544e-12, timestep = 3.125e-22: trouble with node ""bcontrol#branch"""
+tt_125c_3.63v,20270101-113622-9962fb0,"doAnalyses: TRAN:  Timestep too small; time = 2.5e-12, timestep = 3.125e-22: trouble with node ""xbank.xaggr_ro.xnand.nmid"""

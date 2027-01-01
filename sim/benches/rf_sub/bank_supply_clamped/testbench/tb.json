@@ -1,0 +1,439 @@
+{
+  "name": "rf_sub_bank_supply_clamped",
+  "netlist": "bank_supply.spice",
+  "claim": "With the three bank rails clamped at their parked levels, the B50 detector current does not move by the assumed 10 nA resolution when the bank switches.",
+  "netlist_provenance": "schematic (standalone RF-SUB LVS reference with junction models and assumed external rail impedances)",
+  "model_families": [
+    "diode"
+  ],
+  "options": [
+    "klu",
+    "method=gear",
+    "reltol=1e-5"
+  ],
+  "analyses": [
+    "save i(vbus) i(vdd) v(vdd) v(vd) v(vq) v(vs) v(count) v(xbank.aggr_raw) v(xbank.adrv_ctl) v(xbank.adrv_0) v(xbank.ag_b50) v(xbank.ag_ctl) v(xbank.ro_en) v(xbank.psel_0)",
+    "set low = 0",
+    "set high = 1023",
+    "repeat 10",
+    "let midcode = floor(($low + $high)/2)",
+    "set trial = $&midcode",
+    "alter vcode = $trial",
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+    "if amps le 3e-05",
+    "set low = $trial",
+    "else",
+    "set high = $trial",
+    "end",
+    "destroy $curplot",
+    "end",
+    "alter vcode = $low",
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+    "set i_low = $&amps",
+    "destroy $curplot",
+    "alter vcode = $high",
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+    "set i_high = $&amps",
+    "destroy $curplot",
+    "if abs($i_low - 3e-05) le abs($i_high - 3e-05)",
+    "set held_code = $low",
+    "set held_a = $i_low",
+    "else",
+    "set held_code = $high",
+    "set held_a = $i_high",
+    "end",
+    "alter vcode = $held_code",
+    "tran 0.25n 60n 0 0.25n uic",
+    "meas tran reading avg i(vbus) from=50n to=60n",
+    "let amps = -reading",
+    "meas tran goal_vd avg v(vd) from=50n to=60n",
+    "alter vgoal_vd = $&goal_vd",
+    "meas tran goal_vs avg v(vs) from=50n to=60n",
+    "alter vgoal_vs = $&goal_vs",
+    "meas tran goal_vq avg v(vq) from=50n to=60n",
+    "alter vgoal_vq = $&goal_vq",
+    "destroy $curplot",
+    "alter varm = 1",
+    "tran 5p 200n 0 5p uic",
+    "let mid = vecmax(v(vdd))/2",
+    "let raw = v(xbank.aggr_raw)-v(vs)",
+    "let lead = 80n",
+    "meas tran lead trig raw val=$&mid rise=1 td=100n targ raw val=$&mid rise=9 td=100n",
+    "let span = 100*lead/8",
+    "set handoff = $&span",
+    "destroy $curplot",
+    "let end_dummy_s = 135n+$handoff",
+    "set handoff = $&end_dummy_s",
+    "alter vhand = $handoff",
+    "let stop_s = $handoff+60n+(end_dummy_s-135n)",
+    "set stop_s = $&stop_s",
+    "tran 5p $stop_s 0 5p uic",
+    "let mid = vecmax(v(vdd))/2",
+    "let raw = v(xbank.aggr_raw)-v(vs)",
+    "let divided = v(count)-v(vs)",
+    "let dummy = v(xbank.adrv_ctl)-v(vs)",
+    "let pair = v(xbank.adrv_0)-v(vs)",
+    "let contact = v(xbank.ag_b50)-v(vs)",
+    "let dummy_load = v(xbank.ag_ctl)-v(vs)",
+    "let rail = v(vd)-v(vs)",
+    "let selected = (v(xbank.psel_0)-v(vs))/rail",
+    "let enabled = (v(xbank.ro_en)-v(vs))/rail",
+    "meas tran parked avg i(vbus) from=60n to=80n",
+    "meas tran supply_off avg i(vdd) from=60n to=80n",
+    "meas tran off max enabled from=60n to=80n",
+    "meas tran select_min min selected from=60n to=$stop_s",
+    "let begin_dummy = 135n",
+    "let end_dummy = $handoff",
+    "let begin_pair = $handoff+60n",
+    "let end_pair = $stop_s",
+    "meas tran parked_vd avg v(vd) from=60n to=80n",
+    "let offset_vd = abs(v(vd)-parked_vd)",
+    "meas tran excursion_vd max offset_vd from=80n to=$stop_s",
+    "meas tran parked_vs avg v(vs) from=60n to=80n",
+    "let offset_vs = abs(v(vs)-parked_vs)",
+    "meas tran excursion_vs max offset_vs from=80n to=$stop_s",
+    "meas tran parked_vq avg v(vq) from=60n to=80n",
+    "let offset_vq = abs(v(vq)-parked_vq)",
+    "meas tran excursion_vq max offset_vq from=80n to=$stop_s",
+    "meas tran start_dummy when raw=$&mid rise=1 td=$&begin_dummy",
+    "meas tran stop_dummy when raw=$&mid rise=65 td=$&begin_dummy",
+    "let raw64_dummy = stop_dummy-start_dummy",
+    "let period_dummy = raw64_dummy/64",
+    "meas tran drive64_dummy trig dummy val=$&mid rise=1 td=$&begin_dummy targ dummy val=$&mid rise=65 td=$&begin_dummy",
+    "meas tran current_dummy avg i(vbus) from=$&start_dummy to=$&stop_dummy",
+    "meas tran supply_dummy avg i(vdd) from=$&start_dummy to=$&stop_dummy",
+    "meas tran swing_dummy pp dummy from=$&start_dummy to=$&stop_dummy",
+    "meas tran inactive_dummy max pair from=$&start_dummy to=$&stop_dummy",
+    "meas tran rail_dummy pp rail from=$&start_dummy to=$&stop_dummy",
+    "meas tran quiet_dummy pp v(vq) from=$&start_dummy to=$&stop_dummy",
+    "meas tran junction_dummy min contact from=$&start_dummy to=$&stop_dummy",
+    "meas tran contact_pp_dummy pp contact from=$&start_dummy to=$&stop_dummy",
+    "meas tran select_dummy min selected from=$&start_dummy to=$&stop_dummy",
+    "meas tran load_dummy pp dummy_load from=$&start_dummy to=$&stop_dummy",
+    "let points = length(time)",
+    "let high = divided gt mid",
+    "let up = high[1,points-1]*(1-high[0,points-2])",
+    "let span_mask = (time[0,points-2] ge begin_dummy)*(time[1,points-1] le end_dummy)",
+    "let n_dummy = floor(mean(up*span_mask)*length(up)+0.5)",
+    "let last_dummy = begin_dummy",
+    "let min_dummy = 1e9",
+    "let max_dummy = 0",
+    "let gap_dummy = 0",
+    "let k = 1",
+    "while k le n_dummy",
+    "meas tran edge when divided=$&mid rise=$&k td=$&begin_dummy",
+    "let cycles = (edge-last_dummy)/period_dummy",
+    "if cycles gt gap_dummy",
+    "let gap_dummy = cycles",
+    "end",
+    "if k gt 1",
+    "if cycles lt min_dummy",
+    "let min_dummy = cycles",
+    "end",
+    "if cycles gt max_dummy",
+    "let max_dummy = cycles",
+    "end",
+    "end",
+    "let last_dummy = edge",
+    "let k = k+1",
+    "end",
+    "let cycles = (end_dummy-last_dummy)/period_dummy",
+    "if cycles gt gap_dummy",
+    "let gap_dummy = cycles",
+    "end",
+    "if n_dummy lt 2",
+    "let min_dummy = 0",
+    "end",
+    "meas tran start_pair when raw=$&mid rise=1 td=$&begin_pair",
+    "meas tran stop_pair when raw=$&mid rise=65 td=$&begin_pair",
+    "let raw64_pair = stop_pair-start_pair",
+    "let period_pair = raw64_pair/64",
+    "meas tran drive64_pair trig pair val=$&mid rise=1 td=$&begin_pair targ pair val=$&mid rise=65 td=$&begin_pair",
+    "meas tran current_pair avg i(vbus) from=$&start_pair to=$&stop_pair",
+    "meas tran supply_pair avg i(vdd) from=$&start_pair to=$&stop_pair",
+    "meas tran swing_pair pp pair from=$&start_pair to=$&stop_pair",
+    "meas tran inactive_pair max dummy from=$&start_pair to=$&stop_pair",
+    "meas tran rail_pair pp rail from=$&start_pair to=$&stop_pair",
+    "meas tran quiet_pair pp v(vq) from=$&start_pair to=$&stop_pair",
+    "meas tran junction_pair min contact from=$&start_pair to=$&stop_pair",
+    "meas tran contact_pp_pair pp contact from=$&start_pair to=$&stop_pair",
+    "meas tran select_pair min selected from=$&start_pair to=$&stop_pair",
+    "meas tran load_pair pp dummy_load from=$&start_pair to=$&stop_pair",
+    "let points = length(time)",
+    "let high = divided gt mid",
+    "let up = high[1,points-1]*(1-high[0,points-2])",
+    "let span_mask = (time[0,points-2] ge begin_pair)*(time[1,points-1] le end_pair)",
+    "let n_pair = floor(mean(up*span_mask)*length(up)+0.5)",
+    "let last_pair = begin_pair",
+    "let min_pair = 1e9",
+    "let max_pair = 0",
+    "let gap_pair = 0",
+    "let k = 1",
+    "while k le n_pair",
+    "meas tran edge when divided=$&mid rise=$&k td=$&begin_pair",
+    "let cycles = (edge-last_pair)/period_pair",
+    "if cycles gt gap_pair",
+    "let gap_pair = cycles",
+    "end",
+    "if k gt 1",
+    "if cycles lt min_pair",
+    "let min_pair = cycles",
+    "end",
+    "if cycles gt max_pair",
+    "let max_pair = cycles",
+    "end",
+    "end",
+    "let last_pair = edge",
+    "let k = k+1",
+    "end",
+    "let cycles = (end_pair-last_pair)/period_pair",
+    "if cycles gt gap_pair",
+    "let gap_pair = cycles",
+    "end",
+    "if n_pair lt 2",
+    "let min_pair = 0",
+    "end",
+    "set active = $curplot",
+    "set start_dummy = $&start_dummy",
+    "set stop_dummy = $&stop_dummy",
+    "set start_pair = $&start_pair",
+    "set stop_pair = $&stop_pair",
+    "alter vgate = 0",
+    "tran 5p $stop_s 0 5p uic",
+    "let ref_enabled = (v(xbank.ro_en)-v(vs))/(v(vd)-v(vs))",
+    "meas tran ref_off max ref_enabled from=60n to=$stop_s",
+    "meas tran ref_dummy avg i(vbus) from=$start_dummy to=$stop_dummy",
+    "meas tran ref_pair avg i(vbus) from=$start_pair to=$stop_pair",
+    "let ref_dummy_driver = abs((v(xbank.adrv_ctl)-v(vs))/(v(vd)-v(vs)))",
+    "let ref_pair_driver = abs((v(xbank.adrv_0)-v(vs))/(v(vd)-v(vs)))",
+    "meas tran ref_dummy_max max ref_dummy_driver from=$start_dummy to=$stop_dummy",
+    "meas tran ref_pair_max max ref_pair_driver from=$start_pair to=$stop_pair",
+    "set ref_off = $&ref_off",
+    "set ref_dummy = $&ref_dummy",
+    "set ref_pair = $&ref_pair",
+    "set ref_dummy_max = $&ref_dummy_max",
+    "set ref_pair_max = $&ref_pair_max",
+    "setplot $active",
+    "let ref_off = $ref_off",
+    "let ref_dummy = $ref_dummy",
+    "let ref_pair = $ref_pair"
+  ],
+  "measure": {
+    "held_code": "$held_code",
+    "low_code": "$low",
+    "high_code": "$high",
+    "code_spacing": "$high - $low",
+    "low_a": "$i_low",
+    "high_a": "$i_high",
+    "hold_repeat_error_a": "-parked - $held_a",
+    "parked_a": "-parked",
+    "parked_supply_a": "-supply_off",
+    "trim_error_a": "-parked-3e-05",
+    "parked_enable_frac": "off",
+    "selected_min_frac": "select_min",
+    "parked_vd_v": "parked_vd",
+    "vd_excursion_v": "excursion_vd",
+    "parked_vs_v": "parked_vs",
+    "vs_excursion_v": "excursion_vs",
+    "parked_vq_v": "parked_vq",
+    "vq_excursion_v": "excursion_vq",
+    "edges_dummy": "n_dummy",
+    "divide_dummy_min": "min_dummy",
+    "divide_dummy_max": "max_dummy",
+    "gap_dummy_periods": "gap_dummy",
+    "window_slack_dummy_s": "end_dummy-stop_dummy",
+    "raw_dummy_hz": "64/raw64_dummy",
+    "drive_to_raw_dummy": "raw64_dummy/drive64_dummy",
+    "drive_dummy_frac": "swing_dummy/(2*mid)",
+    "inactive_dummy_frac": "inactive_dummy/(2*mid)",
+    "supply_dummy_a": "-supply_dummy",
+    "rail_dummy_pp_v": "rail_dummy",
+    "quiet_dummy_pp_v": "quiet_dummy",
+    "contact_min_dummy_v": "junction_dummy",
+    "contact_dummy_pp_v": "contact_pp_dummy",
+    "selected_dummy_frac": "select_dummy",
+    "dummy_load_dummy_pp_v": "load_dummy",
+    "bus_dummy_a": "-current_dummy",
+    "ref_dummy_a": "-ref_dummy",
+    "parked_drift_dummy_a": "-ref_dummy-m_parked_a",
+    "shift_dummy_a": "m_bus_dummy_a-m_ref_dummy_a",
+    "below_res_dummy": "abs(m_shift_dummy_a) le 1e-08",
+    "edges_pair": "n_pair",
+    "divide_pair_min": "min_pair",
+    "divide_pair_max": "max_pair",
+    "gap_pair_periods": "gap_pair",
+    "window_slack_pair_s": "end_pair-stop_pair",
+    "raw_pair_hz": "64/raw64_pair",
+    "drive_to_raw_pair": "raw64_pair/drive64_pair",
+    "drive_pair_frac": "swing_pair/(2*mid)",
+    "inactive_pair_frac": "inactive_pair/(2*mid)",
+    "supply_pair_a": "-supply_pair",
+    "rail_pair_pp_v": "rail_pair",
+    "quiet_pair_pp_v": "quiet_pair",
+    "contact_min_pair_v": "junction_pair",
+    "contact_pair_pp_v": "contact_pp_pair",
+    "selected_pair_frac": "select_pair",
+    "dummy_load_pair_pp_v": "load_pair",
+    "bus_pair_a": "-current_pair",
+    "ref_pair_a": "-ref_pair",
+    "parked_drift_pair_a": "-ref_pair-m_parked_a",
+    "shift_pair_a": "m_bus_pair_a-m_ref_pair_a",
+    "below_res_pair": "abs(m_shift_pair_a) le 1e-08",
+    "ref_drive_dummy_frac": "$ref_dummy_max",
+    "ref_drive_pair_frac": "$ref_pair_max",
+    "ref_enable_frac": "ref_off",
+    "dummy_load_switched": "m_dummy_load_dummy_pp_v gt m_dummy_load_pair_pp_v",
+    "contact_switched": "m_contact_pair_pp_v gt m_contact_dummy_pp_v",
+    "pair_minus_dummy_a": "m_shift_pair_a-m_shift_dummy_a"
+  },
+  "checks": {
+    "code_spacing": {
+      "min": 1,
+      "max": 1
+    },
+    "low_a": {
+      "max": 3e-05
+    },
+    "high_a": {
+      "min": 3e-05
+    },
+    "hold_repeat_error_a": {
+      "min": -1e-08,
+      "max": 1e-08
+    },
+    "trim_error_a": {
+      "min": -1e-06,
+      "max": 1e-06
+    },
+    "parked_enable_frac": {
+      "max": 0.05
+    },
+    "selected_min_frac": {
+      "min": 0.95
+    },
+    "vd_excursion_v": {
+      "max": 1e-05
+    },
+    "vs_excursion_v": {
+      "max": 1e-05
+    },
+    "vq_excursion_v": {
+      "max": 1e-05
+    },
+    "divide_dummy_min": {
+      "min": 31.68,
+      "max": 32.32
+    },
+    "divide_dummy_max": {
+      "min": 31.68,
+      "max": 32.32
+    },
+    "gap_dummy_periods": {
+      "max": 32.32
+    },
+    "window_slack_dummy_s": {
+      "min": 0
+    },
+    "selected_dummy_frac": {
+      "min": 0.95
+    },
+    "bus_dummy_a": {
+      "min": 1e-06
+    },
+    "raw_dummy_hz": {
+      "min": 100000000.0,
+      "max": 500000000.0
+    },
+    "drive_to_raw_dummy": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "drive_dummy_frac": {
+      "min": 0.8
+    },
+    "inactive_dummy_frac": {
+      "max": 0.05
+    },
+    "contact_min_dummy_v": {
+      "min": 1e-06
+    },
+    "divide_pair_min": {
+      "min": 31.68,
+      "max": 32.32
+    },
+    "divide_pair_max": {
+      "min": 31.68,
+      "max": 32.32
+    },
+    "gap_pair_periods": {
+      "max": 32.32
+    },
+    "window_slack_pair_s": {
+      "min": 0
+    },
+    "selected_pair_frac": {
+      "min": 0.95
+    },
+    "bus_pair_a": {
+      "min": 1e-06
+    },
+    "raw_pair_hz": {
+      "min": 100000000.0,
+      "max": 500000000.0
+    },
+    "drive_to_raw_pair": {
+      "min": 0.99,
+      "max": 1.01
+    },
+    "drive_pair_frac": {
+      "min": 0.8
+    },
+    "inactive_pair_frac": {
+      "max": 0.05
+    },
+    "contact_min_pair_v": {
+      "min": 1e-06
+    },
+    "ref_drive_dummy_frac": {
+      "max": 0.05
+    },
+    "ref_drive_pair_frac": {
+      "max": 0.05
+    },
+    "ref_enable_frac": {
+      "max": 0.05
+    },
+    "dummy_load_switched": {
+      "min": 1
+    },
+    "contact_switched": {
+      "min": 1
+    },
+    "below_res_dummy": {
+      "min": 1
+    },
+    "below_res_pair": {
+      "min": 1
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-SUB",
+    "claim_scope": "measurability",
+    "question": "How much of the B50 detector shift remains when the bank rails cannot move, with the gated clock still kicking the B50 select gate?",
+    "on_die_reference": "Aggressor-off B50 detector, then ctl_en selects the bank's loaded dummy with B50 still addressed. cal_en stays low throughout.",
+    "notes": [
+      "The pre-driver gates load the ring feedback node (aggr_raw). The two existing RO output inverters clock the divider on div_clk. The raw frequency must lie in the 100\u2013500 MHz design range in each mode. With the oscillator off, the addressed driver must stay within 5% of its local return throughout each reference window.",
+      "The free-running RO, divider, buffer, decoupling, select gates, eight pair drivers and dummy driver all use the drawn circuit. Both isolated well pins follow local VDD. The 10-bit tester bisects the parked bus response through 50 ohm, measures both adjacent codes bracketing 30 \u00b5A and holds the closer one. Each trial powers up from zero over 10 ns. Its 50\u201360 ns mean must repeat within 10 nA in the final parked window. The bus is sensed through 100 ohm from 1.2 V. The tester sources refer to the external return. Digital controls follow the bank rails, with cal_en tied to the aggressor return.",
+      "The supply and the separate aggressor and victim returns each have an assumed 1 ohm and 2 nH in series. The returns share a further 0.1 ohm and 0.1 nH. Each driven result averages 64 raw RO periods and subtracts the oscillator-off current over the same absolute window. The handoff and end time follow the measured raw period. Every successive divided-output period in each settled span is checked separately at half the applied supply relative to the aggressor return. Positive shift means increased detector current.",
+      "The dummy switches into the implemented 6 x 6 \u00b5m MIM load. Unlike B50 it has no calibrator divider on its drive. The two loads and their switching currents may differ. The contact diodes and well junctions load the bank, but there is no path for lateral substrate propagation. The residual includes electrical feedthrough through the implemented circuit. The 10 nA difference resolution is assumed.",
+      "External 100 \u00b5ohm voltage clamps track each rail's own parked level in the final transient. The unclamped trim measures these levels at the held code. Each rail must move at most 10 \u00b5V from its parked voltage while switching.",
+      "Control for the select level: the circuit, limits and solver settings are those of the switching-bank bench, so its select check fails where that bench's does. The two shifts then bound what the select dip and every other path inside the bank add to the detector current without rail motion. The claim is judged: each shift must stay within the assumed 10 nA resolution."
+    ]
+  }
+}
