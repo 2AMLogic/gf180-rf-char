@@ -458,3 +458,162 @@ def test_unshunted_attempts_stopped_at_their_first_codes():
     record = (BENCH_DIR / "bias_return/records/20270101-134518-782cb5e.md").read_text()
     assert "**Summed unit durations**: 76.3s" in record
     assert "took\n76 s of simulation together" in SECTION
+
+
+ISOLATED_CAMPAIGN = BENCH_DIR / "pvt/20270101-b53cf53-return-isolated"
+#: The isolated detectors after I50 whose whole matrix is recorded, by bench.
+OTHERS = {"held_gain_i100": "I100", "held_gain_i200": "I200"}
+#: Those with part of it: the process slices recorded, and those that did not run.
+PENDING = {"held_gain_i500": (("tt",), ("ff", "ss", "fs", "sf"))}
+OTHERS_SECTION = SECTION.split("#### The other isolated detectors", 1)[1].split(
+    "\n### Numerical shunt", 1
+)[0]
+#: The same text on one line: prose is checked wherever it wraps.
+OTHERS_PROSE = " ".join(OTHERS_SECTION.split())
+
+
+def slice_records(name):
+    """``{process: record}`` of the committed records of one bench."""
+    found = {}
+    for record in sorted((BENCH_DIR / name / "records").glob("*.md")):
+        text = record.read_text()
+        assert "**Status**: fail" in text and "(dirty)" not in text
+        assert f"**Experiment**: benches/rf_sub/{name}" in text
+        (process,) = (
+            line.split(": ", 1)[1]
+            for line in text.splitlines()
+            if line.startswith("  - Process: ")
+        )
+        assert process not in found
+        found[process] = record.stem
+    return found
+
+
+def test_every_other_isolated_bench_is_tabulated_or_stated_pending():
+    benches = [f"held_gain_{tag}" for tag in pvt.TAGS[5:]]
+    assert sorted([*OTHERS, *PENDING]) == sorted(benches)
+    for name in OTHERS:
+        assert sorted(slice_records(name)) == sorted(pvt_tables.PROCESS)
+    for name, (recorded, missing) in PENDING.items():
+        assert sorted(slice_records(name)) == sorted(recorded)
+        assert sorted([*recorded, *missing]) == sorted(pvt_tables.PROCESS) and missing
+        label = name.removeprefix("held_gain_").upper()
+        assert f"**{label} is pending.**" in OTHERS_PROSE
+        *head, last = (f"`{process}`" for process in missing)
+        jobs = f"{', '.join(head)} and {last}" if head else last
+        were = "job was" if len(missing) == 1 else "jobs were"
+        assert f"Its {jobs} {were} not submitted" in OTHERS_PROSE
+        count = f"`{name}` has {len(recorded)} of its five process"
+        assert (count if recorded else f"`{name}` has no record") in OTHERS_PROSE
+        assert "`batch_no_capacity`" in OTHERS_PROSE
+    fleet_jobs = []
+    for name in benches:
+        for record in slice_records(name).values():
+            text = (BENCH_DIR / name / "records" / f"{record}.md").read_text()
+            (line,) = (
+                line
+                for line in text.splitlines()
+                if line.startswith("- **Fleet**: batch job(s) ")
+            )
+            fleet_jobs.append(line.split("batch job(s) ", 1)[1].split(",", 1)[0])
+    # Each recorded slice is its own fleet job.
+    assert len(fleet_jobs) == 11 and len(set(fleet_jobs)) == len(fleet_jobs)
+    assert all(job.startswith("klt-sim-") for job in fleet_jobs)
+
+
+@pytest.fixture(scope="module")
+def isolated():
+    records, digests = pvt_tables.load_inputs(ISOLATED_CAMPAIGN)
+    return records, digests, pvt.tabulate(records, digests)
+
+
+def test_the_other_isolated_tables_rebuild_from_the_pinned_logs(isolated):
+    records, digests, tables = isolated
+    assert list(records) == list(tables) == list(OTHERS)
+    for name, rows in tables.items():
+        with (ISOLATED_CAMPAIGN / f"{name}.csv").open(newline="") as handle:
+            assert list(csv.DictReader(handle)) == rows
+        assert len(rows) == len(pvt.POINTS) * len(pvt.ARMS)
+        # Five process jobs, and every retained log of them is pinned.
+        assert sorted(records[name]) == sorted(slice_records(name).values())
+        retained = {
+            log.relative_to(BENCH_DIR).as_posix()
+            for record in records[name]
+            for log in (BENCH_DIR / name / "corners" / record).glob("*.log")
+        }
+        assert retained == {path for path in digests if path.startswith(name + "/")}
+        assert len(retained) == len(pvt.POINTS)
+    assert len(digests) == len(OTHERS) * len(pvt.POINTS)
+    assert f"All {5 * len(OTHERS)} records **fail**" in OTHERS_PROSE
+
+
+def test_the_other_isolated_detectors_repeat_the_i50_gain(campaign, isolated):
+    i50_records, _, i50_tables = campaign
+    records, _, tables = isolated
+    reference = logs("held_gain_i50", i50_records)
+    i50_failed = [row for row in i50_tables["held_gain_i50"] if row["failed_checks"]]
+    assert len({row["point"] for row in i50_failed}) == 11
+    limit = "tt_-40c_3.63v"
+    over = []
+    for name, label in OTHERS.items():
+        rows, values = tables[name], logs(name, records)
+        failed = [row for row in rows if row["failed_checks"]]
+        # The same points as I50, in the same arms, on the same two checks.
+        assert [(row["point"], row["arm"], row["failed_checks"]) for row in failed] == [
+            (row["point"], row["arm"], row["failed_checks"]) for row in i50_failed
+        ]
+        assert {row["failed_checks"] for row in failed} == {
+            "ratio_r50_500_4",
+            "ratio_stiff_500_4",
+        }
+        arms = [sum(row["arm"] == arm for row in failed) for arm in ("r50", "stiff")]
+        worst = max(rows, key=lambda row: float(row["max_ratio"]))
+        assert (worst["point"], worst["arm"]) == ("fs_-40c_2.97v", "r50")
+        warm = [row for row in rows if "_-40c_" not in row["point"]]
+        tight = min(warm, key=lambda row: float(row["margin"]))
+        assert tight["point"] == "fs_27c_2.97v"
+        apart = max(
+            abs(ratio - checked_ratios(reference, point)[key])
+            for point in pvt.POINTS
+            for key, ratio in checked_ratios(values, point).items()
+        )
+        assert (
+            f"| {label}, `{name}` | 11 | {arms[0]} / {arms[1]} | {worst['max_ratio']} "
+            f"| {float(tight['margin']):.3f} | {apart:.4f} |"
+        ) in OTHERS_SECTION
+        for point in pvt.POINTS:
+            assert values[point]["code_r50"] == reference[point]["code_r50"]
+        over.append(values[limit]["ratio_r50_500_4"] - 1.1)
+        assert values[limit]["ratio_stiff_500_4"] < 1.1
+    assert "at the same 11 cold points as I50" in OTHERS_PROSE
+    assert "holds the same code as I50 at every point" in OTHERS_PROSE
+    # The point the I50 replay moved across the limit is as close here.
+    assert 0 < min(over) and max(over) < 0.00001
+    low, high = (f"{value:.7f}" for value in (min(over), max(over)))
+    stated = low if low == high else f"{low}–{high}"
+    assert f"the 50 Ω ratio is over the limit by {stated}" in OTHERS_PROSE
+    assert "None was replayed" in OTHERS_PROSE
+
+
+def test_a_pending_detector_fails_where_i50_does_in_the_slices_it_has(campaign):
+    _, _, i50_tables = campaign
+    expected = {}
+    for row in i50_tables["held_gain_i50"]:
+        expected.setdefault(row["point"], set()).update(row["failed_checks"].split())
+    for name, (recorded, _) in PENDING.items():
+        for process, record in slice_records(name).items():
+            bundle = BENCH_DIR / name / "corners" / record
+            manifest = json.loads((bundle / "frozen/tb.json").read_text())
+            assert manifest["name"] == f"rf_sub_{name}"
+            points = sorted(log.stem for log in bundle.glob("*.log"))
+            assert points == sorted(
+                point for point in pvt.POINTS if point.startswith(process + "_")
+            )
+            for point in points:
+                values = parse_measurements((bundle / f"{point}.log").read_text())
+                assert set(pvt.failed_checks(manifest, values)) == expected[point]
+        if recorded:
+            assert (
+                "record **fails** on the checks I50 fails at the same points, and on no other."
+                in OTHERS_PROSE
+            )

@@ -197,6 +197,35 @@ def test_isolated_gain_bench_changes_only_the_victim_the_pocket_pin_and_the_shun
     assert f"The same {tag.upper()} detector parked" in new["evidence"]["on_die_reference"]
 
 
+def test_the_isolated_pairs_are_one_circuit_at_four_addresses():
+    """In the verified cell an isolated pair is the I50 one renamed, decoded at its own address."""
+    import re
+
+    cell = subckt_blocks((bias.BUILD / "rf_sub.spice").read_text())["rf_sub"][1:-1]
+
+    def branch(tag, index):
+        own = re.compile(rf"_(?:{tag}|{index})(?![0-9])")
+        lines = [line for line in cell if own.search(line)]
+        renamed = [
+            re.sub(rf"_{index}(?![0-9])", "_N", re.sub(rf"_{tag}(?![0-9])", "_PAIR", line))
+            for line in lines
+        ]
+        (decoder,) = (line for line in renamed if line.startswith("Xsub_pdec_N "))
+        fields = decoder.split()
+        select = " ".join(f"s{b}" if index >> b & 1 else f"s{b}_n" for b in (2, 1, 0))
+        assert " ".join(fields[2:5]) == select
+        return sorted(
+            " ".join([*fields[:2], "ADDRESS", *fields[5:]]) if line is decoder else line
+            for line in renamed
+        )
+
+    reference = branch("i50", 4)
+    # Decoder, decoupling, calibrator divider, both couplings, bias and detector.
+    assert len(reference) == 14
+    for name, index in ISOLATED_GAIN.items():
+        assert branch(TAGS[index], index) == reference, name
+
+
 def test_isolated_gain_benches_differ_only_in_the_addressed_pair():
     """The schematic has no spacing: one isolated bench is another with the address moved."""
     first, *others = ISOLATED_GAIN
