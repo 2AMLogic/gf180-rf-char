@@ -148,3 +148,84 @@ def test_tables_rebuild_from_the_recorded_logs(directory: Path) -> None:
     for name, expected in bank_handoff_pvt.tables(directory).items():
         with (directory / f"{name}.csv").open(newline="") as handle:
             assert list(csv.DictReader(handle)) == expected
+
+
+def test_a_campaign_is_recorded() -> None:
+    assert CAMPAIGNS
+
+
+CAMPAIGN = PVT / "20270101-c2291c5"
+POINTS = ("fs_125c_3.30v", "ss_125c_2.97v", "tt_125c_3.30v", "tt_27c_3.30v")
+
+
+def table(name: str) -> list[dict]:
+    with (CAMPAIGN / f"{name}.csv").open(newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_the_campaign_covers_its_four_points_at_both_settings() -> None:
+    rows = table("handoff_points")
+    assert [(row["point"], row["step"]) for row in rows] == [
+        (point, step) for point in POINTS for step in ("5ps", "2.5ps")
+    ]
+    assert len({row["record"] for row in rows}) == len(rows)
+    assert [(row["point"], row["handoff"]) for row in table("handoff")] == [
+        (point, tag) for point in POINTS for tag in bank_handoff.HANDOFFS
+    ]
+
+
+def test_each_recorded_handoff_replays_its_switching_bank_record() -> None:
+    # The recorded handoff is the switching-bank one, command for command.
+    # Where that record's minimum fell at the handoff the two must agree, and
+    # elsewhere the first 15 ns cannot read below the whole run.
+    for row in table("handoff_points"):
+        replay = float(row["select_recorded_pct"])
+        record = float(row["bank_record_select_min_pct"])
+        if row["bank_record_segment"] == "handoff":
+            assert replay == pytest.approx(record, abs=0.0011), row["point"]
+        else:
+            assert replay >= record - 0.0011, row["point"]
+
+
+def test_the_logged_handoff_phase_agrees_with_the_measured_one() -> None:
+    located = {row["point"]: row for row in table("select_location")}
+    for row in table("handoff_points"):
+        suffix = "" if row["step"] == "5ps" else "_fine"
+        logged = float(located[row["point"]][f"handoff_phase{suffix}"])
+        measured = float(row["phase_recorded"])
+        assert abs((logged - measured + 0.5) % 1 - 0.5) < 0.005, row["point"]
+
+
+def test_the_level_follows_the_phase_and_not_the_solver_setting() -> None:
+    rows = table("handoff")
+    for point in POINTS:
+        sweep = [
+            row
+            for row in rows
+            if row["point"] == point and row["handoff"] in bank_handoff.SWEEP
+        ]
+        solver = max(abs(float(row["select_change_pp"])) for row in sweep)
+        levels = [float(row["select_pct_fine"]) for row in sweep]
+        # Same phase, two settings: within 0.02 points. Across phase: far more.
+        assert solver <= 0.02, point
+        assert max(levels) - min(levels) >= 20 * solver, point
+        assert max(levels) - min(levels) >= 0.4, point
+        # Every point has a swept phase below the limit and one above it.
+        assert min(levels) < 95 < max(levels), point
+
+
+def test_the_readme_table_states_the_tabulated_levels() -> None:
+    readme = (SIM_DIR / "benches/rf_sub/README.md").read_text()
+    rows = table("handoff_points")
+    located = {row["point"]: row for row in table("select_location")}
+    for point in POINTS:
+        coarse, fine = (row for row in rows if row["point"] == point)
+        assert (coarse["step"], fine["step"]) == ("5ps", "2.5ps")
+        for stated in (
+            f"| {located[point]['select_b50_pct_fine']}% |",
+            f"{coarse['select_recorded_pct']}% at",
+            f"{float(coarse['phase_recorded']):.3f} | {fine['select_recorded_pct']}% at",
+            f"{fine['sweep_min_pct']}% at {float(fine['sweep_min_phase']):.3f} |",
+            f"| {fine['sweep_max_pct']}% | {fine['phases_below_limit'].split('/')[0]} |",
+        ):
+            assert stated in readme, (point, stated)

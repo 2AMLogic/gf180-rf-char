@@ -497,7 +497,8 @@ the nominal pass does not carry over the matrix.
 - The select minimum is not monotonic in supply (for example `fs`, 125 °C:
   95.865, 94.245 and 95.206% at 2.97, 3.30 and 3.63 V). All 45 points have
   a [finer-step replay](#finer-step-replay-over-the-matrix), where one more
-  point fails.
+  point fails. The 3.30 V value is a minimum at the handoff, not in an
+  averaging window: [where each minimum falls](#where-the-select-minimum-falls).
 - The oscillator spans 263.7–580.8 MHz over both modes.
 - Among the 29 passing points the dummy shift spans −14.32 to +426.67 nA and
   the B50 shift −46.43 to +242.45 nA. Over all points they reach +1619.42 and
@@ -562,10 +563,11 @@ maximum step and `reltol=2e-6` instead of 5 ps and 1e-5. It has now run at all
 - The dummy shift is at or below 10 nA at two points (`ss`, −40 and 27 °C,
   2.97 V) and the B50 shift at three (`sf`, 125 °C, 2.97 V; `sf`, 27 °C,
   3.30 V; `ss`, 125 °C, 3.63 V).
-- Only two settings are compared over the matrix. The select minimum moved by
-  up to 0.263 percentage points and 16 points sit within that of 95% at 2.5 ps,
-  eight on each side, so their pass or fail is not settled. A value within a
-  few nanoamps of 10 nA is not settled either.
+- Only two settings are compared over the matrix. The whole-run select
+  minimum moved by up to 0.263 percentage points, at a handoff. Inside the
+  averaging windows it moved by at most 0.0021, and no window minimum is that
+  close to 95%: [where each minimum falls](#where-the-select-minimum-falls).
+  A value within a few nanoamps of 10 nA is not settled.
 
 [Comparison](pvt/20270101-d7b1471/solver.csv) ·
 [Finer table](pvt/20270101-d7b1471/bank_supply_fine.csv) ·
@@ -575,6 +577,101 @@ maximum step and `reltol=2e-6` instead of 5 ps and 1e-5. It has now run at all
 Fine fleet slices require an explicit supply and allow 3,400 s per point.
 `python3 "$src/bench.py" submit bank_supply_fine --slice ss:-40:2.97` runs one
 point.
+
+### Where the select minimum falls
+
+**Fourteen points miss the select limit inside the B50 averaging window, at
+both solver settings. The other failing points, two at 5 ps and three at
+2.5 ps, miss it only about 1 ns after the handoff. There the level depends on
+the phase of the handoff in the raw clock cycle, not on the solver setting.**
+
+Each switching-bank log gives the time of its select minimum.
+[Location of each minimum](pvt/20270101-c2291c5/select_location.csv)
+
+| Over the 45 points | 5 ps | 2.5 ps |
+|---|---:|---:|
+| Below 95% inside the B50 averaging window | 14 | 14 |
+| Below 95% only within 15 ns after the handoff | 2 | 3 |
+| At or above 95% throughout | 29 | 28 |
+
+- The 14 points read 94.265–94.978% in the B50 window at 2.5 ps. Between the
+  two settings the minimum in either averaging window moves by at most 0.0021
+  percentage points, and the window minimum closest to the limit is 0.013
+  points above it (`tt`, −40 °C, 2.97 V). These verdicts do not depend on the
+  handoff.
+- In the dummy window the level is 98.08–99.19% at every point.
+- The points that fail only after the handoff are `fs`, 125 °C, 3.30 V; `ss`,
+  125 °C, 2.97 V; and, at 2.5 ps, `tt`, 125 °C, 3.30 V. Their minima fall
+  0.96–1.23 ns after `ctl_en` starts to fall and are 0.83–1.37 points below
+  their B50-window levels of 95.45–95.94%.
+- `bank_supply` times its handoff from the lead-in period, so where the
+  handoff falls in the raw clock cycle is not controlled. Each 2.5 ps run
+  hands off 0.007–0.014 of a raw period later in the cycle than its 5 ps run.
+
+#### Handoff-phase sweep at four points
+
+`bank_handoff` uses the `bank_supply` circuit, rails, tester trim and solver
+settings, and changes only when `ctl_en` falls. Each run repeats the recorded
+handoff, then hands off at twelve phases of one raw period counted from the
+first raw rising edge after 135 ns, then repeats the recorded phase at that
+early edge. Each transient stops 15 ns after its handoff. It ran on the batch
+fleet at both solver settings at the three points above and at nominal.
+[Each handoff](pvt/20270101-c2291c5/handoff.csv) ·
+[Each record](pvt/20270101-c2291c5/handoff_points.csv)
+
+| Point | B50 window, switching-bank record | Recorded handoff, 5 ps | Recorded handoff, 2.5 ps | Lowest of twelve phases | Highest | Phases below 95% |
+|---|---:|---:|---:|---:|---:|---:|
+| `tt`, 27 °C, 3.30 V | 95.193% | 95.212% at phase 0.702 | 95.211% at 0.713 | 94.836% at 0.583 | 95.248% | 1 |
+| `tt`, 125 °C, 3.30 V | 95.936% | 95.112% at 0.494 | 94.849% at 0.505 | 94.950% at 0.500 | 95.950% | 1 |
+| `fs`, 125 °C, 3.30 V | 95.450% | 94.245% at 0.477 | 94.080% at 0.487 | 93.984% at 0.500 | 95.459% | 1 |
+| `ss`, 125 °C, 2.97 V | 95.605% | 94.534% at 0.468 | 94.537% at 0.475 | 94.662% at 0.500 | 95.621% | 2 |
+
+Levels are the minimum from the start of the `ctl_en` ramp to 15 ns later.
+The window and sweep columns are at 2.5 ps; the 5 ps sweep is within 0.002
+points of them.
+
+- **Phase, not solver setting.** At one phase the two settings agree within
+  0.002 points at 47 of the 48 swept handoffs and within 0.010 at the other.
+  Across the twelve phases the level spans 0.41–1.48 points. The 0.263-point
+  change between the two switching-bank records of `tt`, 125 °C, 3.30 V goes
+  with its handoff moving from phase 0.494 to 0.505: at phase 0.500 both
+  settings read 94.95%.
+- **One handoff does not show the lowest level.** Every point is below 95% at
+  one or two of the twelve phases and at 95.04% or more at the others.
+  Nominal meets the limit in its switching-bank records and reads 94.836% when
+  the handoff falls at phase 0.583. `fs`, 125 °C, 3.30 V reads 93.984% at
+  phase 0.500, below both of its records. `tt`, 125 °C, 3.30 V met the limit
+  at 5 ps only because of where that handoff fell.
+- **The lowest level over phase is not established.** The phases are 30°
+  apart and the drop is confined to one or two of them. At `tt`, 125 °C,
+  3.30 V the recorded 2.5 ps handoff, at phase 0.505, reads lower than every
+  swept phase. Each minimum below 95% falls 0.82–1.23 ns after `ctl_en` starts
+  to fall.
+- **Controls.** At the three 125 °C points each recorded handoff reproduces
+  the whole-run minimum of its switching-bank record to the three decimals
+  given. At nominal that minimum falls later, in settled B50 drive. The early
+  repeat of the recorded phase reads within −0.019 to +0.037 points of the
+  recorded handoff, and every swept phase is within 0.0004 of a period of its
+  target.
+- All eight records **fail**: each has a handoff below 95%. No other check
+  fails in any of them.
+- Four of the 45 points were swept. Whether the other passing points stay at
+  95% at every handoff phase is not established.
+
+These are schematic results for one bench event. The bench drives `ctl_en`
+with an ideal 0.2 ns ramp referred to the bank rails; on die it is a plain pin
+that the tester sets. The detector shifts above are averaged in the settled
+windows, which the handoff does not enter. The 95% limit is the assumed limit
+of `bank_supply`. No limit, circuit or earlier record changes: the 14
+B50-window failures and the four frequency failures stand.
+
+```sh
+src=sim/benches/rf_sub
+python3 "$src/bank_handoff.py"                                   # writes both testbenches
+python3 "$src/bench.py" submit bank_handoff --slice tt:125:3.30  # then status, attach, record
+python3 "$src/bench.py" submit bank_handoff_fine --slice tt:125:3.30
+python3 "$src/bank_handoff_pvt.py" "$src/pvt/20270101-c2291c5"   # rebuilds the three tables
+```
 
 ## Standalone PVT matrix
 

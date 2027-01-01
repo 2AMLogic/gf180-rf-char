@@ -1,0 +1,9 @@
+point,step,record,raw_mhz,code,handoff_recorded_ns,phase_recorded,select_recorded_pct,bank_record_select_min_pct,bank_record_segment,select_early_pct,early_minus_recorded_pp,select_before_pct,sweep_min_pct,sweep_min_phase,sweep_max_pct,sweep_max_phase,phases_below_limit,failed_checks
+fs_125c_3.30v,5ps,20270101-082038-ba3b23a,355.54,131,416.318,0.4767,94.245,94.245,handoff,94.227,-0.019,98.401,93.984,0.4998,95.460,0.0831,1/12,select_recorded_frac select_p06_frac select_early_frac
+fs_125c_3.30v,2.5ps,20270101-080837-a2487e1,355.72,131,416.173,0.4869,94.080,94.080,handoff,94.062,-0.017,98.402,93.984,0.5002,95.459,0.0833,1/12,select_recorded_frac select_p06_frac select_early_frac
+ss_125c_2.97v,5ps,20270101-082236-7e45f8e,264.02,227,513.780,0.4679,94.534,94.534,handoff,94.515,-0.018,99.206,94.664,0.5001,95.622,0.7501,2/12,select_recorded_frac select_p05_frac select_p06_frac select_early_frac
+ss_125c_2.97v,2.5ps,20270101-081107-1f79afb,264.14,227,513.593,0.4751,94.537,94.537,handoff,94.520,-0.017,99.206,94.662,0.4999,95.621,0.7498,2/12,select_recorded_frac select_p05_frac select_p06_frac select_early_frac
+tt_125c_3.30v,5ps,20270101-081811-c2291c5,355.59,158,416.241,0.4943,95.112,95.112,handoff,95.097,-0.015,98.462,94.949,0.5001,95.951,0.3333,1/12,select_p06_frac
+tt_125c_3.30v,2.5ps,20270101-080649-1b5a36c,355.78,158,416.098,0.5046,94.849,94.849,handoff,94.836,-0.013,98.463,94.950,0.5000,95.950,0.3335,1/12,select_recorded_frac select_p06_frac select_early_frac
+tt_27c_3.30v,5ps,20270101-082422-02911ce,414.16,189,376.456,0.7023,95.212,95.194,b50,95.248,0.037,98.701,94.837,0.5833,95.248,0.6669,1/12,select_p07_frac
+tt_27c_3.30v,2.5ps,20270101-081540-5f08e00,414.34,189,376.351,0.7126,95.211,95.193,b50,95.248,0.037,98.700,94.836,0.5834,95.248,0.5001,1/12,select_p07_frac
