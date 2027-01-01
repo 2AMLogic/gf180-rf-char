@@ -11,10 +11,11 @@ import yaml
 WORKFLOW_KEYS = {"name", "on", "permissions", "concurrency", "defaults", "jobs"}
 JOB_KEYS = {"name", "runs-on", "timeout-minutes", "env", "steps"}
 STEP_KEYS = {"name", "run"}
-# Compared whole except for step names and action versions. Any other checkout
+# Compared whole except for step names and the checkout version. Any other checkout
 # input could test different code, and an inline step could export pytest options.
+CHECKOUT = re.compile(r"actions/checkout@[A-Za-z0-9_./-]+")
 SETUP_STEPS = [
-    {"uses": "actions/checkout", "with": {"persist-credentials": "false"}},
+    {"uses": "actions/checkout@<ref>", "with": {"persist-credentials": "false"}},
     {"uses": "./.github/actions/pytest-toolchain"},
 ]
 DAILY_CRON = re.compile(r"[0-5]?\d (?:[01]?\d|2[0-3]) \* \* \*")
@@ -55,8 +56,9 @@ def check_workflow(name: str, event: str, command: str) -> None:
     )
     setup = [{key: step[key] for key in step.keys() - {"name"}} for step in setup]
     for step in setup:
-        if "uses" in step:
-            step["uses"] = step["uses"].split("@")[0]
+        # A local action takes no version, so its path must match exactly.
+        if CHECKOUT.fullmatch(step.get("uses", "")):
+            step["uses"] = "actions/checkout@<ref>"
     require(
         setup == SETUP_STEPS,
         "must only check out the triggering commit and install the toolchain before testing",

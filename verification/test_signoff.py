@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check rf_sel_reg's T1 evidence from the RTL through the routed stream.
+"""Check rf_sel_reg's T1 evidence from the RTL through routed characterization.
 
 CI reads the committed route and exercises LVS on a scratch copy. It needs
 neither OpenROAD nor permission to mint or replace attestations.
@@ -21,6 +21,7 @@ from klayout import db
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from flow import postroute
 from layout.toolchain_pin import KLT, PIN_FILE, sha256_hex
 
 SIGNOFF_DIR = ROOT / "signoff"
@@ -40,12 +41,15 @@ ATTEST_HYGIENE = [
 SYNTH_REQUEST = ROOT / "flow" / "request-synth.json"
 SYNTH_REPORT = ROOT / "flow" / "synth" / "rf_sel_reg.synth.json"
 PAR = ROOT / "flow/par"
+POST = ROOT / "flow/postroute"
+CHARACTERIZATION = SIGNOFF_DIR / "item8-characterization.attest.json"
+CORNERS = ("tt_025C_1v80", "ss_125C_1v62", "ss_n40C_1v62", "ff_125C_1v98", "ff_n40C_1v98")
 GDS = PAR / "rf_sel_reg/rf_sel_reg.gds"
 LAYOUT_ATTESTATION = SIGNOFF_DIR / "item2-layout.attest.json"
 RTL = ROOT / "rtl" / "rf_sel_reg.sv"
 T1_IDS = tuple(range(1, 12))
-MET_IDS = (1, 2, 3, 4, 10, 11)
-UNMET_IDS = tuple(range(5, 10))
+MET_IDS = (1, 2, 3, 4, 7, 8, 10, 11)
+UNMET_IDS = (5, 6, 9)
 
 _RTL_PORT = re.compile(
     r"^\s*(?P<direction>input|output|inout)\s+(?:wire|logic|reg)\s+"
@@ -197,6 +201,12 @@ def _bound_files() -> list[Path]:
         paths.append(ROOT / member["path"]["path"])
     paths.append(HYGIENE_INVENTORY)
     paths.extend(ROOT / path for path in _json(HYGIENE_INVENTORY)["hygiene"])
+    inventory = ROOT / _json(CHARACTERIZATION)["source"]
+    paths.extend(
+        [inventory, ROOT / _json(inventory)["report"], PIN_FILE, ROOT / "sim/toolchain.json"]
+    )
+    paths.append(POST / "results.json")
+    paths.extend(ROOT / path for path in _json(POST / "results.json")["sha256"])
     route = _json(PAR / "rf_sel_reg.par.json")
     paths.extend(ROOT / route[key]["path"] for key in ("gds_path", "def_path", "verilog_path"))
     paths.append(ROOT / _json(PAR / "rf_sel_reg.erc.json")["spec"])
@@ -278,11 +288,25 @@ def test_manifest_is_scoped_to_the_selector_alone() -> None:
         "flow/par/rf_sel_reg/rf_sel_reg.def",
         "flow/par/rf_sel_reg/rf_sel_reg.gds",
         "flow/par/rf_sel_reg/rf_sel_reg.v",
+        "flow/postroute.py",
+        "flow/postroute.tcl",
+        "flow/postroute_mux.tcl",
+        "flow/postroute/extract.rpt",
+        "flow/postroute/nom.spef.gz",
+        "flow/postroute/fault.fv.json",
+        "flow/postroute/fault_select_first.fv.json",
+        "flow/postroute/fault_select_second.fv.json",
+        "flow/postroute/mux_select.rpt",
+        "flow/postroute/results.json",
+        "flow/postroute/simulation.rpt",
+        *(f"flow/postroute/{c}.{ext}" for c in CORNERS for ext in ("sdf", "rpt", "fv.json")),
         "flow/request-erc.json",
         "flow/request-synth.json",
         "flow/synth/rf_sel_reg.synth.json",
         "flow/synth/rf_sel_reg/rf_sel_reg_synth.v",
+        "layout/toolchain.json",
         "rtl/rf_sel_reg.sv",
+        "sim/toolchain.json",
         "signoff/block-manifest.json",
         "signoff/check_hygiene.py",
         "signoff/item1-design-sources.attest.json",
@@ -290,6 +314,9 @@ def test_manifest_is_scoped_to_the_selector_alone() -> None:
         "signoff/item2-layout.attest.json",
         "signoff/item10-hygiene.attest.json",
         "signoff/item10-hygiene.inventory.json",
+        "signoff/item8-characterization.attest.json",
+        "signoff/item8-characterization.inventory.json",
+        "signoff/rf_sel_reg.characterization.md",
         "signoff/rf_sel_reg.tier-report.json",
         "verification/tb_rf_sel_reg.sv",
     }
@@ -442,6 +469,75 @@ def test_power_grid_and_both_supply_ties_are_checked() -> None:
     assert not erc["erc_coverage"]["skipped"]
 
 
+def test_postroute_metrics_and_reruns_bind_the_same_five_corners() -> None:
+    results = _json(POST / "results.json")
+    evidence = _json(MANIFEST)["evidence"]
+    table = (SIGNOFF_DIR / "rf_sel_reg.characterization.md").read_text()
+    assert tuple(results["corners"]) == CORNERS
+    for path, digest in results["sha256"].items():
+        assert sha256_hex((ROOT / path).read_bytes()) == digest, path
+    envelope = _json(CHARACTERIZATION)
+    assert (envelope["kind"], envelope["t1_item"], envelope["status"]) == ("generic", 8, "pass")
+    assert evidence["8"]["content_hash"] == envelope["provenance"]["input"]["content_hash"]
+    checks = envelope["attestation"]["checks"]
+    metrics = {(c["corner"], c["metric"]): c["value"] for c in checks if c["check"] == "metric"}
+    assert len(metrics) == 15
+    for name, entry in zip(CORNERS, evidence["7"], strict=True):
+        assert entry["file"] == f"flow/postroute/{name}.fv.json"
+        report = _json(ROOT / entry["file"])
+        assert entry["content_hash"] == report["provenance"]["input"]["content_hash"]
+        sdf = report["environment"]["sdf"]
+        assert sdf["annotated"] is True and sdf["entries"] == "all"
+        assert sdf["file"]["path"] == f"flow/build/{name}.sdf"
+        simulated = postroute.simulation_sdf((POST / f"{name}.sdf").read_text())
+        assert report["provenance"]["sdf_sha256"] == sha256_hex(simulated.encode())
+        row = results["corners"][name]
+        assert metrics[name, "area"] == row["cell_area_um2"] == 7818.048
+        assert metrics[name, "power"] == row["power_w"] > 0
+        assert (
+            metrics[name, "fmax"] == row["fmax_mhz"] == round(1000 / row["register_period_ns"], 6)
+        )
+        assert min(row["clk_setup_ns"], row["clk_hold_ns"]) > 0
+        assert 0 < row["release_ps"] < 1000
+        assert (
+            f"| [{name}](../flow/postroute/{name}.rpt) | {row['clk_setup_ns']:.6f} | "
+            f"{row['clk_hold_ns']:.6f} | {row['fmax_mhz']:.6f} | {row['cell_area_um2']:.3f} | "
+            f"{row['power_w'] * 1e6:.5f} | {row['release_ps']} |"
+        ) in table
+
+
+def test_both_mux_select_entries_reach_the_simulated_sdf() -> None:
+    """Icarus kept only the second of two unqualified S-to-Z entries per mux."""
+    opensta = [s.split() for s in (POST / "mux_select.rpt").read_text().splitlines()[2:]]
+    assert len(opensta) == 60
+    for name in CORNERS:
+        sta = (POST / f"{name}.sdf").read_text()
+        simulated = postroute.simulation_sdf(sta)
+        # The edge labels agree with OpenSTA's own report for every mux.
+        expected = {mux: tuple(arcs) for corner, mux, *arcs in opensta if corner == name}
+        assert postroute.select_delays(simulated) == expected
+        # An edit to either entry changes its own two arcs and no others.
+        for fault, arcs in {"fault_select_first": (0, 3), "fault_select_second": (1, 2)}.items():
+            broken = postroute.select_delays(
+                postroute.simulation_sdf(postroute.plant_fault(fault, sta))
+            )
+            slow = tuple("100" if i in arcs else v for i, v in enumerate(expected["_176_"]))
+            assert broken == {**expected, "_176_": slow}
+    for fault in ("fault_select_first", "fault_select_second"):
+        report = _json(POST / f"{fault}.fv.json")
+        assert (report["status"], report["failed_count"]) == ("fail", 1)
+        broken = postroute.plant_fault(fault, (POST / f"{CORNERS[0]}.sdf").read_text())
+        simulated = postroute.simulation_sdf(broken).encode()
+        assert report["provenance"]["sdf_sha256"] == sha256_hex(simulated)
+
+
+def test_a_repeated_sdf_arc_is_refused() -> None:
+    sta = (POST / f"{CORNERS[0]}.sdf").read_text()
+    entry = next(line for line in sta.splitlines() if line.startswith("    (IOPATH I0 Z "))
+    with pytest.raises(ValueError, match="repeated arc"):
+        postroute.simulation_sdf(sta.replace(entry, f"{entry}\n{entry}", 1))
+
+
 def test_tier_report_binds_only_the_supported_items() -> None:
     report = _json(TIER_REPORT)
     assert (report["block"], report["kind"]) == ("rf_sel_reg", "digital")
@@ -450,8 +546,16 @@ def test_tier_report_binds_only_the_supported_items() -> None:
     assert citation["input_verified"] is True
     assert {member["status"] for member in citation["artifact_binding"]["members"]} == {"verified"}
     assert citation["artifact_binding"]["attestation"]["passed_count"] == 5
-    for i in (2, 3, 4, 10, 11):
+    for i in (2, 3, 4, 8, 10, 11):
         assert _item(report, i)["citation"]["input_verified"] is True
+    reruns = _item(report, 7)["citations"]
+    assert [r["file"] for r in reruns] == [f"flow/postroute/{c}.fv.json" for c in CORNERS]
+    assert all(
+        r["kind"] == "functional-verification" and r["check_status"] == "pass" for r in reruns
+    )
+    attested = _item(report, 8)["citation"]["attestation"]
+    assert attested["tool_produced"] is True
+    assert attested["check_count"] == attested["passed_count"] == 20
     parts = _item(report, 11)["citation"]["parts"]
     assert {part["kind"] for part in parts} == {"erc", "lvs", "place-and-route"}
     for item_id in UNMET_IDS:
@@ -460,7 +564,7 @@ def test_tier_report_binds_only_the_supported_items() -> None:
             "evidence_not_klt_native" if item_id == 9 else "no_evidence",
         ), item_id
     assert _item(report, 9)["detail"]["disclosed_evidence"] == "verification/tb_rf_sel_reg.sv"
-    assert (report["tier"], report["t1_met_count"], report["t1_item_count"]) == (None, 6, 11)
+    assert (report["tier"], report["t1_met_count"], report["t1_item_count"]) == (None, 8, 11)
     for row in report["items"]:
         if row["tier"] != "T1":
             assert (row["status"], row["reason"]) == ("unmet", "tier_not_supported")
@@ -535,6 +639,27 @@ def test_item10_attestation_is_fresh() -> None:
     assert not result["skipped_checks"]
 
 
+def test_characterization_freshness_rejects_substituted_sdf(tmp_path: Path) -> None:
+    _require_pdk()
+    _klt("signoff")
+    scratch = _scratch_checkout(tmp_path / "checkout")
+    args = [
+        "signoff",
+        "--attest",
+        "8",
+        "--inventory",
+        "signoff/item8-characterization.inventory.json",
+        "--check",
+        "signoff/item8-characterization.attest.json",
+    ]
+    _, control = _run_klt(args, cwd=scratch, codes=(0,))
+    assert control["status"] == "match"
+    post = scratch / "flow/postroute"
+    shutil.copyfile(post / f"{CORNERS[0]}.sdf", post / f"{CORNERS[1]}.sdf")
+    _, changed = _run_klt(args, cwd=scratch, codes=(3,))
+    assert changed["status"] == "drifted"
+
+
 def test_route_inputs_are_fresh_without_openroad() -> None:
     _require_pdk()
     _klt("place-and-route")
@@ -568,6 +693,9 @@ _PR_TRIGGERS = "on:\n  pull_request:\n  workflow_dispatch:\n"
 _SCHEDULE = "  schedule:\n    - cron: '17 4 * * *'\n"
 _CHECKOUT_INPUT = "          persist-credentials: false\n"
 _TOOLCHAIN = "        uses: ./.github/actions/pytest-toolchain\n"
+_CHECKOUT = re.search(
+    r"uses: actions/checkout@.*", (ROOT / ".github/workflows/pytest-pr.yml").read_text("utf-8")
+)[0]
 
 
 @pytest.mark.parametrize(
@@ -618,6 +746,14 @@ _TOOLCHAIN = "        uses: ./.github/actions/pytest-toolchain\n"
             f"{_TOOLCHAIN}        continue-on-error: true\n",
             id="setup-continue-on-error",
         ),
+        pytest.param(
+            "nightly",
+            _TOOLCHAIN,
+            _TOOLCHAIN.replace("\n", "@old/other\n"),
+            id="local-action-version",
+        ),
+        pytest.param("pr", _CHECKOUT, "uses: actions/checkout", id="checkout-unversioned"),
+        pytest.param("pr", _CHECKOUT, "uses: actions/checkout@", id="checkout-empty-version"),
         pytest.param("nightly", _SCHEDULE, "  schedule: []\n", id="empty-schedule"),
         pytest.param(
             "nightly", f"on:\n{_SCHEDULE}  workflow_dispatch:\n", "on: schedule\n", id="no-cron"
@@ -642,6 +778,32 @@ def test_broken_workflow_fails_a_fresh_audit(
     _, result = _run_klt(ATTEST_HYGIENE, cwd=scratch, codes=(3,))
     assert result["status"] == "fail"
     assert [c["role"] for c in result["attestation"]["checks"] if not c["passed"]] == ["audit"]
+
+
+def test_one_unannotated_corner_loses_post_layout_credit(tmp_path: Path) -> None:
+    _klt("signoff")
+
+    def clear_annotation(scratch: Path) -> None:
+        path = scratch / f"flow/postroute/{CORNERS[-1]}.fv.json"
+        report = _json(path)
+        report["environment"]["sdf"] = None
+        path.write_text(json.dumps(report))
+
+    fresh = _drift_after(tmp_path, clear_annotation, lost_item=7)["fresh"]
+    assert _item(fresh, 7)["reason"] == "not_post_layout"
+
+
+def test_characterization_inventory_is_pinned(tmp_path: Path) -> None:
+    _klt("signoff")
+    scratch = _scratch_checkout(tmp_path / "checkout")
+    assert _tier_check(scratch)[1]["status"] == "match"
+    path = scratch / "signoff/item8-characterization.inventory.json"
+    path.write_bytes(path.read_bytes() + b"\n")
+    code, drifted = _tier_check(scratch)
+    assert (code, drifted["status"]) == (3, "drifted")
+    # The generic item-8 citation discloses input drift separately from its verdict.
+    item = _item(drifted["fresh"], 8)
+    assert item["status"] == "met" and item["citation"]["input_verified"] is False
 
 
 def test_one_byte_gds_edit_invalidates_layout_evidence(tmp_path: Path) -> None:

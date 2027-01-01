@@ -7,12 +7,13 @@ repository-pinned `klt signoff` against the design-evidence tiers it ships.
 ```
 block: rf_sel_reg  kind: digital
 tier: none
-T1: 6/11 items met
+T1: 8/11 items met
 ```
 
 The [tier report](rf_sel_reg.tier-report.json) credits design sources (#1),
-layout (#2), curated DRC (#3), gate-level LVS (#4), repository hygiene (#10)
-and structural power delivery (#11). **No tier is awarded.** Items 5–9 remain unmet.
+layout (#2), curated DRC (#3), gate-level LVS (#4), post-layout verification
+(#7), characterization (#8), repository hygiene (#10) and structural power
+delivery (#11). **No tier is awarded.** Items 5, 6 and 9 remain unmet.
 
 ## Scope: the selector alone
 
@@ -106,6 +107,35 @@ deck, `erc_coverage.layers_in_stream_without_declaration` lists `21/10`,
 so ERC does not count unlabelled orphan conductors. This connectivity
 check excludes antenna ratios, IR drop and electromigration.
 
+## Post-route verification and characterization
+
+**#7 Post-layout verification is met.** Five SDF-annotated
+`klt functional-verification` runs passed on the same routed logic with
+the original 1 ns MISO release checks. Simulated release took 216–737 ps.
+A 2 ns fault planted in a scratch SDF failed the first release check.
+A 100 ns fault in either of a mux's two select entries failed the
+`DUT_SEL` pin check. The runs use scratch SDFs that regroup those entries
+by select edge, because Icarus would otherwise drop the first.
+Icarus omits conditional delays and timing checks. See the
+[delay coverage and fault control](rf_sel_reg.characterization.md#delay-coverage-and-fault-control)
+for the exact omissions, build-copy changes and observed net and gate delays.
+
+**#8 Characterization is met.** The [report](rf_sel_reg.characterization.md)
+gives register Fmax, shared routed cell area, estimated power and worst
+40 ns clock slacks at all five nominal 1.8 V Liberty corners. The tightest
+setup and hold margins are 0.397 ns and 1.239 ns. The three unloaded
+clock-tree outputs have minimum-capacitance violations at every corner.
+The [generic attestation](item8-characterization.attest.json) passed 20/20
+checks, including 15 metric bindings. The [inventory](item8-characterization.inventory.json)
+names the 40 ns experiment as its row. The estimates come from OpenROAD
+and are declared as an external record. No operating limit is ratified.
+
+The tier grader records `input_verified: null` on the five item-7
+citations. Their common digest covers the source set. Each native envelope
+separately hashes its own SDF. Item 8's tier citation verifies the inventory.
+Run the freshness checks below to verify the underlying files, including
+the [result table](../flow/postroute/results.json), SPEF and corner reports.
+
 ## Repository hygiene (item 10)
 
 The [inventory](item10-hygiene.inventory.json) lists the
@@ -121,11 +151,12 @@ workflow definitions independently. The script checks that every pull request
 runs the fast pytest subset and a daily cron schedule runs the full suite.
 Each `pytest` job must check out the triggering commit, install the toolchain
 and end with the test step. `PYTEST_FAIL_ON_SKIP=1` must be the only environment
-variable the workflow sets. Names, action versions, permissions, concurrency,
-the runner and the timeout may take any value. The audit rejects every other
-setting on the workflow, this job or its steps, including other checkout inputs,
-shell overrides, conditions and `continue-on-error`. Extra triggers and jobs are
-allowed.
+variable the workflow sets. Names, permissions, concurrency, the runner and the
+timeout may take any value. `actions/checkout` needs a version but may use any;
+the audit does not look it up. The local toolchain action's path must match
+exactly. The audit rejects every other setting on the workflow, this job or its
+steps, including other checkout inputs, shell overrides, conditions and
+`continue-on-error`. Extra triggers and jobs are allowed.
 
 The audit reads only the two workflow files. It does not inspect the toolchain
 action, `pytest.ini` or `conftest.py`, run pytest or consult the tier report.
@@ -138,13 +169,13 @@ Run from the repository root with GF180MCU-D at the
 [layout tool pin](../layout/toolchain.json). The reports use KLayout
 0.30.14 as in CI. The pinned klt flags a version difference from its own
 0.30.13 test environment in the DRC and LVS provenance. The item 10
-audit needs Python 3.9+ with PyYAML on the caller's `PATH` outside the
-isolated `uvx` environment.
+audit runs the `python3` on `PATH` and needs PyYAML, installed below.
 
 ```bash
 export PDK_ROOT="$HOME/.ciel"
-python3 -c 'import yaml'
-klt() { uvx --from "$(jq -r .klt_install layout/toolchain.json)" --with klayout==0.30.14 klt "$@"; }
+uv venv --python 3.12 .venv
+source .venv/bin/activate
+uv pip install "$(jq -r .klt_install layout/toolchain.json)" klayout==0.30.14 pytest pyyaml
 klt --version    # klt 0.9.3.dev6665+g7ccd86879437
 ```
 
@@ -165,10 +196,21 @@ klt signoff --attest 2 --input flow/par/rf_sel_reg/rf_sel_reg.gds \
 klt drc --check flow/par/rf_sel_reg.drc.json --format json
 klt lvs --check flow/par/rf_sel_reg.lvs.json --format json
 klt erc --check flow/par/rf_sel_reg.erc.json --format json
+python flow/postroute.py --check-fv
+klt signoff --attest 8 --inventory signoff/item8-characterization.inventory.json \
+  --check signoff/item8-characterization.attest.json --format json
 klt signoff --attest 10 --inventory signoff/item10-hygiene.inventory.json \
   --check signoff/item10-hygiene.attest.json --format json
 klt signoff --manifest signoff/block-manifest.json --check signoff/rf_sel_reg.tier-report.json --format json
+python -m pytest -q verification/test_signoff.py verification/test_rf_sel_reg_faults.py
 ```
+
+`--check-fv` reconstructs the scratch sources and SDFs
+and runs all eight native `functional-verification --check` comparisons.
+Use the layout pin for these comparisons. The CI build computes a different
+aggregate FV source digest. The item-8 check runs `python3 flow/postroute.py --check`,
+which re-reads the raw reports, checks the transcripts, hashes the inputs
+and compares the derived metrics without running OpenROAD or Icarus.
 
 `verification/test_signoff.py` verifies the tier verdict and compares the
 recorded input hashes with the checkout. After a matching scratch run,
@@ -176,12 +218,16 @@ removing the RTL makes item 1 `unverifiable_provenance`. Editing the RTL
 or mapped netlist makes it `stale_evidence`. Changing one GDS timestamp
 byte makes item 2 `stale_evidence` and sets `input_verified: false` on
 items 3, 4 and 11. Those three retain their recorded verdicts. Removing
-`LICENSE` makes only item 10 `unverifiable_provenance`. Each tier check
-exits 3 (`drifted`) and the met count drops from six to five.
+`LICENSE` makes only item 10 `unverifiable_provenance`. Removing the SDF
+annotation from one gate rerun makes item 7 `not_post_layout`. In these
+controls the tier check exits 3 (`drifted`) and the met count drops from
+eight to seven. Changing the characterization inventory also produces drift,
+with item 8 still met and `input_verified: false`. Substituting one
+corner's SDF for another fails the separate item-8 attestation check.
 A fresh item 10 audit also fails, even without comparing hashes, when a
 workflow disables the pytest command, allows skips, injects pytest options,
-overrides the shell, changes a setup step, replaces or filters the
-`pull_request` trigger or lacks a daily schedule.
+overrides the shell, changes a setup step or its action reference, replaces
+or filters the `pull_request` trigger or lacks a daily schedule.
 
 ### Generate new evidence
 
@@ -207,6 +253,31 @@ klt synthesize flow/request-synth.json --pdk gf180mcuD --format json \
 ```
 
 Follow the [route and verification recipe](../flow/README.md#reproduce-the-route-and-checks).
+To rerun just the extracted checks, start with the committed DEF and
+as-built Verilog in a disposable checkout. Put OpenROAD
+`26Q4-5157-gb9ea992711` (embedded OpenSTA 3.2.0) and Icarus Verilog
+`13.0 (stable) (v13_0)` including `vvp` on `PATH` alongside the pin above.
+The Linux x86-64 OpenROAD archive used here has SHA-256
+`bf53a8cfaa36f407a0121297b350be7b331ccd3063eb0dbc6ed93b6f8395a01d`.
+
+```bash
+python flow/postroute.py --run
+python flow/postroute.py --check-fv
+```
+
+Use `--run-fv` instead of `--run` to rerun only the gate simulations from
+the committed STA files. It needs Icarus and klt but not OpenROAD. The
+committed [mux select report](../flow/postroute/mux_select.rpt) came from
+OpenROAD `26Q3-1510-g6cb3f2b704` as a cross-check on the pinned build's SDF.
+
+The [runner](../flow/postroute.py) writes [postroute/](../flow/postroute/)
+and scratch files under `flow/build/`. It normalizes the SPEF date and
+OpenROAD report paths and whitespace. Compare the measured table,
+SDFs and simulation excerpts. Full Icarus logs include checkout paths,
+so their hashes in the FV envelopes and downstream file digests can
+change in another checkout. Update the [characterization](rf_sel_reg.characterization.md)
+and its inventory if the experiment or measured rows change.
+
 Review the results before minting attestations. Reissue item 1 only when
 its inputs change. The grader requires tracked evidence, so stage all
 new files before rendering.
@@ -216,11 +287,13 @@ klt signoff --attest 1 --inventory signoff/item1-design-sources.inventory.json \
   -o signoff/item1-design-sources.attest.json --format json
 klt signoff --attest 2 --input flow/par/rf_sel_reg/rf_sel_reg.gds \
   -o signoff/item2-layout.attest.json --format json
+klt signoff --attest 8 --inventory signoff/item8-characterization.inventory.json \
+  -o signoff/item8-characterization.attest.json --format json
 ```
 
 Update the [manifest](block-manifest.json) with the printed
-`manifest_entry` digests and the physical reports' respective
-`provenance.input.content_hash` values. Render the tier report and repeat
+`manifest_entry` digests and the physical and passing functional reports'
+respective `provenance.input.content_hash` values. Render the tier report and repeat
 the checks above. Exit 3 on this render is the expected below-T1 verdict.
 
 ```bash
@@ -229,15 +302,13 @@ klt signoff --manifest signoff/block-manifest.json -o signoff/rf_sel_reg.tier-re
 
 ## Unresolved checks
 
-The five remaining items can be inspected with
+The three remaining items can be inspected with
 `klt signoff --manifest signoff/block-manifest.json --format text`.
 
 | Item | Report says | Missing | Reproducer |
 |---|---|---|---|
-| #5 Full corner verification vs a ratified spec | `unmet` / `no_evidence` | No `rf_sel_reg` spec row is ratified (the `spec/` records cover the RF structures and name `CS_N_RF` only as a pad), no multi-corner `klt sta`, no `klt functional-verification` report. | `grep -ri rf_sel_reg spec/` finds nothing; `jq .sta flow/synth/rf_sel_reg.synth.json` is `null`. |
-| #6 Statistical claims carry Monte Carlo evidence | `unmet` / `no_evidence` | The digital `not_applicable` outcome needs a ratified spec with no statistical row, bound by content hash; there is no such spec. | Same spec grep as #5. |
-| #7 Post-layout verification | `unmet` / `no_evidence` | The as-built netlist exists. An SDF-annotated functional rerun is missing. | The render prints `reason: no_evidence`. |
-| #8 Characterization report | `unmet` / `no_evidence` | The route includes timing estimates but no characterization report with Fmax, area and power per corner. | Inspect `jq '.corners[0]' flow/par/rf_sel_reg.par.json`. |
+| #5 Full corner verification vs a ratified spec | `unmet` / `no_evidence` | The [selector requirements](../spec/decision-records/DR-0005-rf-sel-reg.md) await ratification. The OpenSTA setup and hold reports and the gate reruns are not bound to its rows, and there is no multi-corner `klt sta` report. | `grep '^Status:' spec/decision-records/DR-0005-*.md` shows `Status: proposed`. `jq '.evidence["5"]' signoff/block-manifest.json` returns `null`. |
+| #6 Statistical claims carry Monte Carlo evidence | `unmet` / `no_evidence` | [DR-0005 accounts for every proposed row](../spec/decision-records/DR-0005-rf-sel-reg.md#t1-disposition) as nonstatistical. A digital `not_applicable` verdict still needs ratification and content hashes binding both the spec and the rationale. | Check the proposed status as in #5. `jq '.evidence["6"]' signoff/block-manifest.json` returns `null`. |
 | #9 Testbenches shipped | `unmet` / `evidence_not_klt_native` | `verification/tb_rf_sel_reg.sv` is committed and passes under Icarus, but it is disclosed, not attested: `--attest 9` needs a cold-start command and an Icarus pin this repo has not decided (the dispatch workers run 13.0, the CI image Ubuntu 24.04's package). | `iverilog -g2012 -o /tmp/tb.vvp rtl/rf_sel_reg.sv verification/tb_rf_sel_reg.sv && vvp /tmp/tb.vvp` prints `PASS: tb_rf_sel_reg verified`; the row still reads `unmet`. |
 
 Tiers T2–T4 render `tier_not_supported` by construction: they need commercial

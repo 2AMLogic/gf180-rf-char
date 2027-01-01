@@ -1,0 +1,172 @@
+OpenROAD 26Q4-5157-gb9ea992711
+Features included (+) or not (-): -GPU +GUI
+This program is licensed under the BSD-3 license. See the LICENSE file for details.
+Components of this program may be licensed under more restrictive licenses which must be honored.
+[INFO ORD-0030] Using 1 thread(s).
+[INFO ODB-0388] unsupported LEF58_EOLENCLOSURE property for layer Via1 :"
+        EOLENCLOSURE 0.34 0.06 ;"
+[INFO ODB-0388] unsupported LEF58_EOLENCLOSURE property for layer Via2 :" EOLENCLOSURE 0.34 0.06 ; "
+[INFO ODB-0388] unsupported LEF58_EOLENCLOSURE property for layer Via3 :" EOLENCLOSURE 0.34 0.06 ; "
+[INFO ODB-0388] unsupported LEF58_EOLENCLOSURE property for layer Via4 :" EOLENCLOSURE 0.34 0.06 ; "
+[INFO ODB-0227] LEF file: $PDK_ROOT/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu9t5v0/techlef/gf180mcu_fd_sc_mcu9t5v0__nom.tlef, created 15 layers, 56 vias
+[WARNING ODB-0220] WARNING (LEFPARS-2008): NOWIREEXTENSIONATPIN statement is obsolete in version 5.6 or later.
+The NOWIREEXTENSIONATPIN statement will be ignored. See file $PDK_ROOT/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu9t5v0/lef/gf180mcu_fd_sc_mcu9t5v0.lef at line 2.
+
+[INFO ODB-0227] LEF file: $PDK_ROOT/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu9t5v0/lef/gf180mcu_fd_sc_mcu9t5v0.lef, created 229 library cells
+Routed cells: 220
+LEF area (um^2): 7818.048
+Found 3 unannotated drivers.
+ clkload0/ZN
+ clkload1/ZN
+ clkload2/ZN
+Found 0 partially unannotated drivers.
+Registers on clk: 50
+check_setup: 1
+Startpoint: _379_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: _380_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: min
+
+      Delay        Time   Description
+-----------------------------------------------------------------
+   0.000000    0.000000   clock clk (rise edge)
+   0.000000    0.000000   clock source latency
+   0.000000    0.000000 ^ clk (in)
+   0.380934    0.380934 ^ clkbuf_0_clk/Z (gf180mcu_fd_sc_mcu9t5v0__buf_4)
+   0.528185    0.909119 ^ clkbuf_2_0__f_clk/Z (gf180mcu_fd_sc_mcu9t5v0__buf_4)
+   0.002835    0.911954 ^ _379_/CLK (gf180mcu_fd_sc_mcu9t5v0__dffq_1)
+   1.059929    1.971882 v _379_/Q (gf180mcu_fd_sc_mcu9t5v0__dffq_1)
+   0.432410    2.404292 v _330_/Z (gf180mcu_fd_sc_mcu9t5v0__and2_1)
+   0.000060    2.404352 v _380_/D (gf180mcu_fd_sc_mcu9t5v0__dffq_1)
+               2.404352   data arrival time
+
+   0.000000    0.000000   clock clk (rise edge)
+   0.000000    0.000000   clock source latency
+   0.000000    0.000000 ^ clk (in)
+   0.380934    0.380934 ^ clkbuf_0_clk/Z (gf180mcu_fd_sc_mcu9t5v0__buf_4)
+   0.528185    0.909119 ^ clkbuf_2_0__f_clk/Z (gf180mcu_fd_sc_mcu9t5v0__buf_4)
+   0.002666    0.911785 ^ _380_/CLK (gf180mcu_fd_sc_mcu9t5v0__dffq_1)
+   0.000000    0.911785   clock reconvergence pessimism
+   0.253591    1.165376   library hold time
+               1.165376   data required time
+-----------------------------------------------------------------
+               1.165376   data required time
+              -2.404352   data arrival time
+-----------------------------------------------------------------
+               1.238976   slack (MET)
+
+
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: _360_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+      Delay        Time   Description
+-----------------------------------------------------------------
+  20.000000   20.000000   clock clk (fall edge)
+   0.000000   20.000000   clock network delay (propagated)
+   0.000000   20.000000 ^ input external delay
+   0.000000   20.000000 ^ rst_n (in)
+   0.491436   20.491436 v _193_/ZN (gf180mcu_fd_sc_mcu9t5v0__oai21_1)
+   0.593497   21.084934 v place2/Z (gf180mcu_fd_sc_mcu9t5v0__buf_12)
+   0.407557   21.492491 ^ _219_/ZN (gf180mcu_fd_sc_mcu9t5v0__clkinv_1)
+   0.378959   21.871449 v _220_/ZN (gf180mcu_fd_sc_mcu9t5v0__oai211_1)
+   0.740887   22.612335 ^ _221_/ZN (gf180mcu_fd_sc_mcu9t5v0__aoi21_1)
+   0.000213   22.612549 ^ _360_/D (gf180mcu_fd_sc_mcu9t5v0__dffq_1)
+              22.612549   data arrival time
+
+  40.000000   40.000000   clock clk (rise edge)
+   0.000000   40.000000   clock source latency
+   0.000000   40.000000 ^ clk (in)
+   0.380933   40.380932 ^ clkbuf_0_clk/Z (gf180mcu_fd_sc_mcu9t5v0__buf_4)
+   0.555755   40.936687 ^ clkbuf_2_2__f_clk/Z (gf180mcu_fd_sc_mcu9t5v0__buf_4)
+   0.003084   40.939774 ^ _360_/CLK (gf180mcu_fd_sc_mcu9t5v0__dffq_1)
+   0.000000   40.939774   clock reconvergence pessimism
+  -0.369360   40.570415   library setup time
+              40.570415   data required time
+-----------------------------------------------------------------
+              40.570415   data required time
+             -22.612549   data arrival time
+-----------------------------------------------------------------
+              17.957865   slack (MET)
+
+
+Register to register setup
+Startpoint                           Endpoint                                   Slack
+------------------------------------------------------------------------------------
+_374_/Q (gf180mcu_fd_sc_mcu9t5v0__dffq_1) _349_/D (gf180mcu_fd_sc_mcu9t5v0__dffq_1)   32.505833
+
+clk period_min = 7.49 fmax = 133.44
+Synchronous reset, registered outputs, CS feedthrough (min then max)
+Startpoint                           Endpoint                                   Slack
+------------------------------------------------------------------------------------
+rst_n (input)                        _373_/D (gf180mcu_fd_sc_mcu9t5v0__dffq_1)   20.053604
+rst_n (input)                        _360_/D (gf180mcu_fd_sc_mcu9t5v0__dffq_1)   17.957865
+
+Startpoint                           Endpoint                                   Slack
+------------------------------------------------------------------------------------
+_368_/Q (rf_sel_reg)                 dut_sel_o[3] (output)                   2.141672
+_377_/Q (rf_sel_reg)                 miso_oe (output)                       37.239613
+
+Startpoint                           Endpoint                                   Slack
+------------------------------------------------------------------------------------
+spi_cs_n (input)                     miso_oe (output)                        0.216314
+spi_cs_n (input)                     miso_oe (output)                        4.442060
+
+CS rising to OE falling
+Startpoint: spi_cs_n (input port clocked by clk)
+Endpoint: miso_oe (output port clocked by clk)
+Path Group: path delay
+Path Type: max
+
+      Delay        Time   Description
+-----------------------------------------------------------------
+   0.000000    0.000000 ^ input external delay
+   0.000000    0.000000 ^ spi_cs_n (in)
+   0.215938    0.215938 v _165_/ZN (gf180mcu_fd_sc_mcu9t5v0__nor2_1)
+   0.000376    0.216314 v miso_oe (out)
+               0.216314   data arrival time
+
+   5.000000    5.000000   max_delay
+   0.000000    5.000000   output external delay
+               5.000000   data required time
+-----------------------------------------------------------------
+               5.000000   data required time
+              -0.216314   data arrival time
+-----------------------------------------------------------------
+               4.783686   slack (MET)
+
+
+Unconstrained paths
+Startpoint                           Endpoint                               Slack
+--------------------------------------------------------------------------------
+clk (input)                          clkload1/ZN (gf180mcu_fd_sc_mcu9t5v0__clkinv_1)   20.98
+clk (input)                          clkload0/ZN (gf180mcu_fd_sc_mcu9t5v0__clkinv_3)   20.95
+clk (input)                          clkload2/ZN (gf180mcu_fd_sc_mcu9t5v0__inv_4)   20.94
+
+Violations
+Group                                      Slack
+------------------------------------------------
+No paths found.
+
+min capacitance
+
+Pin                                        Limit         Cap       Slack
+------------------------------------------------------------------------
+clkload0/ZN                             0.001000    0.000000   -0.001000 (VIOLATED)
+
+clkload1/ZN                             0.001000    0.000000   -0.001000 (VIOLATED)
+
+clkload2/ZN                             0.001000    0.000000   -0.001000 (VIOLATED)
+
+Group                     Internal     Switching       Leakage         Total
+                             Power         Power         Power         Power (Watts)
+----------------------------------------------------------------------------
+Sequential           1.1940510e-04 2.4873966e-06 3.7525627e-09 1.2189625e-04  60.4%
+Combinational        3.7635236e-06 6.5433564e-06 2.8716294e-09 1.0309751e-05   5.1%
+Clock                2.4643779e-05 4.4844484e-05 2.1774911e-10 6.9488480e-05  34.5%
+Macro                0.0000000e+00 0.0000000e+00 0.0000000e+00 0.0000000e+00   0.0%
+Pad                  0.0000000e+00 0.0000000e+00 0.0000000e+00 0.0000000e+00   0.0%
+----------------------------------------------------------------------------
+Total                1.4781240e-04 5.3875239e-05 6.8419408e-09 2.0169448e-04 100.0%
+                             73.3%         26.7%          0.0%
