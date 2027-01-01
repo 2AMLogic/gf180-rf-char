@@ -1,0 +1,106 @@
+{
+  "schema_version": 2,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 8,
+  "description": "rf_sel_reg characterization only. The row names the 40 ns experiment, with five Liberty corners and shared nominal extracted RC. No ratified specification. OpenROAD estimates, Fmax in MHz, cell area in um^2, power in W.",
+  "report": "signoff/rf_sel_reg.characterization.md",
+  "spec_rows": [
+    "rf_sel_reg-40ns"
+  ],
+  "citations": {
+    "rf_sel_reg-40ns": [
+      "flow/postroute/results.json"
+    ]
+  },
+  "external_records": [
+    "flow/postroute/results.json"
+  ],
+  "envelope_checks": {
+    "flow/postroute/results.json": {
+      "argv": [
+        "python3",
+        "flow/postroute.py",
+        "--check"
+      ]
+    }
+  },
+  "corners": [
+    "tt_025C_1v80",
+    "ss_125C_1v62",
+    "ss_n40C_1v62",
+    "ff_125C_1v98",
+    "ff_n40C_1v98"
+  ],
+  "metrics": {
+    "tt_025C_1v80": {
+      "area": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.tt_025C_1v80.cell_area_um2"
+      },
+      "fmax": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.tt_025C_1v80.fmax_mhz"
+      },
+      "power": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.tt_025C_1v80.power_w"
+      }
+    },
+    "ss_125C_1v62": {
+      "area": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_125C_1v62.cell_area_um2"
+      },
+      "fmax": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_125C_1v62.fmax_mhz"
+      },
+      "power": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_125C_1v62.power_w"
+      }
+    },
+    "ss_n40C_1v62": {
+      "area": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_n40C_1v62.cell_area_um2"
+      },
+      "fmax": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_n40C_1v62.fmax_mhz"
+      },
+      "power": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_n40C_1v62.power_w"
+      }
+    },
+    "ff_125C_1v98": {
+      "area": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_125C_1v98.cell_area_um2"
+      },
+      "fmax": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_125C_1v98.fmax_mhz"
+      },
+      "power": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_125C_1v98.power_w"
+      }
+    },
+    "ff_n40C_1v98": {
+      "area": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_n40C_1v98.cell_area_um2"
+      },
+      "fmax": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_n40C_1v98.fmax_mhz"
+      },
+      "power": {
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_n40C_1v98.power_w"
+      }
+    }
+  }
+}

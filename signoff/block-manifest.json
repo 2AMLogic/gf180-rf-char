@@ -13,6 +13,8 @@
     "Item 1 binds the design inputs and synthesized netlist. Item 2 binds the GDS",
     "bytes, also checked by DRC (3), gate-level LVS (4) and supply ERC. Item 11",
     "combines ERC, LVS and the P&R response, whose input is the synthesized netlist.",
+    "Item 7 cites one SDF regression per Liberty corner. Item 8 binds the",
+    "characterization inventory. Run its --check to audit the table and inputs.",
     "See signoff/README.md for coverage limits and outstanding checks.",
     "disclosed_evidence names a committed non-klt artifact for an item the grader",
     "cannot read; it fixes the record, not the verdict: the row stays unmet."
@@ -50,6 +52,32 @@
     "4": {
       "file": "flow/par/rf_sel_reg.lvs.json",
       "content_hash": "sha256:8deeb91e3650720e0505698d13a87f47de4ea189e855a5d35fa67325aa18927d"
+    },
+    "7": [
+      {
+        "file": "flow/postroute/tt_025C_1v80.fv.json",
+        "content_hash": "sha256:b257a1a5e188d8f855900812046672244eb399cd499eff344887acf0582093e8"
+      },
+      {
+        "file": "flow/postroute/ss_125C_1v62.fv.json",
+        "content_hash": "sha256:b257a1a5e188d8f855900812046672244eb399cd499eff344887acf0582093e8"
+      },
+      {
+        "file": "flow/postroute/ss_n40C_1v62.fv.json",
+        "content_hash": "sha256:b257a1a5e188d8f855900812046672244eb399cd499eff344887acf0582093e8"
+      },
+      {
+        "file": "flow/postroute/ff_125C_1v98.fv.json",
+        "content_hash": "sha256:b257a1a5e188d8f855900812046672244eb399cd499eff344887acf0582093e8"
+      },
+      {
+        "file": "flow/postroute/ff_n40C_1v98.fv.json",
+        "content_hash": "sha256:b257a1a5e188d8f855900812046672244eb399cd499eff344887acf0582093e8"
+      }
+    ],
+    "8": {
+      "file": "signoff/item8-characterization.attest.json",
+      "content_hash": "sha256:8638d72bb49702e713da8d1a92f5c8f938655189a53ce90cb83a3797c1bdca8a"
     },
     "11": [
       {

@@ -45,6 +45,29 @@ module tb_rf_sel_reg;
     initial clk = 1'b0;
     always #20 clk = ~clk;
 
+`ifdef RF_SEL_SDF_PROBE
+    // Measure a routed clock branch between pins, excluding buffer delay.
+    initial begin
+        realtime launch;
+        @(posedge clk);
+        @(posedge dut.clkbuf_0_clk.Z);
+        launch = $realtime;
+        @(posedge dut.clkbuf_2_0__f_clk.I);
+        $display("Clock wire (ps): %0d", $rtoi(1000 * ($realtime - launch) + 0.5));
+    end
+
+    // Observe the first complete frame independently of the #1 release
+    // checks. The runner compares this interval with the annotated NOR arc.
+    initial begin
+        realtime cs_rise;
+        @(negedge spi_cs_n);
+        @(posedge spi_cs_n);
+        cs_rise = $realtime;
+        @(negedge miso_oe);
+        $display("MISO release (ps): %0d", $rtoi(1000 * ($realtime - cs_rise) + 0.5));
+    end
+`endif
+
     wire [3:0] ctrl_pins = {cal_en_o, ro6v0_en_o, ro3v3_en_o, meas_en_o};
 
     integer      i;
