@@ -7,6 +7,7 @@ import shutil
 import sys
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -300,6 +301,44 @@ def test_a_whole_process_is_one_packed_job(name, tmp_path, monkeypatch, capsys):
     # The main bench keeps its recorded slicing.
     assert bench.main(["submit", "bank_supply", "--slice", "fs"]) == 2
     assert "a whole process is one job only for" in capsys.readouterr().err
+
+
+def test_a_slice_record_keeps_the_reason_given_at_submit(tmp_path, monkeypatch):
+    seen = {}
+
+    def submit(root, units, tb, pdk, timeout):
+        seen["job"] = root / "jobs" / "sample"
+        seen["job"].mkdir(parents=True)
+        return "sample"
+
+    def refuse(tb, points, reason):
+        seen["reason"] = reason
+        return False
+
+    shutil.copytree(
+        bench.HERE / "held_gain" / "testbench", tmp_path / "held_gain" / "testbench"
+    )
+    monkeypatch.setattr(bench, "HERE", tmp_path)
+    monkeypatch.setattr(bench.kd, "resolve_pdk", lambda: None)
+    monkeypatch.setattr(bench.fleet, "portable_deck", lambda *_: "* fixture")
+    monkeypatch.setattr(bench.kd, "submit", submit)
+    monkeypatch.setattr(
+        bench.kd,
+        "submission",
+        lambda root, units, job: (SimpleNamespace(directory=seen["job"]), "sample"),
+    )
+    args = ["held_gain", "--slice", "fs:-40"]
+    assert bench.main(["submit", *args, "--subset-reason", "one cold slice"]) == 0
+    # Stop each record at the justification it would publish.
+    monkeypatch.setattr(bench.cli, "subset_reason_ok", refuse)
+    assert bench.main(["record", *args]) == 2
+    assert seen["reason"] == "one cold slice"
+    assert bench.main(["record", *args, "--subset-reason", "stated again"]) == 2
+    assert seen["reason"] == "stated again"
+    # A job that kept none takes the slice's own.
+    (seen["job"] / bench.SUBSET_REASON).unlink()
+    assert bench.main(["record", *args]) == 2
+    assert "at fs, -40 °C over the three supplies" in seen["reason"]
 
 
 def test_packing_reaches_the_fleet_request(tmp_path, monkeypatch):
