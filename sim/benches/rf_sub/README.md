@@ -467,46 +467,51 @@ done
 The manifest covers 45 points.
 `python3 "$src/bench.py" submit bank_supply --slice tt:27:3.30` gives a
 single supply a 3,400 s unit budget. Use the same slice with `status`,
-`attach` and `record`. The points run so far are listed below.
+`attach` and `record`. The recorded matrix is listed below.
 
-### Switching bank at PVT extremes: **fail** at five of nine points
+### Switching bank over the PVT matrix: **fail** at 16 of 45 points
 
-The buffered bank ran on the batch fleet at nine extreme points, all from one
-submitted circuit and manifest, at the 5 ps solver setting. **Five points fail
-a manifest limit**, so the nominal pass does not carry over the matrix. The
-other 35 of the 45 points have not run.
+The buffered bank has run at all 45 points (tt/ff/ss/fs/sf, −40/27/125 °C,
+2.97/3.30/3.63 V) on the batch fleet, at the 5 ps solver setting, from one
+submitted circuit and manifest. **Sixteen points fail a manifest limit**, so
+the nominal pass does not carry over the matrix.
 
-| Point | RO dummy / B50 (MHz) | Lowest select (% of rail) | Shift dummy / B50 (nA) | Trim error (nA) | Verdict |
-|---|---:|---:|---:|---:|---|
-| `ff`, −40 °C, 2.97 V | 524.22 / 523.85 | 94.865 | +484.87 / +306.74 | +193.36 | **fail**: RO, select |
-| `ff`, −40 °C, 3.63 V | 580.31 / 580.79 | 94.266 | +1619.42 / +1171.19 | +731.20 | **fail**: RO, select |
-| `ff`, 125 °C, 2.97 V | 397.69 / 397.24 | 95.868 | +147.16 / +67.18 | −412.52 | pass |
-| `ff`, 125 °C, 3.63 V | 446.33 / 446.12 | 95.611 | +286.21 / +137.85 | +299.04 | pass |
-| `fs`, −40 °C, 2.97 V | 433.56 / 433.06 | 94.596 | +67.39 / −1.46 | −377.88 | **fail**: select |
-| `ss`, −40 °C, 2.97 V | 353.90 / 353.22 | 95.043 | +12.04 / −32.25 | −416.06 | pass |
-| `ss`, −40 °C, 3.63 V | 413.67 / 413.17 | 94.871 | +59.70 / −23.03 | −350.00 | **fail**: select |
-| `ss`, 125 °C, 2.97 V | 264.00 / 263.69 | 94.534 | −34.47 / −59.56 | −238.41 | **fail**: select |
-| `ss`, 125 °C, 3.63 V | 312.06 / 311.13 | 96.301 | +47.15 / −9.19 | −109.09 | pass |
+| Failing check | Points | Worst value | Limit |
+|---|---|---:|---:|
+| Oscillator frequency, both modes | `ff` −40 °C at all three supplies; `ff` 27 °C 3.63 V | 580.8 MHz | ≤ 500 MHz |
+| B50 select level | 16 points, including the four above | 94.245% (`fs`, 125 °C, 3.30 V) | ≥ 95% |
 
-- The oscillator exceeds the 500 MHz design limit at both `ff`, −40 °C points.
-- B50 select falls below the 95% limit at five points, by at most 0.73
-  percentage points (`ff`, −40 °C, 3.63 V).
-- All nine points counted ÷32 in both modes, and the driven contact stayed at
-  least 1.65 V above the aggressor return.
-- The largest offsets are at `ff`, −40 °C, 3.63 V, a point that fails its
-  operating checks. Among the four passing points the dummy shift spans +12.04
-  to +286.21 nA and the B50 shift −32.25 to +137.85 nA.
-- The B50 shift is below the assumed 10 nA resolution at `fs`, −40 °C, 2.97 V
-  and at `ss`, 125 °C, 3.63 V. These points have no finer-step run. At nominal,
-  refining from 5 ps to 1.25 ps moved the dummy shift by 19.29 nA and the B50
-  shift by 17.92 nA, so a shift of that order here is not established in size
-  or sign.
+| Failing points by process | −40 °C | 27 °C | 125 °C |
+|---|---|---|---|
+| `tt` | 3.30, 3.63 V | none | none |
+| `ff` | all three | 3.63 V | none |
+| `ss` | 3.30, 3.63 V | none | 2.97 V |
+| `fs` | all three | all three | 3.30 V |
+| `sf` | none | none | none |
+
+- All 45 points counted ÷32 in both modes, and the driven contact stayed at
+  least 1.65 V above the aggressor return. No other manifest check failed.
+- The select minimum is not monotonic in supply (for example `fs`, 125 °C:
+  95.865, 94.245 and 95.206% at 2.97, 3.30 and 3.63 V). No failing point has a
+  finer-step run, so the size of each margin is not established.
+- The oscillator spans 263.7–580.8 MHz over both modes.
+- Among the 29 passing points the dummy shift spans −14.32 to +426.67 nA and
+  the B50 shift −46.43 to +242.45 nA. Over all points they reach +1619.42 and
+  +1171.19 nA, at `ff`, −40 °C, 3.63 V, which fails its operating checks.
+- The dummy shift is below the assumed 10 nA resolution at one point (`ss`,
+  27 °C, 2.97 V) and the B50 shift at seven. At nominal, refining from 5 ps to
+  1.25 ps moved them by 19.29 and 17.92 nA, so a shift of that order is not
+  established in size or sign.
 - The held trim code spans 97–282, so the tester has to search at each point.
 
-[Table](pvt/20261231-3521528/bank_supply.csv) ·
-[Record list](pvt/20261231-3521528/inputs.json) ·
-[Log digests](pvt/20261231-3521528/log-sha256.json). Rebuild the table with
-`python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/20261231-3521528`.
+[Table](pvt/20270101-c79df74/bank_supply.csv) ·
+[Record list](pvt/20270101-c79df74/inputs.json) ·
+[Log digests](pvt/20270101-c79df74/log-sha256.json). Rebuild the table with
+`python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/20270101-c79df74`.
+The table includes the nine points of the earlier
+[extremes table](pvt/20261231-3521528/bank_supply.csv), unchanged. Its nominal
+point is a fleet run that repeats the local nominal record. Each record's own
+status grades only the points of its job.
 These are schematic results with the assumed rail impedances. They bound
 electrical feedthrough for this fixture and say nothing about substrate
 attenuation.

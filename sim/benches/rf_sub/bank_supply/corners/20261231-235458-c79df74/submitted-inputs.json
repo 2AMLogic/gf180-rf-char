@@ -1,0 +1,20 @@
+{
+  "manifest_sha256": "4ad18508f9e8803fb5d88845f1b323d39819594633670af68b658464469ecf41",
+  "netlist_sha256": "195d95f23e64ebf484cc3b71cb800b1b6563d47c765ab9dd9df4e7ca17a9c71c",
+  "request_sha256": "3b7e0a356e6436a35049296c187718508cacbd35469604209949518eeb3f685a",
+  "units": {
+    "sf_27c_2.97v": {
+      "deck": "f0612ce3337547f6c5d0f18e22515ff792d1a5941ffa19916857c86103dcef8c",
+      "inputs": {}
+    },
+    "sf_27c_3.30v": {
+      "deck": "6a72fd0e0d7fe2cf811b4404b4020e8b6e97f95898ac031175aa8ebe3e5fb901",
+      "inputs": {}
+    },
+    "sf_27c_3.63v": {
+      "deck": "f3e8bf2d238dc842b988ed4781f4a7e336b88939aef6cd47265667e764e9e19b",
+      "inputs": {}
+    }
+  },
+  "job_id": "klt-sim-6d11c9bc9662"
+}

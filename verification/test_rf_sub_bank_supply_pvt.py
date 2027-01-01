@@ -129,3 +129,31 @@ def test_a_limit_that_needs_a_grid_is_refused(tmp_path: Path) -> None:
     _relimit(bundle, "held_code", {"max_spread_pct": 1})
     with pytest.raises(ValueError, match="cannot be graded"):
         bank_supply_pvt.rows([record], digests, tmp_path)
+
+
+FULL_MATRIX = SIM_DIR / "benches/rf_sub/pvt/20270101-c79df74"
+
+
+def test_the_full_matrix_table_covers_every_pvt_point() -> None:
+    with (FULL_MATRIX / "bank_supply.csv").open(newline="") as handle:
+        points = [row["point"] for row in csv.DictReader(handle)]
+    assert sorted(points) == sorted(
+        f"{process}_{temp}c_{supply}v"
+        for process in pvt_tables.PROCESS
+        for temp in pvt_tables.TEMPS
+        for supply in pvt_tables.SUPPLIES
+    )
+
+
+def test_a_submitted_unit_without_its_log_is_refused(tmp_path: Path) -> None:
+    inputs, digests = pvt_tables.load_inputs(FULL_MATRIX)
+    family = SIM_DIR / "benches/rf_sub"
+    for record in inputs["records"]:
+        source = family / "bank_supply/corners" / record
+        if len(list(source.glob("*.log"))) > 1:
+            break
+    bundle = tmp_path / "bank_supply/corners" / record
+    shutil.copytree(source, bundle)
+    sorted(bundle.glob("*.log"))[-1].unlink()
+    with pytest.raises(ValueError, match="has no log"):
+        bank_supply_pvt.rows([record], digests, tmp_path)
