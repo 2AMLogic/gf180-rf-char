@@ -1061,8 +1061,12 @@ and pass all six ratios at 27 and 125 °C.** I500 is pending (last item below).
 - Each fails in the same arms as I50 on the same two checks, with its largest
   ratio at `fs`, −40 °C, 2.97 V with the 50 Ω source and its smallest warm
   margin at `fs`, 27 °C, 2.97 V. Each holds the same code as I50 at every
-  point. No other check fails. The last column of the table is the solver's own
-  scatter between two decks of one circuit.
+  point. No other check fails.
+- The last column of the table is the observed difference across addresses, not
+  a measure of solver error. The select lines are driven differently: I50's
+  decoder takes `s1` and `s0` through the on-cell inverter, I100's takes `s0`
+  directly and I200's takes `s1` directly. These runs do not separate that from
+  numerical sensitivity.
 - `tt`, −40 °C, 3.63 V is on the limit in each, as for I50: the 50 Ω ratio is
   over the limit by 0.0000024 and the stiff ratio is inside it. None was
   replayed at the finer step. The I50 replay moved that ratio by more than this
@@ -1075,7 +1079,8 @@ and pass all six ratios at 27 and 125 °C.** I500 is pending (last item below).
   `ff`, `ss`, `fs` and `sf` jobs were not submitted: the fleet refused five
   launches of this campaign for capacity (`batch_no_capacity`: the shared vCPU
   budget was in use for the whole capacity wait), and the I100 and I200
-  matrices were completed first. The matrix is incomplete and has no table.
+  matrices were completed first. The matrix is incomplete and has no table. Its
+  nine `tt` logs are pinned with the others.
 
 ### Numerical shunt
 

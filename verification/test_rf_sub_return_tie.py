@@ -543,7 +543,13 @@ def test_the_other_isolated_tables_rebuild_from_the_pinned_logs(isolated):
         }
         assert retained == {path for path in digests if path.startswith(name + "/")}
         assert len(retained) == len(pvt.POINTS)
-    assert len(digests) == len(OTHERS) * len(pvt.POINTS)
+    # The other pins are those of the recorded slices of a pending bench.
+    pending = {
+        log.relative_to(BENCH_DIR).as_posix()
+        for name in PENDING
+        for log in (BENCH_DIR / name / "corners").glob("*/*.log")
+    }
+    assert {path for path in digests if path.split("/")[0] not in OTHERS} == pending
     assert f"All {5 * len(OTHERS)} records **fail**" in OTHERS_PROSE
 
 
@@ -593,27 +599,83 @@ def test_the_other_isolated_detectors_repeat_the_i50_gain(campaign, isolated):
     stated = low if low == high else f"{low}–{high}"
     assert f"the 50 Ω ratio is over the limit by {stated}" in OTHERS_PROSE
     assert "None was replayed" in OTHERS_PROSE
+    # The address also changes how the select lines are driven, so the last
+    # column is an observed difference and not attributed to the solver.
+    assert "observed difference across addresses" in OTHERS_PROSE
+    assert "do not separate that from numerical sensitivity" in OTHERS_PROSE
+    for name, index, select in (
+        ("held_gain_i50", 4, "s2 s1_n s0_n"),
+        ("held_gain_i100", 5, "s2 s1_n s0"),
+        ("held_gain_i200", 6, "s2 s1 s0_n"),
+    ):
+        deck = (BENCH_DIR / name / "testbench" / f"{name}.spice").read_text()
+        assert f"\nXsub_pdec_{index} sub_en {select} aggr_pair " in deck
+        assert "\nXsub_inv s0 s1 s2 ctl_en s0_n s1_n s2_n ctl_en_n " in deck
 
 
-def test_a_pending_detector_fails_where_i50_does_in_the_slices_it_has(campaign):
+def pending_points(name, digests, root=BENCH_DIR):
+    """The recorded slices of a pending bench, validated as a complete campaign is."""
+    _, missing = PENDING[name]
+    unrun = tuple(point for point in pvt.POINTS if point.split("_")[0] in missing)
+    records = sorted(slice_records(name).values())
+    return pvt.completed_points(name, records, digests, root, unrun)
+
+
+def test_a_pending_detector_fails_where_i50_does_in_the_slices_it_has(campaign, isolated):
     _, _, i50_tables = campaign
+    _, digests, _ = isolated
     expected = {}
     for row in i50_tables["held_gain_i50"]:
         expected.setdefault(row["point"], set()).update(row["failed_checks"].split())
     for name, (recorded, _) in PENDING.items():
-        for process, record in slice_records(name).items():
-            bundle = BENCH_DIR / name / "corners" / record
-            manifest = json.loads((bundle / "frozen/tb.json").read_text())
-            assert manifest["name"] == f"rf_sub_{name}"
-            points = sorted(log.stem for log in bundle.glob("*.log"))
-            assert points == sorted(
-                point for point in pvt.POINTS if point.startswith(process + "_")
-            )
-            for point in points:
-                values = parse_measurements((bundle / f"{point}.log").read_text())
-                assert set(pvt.failed_checks(manifest, values)) == expected[point]
-        if recorded:
-            assert (
-                "record **fails** on the checks I50 fails at the same points, and on no other."
-                in OTHERS_PROSE
-            )
+        if not recorded:
+            continue
+        manifest, points = pending_points(name, digests)
+        by_process = slice_records(name)
+        assert len(points) == 9 * len(recorded)
+        for point, (record, values) in points.items():
+            assert record == by_process[point.split("_")[0]]
+            assert set(pvt.failed_checks(manifest, values)) == expected[point]
+        assert (
+            "record **fails** on the checks I50 fails at the same points, and on no other."
+            in OTHERS_PROSE
+        )
+
+
+@pytest.mark.parametrize("repinned", [False, True], ids=["recorded-digests", "updated-digests"])
+@pytest.mark.parametrize(
+    ("name", "process"),
+    [(name, process) for name, (recorded, _) in PENDING.items() for process in recorded],
+)
+def test_a_pending_slice_refuses_the_logs_of_i50(
+    campaign, isolated, tmp_path, name, process, repinned
+):
+    """I50 fails the same checks at the same points, so only the log says whose it is."""
+    i50_records, i50_digests, _ = campaign
+    _, digests, _ = isolated
+    i50_logs = {
+        log.name: log
+        for record in i50_records["held_gain_i50"]
+        for log in (BENCH_DIR / "held_gain_i50/corners" / record).glob(f"{process}_*.log")
+    }
+    assert len(i50_logs) == 9
+    corners = tmp_path / name / "corners"
+    corners.mkdir(parents=True)
+    pins = dict(digests)
+    for other, record in slice_records(name).items():
+        source = BENCH_DIR / name / "corners" / record
+        if other != process:
+            (corners / record).symlink_to(source)
+            continue
+        # The bundle keeps its manifest, deck and file names. Only the logs change.
+        (corners / record).mkdir()
+        for path in source.iterdir():
+            swapped = i50_logs[path.name] if path.suffix == ".log" else path
+            (corners / record / path.name).symlink_to(swapped)
+            if path.suffix == ".log" and repinned:
+                pins[path.relative_to(BENCH_DIR).as_posix()] = i50_digests[
+                    swapped.relative_to(BENCH_DIR).as_posix()
+                ]
+    refusal = "log is not of" if repinned else "log SHA-256 is not the recorded one"
+    with pytest.raises(ValueError, match=f"{name}/.*{refusal}"):
+        pending_points(name, pins, tmp_path)
