@@ -7,13 +7,13 @@ repository-pinned `klt signoff` against the design-evidence tiers it ships.
 ```
 block: rf_sel_reg  kind: digital
 tier: none
-T1: 7/11 items met
+T1: 8/11 items met
 ```
 
 The [tier report](rf_sel_reg.tier-report.json) credits design sources (#1),
 layout (#2), curated DRC (#3), gate-level LVS (#4), post-layout verification
-(#7), characterization (#8) and structural power delivery (#11).
-**No tier is awarded.** Items 5, 6, 9 and 10 remain unmet.
+(#7), characterization (#8), repository hygiene (#10) and structural power
+delivery (#11). **No tier is awarded.** Items 5, 6 and 9 remain unmet.
 
 ## Scope: the selector alone
 
@@ -136,19 +136,48 @@ separately hashes its own SDF. Item 8's tier citation verifies the inventory.
 Run the freshness checks below to verify the underlying files, including
 the [result table](../flow/postroute/results.json), SPEF and corner reports.
 
+## Repository hygiene (item 10)
+
+The [inventory](item10-hygiene.inventory.json) lists the
+[selector documentation](../README.md#rf-selection-register), [license](../LICENSE),
+[PR](../.github/workflows/pytest-pr.yml) and
+[nightly](../.github/workflows/pytest-nightly.yml) workflows and the
+[audit script](check_hygiene.py). The [attestation](item10-hygiene.attest.json)
+records each file's SHA-256 and the audit result. The manifest pins the
+inventory's digest from `provenance.input.content_hash`.
+
+Run `python3 signoff/check_hygiene.py` from the repository root to audit the
+workflow definitions independently. The script rejects duplicate YAML keys at
+any depth. It requires the fast pytest subset on every pull request and a
+daily cron schedule for the full suite. Each `pytest` job must specify a
+nonempty `runs-on`, check out the triggering commit, install the toolchain and
+end with the test step. `PYTEST_FAIL_ON_SKIP=1` must be the only environment
+variable the workflow sets. The runner choice, names, permissions, concurrency
+and timeout are left open. `actions/checkout` needs a version. The local
+toolchain action's path must match exactly. The audit rejects every other
+setting on the workflow, this job or its steps, including other checkout
+inputs, shell overrides, conditions and `continue-on-error`. Extra triggers and
+jobs are allowed.
+
+The audit reads only the two workflow files. It does not validate the full
+Actions schema, look up runners or checkout versions, inspect the toolchain
+action, `pytest.ini` or `conftest.py`, run pytest or consult the tier report.
+It makes no claim about a particular CI run.
+
 ## Reproduce from a clean checkout
 
 Run from the repository root with GF180MCU-D at the
 [`open_pdks` pin](../sim/toolchain.json) and the
 [layout tool pin](../layout/toolchain.json). The reports use KLayout
 0.30.14 as in CI. The pinned klt flags a version difference from its own
-0.30.13 test environment in the DRC and LVS provenance.
+0.30.13 test environment in the DRC and LVS provenance. The item 10
+audit runs the `python3` on `PATH` and needs PyYAML, installed below.
 
 ```bash
 export PDK_ROOT="$HOME/.ciel"
 uv venv --python 3.12 .venv
 source .venv/bin/activate
-uv pip install "$(jq -r .klt_install layout/toolchain.json)" klayout==0.30.14 pytest
+uv pip install "$(jq -r .klt_install layout/toolchain.json)" klayout==0.30.14 pytest pyyaml
 klt --version    # klt 0.9.3.dev6665+g7ccd86879437
 ```
 
@@ -172,6 +201,8 @@ klt erc --check flow/par/rf_sel_reg.erc.json --format json
 python flow/postroute.py --check-fv
 klt signoff --attest 8 --inventory signoff/item8-characterization.inventory.json \
   --check signoff/item8-characterization.attest.json --format json
+klt signoff --attest 10 --inventory signoff/item10-hygiene.inventory.json \
+  --check signoff/item10-hygiene.attest.json --format json
 klt signoff --manifest signoff/block-manifest.json --check signoff/rf_sel_reg.tier-report.json --format json
 python -m pytest -q verification/test_signoff.py verification/test_rf_sel_reg_faults.py
 ```
@@ -189,13 +220,30 @@ removing the RTL makes item 1 `unverifiable_provenance`. Editing the RTL
 or mapped netlist makes it `stale_evidence`. Changing one GDS timestamp
 byte makes item 2 `stale_evidence` and sets `input_verified: false` on
 items 3, 4 and 11. Those three retain their recorded verdicts. Removing
+`LICENSE` makes only item 10 `unverifiable_provenance`. Removing the SDF
 annotation from one gate rerun makes item 7 `not_post_layout`. In these
 controls the tier check exits 3 (`drifted`) and the met count drops from
-seven to six. Changing the characterization inventory also produces drift,
+eight to seven. Changing the characterization inventory also produces drift,
 with item 8 still met and `input_verified: false`. Substituting one
 corner's SDF for another fails the separate item-8 attestation check.
+A fresh item 10 audit also fails, even without comparing hashes, when a
+workflow repeats a YAML key, omits the runner, disables the pytest command,
+allows skips, injects pytest options, overrides the shell, changes a setup
+step or its action reference, replaces or filters the `pull_request` trigger
+or lacks a daily schedule.
 
 ### Generate new evidence
+
+For changes to the hygiene inventory or any listed file, review the
+changes and mint item 10 again with the layout pin. Stage the inputs
+and attestation, update manifest entry `10` from the printed
+`manifest_entry`, then render the tier report below and repeat both
+item 10 and manifest checks. A hygiene-only change needs no new physical run.
+
+```bash
+klt signoff --attest 10 --inventory signoff/item10-hygiene.inventory.json \
+  -o signoff/item10-hygiene.attest.json --format json
+```
 
 For an RTL change, regenerate synthesis in a disposable checkout with
 Yosys. The output directory must be absent or empty.
@@ -257,7 +305,7 @@ klt signoff --manifest signoff/block-manifest.json -o signoff/rf_sel_reg.tier-re
 
 ## Unresolved checks
 
-The four remaining items can be inspected with
+The three remaining items can be inspected with
 `klt signoff --manifest signoff/block-manifest.json --format text`.
 
 | Item | Report says | Missing | Reproducer |
@@ -265,7 +313,6 @@ The four remaining items can be inspected with
 | #5 Full corner verification vs a ratified spec | `unmet` / `no_evidence` | The [selector requirements](../spec/decision-records/DR-0005-rf-sel-reg.md) await ratification. The OpenSTA setup and hold reports and the gate reruns are not bound to its rows, and there is no multi-corner `klt sta` report. | `grep '^Status:' spec/decision-records/DR-0005-*.md` shows `Status: proposed`. `jq '.evidence["5"]' signoff/block-manifest.json` returns `null`. |
 | #6 Statistical claims carry Monte Carlo evidence | `unmet` / `no_evidence` | [DR-0005 accounts for every proposed row](../spec/decision-records/DR-0005-rf-sel-reg.md#t1-disposition) as nonstatistical. A digital `not_applicable` verdict still needs ratification and content hashes binding both the spec and the rationale. | Check the proposed status as in #5. `jq '.evidence["6"]' signoff/block-manifest.json` returns `null`. |
 | #9 Testbenches shipped | `unmet` / `evidence_not_klt_native` | `verification/tb_rf_sel_reg.sv` is committed and passes under Icarus, but it is disclosed, not attested: `--attest 9` needs a cold-start command and an Icarus pin this repo has not decided (the dispatch workers run 13.0, the CI image Ubuntu 24.04's package). | `iverilog -g2012 -o /tmp/tb.vvp rtl/rf_sel_reg.sv verification/tb_rf_sel_reg.sv && vvp /tmp/tb.vvp` prints `PASS: tb_rf_sel_reg verified`; the row still reads `unmet`. |
-| #10 Repo hygiene | `unmet` / `no_evidence` | No `--attest 10` inventory of README, license and CI workflow. | The render prints `reason: no_evidence`. |
 
 Tiers T2–T4 render `tier_not_supported` by construction: they need commercial
 tools, silicon and an external user, none of which this repository can check.

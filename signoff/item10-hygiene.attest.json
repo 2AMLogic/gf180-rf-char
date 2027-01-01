@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 10,
+  "summary": "T1 item 10 (Repo hygiene): 6/6 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/item10-hygiene.inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 2,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 6,
+    "passed_count": 6,
+    "checks": [
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/pytest-nightly.yml",
+        "passed": true,
+        "content_hash": "sha256:819b04f817a57c9e260b5ee3e94aa3ae2db3c4251526337c6f791e6828ef8711"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/pytest-pr.yml",
+        "passed": true,
+        "content_hash": "sha256:3519bc386f763119fd40e3404e322426e473976bd4069394284a8f40a4a470f9"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "LICENSE",
+        "passed": true,
+        "content_hash": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "README.md",
+        "passed": true,
+        "content_hash": "sha256:6ecd6ff283234126dcb8b7723aed39675dfb916d9de017feb94fcdcb8fb6d977"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "signoff/check_hygiene.py",
+        "passed": true,
+        "content_hash": "sha256:5f4c9c20f8a3ecd5c64486b88d1d7d92a5fc8e6fe1c844bd2a2743c2543a7a8c"
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "pytest-workflows",
+        "argv": [
+          "python3",
+          "signoff/check_hygiene.py"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ],
+    "description": "rf_sel_reg documentation, license and CI configuration. Audit the required fast PR and full nightly pytest commands and their fail-on-skip settings."
+  },
+  "provenance": {
+    "klt_version": "0.9.3.dev6665+g7ccd86879437",
+    "klt_git_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7ccd868794371c038f08a74a40a7c06de809e774",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "path": {
+        "path": "signoff/item10-hygiene.inventory.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:ee074d3cf74b2cc9e407f969e9a641549cbeab275c83288a91a6f38467ea4cac"
+    }
+  }
+}

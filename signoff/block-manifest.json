@@ -15,6 +15,7 @@
     "combines ERC, LVS and the P&R response, whose input is the synthesized netlist.",
     "Item 7 cites one SDF regression per Liberty corner. Item 8 binds the",
     "characterization inventory. Run its --check to audit the table and inputs.",
+    "Item 10 pins the hygiene inventory and records the pytest workflow audit.",
     "See signoff/README.md for coverage limits and outstanding checks.",
     "disclosed_evidence names a committed non-klt artifact for an item the grader",
     "cannot read; it fixes the record, not the verdict: the row stays unmet."
@@ -78,6 +79,10 @@
     "8": {
       "file": "signoff/item8-characterization.attest.json",
       "content_hash": "sha256:8638d72bb49702e713da8d1a92f5c8f938655189a53ce90cb83a3797c1bdca8a"
+    },
+    "10": {
+      "file": "signoff/item10-hygiene.attest.json",
+      "content_hash": "sha256:ee074d3cf74b2cc9e407f969e9a641549cbeab275c83288a91a6f38467ea4cac"
     },
     "11": [
       {

@@ -29,6 +29,15 @@ MANIFEST = SIGNOFF_DIR / "block-manifest.json"
 TIER_REPORT = SIGNOFF_DIR / "rf_sel_reg.tier-report.json"
 INVENTORY = SIGNOFF_DIR / "item1-design-sources.inventory.json"
 ATTESTATION = SIGNOFF_DIR / "item1-design-sources.attest.json"
+HYGIENE_INVENTORY = SIGNOFF_DIR / "item10-hygiene.inventory.json"
+HYGIENE_ATTESTATION = SIGNOFF_DIR / "item10-hygiene.attest.json"
+ATTEST_HYGIENE = [
+    "signoff",
+    "--attest",
+    "10",
+    "--inventory",
+    HYGIENE_INVENTORY.relative_to(ROOT).as_posix(),
+]
 SYNTH_REQUEST = ROOT / "flow" / "request-synth.json"
 SYNTH_REPORT = ROOT / "flow" / "synth" / "rf_sel_reg.synth.json"
 PAR = ROOT / "flow/par"
@@ -39,8 +48,8 @@ GDS = PAR / "rf_sel_reg/rf_sel_reg.gds"
 LAYOUT_ATTESTATION = SIGNOFF_DIR / "item2-layout.attest.json"
 RTL = ROOT / "rtl" / "rf_sel_reg.sv"
 T1_IDS = tuple(range(1, 12))
-MET_IDS = (1, 2, 3, 4, 7, 8, 11)
-UNMET_IDS = (5, 6, 9, 10)
+MET_IDS = (1, 2, 3, 4, 7, 8, 10, 11)
+UNMET_IDS = (5, 6, 9)
 
 _RTL_PORT = re.compile(
     r"^\s*(?P<direction>input|output|inout)\s+(?:wire|logic|reg)\s+"
@@ -190,6 +199,8 @@ def _bound_files() -> list[Path]:
     paths += [ROOT / path for path in manifest.get("disclosed_evidence", {}).values()]
     for member in _json(ATTESTATION)["provenance"]["input"]["paths"]:
         paths.append(ROOT / member["path"]["path"])
+    paths.append(HYGIENE_INVENTORY)
+    paths.extend(ROOT / path for path in _json(HYGIENE_INVENTORY)["hygiene"])
     inventory = ROOT / _json(CHARACTERIZATION)["source"]
     paths.extend(
         [inventory, ROOT / _json(inventory)["report"], PIN_FILE, ROOT / "sim/toolchain.json"]
@@ -243,7 +254,11 @@ def _drift_after(tmp_path: Path, mutate: Callable[[Path], None], *, lost_item: i
     mutate(scratch)
     code, drifted = _tier_check(scratch)
     assert (code, drifted["status"]) == (3, "drifted"), drifted.get("drift")
-    assert {"field": "t1_met_count", "committed": 7, "fresh": 6} in drifted["drift"]
+    assert {
+        "field": "t1_met_count",
+        "committed": len(MET_IDS),
+        "fresh": len(MET_IDS) - 1,
+    } in drifted["drift"]
     assert _item(drifted["fresh"], lost_item)["status"] == "unmet"
     assert {i for i in T1_IDS if _item(drifted["fresh"], i)["status"] == "met"} == (
         set(MET_IDS) - {lost_item}
@@ -262,6 +277,10 @@ def test_manifest_is_scoped_to_the_selector_alone() -> None:
     assert set(manifest["evidence"]) == {str(i) for i in MET_IDS}
     bound = {path.relative_to(ROOT).as_posix() for path in _bound_files()}
     assert bound == {
+        ".github/workflows/pytest-nightly.yml",
+        ".github/workflows/pytest-pr.yml",
+        "LICENSE",
+        "README.md",
         "flow/par/rf_sel_reg.drc.json",
         "flow/par/rf_sel_reg.erc.json",
         "flow/par/rf_sel_reg.lvs.json",
@@ -289,9 +308,12 @@ def test_manifest_is_scoped_to_the_selector_alone() -> None:
         "rtl/rf_sel_reg.sv",
         "sim/toolchain.json",
         "signoff/block-manifest.json",
+        "signoff/check_hygiene.py",
         "signoff/item1-design-sources.attest.json",
         "signoff/item1-design-sources.inventory.json",
         "signoff/item2-layout.attest.json",
+        "signoff/item10-hygiene.attest.json",
+        "signoff/item10-hygiene.inventory.json",
         "signoff/item8-characterization.attest.json",
         "signoff/item8-characterization.inventory.json",
         "signoff/rf_sel_reg.characterization.md",
@@ -367,6 +389,28 @@ def test_item1_binds_the_exact_design_inputs() -> None:
     pin = _json(MANIFEST)["evidence"]["1"]
     assert pin["file"] == ATTESTATION.relative_to(ROOT).as_posix()
     assert pin["content_hash"] == envelope["provenance"]["input"]["content_hash"]
+
+
+def test_item10_binds_the_inventory_and_audited_files() -> None:
+    envelope = _json(HYGIENE_ATTESTATION)
+    assert (envelope["kind"], envelope["t1_item"], envelope["status"]) == ("generic", 10, "pass")
+    provenance = envelope["provenance"]
+    assert provenance["klt_git_commit"] == _json(PIN_FILE)["klt_last_verified_commit"]
+    assert provenance["input"] == {
+        "path": {"scope": "repo", "path": HYGIENE_INVENTORY.relative_to(ROOT).as_posix()},
+        "content_hash": f"sha256:{sha256_hex(HYGIENE_INVENTORY.read_bytes())}",
+    }
+    assert _json(MANIFEST)["evidence"]["10"] == {
+        "file": HYGIENE_ATTESTATION.relative_to(ROOT).as_posix(),
+        "content_hash": provenance["input"]["content_hash"],
+    }
+    checks = envelope["attestation"]["checks"]
+    assert all(check["passed"] for check in checks)
+    hashes = {c["path"]: c["content_hash"] for c in checks if c["role"] == "hygiene"}
+    assert hashes == {
+        path: f"sha256:{sha256_hex((ROOT / path).read_bytes())}"
+        for path in _json(HYGIENE_INVENTORY)["hygiene"]
+    }
 
 
 def test_physical_checks_bind_the_same_route() -> None:
@@ -502,7 +546,7 @@ def test_tier_report_binds_only_the_supported_items() -> None:
     assert citation["input_verified"] is True
     assert {member["status"] for member in citation["artifact_binding"]["members"]} == {"verified"}
     assert citation["artifact_binding"]["attestation"]["passed_count"] == 5
-    for i in (2, 3, 4, 8, 11):
+    for i in (2, 3, 4, 8, 10, 11):
         assert _item(report, i)["citation"]["input_verified"] is True
     reruns = _item(report, 7)["citations"]
     assert [r["file"] for r in reruns] == [f"flow/postroute/{c}.fv.json" for c in CORNERS]
@@ -520,7 +564,7 @@ def test_tier_report_binds_only_the_supported_items() -> None:
             "evidence_not_klt_native" if item_id == 9 else "no_evidence",
         ), item_id
     assert _item(report, 9)["detail"]["disclosed_evidence"] == "verification/tb_rf_sel_reg.sv"
-    assert (report["tier"], report["t1_met_count"], report["t1_item_count"]) == (None, 7, 11)
+    assert (report["tier"], report["t1_met_count"], report["t1_item_count"]) == (None, 8, 11)
     for row in report["items"]:
         if row["tier"] != "T1":
             assert (row["status"], row["reason"]) == ("unmet", "tier_not_supported")
@@ -531,10 +575,9 @@ def test_tier_report_binds_only_the_supported_items() -> None:
 
 def test_readme_lists_every_unmet_item_with_its_recorded_reason() -> None:
     report = _json(TIER_REPORT)
-    rows = {
-        int(m["id"]): (m["status"], m["reason"])
-        for m in _README_ROW.finditer((SIGNOFF_DIR / "README.md").read_text(encoding="utf-8"))
-    }
+    readme = (SIGNOFF_DIR / "README.md").read_text(encoding="utf-8")
+    assert f"T1: {report['t1_met_count']}/{report['t1_item_count']} items met" in readme
+    rows = {int(m["id"]): (m["status"], m["reason"]) for m in _README_ROW.finditer(readme)}
     expected = {
         _id: (_item(report, _id)["status"], _item(report, _id)["reason"]) for _id in UNMET_IDS
     }
@@ -585,6 +628,17 @@ def test_item1_attestation_is_fresh() -> None:
     assert (code, result["status"]) == (0, "match"), result.get("drift")
 
 
+def test_item10_attestation_is_fresh() -> None:
+    _klt("signoff")
+    code, result = _run_klt(
+        [*ATTEST_HYGIENE, "--check", HYGIENE_ATTESTATION.relative_to(ROOT).as_posix()],
+        cwd=ROOT,
+        codes=(0, 3),
+    )
+    assert (code, result["status"]) == (0, "match"), result.get("drift")
+    assert not result["skipped_checks"]
+
+
 def test_characterization_freshness_rejects_substituted_sdf(tmp_path: Path) -> None:
     _require_pdk()
     _klt("signoff")
@@ -625,8 +679,152 @@ def test_route_inputs_are_fresh_without_openroad() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Drift controls: a removed source or a changed derived artifact is detected
+# Drift controls for hygiene, sources and derived artifacts
 # ---------------------------------------------------------------------------
+def test_removing_the_license_loses_only_item10(tmp_path: Path) -> None:
+    _klt("signoff")
+    drifted = _drift_after(tmp_path, lambda scratch: (scratch / "LICENSE").unlink(), lost_item=10)
+    assert _item(drifted["fresh"], 10)["reason"] == "unverifiable_provenance"
+
+
+# Mutate a known-good control so runner, schedule and action pin updates in
+# the real workflows don't break the fixtures. Keep the YAML text for duplicate keys.
+_PR_TRIGGER = "on: pull_request"
+_NIGHTLY_TRIGGER = "on:\n  schedule:\n    - cron: '23 5 * * *'"
+_RUNNER = "    runs-on: ubuntu-latest\n"
+_FAIL_ON_SKIP = "PYTEST_FAIL_ON_SKIP: '1'"
+_TEST_STEP = "- name: Run tests\n"
+_CHECKOUT_INPUT = "          persist-credentials: false\n"
+_TOOLCHAIN = "      - uses: ./.github/actions/pytest-toolchain\n"
+_CHECKOUT = "uses: actions/checkout@v4"
+
+
+def _workflow_control(workflow: str) -> str:
+    trigger, options = {
+        "pr": (_PR_TRIGGER, ' -m "not slow"'),
+        "nightly": (_NIGHTLY_TRIGGER, ""),
+    }[workflow]
+    return f"""\
+{trigger}
+defaults:
+  run:
+    shell: bash
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    env:
+      PYTEST_FAIL_ON_SKIP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/pytest-toolchain
+      - name: Run tests
+        run: python -m pytest -q{options}
+"""
+
+
+@pytest.mark.parametrize(
+    "workflow,before,after",
+    [
+        pytest.param("pr", "run: python -m pytest", "run: echo python -m pytest", id="echo"),
+        pytest.param("nightly", _RUNNER, "", id="missing-runner"),
+        pytest.param("pr", _RUNNER, "    runs-on:\n", id="empty-runner"),
+        pytest.param("nightly", _RUNNER, "    runs-on: '   '\n", id="blank-runner"),
+        pytest.param("pr", _RUNNER, "    runs-on: null\n", id="null-runner"),
+        pytest.param("nightly", _RUNNER, "    runs-on: []\n", id="empty-runner-list"),
+        pytest.param(
+            "pr",
+            _RUNNER,
+            "    runs-on: {group: '', labels: linux}\n",
+            id="empty-runner-group",
+        ),
+        pytest.param(
+            "nightly", _TEST_STEP, f"{_TEST_STEP}        run: echo disabled\n", id="duplicate-run"
+        ),
+        pytest.param("pr", _PR_TRIGGER, f"'on': push\n{_PR_TRIGGER}", id="duplicate-on"),
+        pytest.param("nightly", _FAIL_ON_SKIP, "PYTEST_FAIL_ON_SKIP: '0'", id="allow-skips"),
+        pytest.param(
+            "nightly",
+            _FAIL_ON_SKIP,
+            f"{_FAIL_ON_SKIP}\n      PYTEST_ADDOPTS: --collect-only",
+            id="job-addopts",
+        ),
+        pytest.param(
+            "nightly",
+            "jobs:\n",
+            "env:\n  PYTEST_ADDOPTS: --collect-only\n\njobs:\n",
+            id="workflow-addopts",
+        ),
+        pytest.param(
+            "nightly",
+            _TEST_STEP,
+            f"{_TEST_STEP}        env:\n          PYTEST_ADDOPTS: --collect-only\n",
+            id="step-addopts",
+        ),
+        pytest.param(
+            "nightly",
+            _TEST_STEP,
+            "- run: echo PYTEST_ADDOPTS=--collect-only >> $GITHUB_ENV\n\n      " + _TEST_STEP,
+            id="exported-addopts",
+        ),
+        pytest.param(
+            "nightly", _TEST_STEP, f"{_TEST_STEP}        shell: echo {{0}}\n", id="step-shell"
+        ),
+        pytest.param("nightly", "shell: bash", "shell: echo {0}", id="default-shell"),
+        pytest.param("pr", _PR_TRIGGER, "on: pull_request_target", id="scalar-event"),
+        pytest.param("pr", _PR_TRIGGER, "on: [pull_request_target]", id="list-event"),
+        pytest.param(
+            "pr", _PR_TRIGGER, "on:\n  pull_request:\n    types: [closed]", id="event-filter"
+        ),
+        pytest.param(
+            "pr", _CHECKOUT_INPUT, f"{_CHECKOUT_INPUT}          ref: main\n", id="checkout-ref"
+        ),
+        pytest.param("pr", _TOOLCHAIN, f"{_TOOLCHAIN}        if: false\n", id="setup-if"),
+        pytest.param(
+            "nightly",
+            _TOOLCHAIN,
+            f"{_TOOLCHAIN}        continue-on-error: true\n",
+            id="setup-continue-on-error",
+        ),
+        pytest.param(
+            "nightly",
+            _TOOLCHAIN,
+            _TOOLCHAIN.replace("\n", "@old/other\n"),
+            id="local-action-version",
+        ),
+        pytest.param("pr", _CHECKOUT, "uses: actions/checkout", id="checkout-unversioned"),
+        pytest.param("pr", _CHECKOUT, "uses: actions/checkout@", id="checkout-empty-version"),
+        pytest.param("nightly", _NIGHTLY_TRIGGER, "on:\n  schedule: []", id="empty-schedule"),
+        pytest.param("nightly", _NIGHTLY_TRIGGER, "on: schedule", id="no-cron"),
+        pytest.param(
+            "nightly",
+            _NIGHTLY_TRIGGER,
+            "on:\n  schedule:\n    - cron: '17 4 1 1 *'",
+            id="yearly-cron",
+        ),
+    ],
+)
+def test_broken_workflow_fails_a_fresh_audit(
+    tmp_path: Path, workflow: str, before: str, after: str
+) -> None:
+    """A fresh audit must fail even without a committed digest to drift from."""
+    _klt("signoff")
+    scratch = _scratch_checkout(tmp_path / "checkout")
+    for record in (HYGIENE_ATTESTATION, TIER_REPORT):
+        (scratch / record.relative_to(ROOT)).unlink()
+    path = scratch / f".github/workflows/pytest-{workflow}.yml"
+    text = _workflow_control(workflow)
+    path.write_text(text, encoding="utf-8")
+    _, control = _run_klt(ATTEST_HYGIENE, cwd=scratch, codes=(0,))
+    assert control["status"] == "pass"
+    assert text.count(before) == 1
+    path.write_text(text.replace(before, after), encoding="utf-8")
+    _, result = _run_klt(ATTEST_HYGIENE, cwd=scratch, codes=(3,))
+    assert result["status"] == "fail"
+    assert [c["role"] for c in result["attestation"]["checks"] if not c["passed"]] == ["audit"]
+
+
 def test_one_unannotated_corner_loses_post_layout_credit(tmp_path: Path) -> None:
     _klt("signoff")
 
