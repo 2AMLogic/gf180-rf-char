@@ -5,6 +5,7 @@ import csv
 import gzip
 import json
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -86,6 +87,75 @@ def test_a_campaign_names_known_benches_and_tabulated_gaps(campaign):
     gap = {"unfinished": {"bias_return": ["tt_27c_3.30v"]}}
     with pytest.raises(ValueError, match="declared unfinished"):
         pvt.tabulate({**records, **gap}, digests)
+
+
+@pytest.mark.parametrize("misplaced", [False, True], ids=["absolute-path", "misplaced-bundle"])
+@pytest.mark.parametrize(
+    ("listed", "actual"),
+    [("held_gain_i50", "held_gain_return"), ("held_gain_return", "held_gain_i50")],
+)
+def test_a_table_refuses_the_bundles_of_another_bench(
+    campaign, tmp_path, listed, actual, misplaced
+):
+    """The two gain benches share every measurement name, so nothing else would notice."""
+    records, digests, _ = campaign
+    sources = [BENCH_DIR / actual / "corners" / record for record in records[actual]]
+    if misplaced:
+        # The other bench's bundles under this bench's name, with valid digests.
+        corners = tmp_path / listed / "corners"
+        corners.mkdir(parents=True)
+        for source in sources:
+            (corners / source.name).symlink_to(source)
+        digests = {
+            path.replace(f"{actual}/", f"{listed}/", 1): digest
+            for path, digest in digests.items()
+            if path.startswith(f"{actual}/")
+        }
+        swapped, root = {listed: records[actual]}, tmp_path
+    else:
+        swapped, root = {listed: [str(source) for source in sources]}, BENCH_DIR
+    with pytest.raises(ValueError, match=f"{listed}/.*frozen testbench is rf_sub_{actual}$"):
+        pvt.tabulate(swapped, digests, root)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "detectors"),
+    [
+        # A running aggressor or a short sweep spoils all eight baselines.
+        ("ro_en_max_frac", "5.000000000e-01", pvt.TAGS),
+        ("samples", "8.191000000e+03", pvt.TAGS),
+        ("reachable_i50", "0.000000000e+00", ("i50",)),
+        ("select_error_b500", "5.000000000e-01", ("b500",)),
+    ],
+)
+def test_a_sweep_wide_failure_reaches_every_detector_row(
+    campaign, tmp_path, name, value, detectors
+):
+    records, digests, tables = campaign
+    point, record = "tt_27c_3.30v", "20270101-134518-782cb5e"
+    corners = tmp_path / "bias_return/corners"
+    corners.mkdir(parents=True)
+    for other in records["bias_return"]:
+        source = BENCH_DIR / "bias_return/corners" / other
+        if other != record:
+            (corners / other).symlink_to(source)
+            continue
+        (corners / other).mkdir()
+        for path in source.iterdir():
+            if path.name != f"{point}.log":
+                (corners / other / path.name).symlink_to(path)
+    log = BENCH_DIR / f"bias_return/corners/{record}/{point}.log"
+    lines = log.read_text().splitlines(keepends=True)
+    (at,) = [i for i, line in enumerate(lines) if line.startswith(f"m_{name} = ")]
+    lines[at] = f"m_{name} = {value}\n"
+    altered = "".join(lines).encode()
+    (corners / record / log.name).write_bytes(altered)
+    pins = {**digests, log.relative_to(BENCH_DIR).as_posix(): sha256(altered).hexdigest()}
+    rows = pvt.tabulate({"bias_return": records["bias_return"]}, pins, tmp_path)["bias_return"]
+    for row, recorded in zip(rows, tables["bias_return"], strict=True):
+        hit = row["point"] == point and row["detector"] in detectors
+        assert row["failed_checks"] == (name if hit else "")
+        assert hit or row == recorded
 
 
 def test_every_detector_reaches_the_target_with_the_return_tie(campaign):
