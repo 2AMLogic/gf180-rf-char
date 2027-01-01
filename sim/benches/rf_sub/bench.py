@@ -35,18 +35,31 @@ from harness.corners import (  # noqa: E402
 )
 
 REPO_ROOT = SIM_DIR.parent
-EXPERIMENTS = ("detector", "supply", "bias", "held_gain", "bank_supply")
+EXPERIMENTS = (
+    "detector",
+    "supply",
+    "bias",
+    "held_gain",
+    "bank_supply",
+    "bank_supply_fine",
+)
 
 TIMEOUT_S = 70.0
 # Run the standalone transients and the 8192-point trim in fleet slices.
 # Three supplies at one process and temperature fit the whole-job budget.
-SLICED_TIMEOUT_S = {"bias": 1100.0, "held_gain": 1100.0, "bank_supply": 1100.0}
+SLICED_TIMEOUT_S = {
+    "bias": 1100.0,
+    "held_gain": 1100.0,
+    "bank_supply": 1100.0,
+    "bank_supply_fine": 1100.0,
+}
 #: A longer single-supply unit for the parked trim and switching-bank benches.
 SINGLE_SUPPLY_TIMEOUT_S = 3400.0
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
     "held_gain": "RF-SUB held-bias gain",
     "bank_supply": "RF-SUB switching-bank supply coupling",
+    "bank_supply_fine": "RF-SUB switching-bank finer-step replay",
 }
 #: The justification given at `submit` for a subset of the PVT matrix, kept in
 #: the job's directory for `record`.
@@ -155,7 +168,10 @@ def main(argv: list[str] | None = None) -> int:
             label = f"{process}_{temp_c:g}c"
             over = "over the three supplies"
             if supply:
-                if args.experiment not in ("bias", "bank_supply") or len(supply) != 1:
+                if (
+                    args.experiment not in ("bias", "bank_supply", "bank_supply_fine")
+                    or len(supply) != 1
+                ):
                     raise ValueError(
                         "only bias and bank_supply slices may name one supply"
                     )
@@ -176,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.subset_reason:
                 args.subset_reason = f"{SLICE_REASONS[args.experiment]} at {process}, {temp_c:g} °C {over}."
         if args.action == "run-local":
-            if args.experiment == "bank_supply":
+            if args.experiment in ("bank_supply", "bank_supply_fine"):
                 unit_timeout = SINGLE_SUPPLY_TIMEOUT_S
             # This probe's own request, decks, logs and report.
             workdir = cli.allocate_workspace(build, "local")
