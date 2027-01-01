@@ -118,11 +118,14 @@ inventory's digest from `provenance.input.content_hash`.
 
 Run `python3 signoff/check_hygiene.py` from the repository root to audit the
 workflow definitions independently. The script checks that every pull request
-runs the fast pytest subset and the nightly schedule runs the full suite.
-Each job must check out the repository, install the toolchain and end with
-the test step. `PYTEST_FAIL_ON_SKIP=1` must be the only environment variable
-the workflow sets. The audit rejects any setting it does not list, including
-shell overrides, conditions and `continue-on-error`.
+runs the fast pytest subset and a daily cron schedule runs the full suite.
+Each `pytest` job must check out the triggering commit, install the toolchain
+and end with the test step. `PYTEST_FAIL_ON_SKIP=1` must be the only environment
+variable the workflow sets. Names, action versions, permissions, concurrency,
+the runner and the timeout may take any value. The audit rejects every other
+setting on the workflow, this job or its steps, including other checkout inputs,
+shell overrides, conditions and `continue-on-error`. Extra triggers and jobs are
+allowed.
 
 The audit reads only the two workflow files. It does not inspect the toolchain
 action, `pytest.ini` or `conftest.py`, run pytest or consult the tier report.
@@ -177,7 +180,8 @@ items 3, 4 and 11. Those three retain their recorded verdicts. Removing
 exits 3 (`drifted`) and the met count drops from six to five.
 A fresh item 10 audit also fails, even without comparing hashes, when a
 workflow disables the pytest command, allows skips, injects pytest options,
-overrides the shell or replaces or filters the `pull_request` trigger.
+overrides the shell, changes a setup step, replaces or filters the
+`pull_request` trigger or lacks a daily schedule.
 
 ### Generate new evidence
 

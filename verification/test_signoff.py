@@ -565,6 +565,9 @@ def test_removing_the_license_loses_only_item10(tmp_path: Path) -> None:
 _FAIL_ON_SKIP = "PYTEST_FAIL_ON_SKIP: '1'"
 _TEST_STEP = "- name: Run the full suite\n"
 _PR_TRIGGERS = "on:\n  pull_request:\n  workflow_dispatch:\n"
+_SCHEDULE = "  schedule:\n    - cron: '17 4 * * *'\n"
+_CHECKOUT_INPUT = "          persist-credentials: false\n"
+_TOOLCHAIN = "        uses: ./.github/actions/pytest-toolchain\n"
 
 
 @pytest.mark.parametrize(
@@ -605,6 +608,21 @@ _PR_TRIGGERS = "on:\n  pull_request:\n  workflow_dispatch:\n"
         pytest.param(
             "pr", "  pull_request:\n", "  pull_request:\n    types: [closed]\n", id="event-filter"
         ),
+        pytest.param(
+            "pr", _CHECKOUT_INPUT, f"{_CHECKOUT_INPUT}          ref: main\n", id="checkout-ref"
+        ),
+        pytest.param("pr", _TOOLCHAIN, f"{_TOOLCHAIN}        if: false\n", id="setup-if"),
+        pytest.param(
+            "nightly",
+            _TOOLCHAIN,
+            f"{_TOOLCHAIN}        continue-on-error: true\n",
+            id="setup-continue-on-error",
+        ),
+        pytest.param("nightly", _SCHEDULE, "  schedule: []\n", id="empty-schedule"),
+        pytest.param(
+            "nightly", f"on:\n{_SCHEDULE}  workflow_dispatch:\n", "on: schedule\n", id="no-cron"
+        ),
+        pytest.param("nightly", "'17 4 * * *'", "'17 4 1 1 *'", id="yearly-cron"),
     ],
 )
 def test_broken_workflow_fails_a_fresh_audit(

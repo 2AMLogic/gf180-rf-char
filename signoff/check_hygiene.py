@@ -11,7 +11,13 @@ import yaml
 WORKFLOW_KEYS = {"name", "on", "permissions", "concurrency", "defaults", "jobs"}
 JOB_KEYS = {"name", "runs-on", "timeout-minutes", "env", "steps"}
 STEP_KEYS = {"name", "run"}
-SETUP_ACTIONS = ["actions/checkout", "./.github/actions/pytest-toolchain"]
+# Compared whole except for step names and action versions. Any other checkout
+# input could test different code, and an inline step could export pytest options.
+SETUP_STEPS = [
+    {"uses": "actions/checkout", "with": {"persist-credentials": "false"}},
+    {"uses": "./.github/actions/pytest-toolchain"},
+]
+DAILY_CRON = re.compile(r"[0-5]?\d (?:[01]?\d|2[0-3]) \* \* \*")
 
 
 def check_workflow(name: str, event: str, command: str) -> None:
@@ -29,6 +35,12 @@ def check_workflow(name: str, event: str, command: str) -> None:
     require(event in triggers, f"must run on {event}")
     if event == "pull_request" and isinstance(triggers, dict):
         require(not triggers[event], "must run on every pull request")
+    if event == "schedule":
+        entries = triggers[event] if isinstance(triggers, dict) else []
+        require(
+            any(DAILY_CRON.fullmatch(entry.get("cron", "")) for entry in entries),
+            "must have a daily cron schedule",
+        )
 
     job = workflow["jobs"]["pytest"]
     *setup, test = job["steps"]
@@ -41,10 +53,13 @@ def check_workflow(name: str, event: str, command: str) -> None:
         job.get("env") == {"PYTEST_FAIL_ON_SKIP": "1"},
         "must set PYTEST_FAIL_ON_SKIP=1 and no other job environment",
     )
-    # An inline setup step could export pytest options through GITHUB_ENV.
+    setup = [{key: step[key] for key in step.keys() - {"name"}} for step in setup]
+    for step in setup:
+        if "uses" in step:
+            step["uses"] = step["uses"].split("@")[0]
     require(
-        [step.get("uses", "").split("@")[0] for step in setup] == SETUP_ACTIONS,
-        "must only check out and install the toolchain before testing",
+        setup == SETUP_STEPS,
+        "must only check out the triggering commit and install the toolchain before testing",
     )
     # Accept timing output, but no extra filters or shell commands.
     run = test.get("run", "").strip()
