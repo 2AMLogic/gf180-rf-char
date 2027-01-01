@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 8,
+  "summary": "T1 item 8 (Characterization report): 20/20 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/item8-characterization.inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 2,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 20,
+    "passed_count": 20,
+    "checks": [
+      {
+        "check": "present",
+        "role": "report",
+        "path": "signoff/rf_sel_reg.characterization.md",
+        "passed": true,
+        "content_hash": "sha256:c5dc4d216c290402c190410a2adf2352d3a3d8d41e1f44420cbcbc5e9bbec727"
+      },
+      {
+        "check": "present",
+        "role": "evidence",
+        "path": "flow/postroute/results.json",
+        "passed": true,
+        "content_hash": "sha256:38687ae97988b4116366938a27f7013b0a361d92997182cc8f53a07a23654950"
+      },
+      {
+        "check": "envelope",
+        "role": "evidence",
+        "path": "flow/postroute/results.json",
+        "kind": "external",
+        "passed": true
+      },
+      {
+        "check": "citation",
+        "role": "spec_row",
+        "row": "rf_sel_reg-40ns",
+        "envelopes": [
+          "flow/postroute/results.json"
+        ],
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "flow/postroute/results.json",
+        "argv": [
+          "python3",
+          "flow/postroute.py",
+          "--check"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ff_125C_1v98",
+        "metric": "area",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_125C_1v98.cell_area_um2",
+        "value": 7818.048,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ff_125C_1v98",
+        "metric": "fmax",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_125C_1v98.fmax_mhz",
+        "value": 98.147418,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ff_125C_1v98",
+        "metric": "power",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_125C_1v98.power_w",
+        "value": 0.00021715896,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ff_n40C_1v98",
+        "metric": "area",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_n40C_1v98.cell_area_um2",
+        "value": 7818.048,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ff_n40C_1v98",
+        "metric": "fmax",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_n40C_1v98.fmax_mhz",
+        "value": 133.437112,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ff_n40C_1v98",
+        "metric": "power",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ff_n40C_1v98.power_w",
+        "value": 0.00020169448,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ss_125C_1v62",
+        "metric": "area",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_125C_1v62.cell_area_um2",
+        "value": 7818.048,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ss_125C_1v62",
+        "metric": "fmax",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_125C_1v62.fmax_mhz",
+        "value": 25.250545,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ss_125C_1v62",
+        "metric": "power",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_125C_1v62.power_w",
+        "value": 0.00014001394,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ss_n40C_1v62",
+        "metric": "area",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_n40C_1v62.cell_area_um2",
+        "value": 7818.048,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ss_n40C_1v62",
+        "metric": "fmax",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_n40C_1v62.fmax_mhz",
+        "value": 26.963604,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "ss_n40C_1v62",
+        "metric": "power",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.ss_n40C_1v62.power_w",
+        "value": 0.00013349688,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "tt_025C_1v80",
+        "metric": "area",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.tt_025C_1v80.cell_area_um2",
+        "value": 7818.048,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "tt_025C_1v80",
+        "metric": "fmax",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.tt_025C_1v80.fmax_mhz",
+        "value": 61.391993,
+        "passed": true
+      },
+      {
+        "check": "metric",
+        "role": "digital",
+        "corner": "tt_025C_1v80",
+        "metric": "power",
+        "envelope": "flow/postroute/results.json",
+        "field": "corners.tt_025C_1v80.power_w",
+        "value": 0.00016797795,
+        "passed": true
+      }
+    ],
+    "description": "rf_sel_reg characterization only. The row names the 40 ns experiment, with five Liberty corners and shared nominal extracted RC. No ratified specification. OpenROAD estimates, Fmax in MHz, cell area in um^2, power in W."
+  },
+  "provenance": {
+    "klt_version": "0.9.3.dev6665+g7ccd86879437",
+    "klt_git_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7ccd868794371c038f08a74a40a7c06de809e774",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "path": {
+        "path": "signoff/item8-characterization.inventory.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:8638d72bb49702e713da8d1a92f5c8f938655189a53ce90cb83a3797c1bdca8a"
+    }
+  }
+}
