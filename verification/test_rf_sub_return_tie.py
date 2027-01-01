@@ -233,7 +233,7 @@ def checked_ratios(values, point):
     }
 
 
-def test_gain_fails_at_the_same_cold_points_with_either_tie(campaign):
+def test_gain_fails_at_the_same_cold_points_at_the_recorded_settings(campaign):
     records, _, tables = campaign
     with (BENCH_DIR / "pvt/20261230-fcb6db6/held_gain.csv").open(newline="") as handle:
         matrices = {"held_gain": list(csv.DictReader(handle))}
@@ -265,6 +265,7 @@ def test_gain_fails_at_the_same_cold_points_with_either_tie(campaign):
             f"| {float(tight['margin']):.3f} |"
         ) in SECTION
     assert "at 11 of the\n15 points at −40 °C" in SECTION
+    assert "Those counts\nare at the recorded solver settings." in SECTION
     spared = sorted(
         float(row["margin"])
         for row in matrices["held_gain_i50"]
@@ -342,6 +343,88 @@ def test_gain_fails_at_the_same_cold_points_with_either_tie(campaign):
         assert row in SECTION
     cal = [1e3 * v[f"gate_pk_v_r50_{freq}_calon"] for v in i50 for freq in FREQS]
     assert f"calibrator reaches {min(cal):.0f}–{max(cal):.0f} mV at the gate" in SECTION
+
+
+def test_finer_replay_moves_the_limiting_i50_ratio_across_the_limit(campaign):
+    records, _, tables = campaign
+    record, point = "20270101-140155-5eeded9", "tt_-40c_3.63v"
+    assert record in records["held_gain_i50"]
+    bundle = BENCH_DIR / "held_gain_i50/corners" / record
+    archive = BENCH_DIR / "held_gain_i50/solver-check" / record
+    # The replay is the recorded deck with the step and the tolerance refined.
+    deck = (bundle / f"{point}.spice").read_text()
+    for coarse, fine in (
+        (".options reltol=1e-5\n", ".options reltol=2e-6\n"),
+        ("  tran 10p 760n 0 10p\n", "  tran 5p 760n 0 5p\n"),
+    ):
+        assert deck.count(coarse) == 1
+        deck = deck.replace(coarse, fine)
+    replay_deck = (archive / f"{point}.spice").read_bytes()
+    assert replay_deck.decode() == deck
+    report = json.loads(gzip.decompress((archive / "klt-sim.report.json.gz").read_bytes()))
+    (unit,) = report["units"]
+    assert (unit["id"], unit["status"], unit["engine_version"]) == (point, "pass", "47")
+    assert report["backend"] == "batch"
+    assert unit["deck_sha256"] == sha256(replay_deck).hexdigest()
+
+    manifest = json.loads((bundle / "frozen/tb.json").read_text())
+    coarse = parse_measurements((bundle / f"{point}.log").read_text())
+    log = gzip.decompress((archive / f"{point}.log.gz").read_bytes()).decode()
+    assert pvt_tables.circuit_headers_match(log, manifest["name"], point)
+    fine = parse_measurements(log)
+    assert fine.keys() == coarse.keys() >= manifest["measure"].keys()
+    # The only failing check of the recorded run is on the other side here.
+    limiting = "ratio_r50_500_4"
+    assert pvt.failed_checks(manifest, coarse) == [limiting]
+    assert pvt.failed_checks(manifest, fine) == []
+    assert fine[limiting] < manifest["checks"][limiting]["max"] == 1.1 < coarse[limiting]
+    shift = fine[limiting] - coarse[limiting]
+    assert abs(shift) > max(coarse[limiting] - 1.1, 1.1 - fine[limiting])
+    assert coarse["code_r50"] == fine["code_r50"] == 212
+    assert f"by {coarse[limiting] - 1.1:.7f}. Its deck" in SECTION
+    assert f"The ratio moved by −{-shift:.7f}, to the other side" in SECTION
+    for label, name, verdict in (
+        ("50 Ω source", limiting, "**fail**"),
+        ("Stiff source", "ratio_stiff_500_4", "pass"),
+    ):
+        assert (
+            f"| {label} (`{name}`) | {coarse[name]:.9f}, {verdict} | {fine[name]:.9f}, pass |"
+        ) in SECTION
+    moved = {
+        name: abs(fine[name] - coarse[name])
+        for name in manifest["checks"]
+        if name.startswith("ratio_")
+    }
+    top = max(moved[limiting], moved["ratio_stiff_500_4"])
+    assert f"the two ratios above moved by at most {top:.5f}." in SECTION
+    most = max(moved, key=moved.get)
+    assert most == "ratio_stiff_100_3"
+    assert f"any checked ratio was {moved[most]:.4f}, in the 0.3 V tone at 100 MHz" in SECTION
+    assert all(
+        abs(run[f"ratio_{arm}_100_3"] - 1) < 0.02 for run in (coarse, fine) for arm in pvt.ARMS
+    )
+    # The record stays a fail, and its table shows which side it is on.
+    text = (BENCH_DIR / "held_gain_i50/records" / f"{record}.md").read_text()
+    assert "**Status**: fail" in text
+    (row,) = [
+        row
+        for row in tables["held_gain_i50"]
+        if (row["point"], row["arm"]) == (point, "r50")
+    ]
+    assert (row["max_ratio"], row["margin"]) == ("1.100002378", "-0.000002378")
+    assert row["failed_checks"] == limiting
+    # No other point of either gain matrix is as close to the limit.
+    margins = {
+        name: sorted(
+            -float(row["margin"])
+            for row in tables[name]
+            if row["arm"] == "r50" and row["failed_checks"]
+        )
+        for name in GAIN
+    }
+    others = (margins["held_gain_i50"][1], margins["held_gain_return"][0])
+    assert {f"{margin:.5f}" for margin in others} == {"0.00066"}
+    assert "points fail by at least 0.00066 in the 50 Ω arm" in SECTION
 
 
 def test_unshunted_attempts_stopped_at_their_first_codes():

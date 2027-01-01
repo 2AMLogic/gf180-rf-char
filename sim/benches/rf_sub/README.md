@@ -881,7 +881,9 @@ With the pockets on the victim return every detector reaches the target:
 30 µA target at all 45 points. The tie does not change the B50 gain verdict,
 and the isolated I50 detector shows the same limit: the largest 500 MHz tone
 exceeds the ratio limit at 11 of the
-15 points at −40 °C, and all six ratios pass at 27 and 125 °C.** This is the
+15 points at −40 °C, and all six ratios pass at 27 and 125 °C.** Those counts
+are at the recorded solver settings. One of the 11 I50 points is on the limit
+and [passes at a finer step](#i50-at-tt-40-c-363-v-is-on-the-limit). This is the
 tie [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
 proposes. The ratified row ties both wells to decoupled `V_DD`, where
 [no isolated detector reaches the target](#bias-trim). These records describe
@@ -952,10 +954,11 @@ wiring and reproduces its values.
 
 Neither B50 nor the isolated I50 detector supports a qualified gain claim over
 the matrix with this tie. Every failure is the largest 500 MHz tone with a
-ratio above 1.1 at −40 °C, at the same 11 cold points as
+ratio above 1.1 at −40 °C. At the recorded solver settings (10 ps maximum
+step, `reltol=1e-5`) they are the same 11 cold points as
 [B50 with the pockets on VDD](#held-bias-gain-fail-at-40-c).
 
-| Gain matrix | Pockets | Failing points | Failing with the 50 Ω / stiff source | Largest ratio | Smallest margin at 27 and 125 °C |
+| Gain matrix | Pockets | Failing points, recorded settings | Failing with the 50 Ω / stiff source | Largest ratio | Smallest margin at 27 and 125 °C |
 |---|---|---:|---:|---:|---:|
 | B50, `held_gain` | VDD | 11 | 11 / 11 | 1.10991 | 0.024 |
 | B50, `held_gain_return` | victim return | 11 | 11 / 11 | 1.10990 | 0.023 |
@@ -994,6 +997,31 @@ The I50 calibrator reaches 33–75 mV at the gate across frequency and PVT. The
 tone is injected at the I50 gate through the assumed 20 fF, as for B50, so
 this is the gain of the detector at its gate. The path from the aggressor
 contact through the deep n-well and pocket is not in the model.
+
+#### I50 at tt, −40 °C, 3.63 V is on the limit
+
+The recorded I50 run fails one check at this point, by 0.0000024. Its deck was
+replayed on the fleet with a 5 ps maximum step and `reltol=2e-6`, and nothing
+else changed.
+The ratio moved by −0.0000076, to the other side of the limit, and every check
+passed.
+[Replay: deck, compressed log and report](held_gain_i50/solver-check/20270101-140155-5eeded9/) ·
+[Recorded deck](held_gain_i50/corners/20270101-140155-5eeded9/tt_-40c_3.63v.spice)
+
+| Largest 500 MHz tone, limit 1.1 | Recorded, 10 ps, 1e-5 | Replay, 5 ps, 2e-6 |
+|---|---:|---:|
+| 50 Ω source (`ratio_r50_500_4`) | 1.100002378, **fail** | 1.099994755, pass |
+| Stiff source (`ratio_stiff_500_4`) | 1.099459983, pass | 1.099450168, pass |
+| Held code | 212 | 212 |
+
+The recorded verdict and the 1.1 limit stand, and the record stays a fail. Both
+margins are smaller than the change between the two settings, so this point is
+unresolved against the limit, and 11 is the I50 count at the recorded settings
+only. The other ten I50 points fail by at least 0.00066 in the 50 Ω arm, and so
+do all 11 B50 points with this tie. None of those was replayed at the finer
+settings. Here the two ratios above moved by at most 0.00001. The largest change in
+any checked ratio was 0.0057, in the 0.3 V tone at 100 MHz, which stays within
+0.02 of 1.
 
 ### Numerical shunt
 
