@@ -616,7 +616,7 @@ def _draw_sub_nplus_contact(
 
 
 def build_rf_sub_bay(
-    ly: db.Layout, *, standalone: bool = False
+    ly: db.Layout, *, standalone: bool = False, ac_victims: bool = False
 ) -> tuple[db.Cell, dict[str, object], list[str]]:
     """Build `1,300 x 228 um` `RF-SUB` bay (`8` pairs at `50, 100, 200, 500 um` spacings,
     baseline row + `p+` guard ring & `DNWELL` isolated row, CMOS aggressor RO + `/32` divider,
@@ -627,9 +627,12 @@ def build_rf_sub_bay(
     unchanged). It adds the calibrator divider, a separate victim return `vss_q`, a separate
     isolated-pocket tie `v_pw_iso`, a dummy-load control enabled by `ctl_en`, and victim-side
     decoupling, and it moves `i500` to a third row so that no pair's line of sight holds another
-    pair's contact.
+    pair's contact. The standalone AC variant separates each detector's DC
+    gate bias from the victim diffusion, including on the four baseline pairs.
     """
-    cname = "rf_sub" if standalone else "rf_sub_bay"
+    if ac_victims and not standalone:
+        raise ValueError("AC victim inputs require the standalone RF-SUB bank")
+    cname = "rf_sub_ac" if ac_victims else "rf_sub" if standalone else "rf_sub_bay"
     ro_cell, ro_pins, ro_sp = build_k1_ro21_cell(ly, "3v3", feedback_tap=standalone)
     div_cell, div_pins, div_sp = build_div32_cell(ly)
     inv4_c, inv4_p, inv4_sp = build_inv4_cell(ly)
@@ -932,18 +935,22 @@ def build_rf_sub_bay(
             p.route(L_M3, [(sx, y_bot_tr), (bay_w - 6_000, y_bot_tr)], 440)
 
     # 4. 8 Substrate-Coupling Pairs (`50, 100, 200, 500 um` spacings x `{Baseline, Isolated}`)
+    # Clear the new I50 input network with the neighboring I100 driver.
+    i100_x = 526_000 if ac_victims else 516_000
     pair_specs = (
         ("b50", 48_000, 98_000, 80_000, 38_000, False),
         ("b100", 174_000, 274_000, 80_000, 38_000, False),
         ("b200", 360_000, 560_000, 80_000, 38_000, False),
         ("b500", 660_000, 1_160_000, 80_000, 38_000, False),
         ("i50", 406_000, 456_000, 198_000, 106_000, True),
-        ("i100", 516_000, 616_000, 198_000, 106_000, True),
+        ("i100", i100_x, i100_x + 100_000, 198_000, 106_000, True),
         ("i200", 700_000, 900_000, 198_000, 106_000, True),
         ("i500", 752_000, 1_252_000, 198_000, 106_000, True),
     )
     if standalone:
-        pair_specs = (*pair_specs[:-1], ("i500", 752_000, 1_252_000, 300_000, 255_000, True))
+        # Keep the eastern edge of the I500 input inside the original outline.
+        i500_x = 746_000 if ac_victims else 752_000
+        pair_specs = (*pair_specs[:-1], ("i500", i500_x, i500_x + 500_000, 300_000, 255_000, True))
 
     for k, (tag, xa, xv, ypad, yinst, iso) in enumerate(pair_specs):
         r_vss = vss_by if iso else vss_y
@@ -1041,7 +1048,30 @@ def build_rf_sub_bay(
         vc_tr_y = yinst + 15_500
         p.route(L_M3, [(xv - 21_500, vc_tr_y), (rvb["A"][0], vc_tr_y)], 500)
         tie_m4(ccal["top_m3"], vc_tr_y, x_jog=xv - 21_500)
-        tie_m4(vc_pad["PAD"], vc_tr_y)
+        gate = f"vc_{tag}"
+        if ac_victims:
+            # The isolated pocket and deep n-well can now both go to VDD.
+            # Bias the pad to VDD through poly. Couple only its AC signal
+            # to the detector gate, keeping the calibrator on the gate side.
+            gate = f"gate_{tag}"
+            cc = draw_option_b_mim(p, xv + 35_500, yinst, 8_000, 8_000)
+            rp = draw_unsalicided_resistor(
+                ly, c, xv + 30_000, yinst + 19_000, "ppolyf_u_1k", 2_000, 16_000
+            )
+            pad_y = yinst + 23_000
+            p.wire(L_M3, (xv, pad_y), (rp["B"][0], pad_y), 500)
+            tie_m4(vc_pad["PAD"], pad_y)
+            tie_m4(rp["A"], r_vdd)
+            tie_m4(cc["bot_m3"], pad_y, x_jog=rp["B"][0])
+            p.via_stack(*rp["B"], 42, 46, pad=700)
+            tie_m4(cc["top_m3"], vc_tr_y)
+            p.wire(L_M3, (rvb["A"][0], vc_tr_y), (cc["top_m3"][0], vc_tr_y), 500)
+            sp_body.extend([
+                f"Rpad_{tag} vdd vc_{tag} vss_q ppolyf_u_1k l=16u w=2u",
+                f"Xcin_{tag} {gate} vc_{tag} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
+            ])
+        else:
+            tie_m4(vc_pad["PAD"], vc_tr_y)
         tie_m4(mdet["G"], vc_tr_y)
         tie_m4(rvb["A"], vc_tr_y)
         tie_m4(rvb["B"], r_vbias)
@@ -1062,9 +1092,9 @@ def build_rf_sub_bay(
                 f"Xcac_{tag} ag_{tag} adrv_{k} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
                 f"Rbias_{tag} ag_{tag} vdd vss ppolyf_u_1k l=8u w=2u",
                 *mos_spice_cards(f"mcal_{tag}", f"cmid_{tag}", "cal_en", f"cdiv_{tag}" if standalone else f"adrv_{k}", ret, "nfet_03v3", 2_000, 280, 2),
-                f"Xccal_{tag} vc_{tag} cmid_{tag} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
-                f"Rvb_{tag} vc_{tag} v_sub_bias {ret} ppolyf_u_1k l=8u w=2u",
-                *mos_spice_cards(f"mdet_{tag}", f"det_mid_{tag}", f"vc_{tag}", ret, ret, "nfet_03v3", 4_000, 280, 2),
+                f"Xccal_{tag} {gate} cmid_{tag} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
+                f"Rvb_{tag} {gate} v_sub_bias {ret} ppolyf_u_1k l=8u w=2u",
+                *mos_spice_cards(f"mdet_{tag}", f"det_mid_{tag}", gate, ret, ret, "nfet_03v3", 4_000, 280, 2),
                 *mos_spice_cards(f"msel_{tag}", "sub_det_out", f"psel_{k}", f"det_mid_{tag}", ret, "nfet_03v3", 4_000, 280, 2),
             ]
         )

@@ -804,16 +804,16 @@ def foundry_form(lines: list[str]) -> list[str]:
     for line in lines:
         f = line.split()
         if f[:1] == [".subckt"]:
-            top = f[1] == "rf_sub"
+            top = f[1] in ("rf_sub", "rf_sub_ac")
             if top:
                 line = " ".join(p for p in f if p not in ("vss_q", "v_pw_iso"))
         elif top:
             f = ["vss" if p == "vss_q" else p for p in f]
             line = " ".join(f)
         if f and f[0].startswith("X") and MIM_MODEL in f:
-            top, bottom, _model, w, length = f[1:]
+            plate, bottom, _model, w, length = f[1:]
             out.append(
-                f"C{f[0][1:]} {bottom} {top} cap_mim_2f0fF "
+                f"C{f[0][1:]} {bottom} {plate} cap_mim_2f0fF "
                 f"W={w.removeprefix('c_width=')} L={length.removeprefix('c_length=')}"
             )
         elif f and f[0].startswith("X") and " w=" in line:
@@ -823,15 +823,17 @@ def foundry_form(lines: list[str]) -> list[str]:
     return out
 
 
-def build_rf_sub_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str], list[str]]:
-    cell, pins, netlist = build_rf_sub_bay(layout, standalone=True)
+def build_rf_sub_cell(
+    layout: db.Layout, *, ac_victims: bool = False
+) -> tuple[db.Cell, dict, list[str], list[str]]:
+    cell, pins, netlist = build_rf_sub_bay(layout, standalone=True, ac_victims=ac_victims)
     qualification = pins.pop("qualification")
     size = pins.pop("size_nm")
     pen = Pen(layout, cell)
     for name, (x, y) in pins.items():
         pen.label(name, x, y, LABEL_LAYER)
     info = {
-        "cell": "rf_sub",
+        "cell": cell.name,
         "size_nm": size,
         "pins_nm": pins,
         **qualification,
@@ -848,6 +850,12 @@ def build_rf_sub_cell(layout: db.Layout) -> tuple[db.Cell, dict, list[str], list
             for b in map(sight_corridor, qualification["pairs"])
         ],
     }
+    if ac_victims:
+        # Bridge the I50 MIM's two Metal4 drops, restoring a DC path
+        # between the isolated victim diffusion and the detector gate.
+        info["fault_controls"]["input_cap_short"] = (
+            "add", 46, 494_500, 119_000, 502_500, 119_600
+        )
     return cell, info, simulation_form(netlist), foundry_form(netlist)
 
 
@@ -860,6 +868,7 @@ BUILDERS = {
     "rf_r_lvs": lambda layout: build_rf_r_cell(layout, RF_R_KLT_DUTS),
     "rf_tl": build_rf_tl_cell,
     "rf_sub": build_rf_sub_cell,
+    "rf_sub_ac": lambda layout: build_rf_sub_cell(layout, ac_victims=True),
 }
 
 

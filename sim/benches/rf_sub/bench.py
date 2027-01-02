@@ -35,7 +35,15 @@ from harness.corners import (  # noqa: E402
 )
 
 REPO_ROOT = SIM_DIR.parent
+AC_BENCHES = {
+    "bias_ac": "RF-SUB AC-coupled bank bias trim",
+    "held_gain_ac_b50": "RF-SUB AC-coupled B50 held gain",
+    "held_gain_ac_i50": "RF-SUB AC-coupled I50 held gain",
+    "bank_supply_ac_b50": "RF-SUB AC-coupled B50 switching bank",
+    "bank_supply_ac_i50": "RF-SUB AC-coupled I50 switching bank",
+}
 EXPERIMENTS = (
+    *AC_BENCHES,
     "detector",
     "supply",
     "bias",
@@ -65,6 +73,7 @@ SINGLE_SUPPLY_TIMEOUT_S = 3400.0
 # Run the standalone transients and the 8192-point trim in fleet slices.
 # Fine runs need the single-supply budget even at the fastest points.
 SLICED_TIMEOUT_S = {
+    **dict.fromkeys(AC_BENCHES, 1100.0),
     "bias": 1100.0,
     "bias_return": 1100.0,
     "held_gain": 1100.0,
@@ -89,6 +98,7 @@ SLICED_TIMEOUT_S = {
 SINGLE_SUPPLY_ONLY = ("bank_supply_fine", "bank_handoff", "bank_handoff_fine")
 #: Benches that take a three-supply slice or, with VDD, one longer point.
 EITHER_SLICE = (
+    *AC_BENCHES,
     "bias",
     "bias_return",
     "bank_supply",
@@ -100,6 +110,7 @@ EITHER_SLICE = (
 #: Benches that also take a whole process as one job: its nine points share
 #: one worker, eight at a time, inside the fleet's whole-job ceiling.
 PROCESS_SLICE = (
+    *AC_BENCHES,
     "bias_return",
     "held_gain_return",
     "held_gain_b100",
@@ -118,6 +129,7 @@ PROCESS_WORKERS = 8
 PROCESS_UNIT_TIMEOUT_S = 1500.0
 PROCESS_JOB_TIMEOUT_S = 3400.0
 SLICE_REASONS = {
+    **AC_BENCHES,
     "bias": "RF-SUB bias trim sweep",
     "bias_return": "RF-SUB bias trim sweep with the isolated pockets on the victim return",
     "held_gain": "RF-SUB held-bias gain",
@@ -217,7 +229,8 @@ def main(argv: list[str] | None = None) -> int:
         "bank_supply_fine and the bank_handoff benches require VDD. "
         "bias_return, held_gain_return, the three held_gain_b* and four "
         "held_gain_i* benches, bank_supply_clamped, bank_supply_buffered, "
-        "bank_supply_return and bank_supply_i50 also accept PROCESS alone: "
+        "bank_supply_return, bank_supply_i50 and the AC-coupled bank benches "
+        "also accept PROCESS alone: "
         "its nine points as one job",
     )
     parser.add_argument("--job-id", help="default: latest accepted job")

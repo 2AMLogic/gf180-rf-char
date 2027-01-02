@@ -48,7 +48,7 @@ def verify_report() -> dict:
 
 
 def test_standalone_cells_are_drc_clean(verify_report: dict) -> None:
-    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub"}
+    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub", "rf_sub_ac"}
     for cell, result in verify_report["drc"].items():
         assert set(result) == {"status", "violations", "rules_checked"}, cell
         assert result["status"] == "clean" and result["violations"] == 0, cell
@@ -253,8 +253,9 @@ check_lines(out, cell)
     assert "shield disconnected from VSS" in proc.stderr, proc.stderr[-2000:]
 
 
-def test_rf_sub_pairs_returns_and_lvs(verify_report: dict) -> None:
-    geometry = verify_report["rf_sub_geometry"]
+@pytest.mark.parametrize("cell", ["rf_sub", "rf_sub_ac"])
+def test_rf_sub_pairs_returns_and_lvs(verify_report: dict, cell: str) -> None:
+    geometry = verify_report[f"{cell}_geometry"]
     assert geometry["unobstructed_pairs"] == 8
     assert geometry["spacing_um"] == {
         f"{kind}{um}": um for kind in "bi" for um in (50, 100, 200, 500)
@@ -269,33 +270,36 @@ def test_rf_sub_pairs_returns_and_lvs(verify_report: dict) -> None:
         "vdd": 4,
     }
     assert geometry["victim_decouplers_on_vdd_and_vss_q"] == 4
-    report = verify_report["klt_lvs"]["rf_sub"]
+    report = verify_report["klt_lvs"][cell]
     assert report["status"] == "match" and report["error_count"] == 0
     # 8 pairs x (coupling, calibration) + dummy coupling and load + 2 shared
     # + 4 victim decoupling; 8 pairs x (2 bias, 2 divider) + the dummy bias
-    assert report["per_class"]["CAP_MIM_2F0_M4M5_NOSHIELD"]["layout"] == 24
-    assert report["per_class"]["PPOLYF_U_1K"]["layout"] == 33
-    native = verify_report["native_lvs"]["rf_sub"]
+    inputs = 8 if cell == "rf_sub_ac" else 0
+    assert report["per_class"]["CAP_MIM_2F0_M4M5_NOSHIELD"]["layout"] == 24 + inputs
+    assert report["per_class"]["PPOLYF_U_1K"]["layout"] == 33 + inputs
+    native = verify_report["native_lvs"][cell]
     assert native["status"] == "match"
     assert native["fault_controls"] == {
         "det_to_vdd_short": "mismatch",
         "vbias_rail_open": "mismatch",
         "divider_clock_open": "mismatch",
+        **({"input_cap_short": "mismatch"} if inputs else {}),
     }
 
 
-def test_rf_sub_contact_lvs_anchors_each_pair(verify_report: dict) -> None:
-    ordinary = verify_report["klt_lvs"]["rf_sub"]["counts"]
-    probes = verify_report["rf_sub_contact_lvs"]
+@pytest.mark.parametrize("cell", ["rf_sub", "rf_sub_ac"])
+def test_rf_sub_contact_lvs_anchors_each_pair(verify_report: dict, cell: str) -> None:
+    ordinary = verify_report["klt_lvs"][cell]["counts"]
+    probes = verify_report[f"{cell}_contact_lvs"]
     assert probes["status"] == "match"
     assert probes["contacts"] == [
         f"{role}_{kind}{um}" for kind in "bi" for um in (50, 100, 200, 500) for role in ("ag", "vc")
     ]
     # The comparison adds 16 anchors. The real cell keeps its original terminals.
-    gds = (BUILD_DIR / "cells/rf_sub.gds").read_bytes()
-    assert hashlib.sha256(gds).hexdigest() == verify_report["gds_sha256"]["rf_sub"]
-    reference = (BUILD_DIR / "rf_sub.spice").read_text().splitlines()
-    [header] = [line for line in reference if line.startswith(".subckt rf_sub ")]
+    gds = (BUILD_DIR / f"cells/{cell}.gds").read_bytes()
+    assert hashlib.sha256(gds).hexdigest() == verify_report["gds_sha256"][cell]
+    reference = (BUILD_DIR / f"{cell}.spice").read_text().splitlines()
+    [header] = [line for line in reference if line.startswith(f".subckt {cell} ")]
     assert len(header.split()[2:]) == 15
     assert set(probes["contacts"]).isdisjoint(header.split()[2:])
     assert ordinary["pins"] == dict.fromkeys(("layout", "reference", "matched"), 14)

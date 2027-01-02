@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Qualify B50 detector gain with the external tester holding its selected code."""
+"""Qualify detector gain with the external tester holding its selected code."""
 
 import json
 from pathlib import Path
@@ -23,6 +23,7 @@ STATES = ("tone1", "tone2", "tone3", "tone4", "caloff", "calon")
 #: The recorded bench, then all eight detectors under the pocket tie that
 #: DR-0004 proposes: bench directory -> (victim, pocket tie). B50 keeps the
 #: directory it was first recorded under.
+AC_VICTIMS = {"held_gain_ac_b50": "b50", "held_gain_ac_i50": "i50"}
 BENCHES = {
     "held_gain": ("b50", "vdd"),
     "held_gain_return": ("b50", "return"),
@@ -33,29 +34,38 @@ BENCHES = {
     "held_gain_i100": ("i100", "return"),
     "held_gain_i200": ("i200", "return"),
     "held_gain_i500": ("i500", "return"),
+    **{name: (victim, "vdd") for name, victim in AC_VICTIMS.items()},
 }
 
 
-def fixture(victim="b50", pocket="vdd"):
-    pairs = bias.layout_pairs()
+def fixture(victim="b50", pocket="vdd", *, cell="rf_sub"):
+    pairs = bias.layout_pairs(cell)
     index = [pair["tag"] for pair in pairs].index(victim)
-    cards = bias.bank_circuit(pairs, fixed_clock=True, victim=victim)
+    cards = bias.bank_circuit(pairs, fixed_clock=True, victim=victim, cell=cell)
     cards.extend(["Vdd vdd 0 {vdd_val}", "Vcode code 0 0"])
     save = ["v(vdd)"]
     # The victim return of this fixture is the ideal node 0.
     tie = {"vdd": {}, "return": {"v_pw_iso": "0"}}[pocket]
     for arm in ARMS:
+        # Drive the physical victim contact. On the AC bank the detector
+        # gate is reached only through the drawn input MIM.
+        pad = f"pad_{arm}" if cell == bias.AC_BANK else f"gate_{arm}"
+        inputs = {f"vc_{victim}": pad}
+        if cell == bias.AC_BANK:
+            inputs[f"gate_{victim}"] = f"gate_{arm}"
+            save.append(f"v({pad})")
         cards.append(
             bias.bank_instance(
                 cards,
                 "X" + arm,
+                cell=cell,
                 cal_en="cal",
                 **{f"s{bit}": "vdd" if index >> bit & 1 else "0" for bit in range(3)},
                 v_sub_bias=f"pin_{arm}",
                 sub_det_out=f"bus_{arm}",
                 sub_div_out=f"count_{arm}",
                 aggr_raw="raw",
-                **{f"vc_{victim}": f"gate_{arm}"},
+                **inputs,
                 **tie,
             )
         )
@@ -63,7 +73,7 @@ def fixture(victim="b50", pocket="vdd"):
             [
                 f"Vbus_{arm} src_{arm} 0 1.2",
                 f"Rbus_{arm} src_{arm} bus_{arm} 100",
-                f"Cinj_{arm} injection gate_{arm} 20f",
+                f"Cinj_{arm} injection {pad} 20f",
             ]
         )
         save.extend(
@@ -129,7 +139,9 @@ def stimulus():
 
 def experiment(bench="held_gain"):
     victim, pocket = BENCHES[bench]
-    cards, save, index = fixture(victim, pocket)
+    ac = bench in AC_VICTIMS
+    cell = bias.AC_BANK if ac else "rf_sub"
+    cards, save, index = fixture(victim, pocket, cell=cell)
     drive, contact = f"adrv_{index}", f"ag_{victim}"
     stimuli, windows = stimulus()
     cards.extend(stimuli)
@@ -178,6 +190,9 @@ def experiment(bench="held_gain"):
             measure[f"di_a_{tag}"] = f"i0_{arm}-i_{tag}"
             measure[f"gate_pk_v_{tag}"] = f"gate_pp_{tag}/2"
             measure[f"pin_pp_v_{tag}"] = f"pin_pp_{tag}"
+            if ac:
+                analyses.append(f"meas tran pad_pp_{tag} pp v(pad_{arm}) {window}")
+                measure[f"pad_pk_v_{tag}"] = f"pad_pp_{tag}/2"
             if state == "caloff":
                 checks[f"di_a_{tag}"] = {"min": -render.I_RES_A, "max": render.I_RES_A}
             else:
@@ -212,9 +227,15 @@ def experiment(bench="held_gain"):
     name = victim.upper()
     wells = "Both isolated wells go to VDD."
     claim = f"At the nearest code to a 30 µA baseline, the {name} calibrator"
-    kind = "isolated" if bias.layout_pairs()[index]["isolated"] else "baseline"
+    kind = "isolated" if bias.layout_pairs(cell)[index]["isolated"] else "baseline"
     notes = []
     options = ["klu", "method=gear", "reltol=1e-5"]
+    if ac:
+        options.append(f"rshunt={bias.RSHUNT_OHM:g}")
+        notes = [
+            bias.AC_INPUT,
+            "The assumed 20 fF injects at the diffusion. Both pad and gate tones are half peak-to-peak. Only the actual gate waveform enters the gain denominator. The 1 Gohm shunts apply in trim and transient.",
+        ]
     if pocket == "return":
         wells = "The isolated pockets go to the victim return and their deep n-wells to VDD."
         claim = f"With the isolated pockets on the victim return, at the nearest code to a 30 µA baseline, the {name} calibrator"
@@ -227,7 +248,7 @@ def experiment(bench="held_gain"):
         "name": f"rf_sub_{bench}",
         "netlist": f"{bench}.spice",
         "claim": f"{claim} recovers the gain of the two largest tones at 100, 200 and 500 MHz with a 50 ohm bias source and a DC-matched stiff control.",
-        "netlist_provenance": "schematic (standalone rf_sub bank, ideal clock at aggressor pre-driver input)",
+        "netlist_provenance": f"schematic (standalone {cell} bank, ideal clock at aggressor pre-driver input)",
         "model_families": ["diode"],
         "options": options,
         "analyses": analyses,

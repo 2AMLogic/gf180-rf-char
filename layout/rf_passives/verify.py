@@ -68,7 +68,7 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
             }
         classes = {cls: ["L", "W"] for cls in ("nfet", "pfet", *line_metals)}
     request = shared_lvs_request(gds, spice, top, pins, classes=classes or None, device_map=device_map)
-    if top == "rf_sub":
+    if top in ("rf_sub", "rf_sub_ac"):
         # The deck has one substrate net, so the p+ taps of the aggressor return
         # and the quiet victim return extract as one node. `verify_sub.py` checks
         # that the two are separate in metal and that each terminal is on its own.
@@ -228,32 +228,33 @@ def check_sub_contact_lvs(build_dir: Path, info: dict) -> dict:
     copies, expose the existing ag_* and vc_* nets as reference pins and
     label the Metal1 plate of each physical contact for pin-anchored LVS.
     """
+    top = info["cell"]
     contacts = {
         f"{role}_{p['tag']}": (p[x], p["y_nm"])
         for p in info["pairs"]
         for role, x in (("ag", "xa_nm"), ("vc", "xv_nm"))
     }
-    blocks = subckt_blocks((build_dir / "rf_sub.spice").read_text())
-    blocks["rf_sub"][0] += " " + " ".join(contacts)
+    blocks = subckt_blocks((build_dir / f"{top}.spice").read_text())
+    blocks[top][0] += " " + " ".join(contacts)
     layout = db.Layout()
-    layout.read(str(build_dir / "cells/rf_sub.gds"))
+    layout.read(str(build_dir / f"cells/{top}.gds"))
     with tempfile.TemporaryDirectory() as td:
-        spice = write_reference(Path(td), blocks, "rf_sub")
-        pins = pins_of(spice, "rf_sub")
+        spice = write_reference(Path(td), blocks, top)
+        pins = pins_of(spice, top)
         gds = Path(td) / "intact.gds"
         label_contacts(layout, contacts, gds)
 
-        report = check_klt_lvs(gds, spice, "rf_sub", pins)
+        report = check_klt_lvs(gds, spice, top, pins)
         # The standard substrate tie collapses vss and vss_q into one pin.
         counts = report["counts"]
         expected = len(pins) - 1
         if counts["pins"] != dict.fromkeys(("layout", "reference", "matched"), expected):
-            raise AssertionError(f"rf_sub: expected {expected} matched pins, got {counts['pins']}")
+            raise AssertionError(f"{top}: expected {expected} matched pins, got {counts['pins']}")
 
         def control(name, positions, cut=None):
             path = Path(td) / f"{name}.gds"
             label_contacts(layout, positions, path, cut=cut)
-            return require_mismatch(name, lvs_request(path, spice, "rf_sub", pins))["status"]
+            return require_mismatch(name, lvs_request(path, spice, top, pins))["status"]
 
         controls = {}
         for net in contacts:
@@ -385,6 +386,8 @@ def main() -> int:
         "drc": check_drc(build_dir, names),
         "rf_sub_geometry": check_sub(build_dir, manifest),
         "rf_sub_contact_lvs": check_sub_contact_lvs(build_dir, manifest["cells"]["rf_sub"]),
+        "rf_sub_ac_geometry": check_sub(build_dir, manifest, "rf_sub_ac"),
+        "rf_sub_ac_contact_lvs": check_sub_contact_lvs(build_dir, manifest["cells"]["rf_sub_ac"]),
         "lead_match": check_lead_match(build_dir, manifest),
         "rf_tl_geometry": check_lines(build_dir, manifest["cells"]["rf_tl"]),
         "klt_lvs": {

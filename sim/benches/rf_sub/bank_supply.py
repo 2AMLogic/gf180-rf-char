@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Measure B50 supply/return feedthrough with the standalone bank switching."""
+"""Measure supply/return feedthrough with the standalone RF-SUB bank switching."""
 
 import argparse
 import json
@@ -30,19 +30,20 @@ def rail_clamps() -> list[str]:
     return cards
 
 
-def fixture(*, clamped: bool) -> list[str]:
-    cards = bias.bank_circuit(bias.layout_pairs())
+def fixture(*, clamped: bool, cell="rf_sub", victim="b50") -> list[str]:
+    pairs = bias.layout_pairs(cell)
+    index = [pair["tag"] for pair in pairs].index(victim)
+    cards = bias.bank_circuit(pairs, cell=cell)
     cards.append(
         bias.bank_instance(
             cards,
             "Xbank",
+            cell=cell,
             vdd="vd",
             vss="vs",
             vss_q="vq",
             v_pw_iso="vd",
-            s0="vs",
-            s1="vs",
-            s2="vs",
+            **{f"s{bit}": "vd" if index >> bit & 1 else "vs" for bit in range(3)},
             s6="vd",
             s7="vd",
             meas_en="enable",
@@ -212,6 +213,7 @@ SELECT_MIN_FRAC = 0.95
 CLAMP_LIMITS = {f"{rail}_excursion_v": {"max": 1e-5} for rail in RAILS}
 # The recorded clamped bench claims that neither shift reaches the resolution.
 CLAMPED_CLAIM_LIMITS = {"below_res_dummy": {"min": 1}, "below_res_pair": {"min": 1}}
+AC_PAIRS = {"ac-b50": "b50", "ac-i50": "i50"}
 # Controls that are recorded benches of their own: control -> bench directory.
 RECORDED = {
     "fine": "bank_supply_fine",
@@ -219,6 +221,7 @@ RECORDED = {
     "buffered-select": "bank_supply_buffered",
     "return": "bank_supply_return",
     "i50": "bank_supply_i50",
+    **{control: f"bank_supply_ac_{tag}" for control, tag in AC_PAIRS.items()},
 }
 #: Controls that put the `v_pw_iso` pin on the victim return, the tie DR-0004
 #: proposes, and the pair each one addresses: control -> pair tag.
@@ -232,6 +235,7 @@ CONTROLS = (
     "stages",
     "shared-clock",
     *RETURN_TIE,
+    *AC_PAIRS,
 )
 
 
@@ -261,9 +265,9 @@ def return_tie(cards: list[str], victim: str = "b50") -> list[str]:
     return out
 
 
-def probe_pair(analyses: list[str], victim: str = "b50") -> list[str]:
+def probe_pair(analyses: list[str], victim: str = "b50", *, cell="rf_sub") -> list[str]:
     """Read the driver, contact and select gate of ``victim`` in place of B50's."""
-    index = [pair["tag"] for pair in bias.layout_pairs()].index(victim)
+    index = [pair["tag"] for pair in bias.layout_pairs(cell)].index(victim)
     nodes = {
         "v(xbank.adrv_0)": f"v(xbank.adrv_{index})",
         "v(xbank.ag_b50)": f"v(xbank.ag_{victim})",
@@ -369,11 +373,13 @@ def experiment(control: str | None = None) -> dict[str, str]:
         step, reltol = ("2.5p", "2e-6")
     elif control == "finer":
         step, reltol = ("1.25p", "1e-6")
-    cards = fixture(clamped=clamped)
+    ac = control in AC_PAIRS
+    cell = bias.AC_BANK if ac else "rf_sub"
+    cards = fixture(clamped=clamped, cell=cell, victim=AC_PAIRS.get(control, "b50"))
     if buffered:
         cards = buffered_select(cards)
     # The pair whose detector is read and whose contact is driven.
-    victim = RETURN_TIE.get(control, "b50")
+    victim = AC_PAIRS.get(control, RETURN_TIE.get(control, "b50"))
     shown = victim.upper()
     if control in RETURN_TIE:
         cards = return_tie(cards, victim)
@@ -465,6 +471,17 @@ def experiment(control: str | None = None) -> dict[str, str]:
             checks[key] = CLAMP_LIMITS[key]
     if control == "stages":
         analyses[0] += "".join(f" v(xbank.xaggr_div.d{i})" for i in range(1, 5))
+    if ac:
+        # Monitor the victim junction separately from the driven aggressor.
+        # The isolated local pocket is behind the model's tie resistance.
+        body = f"v(xbank.xvc_{victim}.pw)" if victim.startswith("i") else "v(vq)"
+        analyses[0] += f" v(xbank.vc_{victim}) v(xbank.gate_{victim})"
+        if victim.startswith("i"):
+            analyses[0] += f" {body}"
+        analyses += [
+            f"let victim_junction = v(xbank.vc_{victim})-{body}",
+            f"let victim_gate = v(xbank.gate_{victim})-v(vq)",
+        ]
     # Average 64 raw periods even if the divided output stops or glitches. The
     # edge walk judges the divider separately, over the whole settled span.
     for state, inactive in (("dummy", "pair"), ("pair", "dummy")):
@@ -491,6 +508,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
             *([f"meas tran decode_{state} min decoded {window}"] if buffered else []),
             f"meas tran load_{state} pp dummy_load {window}",
         ]
+        if ac:
+            for signal, op in (("victim_junction", "min"), ("victim_junction", "max"), ("victim_gate", "pp")):
+                key = f"{signal}_{state}_{op}"
+                analyses.append(f"meas tran {key} {op} {signal} {window}")
+                measure[f"{key}_v"] = key
         outputs = [("divided", state, "", 32)]
         # Localize a count failure without loading any internal divider node.
         if control == "stages":
@@ -594,6 +616,9 @@ def experiment(control: str | None = None) -> dict[str, str]:
     checks["contact_switched"] = {"min": 1}
     measure["pair_minus_dummy_a"] = "m_shift_pair_a-m_shift_dummy_a"
     wells = "Both isolated well pins follow local VDD."
+    if ac:
+        analyses = probe_pair(analyses, victim, cell=cell)
+        wells = bias.AC_INPUT
     if control in RETURN_TIE:
         analyses = probe_pair(analyses, victim)
         wells = "The isolated pocket pin follows the victim return and the deep n-wells follow local VDD."
@@ -620,6 +645,15 @@ def experiment(control: str | None = None) -> dict[str, str]:
             ],
         },
     }
+    if ac:
+        manifest["netlist_provenance"] = (
+            "schematic (standalone rf_sub_ac LVS reference with junction models and assumed external rail impedances)"
+        )
+        manifest["evidence"]["notes"].append(
+            "Victim junction voltage is the n+ pad relative to its local pocket or baseline return. "
+            "The gate swing is relative to the victim return. The positive contact minimum check "
+            "applies to the driven aggressor relative to its own return."
+        )
     if control == "stages":
         manifest["evidence"]["notes"].append(
             "The d1 through d4 probes measure the first four divider stages at the "
