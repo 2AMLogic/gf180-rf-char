@@ -258,6 +258,75 @@ def test_check_determinism_rejects_a_second_build_that_differs(
     assert message in str(excinfo.value)
 
 
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+@pytest.mark.parametrize(
+    ("fault", "message"),
+    [
+        ("manifest_removed", None),
+        ("gds_hash", "Non-deterministic GDS for rf_sub"),
+        ("spice_bytes", "Non-deterministic netlist for rf_sub.spice"),
+    ],
+)
+def test_rf_passives_report_uses_the_checked_first_build_manifest(
+    tmp_path: Path, fault: str, message: str | None
+) -> None:
+    """`main` runs on a stand-in `generate.build` with the physical checks stubbed.
+    The second build removes the first one's `manifest.json`, or differs from it."""
+    script = """
+import json, sys
+from pathlib import Path
+import layout.rf_passives.verify as verify
+
+here, fault = Path(sys.argv[1]), sys.argv[2]
+names = list(verify.generate.BUILDERS)
+builds = []
+
+def build(out):
+    builds.append(out)
+    second = len(builds) == 2
+    out.mkdir(parents=True, exist_ok=True)
+    cells = {n: {"gds_sha256": f"hash of {n}"} for n in names}
+    for n in names:
+        (out / f"{n}.spice").write_text(f".subckt {n} a b\\n.ends {n}\\n")
+    if second and fault == "gds_hash":
+        cells["rf_sub"]["gds_sha256"] = "changed"
+    if second and fault == "spice_bytes":
+        (out / "rf_sub.spice").write_text("changed")
+    manifest = {"cells": cells, "standalone": names}
+    (out / "manifest.json").write_text(json.dumps(manifest))
+    if second and fault == "manifest_removed":
+        (builds[0] / "manifest.json").unlink()
+    return manifest
+
+verify.HERE = here
+verify.generate.build = build
+verify.check_klt_capabilities = lambda: {}
+verify.check_drc = lambda build_dir, names: names
+verify.check_klt_lvs = lambda gds, spice, top, pins: top
+verify.check_native_lvs = lambda build_dir, names, manifest: names
+for name in ("check_cob_passivation_free", "check_sub", "check_sub_contact_lvs", "check_lead_match",
+             "check_lines", "check_klt_parameter_control"):
+    setattr(verify, name, lambda *args: None)
+verify.main()
+"""
+    proc = subprocess.run(
+        [klt_python(), "-c", script, str(tmp_path), fault], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    report_path = tmp_path / "build" / "verify.json"
+    if message is not None:
+        assert proc.returncode != 0 and message in proc.stderr, proc.stderr[-3000:]
+        assert not report_path.exists()
+        return
+    assert proc.returncode == 0, proc.stderr[-3000:]
+    assert not (tmp_path / "build" / "manifest.json").exists()
+    report = json.loads(report_path.read_text())
+    cells = ["rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub"]
+    assert sorted(report["gds_sha256"]) == sorted(cells)
+    assert report["gds_sha256"] == {cell: f"hash of {cell}" for cell in cells}
+    for check in ("drc", "klt_lvs", "native_lvs"):
+        assert sorted(report[check]) == sorted(cells), check
+
+
 # --------------------------------------------------------------- Family verifier
 TWO_BUILDS = "two builds hash identically (GDS, SPICE, standalone cells)"
 CAPABILITIES = {
