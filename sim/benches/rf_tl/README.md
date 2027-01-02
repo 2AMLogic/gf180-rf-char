@@ -388,9 +388,9 @@ supply and its NMOS gate below 0.46%. Every line has its smallest delay at
 | `m5_u_3mm` | 369.5 | 806.3 | 10.6–15.2 | 36.9 | unresolved |
 
 The floor column is the smallest unrounded `Δt_d` divided by 10, rounded down.
-The extraction covers three of the 45 points:
-[nominal](#extracted-ring-attachment-at-nominal) and the
-[fast and slow extremes](#extracted-ring-attachment-at-the-ring-extremes). Full-grid absolute qualification is still open. The conditions
+The extraction covers 17 of the 45 points, and every line meets the 10× screen at
+[each of them](#extracted-ring-attachment-over-pvt). The last column stays
+unresolved because the other 28 points have no extraction. The conditions
 covered by the schematic sweeps are ideal
 head rails and clocks, and the fixed field-solved line capacitance with PDK
 corner metal resistance.
@@ -653,8 +653,8 @@ deviation from the same PVT point, raised to its one-sided 95% upper bound.
 The weakest case is the 1 mm unshielded Metal5 line at SS, 22.9×. Unlike the
 nominal screen, these two points have no fine-step run, no selected-group
 probes and no receiver-gate delay. At nominal those controls moved the
-residuals and loaded shifts by less than 0.6 ps. The other 42 grid points have
-no extraction. The mismatch campaign is a schematic one, and ideal shared
+residuals and loaded shifts by less than 0.6 ps. [Further points](#extracted-ring-attachment-over-pvt)
+were run later. The mismatch campaign is a schematic one, and ideal shared
 supplies and the fixed line-body model remain assumptions.
 [FF record](attach/records/20261231-165541-be6bf14.md) ·
 [SS record](attach/records/20261231-165544-be6bf14.md) ·
@@ -673,6 +673,62 @@ python3 "$rf_tl/attach_pvt.py" "$rf_tl/attach/pvt/20261231-be6bf14"
 ```
 
 For the slow point use `--corners ss --temps=125 --supplies=2.97`.
+
+### Extracted ring attachment over PVT
+
+**All eight lines meet the 10× screen at all 17 points run.** They are nominal and
+the temperature and supply extremes (−40 and 125 °C, 2.97 and 3.63 V) of `tt`,
+`ff`, `ss` and `fs`. No `sf` point, no 3.30 V point other than nominal and no
+other 27 °C point has an extraction.
+
+The bank, its three cases and the solver step are those of the two sections
+above. The mismatch campaigns sampled three PVT points only. Here every point
+takes the deviation of one of them, `ss`, 125 °C, 2.97 V, at its one-sided 95%
+upper bound. It is the largest of the three for every line, and the table
+script refuses a point that is not. That it also bounds the unsampled points
+is an assumption: the deviation grew with the ring period across the three
+campaigns, and this is the slowest ring of the 45-point schematic grid. The
+last column is the deviation each line could tolerate at its tightest point,
+against the upper bound used.
+
+| Line | Open residual (ps) | Bridged residual (ps) | Loaded shift (ps) | Smallest shift / upper floor | Deviation tolerated / used (ps) |
+|---|---:|---:|---:|---:|---:|
+| `m4_s_1mm` | -7.63 to -3.59 | +0.97 to +1.93 | 244.4 to 523.6 | 14.8 | 6.95 / 4.31 |
+| `m4_s_3mm` | -7.55 to -3.56 | +1.03 to +2.03 | 580.8 to 1292.8 | 26.3 | 18.18 / 6.17 |
+| `m4_u_1mm` | -3.07 to -1.46 | +0.49 to +1.12 | 149.7 to 319.6 | 12.4 | 4.51 / 3.53 |
+| `m4_u_3mm` | -2.91 to -1.40 | +0.54 to +1.26 | 392.8 to 852.1 | 23.4 | 12.63 / 5.13 |
+| `m5_s_1mm` | -6.60 to -3.11 | +1.73 to +3.54 | 229.6 to 491.6 | 14.6 | 6.62 / 4.19 |
+| `m5_s_3mm` | -6.53 to -3.06 | +1.77 to +3.62 | 558.7 to 1237.9 | 26.3 | 17.60 / 6.05 |
+| `m5_u_1mm` | -3.19 to -1.51 | +0.95 to +1.92 | 147.0 to 313.9 | 12.2 | 4.40 / 3.50 |
+| `m5_u_3mm` | -2.80 to -1.37 | +1.12 to +2.31 | 388.0 to 841.0 | 23.2 | 12.48 / 5.11 |
+
+Every line has its smallest ratio at `ff`, −40 °C, 3.63 V, where the shift is
+smallest and the borrowed deviation is most pessimistic. With that point's own
+campaign the ratios there are 31.3 to 66.3
+([above](#extracted-ring-attachment-at-the-ring-extremes)). The fast and slow
+extremes were run again in this grid. Both repeat their earlier records with
+identical measurements.
+
+These points use the standard solver step, with no fine-step run,
+selected-group probe or receiver-gate delay away from nominal. Ideal shared
+supplies, the schematic mismatch campaign and the fixed line-body model remain
+assumptions. The result is CMOS stage-driving-line switching delay, as at nominal.
+[Every point](attach/pvt/20270102-79c93a9/floor.csv) ·
+[Per-line extremes](attach/pvt/20270102-79c93a9/summary.csv) ·
+[Record list](attach/pvt/20270102-79c93a9/inputs.json) ·
+[Log digests](attach/pvt/20270102-79c93a9/log-sha256.json).
+
+A point takes 18 to 55 minutes and four run at once, so the grid goes as jobs of
+at most four points, each with an explicit wall bound:
+
+```sh
+export PYTHONPATH=sim
+rf_tl=sim/benches/rf_tl
+python3 -m harness.cli run "$rf_tl/attach" --backend klt --corners ff --temps=-40,125 --supplies=2.97,3.63 \
+    --unit-timeout 3400 --job-timeout 3550 --fleet-wait-s 6600 \
+    --subset-reason "Temperature and supply extremes of one process for the extracted delay floor."
+python3 "$rf_tl/attach_pvt.py" "$rf_tl/attach/pvt/20270102-79c93a9"
+```
 
 ## Far head through the bank supply rails
 
