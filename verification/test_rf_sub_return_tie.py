@@ -674,10 +674,8 @@ def test_a_linked_copy_of_an_isolated_bench_tabulates_as_recorded(isolated, tmp_
 
 
 BASELINE_CAMPAIGN = BENCH_DIR / "pvt/20270102-a8e6b73-return-baseline"
-#: The baseline detectors after B50 whose whole matrix is recorded, by bench.
-BASELINES = {"held_gain_b100": "B100", "held_gain_b200": "B200"}
-#: The one with a bench and no record: the fleet had no capacity for it.
-UNRECORDED_BASELINE = "held_gain_b500"
+#: The baseline detectors after B50, by bench. The whole matrix of each is recorded.
+BASELINES = {"held_gain_b100": "B100", "held_gain_b200": "B200", "held_gain_b500": "B500"}
 BASELINES_SECTION = SECTION.split("#### The other baseline detectors", 1)[1].split(
     "\n### Numerical shunt", 1
 )[0]
@@ -690,37 +688,28 @@ def baselines():
     return records, digests, pvt.tabulate(records, digests)
 
 
-def test_seven_detectors_have_a_return_tie_gain_matrix_and_b500_has_none(
-    campaign, isolated, baselines
-):
+def test_every_detector_has_a_return_tie_gain_matrix(campaign, isolated, baselines):
     benches = [f"held_gain_{tag}" for tag in pvt.TAGS[1:4]]
-    assert sorted([*BASELINES, UNRECORDED_BASELINE]) == sorted(benches)
+    assert sorted(BASELINES) == sorted(benches)
     tabulated = {
         name.removeprefix("held_gain_")
         for tables in (campaign[2], isolated[2], baselines[2])
         for name in tables
         if name not in ("bias_return", "held_gain_return")
     }
-    # B50 keeps the bench it was first recorded under. B500 is the one without a table.
-    assert sorted([*tabulated, "b50", "b500"]) == sorted(pvt.TAGS)
-    # B500: the committed bench, and nothing recorded or retained under it.
-    unrecorded = BENCH_DIR / UNRECORDED_BASELINE
-    assert (unrecorded / "testbench/tb.json").is_file()
-    assert not [path for name in ("records", "corners") for path in unrecorded.glob(name)]
-    assert UNRECORDED_BASELINE in pvt.ROWS
+    # B50 keeps the bench it was first recorded under. Every other detector has its own.
+    assert sorted([*tabulated, "b50"]) == sorted(pvt.TAGS)
     whole = " ".join(SECTION.split())
-    assert "so seven of the eight detectors have a gain matrix with this tie" in whole
-    assert "B500 has a bench and no record" in whole
+    assert "so all eight detectors have a gain matrix with this tie" in whole
+    for label in ("B50", *BASELINES.values()):
+        assert f"{label} is pending" not in whole
+        assert f"{label} has a bench and no record" not in whole
     assert "pending" not in BASELINES_PROSE.lower()
+    # What is still not run is the ratified tie, which only a baseline detector can take.
     assert (
-        "**B500 has a bench and no record.** `held_gain_b500` is committed, and no "
-        "run of it is recorded."
-    ) in BASELINES_PROSE
-    assert (
-        "**Gain of the remaining detectors.** B500 has a return-tie bench, "
-        "`held_gain_b500`, and no record. With the pockets on VDD, the ratified tie, "
-        "B50 is the only detector with a gain matrix: B100, B200 and B500 have not "
-        "been run there, and no isolated detector trims there."
+        "**Gain under the ratified tie.** With the pockets on VDD, B50 is the only "
+        "detector with a gain matrix. B100, B200 and B500 have not been run there, "
+        "and no isolated detector trims there."
     ) in whole
     fleet_jobs = []
     for name in BASELINES:
@@ -813,10 +802,11 @@ def test_the_other_baseline_detectors_repeat_the_b50_gain(campaign, baselines):
             row for row in failed if row["point"] == near["point"] and row is not near
         )
         closest.add((near["point"], near["arm"], near["margin"], other["margin"]))
+    *head, last = BASELINES.values()
     assert (
-        f"**{' and '.join(BASELINES.values())} fail at the same 11 cold points as B50 "
-        "at the recorded settings, with both bias sources, and pass all six ratios at "
-        "27 and 125 °C.**"
+        f"**{', '.join(head)} and {last} fail at the same 11 cold points as B50 at the "
+        "recorded settings, with both bias sources, and pass all six ratios at 27 and "
+        "125 °C.**"
     ) in BASELINES_PROSE
     assert "holds the same code as B50 at every point" in BASELINES_PROSE
     # Each is closest to the limit at the same point and arm, by the same margin as B50.
@@ -841,11 +831,14 @@ def test_the_other_baseline_detectors_repeat_the_b50_gain(campaign, baselines):
         ("held_gain_return", 0, "s2_n s1_n s0_n"),
         ("held_gain_b100", 1, "s2_n s1_n s0"),
         ("held_gain_b200", 2, "s2_n s1 s0_n"),
+        ("held_gain_b500", 3, "s2_n s1 s0"),
     ):
         deck = (BENCH_DIR / name / "testbench" / f"{name}.spice").read_text()
         assert f"\nXsub_pdec_{index} sub_en {select} aggr_pair " in deck
         assert "\nXsub_inv s0 s1 s2 ctl_en s0_n s1_n s2_n ctl_en_n " in deck
-    assert "B100's takes `s0` directly and B200's takes `s1` directly." in BASELINES_PROSE
+    assert (
+        "B100's takes `s0` directly, B200's takes `s1` directly and B500's takes both directly."
+    ) in BASELINES_PROSE
 
 
 @pytest.mark.parametrize("repinned", [False, True], ids=["recorded-digests", "updated-digests"])

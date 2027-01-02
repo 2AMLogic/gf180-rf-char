@@ -886,9 +886,8 @@ and all four isolated detectors show the same limit: the largest
 are at the recorded solver settings. One of the 11 I50 points is on the limit
 and [passes at a finer step](#i50-at-tt-40-c-363-v-is-on-the-limit).
 [The other isolated detectors](#the-other-isolated-detectors) repeat I50, and
-[B100 and B200](#the-other-baseline-detectors) repeat B50. B500 has a bench
-and no record, so seven of the eight detectors have a gain matrix with this
-tie. This
+[the other baseline detectors](#the-other-baseline-detectors) repeat B50, so
+all eight detectors have a gain matrix with this tie. This
 is the tie [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
 proposes. The ratified row ties both wells to decoupled `V_DD`, where
 [no isolated detector reaches the target](#bias-trim). These records describe
@@ -904,7 +903,7 @@ stay on VDD, and the pocket and deep-well access resistances are the assumed
 - `held_gain_return` is `held_gain` (B50) with `v_pw_iso` on the victim return.
 - `held_gain_b100`, `held_gain_b200` and `held_gain_b500` select the other
   three baseline pairs as well:
-  [results for B100 and B200](#the-other-baseline-detectors).
+  [results](#the-other-baseline-detectors).
 - `held_gain_i50` selects the isolated I50 pair as well. Its own driver and
   contact carry the drive and contact-bias checks.
 - `held_gain_i100`, `held_gain_i200` and `held_gain_i500` do the same for the
@@ -1086,12 +1085,13 @@ settings and pass all six ratios at 27 and 125 °C.**
 
 #### The other baseline detectors
 
-`held_gain_b100` and `held_gain_b200` address two of the other three baseline
-pairs, each through its own decoder cell, driver and calibrator.
-**B100 and B200 fail at the same 11 cold points as B50 at the recorded
+`held_gain_b100`, `held_gain_b200` and `held_gain_b500` address the other three
+baseline pairs, each through its own decoder cell, driver and calibrator.
+**B100, B200 and B500 fail at the same 11 cold points as B50 at the recorded
 settings, with both bias sources, and pass all six ratios at 27 and 125 °C.**
 [B100 per point](pvt/20270102-a8e6b73-return-baseline/held_gain_b100.csv) ·
 [B200 per point](pvt/20270102-a8e6b73-return-baseline/held_gain_b200.csv) ·
+[B500 per point](pvt/20270102-a8e6b73-return-baseline/held_gain_b500.csv) ·
 [Record list](pvt/20270102-a8e6b73-return-baseline/inputs.json) ·
 [Log digests](pvt/20270102-a8e6b73-return-baseline/log-sha256.json). Rebuild the tables with
 `python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/20270102-a8e6b73-return-baseline`.
@@ -1100,6 +1100,7 @@ settings, with both bias sources, and pass all six ratios at 27 and 125 °C.**
 |---|---:|---:|---:|---:|---:|
 | B100, `held_gain_b100` | 11 | 11 / 11 | 1.10983 | 0.023 | 0.0021 |
 | B200, `held_gain_b200` | 11 | 11 / 11 | 1.10983 | 0.023 | 0.0057 |
+| B500, `held_gain_b500` | 11 | 11 / 11 | 1.10986 | 0.023 | 0.0057 |
 
 - **This repeats B50. It is not a spacing result.** In this schematic the four
   baseline pairs are one circuit: a bench differs from the B50 return-tie one
@@ -1107,25 +1108,24 @@ settings, with both bias sources, and pass all six ratios at 27 and 125 °C.**
   (`verification/test_rf_sub_bias.py`). There is no substrate network, no
   extracted routing and no mismatch. What a run adds is that the address
   reaches its own detector, driver and calibrator, and that the readout
-  recovers the same gain there. It says nothing about what 100 or 200 µm of
-  spacing does.
+  recovers the same gain there. It says nothing about what 100, 200 or 500 µm
+  of spacing does.
 - Each fails in the same arms as B50 on the same two checks, with its largest
   ratio at `fs`, −40 °C, 2.97 V with the 50 Ω source and its smallest warm
   margin at `fs`, 27 °C, 2.97 V. Each holds the same code as B50 at every
   point. No other check fails.
 - The last column of the table is the observed difference across addresses, not
   a measure of solver error. The select lines are driven differently. All
-  three decoders take `s2` through the on-cell inverter. B50's takes `s1` and
-  `s0` through it too, B100's takes `s0` directly and B200's takes `s1`
-  directly. These runs do not separate that from numerical sensitivity.
+  four decoders take `s2` through the on-cell inverter. B50's takes `s1` and
+  `s0` through it too, B100's takes `s0` directly, B200's takes `s1` directly
+  and B500's takes both directly. These runs do not separate that from
+  numerical sensitivity.
 - The failing ratio closest to the limit is the stiff-source one at `tt`,
   −40 °C, 3.63 V, over by 0.00011 in each. The 50 Ω ratio at that point
   is over by 0.00066. B50 with this tie is as close there. None of
   these was replayed at the finer step, so 11 is the count at the recorded
   settings only.
-- All 10 records **fail**.
-- **B500 has a bench and no record.** `held_gain_b500` is committed, and no
-  run of it is recorded.
+- All 15 records **fail**.
 - These are baseline detectors under the proposed tie. Under the ratified
   one, with the pockets on VDD, B50 is still the only detector with a gain
   matrix ([above](#held-bias-gain-fail-at-40-c)).
@@ -1300,10 +1300,9 @@ python3 "$src/bank_supply_pvt.py" "$src/pvt/20270101-f9b3cc8-bank-i50"
   been driven under either tie.
 - **Substrate transfer.** As everywhere here, the PDK has no substrate
   network. Nothing above says what a guard ring or deep n-well attenuates.
-- **Gain of the remaining detectors.** B500 has a return-tie bench,
-  `held_gain_b500`, and no record. With the pockets on VDD, the ratified tie,
-  B50 is the only detector with a gain matrix: B100, B200 and B500 have not
-  been run there, and no isolated detector trims there.
+- **Gain under the ratified tie.** With the pockets on VDD, B50 is the only
+  detector with a gain matrix. B100, B200 and B500 have not been run there,
+  and no isolated detector trims there.
 
 ```sh
 src=sim/benches/rf_sub
