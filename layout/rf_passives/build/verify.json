@@ -50,6 +50,13 @@
       "i500": 500
     },
     "unobstructed_pairs": 8,
+    "contacted_taps": {
+      "vss": 8,
+      "vss_q": 8,
+      "vdd": 4,
+      "v_pw_iso": 4
+    },
+    "victim_decouplers_on_vdd_and_vss_q": 4,
     "return_terminals_on_own_metal": {
       "vss": 9,
       "vss_q": 52
@@ -65,6 +72,63 @@
       340.0
     ],
     "outline_mm2": 0.484
+  },
+  "rf_sub_contact_lvs": {
+    "status": "match",
+    "contacts": [
+      "ag_b50",
+      "vc_b50",
+      "ag_b100",
+      "vc_b100",
+      "ag_b200",
+      "vc_b200",
+      "ag_b500",
+      "vc_b500",
+      "ag_i50",
+      "vc_i50",
+      "ag_i100",
+      "vc_i100",
+      "ag_i200",
+      "vc_i200",
+      "ag_i500",
+      "vc_i500"
+    ],
+    "counts": {
+      "nets": {
+        "layout": 241,
+        "reference": 241,
+        "matched": 241
+      },
+      "devices": {
+        "layout": 488,
+        "reference": 488,
+        "matched": 488
+      },
+      "pins": {
+        "layout": 30,
+        "reference": 30,
+        "matched": 30
+      }
+    },
+    "fault_controls": {
+      "ag_b50_open": "mismatch",
+      "vc_b50_open": "mismatch",
+      "ag_b100_open": "mismatch",
+      "vc_b100_open": "mismatch",
+      "ag_b200_open": "mismatch",
+      "vc_b200_open": "mismatch",
+      "ag_b500_open": "mismatch",
+      "vc_b500_open": "mismatch",
+      "ag_i50_open": "mismatch",
+      "vc_i50_open": "mismatch",
+      "ag_i100_open": "mismatch",
+      "vc_i100_open": "mismatch",
+      "ag_i200_open": "mismatch",
+      "vc_i200_open": "mismatch",
+      "ag_i500_open": "mismatch",
+      "vc_i500_open": "mismatch",
+      "vc_i50_i100_swapped": "mismatch"
+    }
   },
   "lead_match": {
     "branches": 9,

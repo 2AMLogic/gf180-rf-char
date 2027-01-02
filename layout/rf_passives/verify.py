@@ -21,7 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-import klayout.db as db
+from klayout import db
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -29,14 +29,18 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
 import generate  # noqa: E402
-from layout.rf_passives.verify_sub import check_sub  # noqa: E402
+
+from layout.netlist import subckt_blocks  # noqa: E402
+from layout.rf_passives.verify_sub import check_sub, label_contacts  # noqa: E402
 from layout.rf_passives.verify_tl import check_lines  # noqa: E402
 from layout.toolchain_pin import PIN_FILE, check_klt_capabilities, run_klt  # noqa: E402
-from layout.verify_common import drc_cell  # noqa: E402
+from layout.verify_common import (  # noqa: E402
+    drc_cell,
+    require_mismatch,
+    subckt_header_pins,
+    write_reference,
+)
 from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402
-from layout.verify_common import require_mismatch  # noqa: E402
-from layout.verify_common import subckt_header_pins  # noqa: E402
-
 
 #: Capacitor classes whose area and perimeter `klt lvs` is asked to compare (it
 #: does not by default, and refuses a class present on neither side).
@@ -191,7 +195,7 @@ def check_klt_lvs(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
         "error_count": rep["error_count"],
         "counts": rep["counts"],
         "per_class": {
-            c: {"layout": l, "reference": r} for c, (l, r) in sorted(per_class.items())
+            c: {"layout": lay, "reference": ref} for c, (lay, ref) in sorted(per_class.items())
         },
     }
 
@@ -215,6 +219,56 @@ def check_klt_parameter_control(build_dir: Path) -> str:
             ),
         )
     return rep["status"]
+
+
+def check_sub_contact_lvs(build_dir: Path, info: dict) -> dict:
+    """Anchor the 16 unmarked diffusion pads to the nodes used by the bench.
+
+    Neither LVS deck sees the contact junctions as devices. On temporary
+    copies, expose the existing ag_* and vc_* nets as reference pins and
+    label the Metal1 plate of each physical contact for pin-anchored LVS.
+    """
+    contacts = {
+        f"{role}_{p['tag']}": (p[x], p["y_nm"])
+        for p in info["pairs"]
+        for role, x in (("ag", "xa_nm"), ("vc", "xv_nm"))
+    }
+    blocks = subckt_blocks((build_dir / "rf_sub.spice").read_text())
+    blocks["rf_sub"][0] += " " + " ".join(contacts)
+    layout = db.Layout()
+    layout.read(str(build_dir / "cells/rf_sub.gds"))
+    with tempfile.TemporaryDirectory() as td:
+        spice = write_reference(Path(td), blocks, "rf_sub")
+        pins = pins_of(spice, "rf_sub")
+        gds = Path(td) / "intact.gds"
+        label_contacts(layout, contacts, gds)
+
+        report = check_klt_lvs(gds, spice, "rf_sub", pins)
+        # The standard substrate tie collapses vss and vss_q into one pin.
+        counts = report["counts"]
+        expected = len(pins) - 1
+        if counts["pins"] != dict.fromkeys(("layout", "reference", "matched"), expected):
+            raise AssertionError(f"rf_sub: expected {expected} matched pins, got {counts['pins']}")
+
+        def control(name, positions, cut=None):
+            path = Path(td) / f"{name}.gds"
+            label_contacts(layout, positions, path, cut=cut)
+            return require_mismatch(name, lvs_request(path, spice, "rf_sub", pins))["status"]
+
+        controls = {}
+        for net in contacts:
+            name = f"{net}_open"
+            controls[name] = control(name, contacts, cut=net)
+        swapped = dict(contacts)
+        swapped["vc_i50"], swapped["vc_i100"] = contacts["vc_i100"], contacts["vc_i50"]
+        name = "vc_i50_i100_swapped"
+        controls[name] = control(name, swapped)
+    return {
+        "status": report["status"],
+        "contacts": list(contacts),
+        "counts": counts,
+        "fault_controls": controls,
+    }
 
 
 def _native_lvs(gds: Path, schematic: Path, top: str, deck: Path) -> bool:
@@ -242,6 +296,7 @@ def _native_lvs(gds: Path, schematic: Path, top: str, deck: Path) -> bool:
             "-rd",
             "verbose=false",
         ],
+        check=False,
         capture_output=True,
         text=True,
         timeout=900,
@@ -329,6 +384,7 @@ def main() -> int:
         "cob": check_cob_passivation_free(build_dir),
         "drc": check_drc(build_dir, names),
         "rf_sub_geometry": check_sub(build_dir, manifest),
+        "rf_sub_contact_lvs": check_sub_contact_lvs(build_dir, manifest["cells"]["rf_sub"]),
         "lead_match": check_lead_match(build_dir, manifest),
         "rf_tl_geometry": check_lines(build_dir, manifest["cells"]["rf_tl"]),
         "klt_lvs": {
