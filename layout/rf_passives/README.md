@@ -60,10 +60,20 @@ would otherwise forward-bias the victim junction at a detector bias near
 0.7 V. A 16 × 2 µm `ppolyf_u_1k` now feeds each `vc_<pair>` from VDD.
 An 8 × 8 µm option-B MIM passes the signal to `gate_<pair>`, leaving the
 gate bias resistor and switched calibration path on that side. Baseline
-and isolated pairs use the same input circuit. To clear the new routing,
+and isolated pairs deliberately use the same input circuit, although the
+baseline pairs already trim without it. To clear the new routing,
 I100 moves 10 µm to the right and I500 moves 6 µm to the left as intact
 pairs. The [nominal tests](../../sim/benches/rf_sub/README.md#ac-coupled-victim-inputs)
 tie both well pins to VDD.
+
+The cost is supply feedthrough. The pad feed and the isolated wells couple
+ripple on the switching VDD through the MIM to the detector gate. At nominal
+the switching bank moves the detector 8–16 times further than `rf_sub` on B50,
+and 57–195 times further on I50 than `rf_sub` with its pockets on the victim
+return ([comparison](../../sim/benches/rf_sub/README.md#supply-feedthrough-against-the-direct-connection)).
+Trim and gain pass, but the switching readout is dominated by this path. A
+quieter supply for the pads and wells, or the return tie of DR-0004, is an open
+choice to settle before the 45-point switching campaign.
 
 The extraction decks see one substrate and omit the unmarked contact
 junctions. The [bench](../../sim/benches/rf_sub/bias.py) adds those junctions

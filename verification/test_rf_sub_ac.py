@@ -15,7 +15,15 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
 from benches import pvt_tables
-from benches.rf_sub import bank_supply, bank_supply_pvt, bench, bias, held_gain, pvt
+from benches.rf_sub import (
+    bank_supply,
+    bank_supply_pvt,
+    bench,
+    bias,
+    held_gain,
+    pvt,
+    supply_response,
+)
 from harness import runner, testbench
 from harness.corners import PvtPoint, resolve_corners, with_families
 from harness.pdk import PdkConfigError, PdkNotFound, find_pdk
@@ -331,3 +339,76 @@ def test_both_bank_runs_use_the_loaded_dummy_and_time_matched_parked_windows(
     output = (tmp_path / f"{name}.csv").read_text()
     assert f"shift_{tag}_na" in output
     assert "victim_pair_junction_min_mv" in output and "victim_pair_gate_pp_mv" in output
+
+
+def test_supply_feedthrough_is_compared_with_the_direct_connection():
+    """The section must report the switching cost of the AC input, from the records."""
+    direct = {
+        "b50": ("bank_supply", "20261231-235124-c79df74"),
+        "i50": ("bank_supply_i50", "20270101-164701-bbf6e09"),
+    }
+    for tag, (name, record) in direct.items():
+        log = bench.HERE / name / "corners" / record / f"{POINT}.log"
+        old = runner.parse_measurements(log.read_text())
+        new = nominal(f"bank_supply_ac_{tag}")[2]
+        assert f"({name}/records/{record}.md)" in SECTION
+        for load, key in (
+            ("dummy", "shift_dummy_a"),
+            ("pair", "shift_pair_a"),
+            ("pair − dummy", "pair_minus_dummy_a"),
+        ):
+            cells = [f"{1e9 * v[key]:+.2f}".replace("-", "−") for v in (old, new)]
+            ratio = new[key] / old[key]
+            assert (
+                f"| {tag.upper()} | {load} | {cells[0]} | {cells[1]} | {ratio:.0f}× |" in SECTION
+            )
+        # The cause is the coupling into the gate: the rails are alike.
+        assert new["rail_pair_pp_v"] == pytest.approx(old["rail_pair_pp_v"], rel=0.03)
+
+
+def test_supply_response_moves_only_the_feeds_and_wells():
+    files = supply_response.render()
+    root = bench.HERE / "supply_response"
+    for file, generated in files.items():
+        assert (root / "testbench" / file).read_text() == generated
+    blocks = subckt_blocks(files["supply_response.spice"])
+    for name, block in subckt_blocks((bias.BUILD / f"{CELL}.spice").read_text()).items():
+        if name != CELL:
+            assert blocks[name] == block
+    intact = subckt_blocks(
+        "\n".join(bias.bank_circuit(bias.layout_pairs(CELL), cell=CELL))
+    )[CELL]
+    # Putting both new pins back on VDD gives the drawn bank exactly.
+    joined = [
+        " ".join("vdd" if f in supply_response.SPLIT_PINS else f for f in card.split())
+        for card in blocks[supply_response.SPLIT][1:]
+    ]
+    assert joined == [" ".join(card.split()) for card in intact[1:]]
+    with pytest.raises(ValueError, match="eight pad feeds"):
+        supply_response.split_bank([c for c in intact if not c.startswith("Xpad_i50 ")])
+
+
+def test_supply_response_record_names_the_path():
+    root = bench.HERE / "supply_response"
+    (markdown,) = (root / "records").glob("*.md")
+    bundle = root / "corners" / markdown.stem
+    assert f"(supply_response/records/{markdown.name})" in SECTION
+    for file in ("tb.json", "supply_response.spice"):
+        assert (bundle / "frozen" / file).read_bytes() == (root / "testbench" / file).read_bytes()
+    manifest = json.loads((bundle / "frozen/tb.json").read_text())
+    log = (bundle / f"{POINT}.log").read_text()
+    assert not runner.first_fatal_diagnostic(log)
+    values = runner.parse_measurements(log)
+    assert values.keys() >= manifest["measure"].keys()
+    assert not bank_supply_pvt.failed_checks(manifest["checks"], POINT, values)
+    for case, label in {
+        "direct_b50": "Direct B50, pockets on VDD",
+        "direct_i50": "Direct I50, pockets on the victim return",
+        "ac_b50": "AC-coupled B50",
+        "ac_b50_feed": "AC-coupled B50, pad feeds on a clean supply",
+        "ac_i50": "AC-coupled I50",
+        "ac_i50_feed": "AC-coupled I50, pad feeds on a clean supply",
+        "ac_i50_wells": "AC-coupled I50, wells on a clean supply",
+        "ac_i50_both": "AC-coupled I50, pad feeds and wells on a clean supply",
+    }.items():
+        assert f"| {label} | {values[f'response_{case}']:.4f} |" in SECTION

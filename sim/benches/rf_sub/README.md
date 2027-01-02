@@ -20,10 +20,12 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `bias_return` | With the isolated pockets on the victim return, the tie DR-0004 proposes, can the tester set 30 µA on each of the eight detectors? | `bias` at the same point: the `v_pw_iso` connection and a numerical shunt are the only changes |
 | `held_gain_return`, `held_gain_b100`, `held_gain_b200`, `held_gain_b500`, `held_gain_i50`, `held_gain_i100`, `held_gain_i200`, `held_gain_i500` | With that tie, does the calibrator of each of the eight detectors recover the transfer gain? | `held_gain`: the tie, the shunt and, for a detector other than B50, the selected pair are the only changes |
 | `bank_supply_return`, `bank_supply_i50` | With that tie, how far does the switching bank move the B50 detector, and the isolated I50 detector? | `bank_supply` at the same point: the `v_pw_iso` connection and, for I50, the addressed and probed pair are the only changes |
-| `bias_ac`, `held_gain_ac_{b50,i50}`, `bank_supply_ac_{b50,i50}` | Can an AC-coupled input retain both wells at VDD and keep the detector measurable? | Same trim, two bias impedances, parked reference and loaded dummy on the [alternative bank](#ac-coupled-victim-inputs) |
+| `bias_ac`, `held_gain_ac_{b50,i50}`, `bank_supply_ac_{b50,i50}` | Can an AC-coupled input retain both wells at VDD and keep the detector measurable? At nominal it trims and passes the gain checks, but [supply feedthrough dominates the switching readout](#supply-feedthrough-against-the-direct-connection) | Same trim, two bias impedances, parked reference and loaded dummy on the [alternative bank](#ac-coupled-victim-inputs) |
+| `supply_response` | How strongly does local VDD ripple reach the detector gate in each bank, and [through which connection](#supply-feedthrough-against-the-direct-connection)? | Direct-coupled bank at the same current, and the AC-coupled bank with its feeds or wells on a ripple-free supply |
 
 The replica benches come from `render.py`. The standalone benches come from
-`bias.py`, `held_gain.py`, `bank_supply.py` and `bank_handoff.py` and use the LVS reference for `rf_sub` or `rf_sub_ac`.
+`bias.py`, `held_gain.py`, `bank_supply.py`, `bank_handoff.py` and
+`supply_response.py` and use the LVS reference for `rf_sub` or `rf_sub_ac`.
 Runs go through `bench.py`
 (`klt sim` batch fleet, `--wait-for-capacity 600`). Corners come from the
 shared harness selection, so `python3 -m harness.cli run benches/rf_sub/<bench>`
@@ -51,8 +53,10 @@ The [alternative layout](../../../layout/rf_passives/README.md#the-rf-sub-cell)
 feeds each n+ pad from VDD through a 16 × 2 µm poly resistor and couples it
 through an 8 × 8 µm MIM to the detector. The gate retains its own 8 × 2 µm
 bias resistor and the switched 38:2 calibrator. Both wells follow decoupled
-local VDD. The [junction model](junctions/sub_isolated_contact.sch) includes
-50 Ω pocket and 10 Ω deep-well access resistances. These schematic
+local VDD. The bank trims and passes its gain checks, but
+[couples far more supply ripple into the detector](#supply-feedthrough-against-the-direct-connection)
+than the direct connection. The [junction model](junctions/sub_isolated_contact.sch)
+includes 50 Ω pocket and 10 Ω deep-well access resistances. These schematic
 simulations use the `rf_sub_ac` LVS reference with the junctions added.
 
 ### Setting and holding the bias
@@ -145,15 +149,78 @@ by up to 15.73 nA on replay. The residual after subtracting the dummy
 moved by 2.98 nA at B50 and 4.47 nA at I50. Both residuals remain well
 above 10 nA. The two drivers see different loads and rail waveforms.
 **Dummy subtraction leaves substantial electrical feedthrough** even
-without a substrate path. The numbers bound the simulated cases only.
+without a substrate path, and more than in the
+[direct-coupled bank](#supply-feedthrough-against-the-direct-connection). The numbers bound the simulated cases only.
 No attenuation by guard type or distance can be inferred from them.
 
 The positive contact limit applies to the driven aggressor relative to its
 own return. The I50 **victim** n+ sits close to zero bias relative to its
 local pocket and briefly goes negative. In the pair window its junction
 voltage spans −22.29 to +18.98 mV. The gate still swings 168.19 mV
-peak-to-peak relative to the quiet return. DC separation alone cannot
-eliminate supply and return coupling.
+peak-to-peak relative to the quiet return.
+
+### Supply feedthrough against the direct connection
+
+**The AC-coupled input moves the detector 8 to 195 times further than the
+direct one when the bank switches.** All rows are at tt, 27 °C, 3.30 V with
+5 ps steps and the same assumed rail impedances. The direct
+[B50](bank_supply/records/20261231-235124-c79df74.md) bank has its pockets on
+VDD, like `rf_sub_ac`. The direct
+[I50](bank_supply_i50/records/20270101-164701-bbf6e09.md) bank has them on the
+victim return, the tie [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
+proposes, because that detector cannot be trimmed with them on VDD. The I50
+rows therefore compare the two candidate designs, not the input circuit alone.
+
+| Pair | Load driven | Direct `rf_sub` (nA) | `rf_sub_ac` (nA) | Ratio |
+|---|---|---:|---:|---:|
+| B50 | dummy | +117.35 | +962.16 | 8× |
+| B50 | pair | +44.76 | +707.46 | 16× |
+| B50 | pair − dummy | −72.59 | −254.70 | 4× |
+| I50 | dummy | +73.68 | +4220.60 | 57× |
+| I50 | pair | +16.73 | +3255.35 | 195× |
+| I50 | pair − dummy | −56.95 | −965.25 | 17× |
+
+The rails themselves barely differ. With the pair driven, the local rail moves
+205.6 mV peak-to-peak in the direct B50 bank and 207.1 mV in the AC-coupled
+one (203.3 and 207.6 mV for I50). The I50 pair shift is 57% of the 5737 nA that the
+largest 500 MHz tone produces in the [gain bench](#gain-and-resolution-at-50-µm).
+
+**The ripple enters from VDD.** The victim pad now hangs on the switching local VDD
+through its poly feed, and on an isolated pair also through the junction to
+its pocket. The series MIM passes that ripple to a gate whose source sits on
+`vss_q`. The [small-signal record](supply_response/records/20270102-112619-0f0f96e.md)
+puts 1 V AC on VDD at 414 MHz with the oscillator off and ideal returns:
+
+| Case | Gate response (V/V) |
+|---|---:|
+| Direct B50, pockets on VDD | 0.0304 |
+| Direct I50, pockets on the victim return | 0.0045 |
+| AC-coupled B50 | 0.2645 |
+| AC-coupled B50, pad feeds on a clean supply | 0.0145 |
+| AC-coupled I50 | 0.4930 |
+| AC-coupled I50, pad feeds on a clean supply | 0.4466 |
+| AC-coupled I50, wells on a clean supply | 0.2105 |
+| AC-coupled I50, pad feeds and wells on a clean supply | 0.0001 |
+
+The clean cases move the feeds of all eight pairs, or the pockets and deep
+n-wells of all four isolated pairs, to an ideal ripple-free supply. They are
+what-ifs that no layout has. A separate feed removes most of the B50 coupling.
+I50 also needs quieter wells: the feed alone removes under a tenth of its
+response. These are linear coefficients at the parked point. They attribute
+the coupling and do not predict the switching shifts.
+
+**What this trades.** `rf_sub_ac` keeps both wells on VDD as the ratified row
+asks and every detector trims. In exchange the switching readout is dominated by
+supply feedthrough. The return tie keeps that feedthrough far lower but needs
+the DR-0004 row change. The four baseline pairs trim with the
+direct connection and do not need the MIM. They carry it deliberately, so that
+baseline and isolated pairs share one input circuit. On B50, the baseline pair
+simulated here, that match costs the 8–16× increase.
+
+**Open design problem.** Settle this before running the 45-point switching
+campaign on `rf_sub_ac`: either give the victim pads and isolated wells a
+supply that is filtered or separated from the switching VDD, or choose the
+return tie. No filter has been designed or simulated here.
 
 ### Reproducing the AC-coupled bank
 
@@ -168,7 +235,8 @@ python3 "$src/bias.py"
 python3 "$src/held_gain.py"
 python3 "$src/bank_supply.py" --control ac-b50
 python3 "$src/bank_supply.py" --control ac-i50
-for name in bias_ac held_gain_ac_b50 held_gain_ac_i50 bank_supply_ac_b50 bank_supply_ac_i50
+python3 "$src/supply_response.py"
+for name in bias_ac held_gain_ac_b50 held_gain_ac_i50 bank_supply_ac_b50 bank_supply_ac_i50 supply_response
 do
     python3 "$src/bench.py" run-local "$name" --point tt:27:3.30
 done
@@ -179,7 +247,8 @@ The local records retain the portable deck, ngspice 47 log, frozen inputs
 and redacted `klt sim` report. The checks compare these inputs with the live
 generators, re-grade the logs and verify the solver changes. The AC bank
 still needs the **45-point fleet matrix**, including the largest 500 MHz
-tone at fs, −40 °C, 2.97 V. For example,
+tone at fs, −40 °C, 2.97 V. The switching part waits on the
+[supply feedthrough](#supply-feedthrough-against-the-direct-connection). For example,
 `python3 "$src/bench.py" submit held_gain_ac_i50 --slice fs` schedules the
 nine fs points. Use the same slice for `status`, `attach` and `record`.
 `pvt.py` and `bank_supply_pvt.py` take the AC bench names for those
