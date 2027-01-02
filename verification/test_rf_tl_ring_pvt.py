@@ -85,6 +85,23 @@ def test_a_failing_slice_is_refused():
         ring_pvt.slice_points(M4_S, "20261230-144821-53509a7", "ss", LOG_DIGESTS)
 
 
+@pytest.mark.parametrize(
+    ("changed", "reason"),
+    [
+        (("ring.spice",), "frozen ring.spice differs from the testbench"),
+        (("tb.json",), "frozen tb.json differs from the testbench"),
+        (("tb.json", "ring.spice"), "frozen ring.spice differs from the testbench"),
+    ],
+)
+def test_a_slice_with_another_frozen_input_is_refused(tmp_path, changed, reason):
+    bench, record = _copy_of_passing_slice(tmp_path, "tt")
+    for name in changed:
+        frozen = bench / "corners" / record / "frozen" / name
+        frozen.write_bytes(frozen.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match=f"^ring_m4_s/{record}: {reason}$"):
+        ring_pvt.slice_points(bench, record, "tt", LOG_DIGESTS)
+
+
 #: The retained logs taken with the early divide-ratio window.
 FAILED = M4_S / "corners/20261230-144821-53509a7"
 MANIFEST = json.loads((M4_S / "testbench/tb.json").read_text())
