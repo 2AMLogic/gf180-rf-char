@@ -68,7 +68,7 @@ def lvs_request(gds: Path, spice: Path, top: str, pins: list[str]) -> dict:
             }
         classes = {cls: ["L", "W"] for cls in ("nfet", "pfet", *line_metals)}
     request = shared_lvs_request(gds, spice, top, pins, classes=classes or None, device_map=device_map)
-    if top in ("rf_sub", "rf_sub_ac"):
+    if top in generate.SUB_BUILDERS:
         # The deck has one substrate net, so the p+ taps of the aggressor return
         # and the quiet victim return extract as one node. `verify_sub.py` checks
         # that the two are separate in metal and that each terminal is on its own.
@@ -373,6 +373,15 @@ def check_native_lvs(build_dir: Path, names: list[str], manifest: dict) -> dict:
     return results
 
 
+def check_sub_banks(build_dir: Path, manifest: dict) -> dict:
+    """Run the same metal and pin-anchored checks on every standalone bank."""
+    checks = {}
+    for cell in generate.SUB_BUILDERS:
+        checks[f"{cell}_geometry"] = check_sub(build_dir, manifest, cell)
+        checks[f"{cell}_contact_lvs"] = check_sub_contact_lvs(build_dir, manifest["cells"][cell])
+    return checks
+
+
 def main() -> int:
     info = check_klt_capabilities()
     print(f"Verified klt capabilities: {info}")
@@ -384,10 +393,7 @@ def main() -> int:
         "deterministic": True,
         "cob": check_cob_passivation_free(build_dir),
         "drc": check_drc(build_dir, names),
-        "rf_sub_geometry": check_sub(build_dir, manifest),
-        "rf_sub_contact_lvs": check_sub_contact_lvs(build_dir, manifest["cells"]["rf_sub"]),
-        "rf_sub_ac_geometry": check_sub(build_dir, manifest, "rf_sub_ac"),
-        "rf_sub_ac_contact_lvs": check_sub_contact_lvs(build_dir, manifest["cells"]["rf_sub_ac"]),
+        **check_sub_banks(build_dir, manifest),
         "lead_match": check_lead_match(build_dir, manifest),
         "rf_tl_geometry": check_lines(build_dir, manifest["cells"]["rf_tl"]),
         "klt_lvs": {

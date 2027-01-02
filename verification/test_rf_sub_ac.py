@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The DC block in rf_sub_ac must isolate the bias without losing the RF path."""
+"""AC-coupled victims must isolate the bias without losing the RF path."""
 
 import gzip
 import json
@@ -33,6 +33,7 @@ from layout.netlist import subckt_blocks
 TAGS = ("b50", "b100", "b200", "b500", "i50", "i100", "i200", "i500")
 POINT = "tt_27c_3.30v"
 CELL = "rf_sub_ac"
+QUIET = "rf_sub_quiet"
 SECTION = (
     (bench.HERE / "README.md")
     .read_text()
@@ -48,25 +49,27 @@ RECORDS = {
 }
 
 
-@pytest.mark.parametrize("name", sorted(bench.AC_BENCHES))
+@pytest.mark.parametrize("name", sorted(bench.AC_BENCHES | bench.QUIET_BENCHES))
 def test_ac_fixture_uses_the_drawn_bank(name):
     gain = name.startswith("held_gain")
     switched = name.startswith("bank_supply")
+    quiet = name in bench.QUIET_BENCHES
+    cell = QUIET if quiet else CELL
     tag = name.split("_")[-1]
     if gain:
         files = held_gain.experiment(name)
     elif switched:
-        files = bank_supply.experiment(f"ac-{tag}")
+        files = bank_supply.experiment(f"quiet-{tag}" if quiet else f"ac-{tag}")
     else:
-        files = bias.render(cell=CELL)
+        files = bias.render(cell=cell)
     for file, generated in files.items():
         assert (bench.HERE / name / "testbench" / file).read_text() == generated
     deck = files[json.loads(files["tb.json"])["netlist"]]
     blocks = subckt_blocks(deck)
-    drawn = subckt_blocks((bias.BUILD / f"{CELL}.spice").read_text())
-    for block in drawn.keys() - {CELL}:
+    drawn = subckt_blocks((bias.BUILD / f"{cell}.spice").read_text())
+    for block in drawn.keys() - {cell}:
         assert blocks[block] == drawn[block]
-    top = drawn[CELL].copy()
+    top = drawn[cell].copy()
     if gain:
         top.remove("Xaggr_ro ro_en aggr_raw div_clk vdd vss k1_ro21_3v3_fb")
         top.remove("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
@@ -74,21 +77,29 @@ def test_ac_fixture_uses_the_drawn_bank(name):
     for pair in TAGS:
         top.insert(-1, f"Dag_{pair} vss ag_{pair} diode_nd2ps_03v3 area=100p pj=40u")
         if pair.startswith("i"):
-            top.insert(-1, f"Xvc_{pair} vc_{pair} v_pw_iso vdd vss_q sub_isolated_contact")
+            ties = "vdd_q vdd_q" if quiet else "v_pw_iso vdd"
+            top.insert(-1, f"Xvc_{pair} vc_{pair} {ties} vss_q sub_isolated_contact")
         else:
             top.insert(-1, f"Dvc_{pair} vss_q vc_{pair} diode_nd2ps_03v3 area=100p pj=40u")
-    assert blocks[CELL] == top
+    assert blocks[cell] == top
     pins = top[0].split()[2:]
     copies = [
         line.split()
         for line in deck.splitlines()
-        if line.startswith("X") and line.endswith(f" {CELL}")
+        if line.startswith("X") and line.endswith(f" {cell}")
     ]
     assert len(copies) == (2 if gain else 1)
     for instance, *nets, _ in copies:
         port = dict(zip(pins, nets, strict=True))
         hi, lo = ("vd", "vs") if switched else ("vdd", "0")
-        assert port["v_pw_iso"] == port["vdd"] == hi
+        assert port["vdd"] == hi
+        if quiet:
+            suffix = f"_{instance[1:]}" if gain else ""
+            assert port["vdd_q"] == f"vdq{suffix}"
+            assert f"Lddq{suffix} vdd ldq{suffix} 2n" in deck.splitlines()
+            assert f"Rddq{suffix} ldq{suffix} vdq{suffix} 1" in deck.splitlines()
+        else:
+            assert port["v_pw_iso"] == hi
         assert port["vss_q"] == ("vq" if switched else "0")
         if gain or switched:
             for bit in range(3):
@@ -98,6 +109,68 @@ def test_ac_fixture_uses_the_drawn_bank(name):
             assert port[f"vc_{tag}"] == f"pad_{arm}"
             assert port[f"gate_{tag}"] == f"gate_{arm}"
             assert f"Cinj_{arm} injection pad_{arm} 20f" in deck.splitlines()
+
+
+def test_quiet_bank_moves_only_victim_power_and_keeps_the_matched_layout():
+    cells = json.loads((bias.BUILD / "manifest.json").read_text())["cells"]
+    shared, quiet = cells[CELL], cells[QUIET]
+    for key in ("pairs", "outline_nm", "returns_nm", "feol_fill_keepouts_nm"):
+        assert quiet[key] == shared[key]
+    pins = shared["pins_nm"].copy()
+    pins["vdd_q"] = pins.pop("v_pw_iso")
+    assert quiet["pins_nm"] == pins
+
+    # The contact junctions are checked in the fixtures. In the LVS
+    # reference only eight feeds and four decoupler plates move to vdd_q.
+    original = (bias.BUILD / f"{CELL}.spice").read_text().splitlines()
+    expected = []
+    moved = {f"Xpad_{tag}" for tag in TAGS} | {f"Xc_vdec_{tag}" for tag in TAGS[4:]}
+    for card in original:
+        if card.startswith(f".subckt {CELL} "):
+            card = card.replace(CELL, QUIET).replace("v_pw_iso", "vdd_q")
+        device, _, nets = card.partition(" ")
+        if device in moved:
+            assert nets.startswith("vdd ")
+            card = f"{device} vdd_q {nets[4:]}"
+            moved.remove(device)
+        expected.append(card)
+    assert not moved
+    assert (bias.BUILD / f"{QUIET}.spice").read_text().splitlines() == expected
+
+
+@pytest.mark.parametrize("name", sorted(bench.QUIET_BENCHES))
+def test_rejoining_the_supply_reproduces_the_shared_fixture(name):
+    def inputs(bench_name):
+        path = bench.HERE / bench_name / "testbench"
+        manifest = json.loads((path / "tb.json").read_text())
+        return manifest, (path / manifest["netlist"]).read_text().splitlines()
+
+    shared, reference = inputs(name.replace("_quiet", "_ac"))
+    quiet, cards = inputs(name)
+    assert quiet["checks"] == shared["checks"]
+    assert quiet["options"] == shared["options"]
+    assert shared["measure"].items() <= quiet["measure"].items()
+
+    # Reconnect the victim supply at the bank, downstream of the switching
+    # lead. Remove only the dedicated leads. Keep every drive and load.
+    header = next(c for c in cards if c.startswith(f".subckt {QUIET} "))
+    pins = header.split()[2:]
+    joined = []
+    for card in cards:
+        if card.startswith(("Lddq", "Rddq")):
+            continue
+        if card.startswith(f".subckt {QUIET} "):
+            card = card.replace(" vdd_q ", " v_pw_iso ")
+        elif card.startswith("Xvc_"):
+            card = card.replace(" vdd_q vdd_q ", " v_pw_iso vdd ")
+        elif card.endswith(f" {QUIET}"):
+            instance = card.split()
+            instance[1 + pins.index("vdd_q")] = instance[1 + pins.index("vdd")]
+            card = " ".join(instance)
+        else:
+            card = card.replace(" vdd_q ", " vdd ")
+        joined.append(card.replace(QUIET, CELL))
+    assert joined == reference
 
 
 def test_all_eight_pairs_put_the_calibrator_and_detector_on_the_gate_side():

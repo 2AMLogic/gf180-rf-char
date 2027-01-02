@@ -409,6 +409,7 @@ def test_held_bias_gates_each_source_and_each_frequency():
         *((name, "fs:-40", (2.97, 3.30, 3.63), 1100) for name in ADDRESSED_GAIN),
         ("bias", "fs:-40:2.97", (2.97,), 3400),
         *((name, "fs:-40:2.97", (2.97,), 3400) for name in bench.AC_BENCHES),
+        *((name, "fs:-40:2.97", (2.97,), 3400) for name in bench.QUIET_BENCHES),
         ("bias_return", "fs:-40:2.97", (2.97,), 3400),
         ("bank_supply", "fs:-40:3.30", (3.30,), 3400),
         ("bank_supply_fine", "fs:-40:3.30", (3.30,), 3400),

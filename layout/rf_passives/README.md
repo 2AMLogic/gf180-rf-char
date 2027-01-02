@@ -15,6 +15,7 @@ on its own.
 | `rf_tl` | Eight 2 µm-wide folded conductors, 1 and 3 mm on Metal4 and Metal5, with and without shields | One line-omitted Kelvin short, CBCM branch and reference ring between each pair of lengths |
 | `rf_sub` | `RF-SUB`: eight aggressor–victim pairs of 10×10 µm `n+` contacts at 50, 100, 200 and 500 µm (centre to centre), baseline and isolated (`p+` ring + deep n-well), with drive, ÷32 divider, detectors and pair selection | Aggressor-off baseline (`meas_en` low), switched calibrator (`cal_en`), dummy-load control (`ctl_en`) |
 | `rf_sub_ac` | Alternative RF-SUB bank with an independent DC feed and series MIM at every victim | Same controls as `rf_sub`, with calibration on the detector side of the MIM |
+| `rf_sub_quiet` | AC-coupled bank with a separate VDD conductor for all victim pad feeds, isolated wells and victim decouplers | Same controls and calibration as `rf_sub_ac` |
 
 The schematic bank's ÷32 output passed at B50 under nominal conditions.
 [Switching readout and controls](../../sim/benches/rf_sub/README.md#standalone-switching-bank-supply-coupling).
@@ -71,9 +72,24 @@ ripple on the switching VDD through the MIM to the detector gate. At nominal
 the switching bank moves the detector 8–16 times further than `rf_sub` on B50,
 and 57–195 times further on I50 than `rf_sub` with its pockets on the victim
 return ([comparison](../../sim/benches/rf_sub/README.md#supply-feedthrough-against-the-direct-connection)).
-Trim and gain pass, but the switching readout is dominated by this path. A
-quieter supply for the pads and wells, or the return tie of DR-0004, is an open
-choice to settle before the 45-point switching campaign.
+Trim and gain pass, but this path dominates the switching readout.
+
+`rf_sub_quiet` keeps the AC input, all eight pair locations and all 504
+devices. **Connect `vdd_q` to VDD through a separate lead.** It replaces
+the `v_pw_iso` pin at the same location and now powers both wells, the eight
+pad feeds and the four 15 × 15 µm MIM decouplers to `vss_q`. A Metal4 spine
+at x = 385 µm connects the isolated row to a new Metal3 track between the
+two returns in the baseline row. The oscillator, drivers, divider and
+aggressor bias resistors stay on `vdd`. Connecting the two supplies at the
+cell restores the shared-supply circuit. The return tie of DR-0004 does
+not apply to `vdd_q`.
+
+The three layouts are alternatives for one site. Each keeps 15 pins and
+a 0.484 mm² outline, above the proposed 0.480 mm². The
+[separate supply tests](../../sim/benches/rf_sub/README.md#separate-victim-supply)
+assume separate leads from one source and ideal on-die wiring. Shared
+package impedance, routing parasitics and integration with the die supply
+network remain open.
 
 The extraction decks see one substrate and omit the unmarked contact
 junctions. The [bench](../../sim/benches/rf_sub/bias.py) adds those junctions
@@ -89,19 +105,20 @@ checks bind the bench nodes to the [drawn bank](build/verify.json).
   Metal1 through Metal5 must keep four conductors separate. Eight aggressor
   taps reach `vss`, four baseline taps and four guards reach `vss_q`, four
   pocket taps reach `v_pw_iso` and four deep-well taps reach `vdd`. Each
-  15 × 15 µm decoupler connects between `vdd` and `vss_q`.
+  15 × 15 µm decoupler connects between `vdd` and `vss_q`. In `rf_sub_quiet`
+  all eight well taps and the four decoupler top plates must instead reach
+  `vdd_q`, a distinct conductor from `vdd`, `vss` and `vss_q`.
 - `rf_sub_contact_lvs` runs `klt lvs` again on temporary copies. It labels
   each pad on Metal1 and promotes its corresponding SPICE node to a pin.
   All 241 nets and 488 devices match for `rf_sub`. The corresponding
-  `rf_sub_ac_geometry` and `rf_sub_ac_contact_lvs` checks cover the second
-  bank with 249 nets and 504 devices. Both match all 30 comparison pins. The ordinary
+  geometry and contact checks for `rf_sub_ac` and `rf_sub_quiet` cover
+  249 nets and 504 devices each. All three match all 30 comparison pins. The ordinary
   comparison ties `vss_q` to `vss`, giving 14 pins, and the 16 temporary
   labels bring that count to 30. Removing Via1 at any one of the 16 pads
   must produce a mismatch. Swapping the I50 and I100 victim labels must
   also fail, even with all the metal intact.
 
-The exported cell retains its 15 pins. The checks trace the pocket taps
-to their pin. Its external bias and the resulting detector operating point
+The checks trace the pocket taps to their pin. Its external bias and the resulting detector operating point
 remain separate [electrical checks](../../sim/benches/rf_sub/README.md#bias-trim).
 
 The core is 1300 × 340 µm and the bordered outline 0.484 mm², against 0.48 mm²
@@ -204,13 +221,13 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 `build/verify.json`:
 
 - `drc`: `klt drc --deck gf180mcu`, 0 violations on each standalone cell.
-- `rf_sub_geometry`, `rf_sub_contact_lvs` and their `rf_sub_ac` counterparts record the
+- `rf_sub_geometry`, `rf_sub_contact_lvs` and their `rf_sub_ac` and `rf_sub_quiet` counterparts record the
   [contact, isolation and connectivity checks](#the-rf-sub-cell).
 - `rf_tl_geometry` records each folded length, pitch, leg count and grounded flank count.
 - `lead_match`: the matched Metal2/Metal3 lead areas of `rf_cap`.
 - `klt_lvs_parameter_control`: a wrong MIM width in the `rf_cap` netlist is a
   mismatch (capacitor area and perimeter are compared on request only).
-- `klt_lvs` compares the subckt-call netlist with the layout, tying the substrate returns in both RF-SUB banks. `rf_sub_ac`, `rf_sub`, `rf_tl`, `rf_cap`, `rf_r_lvs` and `rf_r`
+- `klt_lvs` compares the subckt-call netlist with the layout, tying the substrate returns in all three RF-SUB banks. `rf_sub_quiet`, `rf_sub_ac`, `rf_sub`, `rf_tl`, `rf_cap`, `rf_r_lvs` and `rf_r`
   match outright, every device class to the last device. This supersedes the earlier
   recorded verdict, where `rf_r` was a mismatch caused only by `klt`'s `gf180mcu`
   extraction deck not declaring `npolyf_u`, `nplus_u` or `pplus_u`
@@ -219,8 +236,9 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 - `native_lvs`: the foundry `gf180mcu.lvs` runset of the PDK (which declares all
   five) against the flat `M`/`R`/`C` netlist `build/*.lvs.spice`: match on every
   cell, and a shorted or cut CBCM lead (or `vb` shorted to `VSS` on `rf_cap`)
-  turns it into a mismatch. In `rf_sub_ac` a deliberate metal short
-  across I50's series MIM also produces a mismatch.
+  turns it into a mismatch. A deliberate metal short across I50's series MIM
+  produces a mismatch in both AC banks, as does cutting the `vdd_q` spine in
+  `rf_sub_quiet`.
 
 For RF-TL, the runset in the pinned open_pdks release disconnects 5LM top-metal
 resistor terminals at Via4. CI stages the unmodified foundry revision in

@@ -34,8 +34,6 @@ SUBSTRATE_LAYERS = {
     "dnwell": (12, 0),
     "lvpwell": (204, 0),
 }
-#: Pins that must be distinct conductors in metal.
-SEPARATE_PINS = ("vss", "vss_q", "vdd", "v_pw_iso")
 
 
 def _require(ok: bool, what: object) -> None:
@@ -97,7 +95,7 @@ def metal_nets(layout: db.Layout, cell: db.Cell):
     return net_of
 
 
-def check_decouplers(layout, cell, net_of, pin_net) -> int:
+def check_decouplers(layout, cell, net_of, pin_net, supply) -> int:
     """Probe both plates of each 15 µm square victim decoupler."""
     plates = _region(layout, cell, L_FUSETOP)
     vias = _region(layout, cell, L_VIA4)
@@ -110,7 +108,7 @@ def check_decouplers(layout, cell, net_of, pin_net) -> int:
         cuts = vias.inside(db.Region(plate))
         _require(not cuts.is_empty(), f"decoupler missing Via4 at {box}")
         point = next(cuts.each()).bbox().center()
-        for layer, pin in ((L_M4, "vss_q"), (L_M5, "vdd")):
+        for layer, pin in ((L_M4, "vss_q"), (L_M5, supply)):
             _require(
                 net_of((point.x, point.y), layer) == pin_net[pin],
                 f"decoupler disconnected from {pin} at {box}",
@@ -130,7 +128,10 @@ def check_contacts(layout: db.Layout, cell: db.Cell, pairs: list[dict], net_of, 
     nplus = _region(layout, cell, (32, 0))
     cuts = _region(layout, cell, (33, 0))
     metal = _region(layout, cell, L_M1)
-    taps = dict.fromkeys(SEPARATE_PINS, 0)
+    taps = dict.fromkeys(pin_net, 0)
+    # In the quiet bank the two implants land on the same conductor.
+    # Check their polarities independently of the pin name.
+    pocket_pin, deep_pin = ("vdd_q", "vdd_q") if "vdd_q" in pin_net else ("v_pw_iso", "vdd")
 
     def contacted(tag, island, implant):
         _require(island.count() == 1, f"{tag}: expected one {implant} diffusion")
@@ -147,8 +148,8 @@ def check_contacts(layout: db.Layout, cell: db.Cell, pairs: list[dict], net_of, 
         _require(not contacts.is_empty(), f"{tag}: missing contact cuts")
         return next(contacts.each()).bbox().center()
 
-    def check_tap(tag, island, pin):
-        point = contacted(tag, island, "n+" if pin == "vdd" else "p+")
+    def check_tap(tag, island, pin, implant="p+"):
+        point = contacted(tag, island, implant)
         _require(
             net_of((point.x, point.y), L_M1) == pin_net[pin], f"{tag}: tap disconnected from {pin}"
         )
@@ -189,8 +190,8 @@ def check_contacts(layout: db.Layout, cell: db.Cell, pairs: list[dict], net_of, 
                 and (guard & wells).is_empty(),
                 f"{tag}: p+ guard ring",
             )
-            check_tap(tag, comp.inside(pocket) - pad, "v_pw_iso")
-            check_tap(tag, comp.inside(ring), "vdd")
+            check_tap(tag, comp.inside(pocket) - pad, pocket_pin)
+            check_tap(tag, comp.inside(ring), deep_pin, "n+")
             check_tap(tag, guard, "vss_q")
             _require(guard.bbox().left >= xv - ISO_REACH, f"{tag}: guard extends into corridor")
             corridor -= guard.hulls()
@@ -220,9 +221,12 @@ def check_sub(build_dir: Path, manifest: dict, name: str = "rf_sub") -> dict:
         _require(p["xv_nm"] - p["xa_nm"] == 1000 * spacings[tag], f"{tag}: spacing")
 
     net_of = metal_nets(layout, cell)
-    pin_net = {name: net_of(info["pins_nm"][name]) for name in SEPARATE_PINS}
+    quiet = name == "rf_sub_quiet"
+    supply = "vdd_q" if quiet else "vdd"
+    pins = ("vss", "vss_q", "vdd", "vdd_q" if quiet else "v_pw_iso")
+    pin_net = {pin: net_of(info["pins_nm"][pin]) for pin in pins}
     _require(
-        len(set(pin_net.values())) == len(SEPARATE_PINS),
+        len(set(pin_net.values())) == len(pins),
         f"pins share a conductor: {pin_net}",
     )
     taps = check_contacts(layout, cell, pairs, net_of, pin_net)
@@ -238,9 +242,11 @@ def check_sub(build_dir: Path, manifest: dict, name: str = "rf_sub") -> dict:
         "spacing_um": spacings,
         "unobstructed_pairs": len(pairs),
         "contacted_taps": taps,
-        "victim_decouplers_on_vdd_and_vss_q": check_decouplers(layout, cell, net_of, pin_net),
+        f"victim_decouplers_on_{supply}_and_vss_q": check_decouplers(
+            layout, cell, net_of, pin_net, supply
+        ),
         "return_terminals_on_own_metal": checked,
-        "separate_pin_conductors": list(SEPARATE_PINS),
+        "separate_pin_conductors": list(pins),
         "core_um": [size[0] / 1000, size[1] / 1000],
         "outline_mm2": round((outline[2] - outline[0]) * (outline[3] - outline[1]) / 1e12, 4),
     }

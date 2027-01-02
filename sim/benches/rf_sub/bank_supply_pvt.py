@@ -33,7 +33,8 @@ elsewhere; an incomplete log that is not named there is refused. Their job,
 unit and deck are checked like those of a completed point.
 
 For the AC-coupled bank use ``"bench": "bank_supply_ac_b50"`` or
-``"bench": "bank_supply_ac_i50"``. Each is a standalone campaign.
+``"bench": "bank_supply_ac_i50"``. The bank with a separate victim supply
+uses ``quiet`` in place of ``ac``. Each is a standalone campaign.
 
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -72,7 +73,7 @@ RETURN_TIE = {
 }
 AC_PAIRS = {
     bank_supply.RECORDED[control]: pair
-    for control, pair in bank_supply.AC_PAIRS.items()
+    for control, pair in (bank_supply.AC_PAIRS | bank_supply.QUIET_PAIRS).items()
 }
 #: Paired column -> (measurement, scale, decimals), read in both campaigns.
 PAIRED = {
@@ -131,6 +132,13 @@ COLUMNS = {
 #: enable inside the cell apart from the gate.
 OPTIONAL_COLUMNS = {"decode_min_pct": ("decoded_min_frac", 100, 3, "select_min_pct")}
 for state in ("dummy", "pair"):
+    OPTIONAL_COLUMNS[f"victim_rail_{state}_min_v"] = (
+        f"victim_rail_{state}_min_v", 1, 4, "contact_min_v"
+    )
+    for signal in ("victim_rail", "switching_to_quiet"):
+        OPTIONAL_COLUMNS[f"{signal}_{state}_pp_mv"] = (
+            f"{signal}_{state}_pp_v", 1e3, 3, "contact_min_v"
+        )
     for signal in ("junction_min", "junction_max", "gate_pp"):
         node, op = signal.split("_")
         OPTIONAL_COLUMNS[f"victim_{state}_{signal}_mv"] = (
