@@ -1,0 +1,44 @@
+{
+  "manifest_sha256": "4fc906cb812d29c4348dcb8896c9c94378582e8c94983ebe65fe4259a509f586",
+  "netlist_sha256": "c3936d7d81d2fa2f00a9ab8dcb7d56641cd728b07cdd029624ba4972230683ae",
+  "request_sha256": "7fd5bc7fe248a02e91ef645539edd5f0a36d2048b5135f94d3b128bf703c18b2",
+  "units": {
+    "sf_-40c_2.97v": {
+      "deck": "fb018ab51c3f63ed3bb1b470103832bfddddb24616dda78e9f90e0d819b48891",
+      "inputs": {}
+    },
+    "sf_-40c_3.30v": {
+      "deck": "addb97bf8b98d17c944ceb96058285a0340c5f47ad2b13043afabcad733ac8c8",
+      "inputs": {}
+    },
+    "sf_-40c_3.63v": {
+      "deck": "0ad8b785f1badd816609dbf023cc2a2c05354d9aea8fd587d023e19b2d0227de",
+      "inputs": {}
+    },
+    "sf_27c_2.97v": {
+      "deck": "2c6743c8b7d3407c9e13a8df97453bf65dc17a6b23f8e832a984ae798bc47be4",
+      "inputs": {}
+    },
+    "sf_27c_3.30v": {
+      "deck": "2dc38774faab972e2676a3663004f0f5cb03c83b9eb061f637dfcc9b5aeb4344",
+      "inputs": {}
+    },
+    "sf_27c_3.63v": {
+      "deck": "a4783e42f183e1e812594802fd451454f467bfad322a4797218d7ebae74cb6a2",
+      "inputs": {}
+    },
+    "sf_125c_2.97v": {
+      "deck": "a2b46eeb94fed6cb28879c51f845410d94857b68e7fa15a0338b5b2842380ed3",
+      "inputs": {}
+    },
+    "sf_125c_3.30v": {
+      "deck": "4aabf5e5b5f290409a860e0b93265f31f0a78e2bcbfb397e6df4b1a7ea987ef2",
+      "inputs": {}
+    },
+    "sf_125c_3.63v": {
+      "deck": "9cc381503a8cec7f0b79c66acb5345c3f49f926bb6c13b876aa81fe7f4eaf79f",
+      "inputs": {}
+    }
+  },
+  "job_id": "klt-sim-c522e61b95b2"
+}
