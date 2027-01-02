@@ -1433,94 +1433,35 @@ def build_mux2_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, tuple[int, int]],
 
     c = ly.create_cell(cname)
     p = Pen(ly, c)
-    p.box(L_NWELL, 400, 10_600, w_cell - 400, 19_400)
-
-    p.box(L_COMP, 1_000, 17_700, w_cell - 1_000, 18_300)
-    p.box(L_NPLUS, 800, 17_500, w_cell - 800, 18_500)
-    p.contacts_row(1_200, w_cell - 1_200, vdd_y, pitch=1_200)
-    p.box(L_M1, 800, 17_550, w_cell - 800, 18_450)
-    p.box(L_M3, 800, 17_550, w_cell - 800, 18_450)
-    p.via_stack(1_200, vdd_y, 34, 42)
-    p.via_stack(w_cell - 1_400, vdd_y, 34, 42)
-
-    p.box(L_COMP, 1_000, 1_700, w_cell - 1_000, 2_300)
-    p.box(L_PPLUS, 800, 1_500, w_cell - 800, 2_500)
-    p.contacts_row(1_200, w_cell - 1_200, vss_y, pitch=1_200)
-    p.box(L_M1, 800, 1_550, w_cell - 800, 2_450)
-    p.box(L_M3, 800, 1_550, w_cell - 800, 2_450)
-    p.via_stack(1_200, vss_y, 34, 42)
-    p.via_stack(w_cell - 1_400, vss_y, 34, 42)
+    _init_logic_cell_rails(p, w_cell, vss_y, vdd_y, right_via_inset=1_400)
 
     pm_y0, pm_y1 = 12_400, 16_400
     nm_y0, nm_y1 = 4_000, 6_000
     pg_y, ng_y = pm_y0 - 800, nm_y1 + 800
-    sd, gl = 1_400, 280
-
-    def draw_pair_island(xl: int, is_p: bool) -> tuple[int, int, int, int, int]:
-        y0, y1 = (pm_y0, pm_y1) if is_p else (nm_y0, nm_y1)
-        imp = L_PPLUS if is_p else L_NPLUS
-        w2 = 3 * sd + 2 * gl
-        p.box(L_COMP, xl, y0, xl + w2, y1)
-        p.box(imp, xl - 200, y0 - 240, xl + w2 + 200, y1 + 240)
-        g1x, g2x = xl + sd, xl + 2 * sd + gl
-        gy0, gy1 = (y0 - 1_100, y1 + 300) if is_p else (y0 - 300, y1 + 1_100)
-        p.box(L_POLY2, g1x, gy0, g1x + gl, gy1)
-        p.box(L_POLY2, g2x, gy0, g2x + gl, gy1)
-        c0, c1, c2 = xl + sd // 2, xl + sd + gl + sd // 2, xl + 2 * sd + 2 * gl + sd // 2
-        for cx in (c0, c1, c2):
-            p.contacts_col(cx, y0 + 200, y1 - 200)
-            p.box(L_M1, cx - 180, y0, cx + 180, y1)
-        gc1, gc2 = g1x + gl // 2, g2x + gl // 2
-        gy = pg_y if is_p else ng_y
-        for gcx in (gc1, gc2):
-            p.box(L_POLY2, gcx - 260, gy - 300, gcx + 260, gy + 300)
-            p.square(L_CONTACT, gcx, gy, 220)
-            p.box(L_M1, gcx - 240, gy - 240, gcx + 240, gy + 240)
-        return c0, gc1, c1, gc2, c2
-
-    def draw_single_island(xl: int, is_p: bool) -> tuple[int, int, int]:
-        y0, y1 = (pm_y0, pm_y1) if is_p else (nm_y0, nm_y1)
-        imp = L_PPLUS if is_p else L_NPLUS
-        w1 = 2 * sd + gl
-        p.box(L_COMP, xl, y0, xl + w1, y1)
-        p.box(imp, xl - 200, y0 - 240, xl + w1 + 200, y1 + 240)
-        gx = xl + sd
-        gy0, gy1 = (y0 - 1_100, y1 + 300) if is_p else (y0 - 300, y1 + 1_100)
-        p.box(L_POLY2, gx, gy0, gx + gl, gy1)
-        c0, c1 = xl + sd // 2, xl + sd + gl + sd // 2
-        for cx in (c0, c1):
-            p.contacts_col(cx, y0 + 200, y1 - 200)
-            p.box(L_M1, cx - 180, y0, cx + 180, y1)
-        gc = gx + gl // 2
-        gy = pg_y if is_p else ng_y
-        p.box(L_POLY2, gc - 260, gy - 300, gc + 260, gy + 300)
-        p.square(L_CONTACT, gc, gy, 220)
-        p.box(L_M1, gc - 240, gy - 240, gc + 240, gy + 240)
-        return c0, gc, c1
 
     # 1. Inverter 1 (x = 2_400): sel -> sn
-    pi_s, pi_g, pi_d = draw_single_island(2_400, True)
-    ni_s, ni_g, ni_d = draw_single_island(2_400, False)
+    pi_s, pi_g, pi_d = _draw_logic_single(p, 2_400, True)
+    ni_s, ni_g, ni_d = _draw_logic_single(p, 2_400, False)
     p.box(L_M1, pi_s - 180, pm_y1, pi_s + 180, vdd_y)
     p.box(L_M1, ni_s - 180, vss_y, ni_s + 180, nm_y0)
     p.box(L_M1, pi_g - 180, ng_y, pi_g + 180, pg_y)
     p.box(L_M1, pi_d - 180, nm_y1, pi_d + 180, pm_y0)
 
     # 2. AOI branch A (x = 11_400)
-    pa_c0, pa_g1, pa_c1, pa_g2, pa_c2 = draw_pair_island(11_400, True)
-    na_c0, na_g1, na_c1, na_g2, na_c2 = draw_pair_island(11_400, False)
+    pa_c0, pa_g1, pa_c1, pa_g2, pa_c2 = _draw_logic_pair(p, 11_400, True)
+    na_c0, na_g1, na_c1, na_g2, na_c2 = _draw_logic_pair(p, 11_400, False)
     p.box(L_M1, pa_c0 - 180, pm_y1, pa_c0 + 180, vdd_y)
     p.box(L_M1, pa_c2 - 180, pm_y1, pa_c2 + 180, vdd_y)
     p.box(L_M1, na_c0 - 180, vss_y, na_c0 + 180, nm_y0)
 
     # 3. AOI branch B (x = 23_400)
-    pb_c0, pb_g1, pb_c1, pb_g2, pb_c2 = draw_pair_island(23_400, True)
-    nb_c0, nb_g1, nb_c1, nb_g2, nb_c2 = draw_pair_island(23_400, False)
+    pb_c0, pb_g1, pb_c1, pb_g2, pb_c2 = _draw_logic_pair(p, 23_400, True)
+    nb_c0, nb_g1, nb_c1, nb_g2, nb_c2 = _draw_logic_pair(p, 23_400, False)
     p.box(L_M1, nb_c0 - 180, vss_y, nb_c0 + 180, nm_y0)
 
     # 4. Output Inverter (x = 35_400): yn -> y
-    po_s, po_g, po_d = draw_single_island(35_400, True)
-    no_s, no_g, no_d = draw_single_island(35_400, False)
+    po_s, po_g, po_d = _draw_logic_single(p, 35_400, True)
+    no_s, no_g, no_d = _draw_logic_single(p, 35_400, False)
     p.box(L_M1, po_s - 180, pm_y1, po_s + 180, vdd_y)
     p.box(L_M1, no_s - 180, vss_y, no_s + 180, nm_y0)
     p.box(L_M1, po_g - 180, ng_y, po_g + 180, pg_y)
