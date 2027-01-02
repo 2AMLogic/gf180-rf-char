@@ -9,7 +9,9 @@ The simulator is not launched here: the records under
 `sim/benches/def_arrays/*/records/` are the append-only evidence of runs made
 through `klt sim` on the batch fleet; these tests pin that the committed
 inputs are what the records say they ran and that no claim outgrew the
-evidence schema (measurability only).
+evidence schema (measurability only). The nightly re-runs `verify.py` with
+`--out`, so the DRC and LVS acceptance criterion is checked again without
+rewriting the committed record.
 """
 
 from __future__ import annotations
@@ -73,10 +75,11 @@ def test_generator_is_deterministic_and_matches_the_committed_build() -> None:
     assert sha256_hex((BUILD_DIR / "def_arrays.spice").read_bytes()) == committed["spice_sha256"]
 
 
-def test_committed_verification_records_drc_clean_and_lvs_match_per_array() -> None:
-    rep = json.loads((BUILD_DIR / "verification.json").read_text())
-    manifest = json.loads((BUILD_DIR / "manifest.json").read_text())
-    assert tuple(rep["cells"]) == CELLS
+def _assert_verification(build_dir: Path) -> None:
+    rep = json.loads((build_dir / "verification.json").read_text())
+    manifest = json.loads((build_dir / "manifest.json").read_text())
+    assert rep["family"] == "def-arrays" and tuple(rep["cells"]) == CELLS
+    assert rep["structure_id"] == ["DEF-MC", "DEF-MS", "DEF-GO", "DEF-MIM"]
     assert rep["gds_sha256"] == manifest["gds_sha256"]
     assert rep["spice_sha256"] == manifest["spice_sha256"]
     assert rep["klt"]["pinned_commit"] == json.loads(
@@ -91,7 +94,33 @@ def test_committed_verification_records_drc_clean_and_lvs_match_per_array() -> N
             counts = lvs["counts"][kind]
             assert counts["layout"] == counts["reference"] == counts["matched"] > 0, (cell, kind)
         assert lvs["fault_control"]["status"] == "mismatch", cell
+        assert lvs["fault_control"]["error_count"] > 0, cell
         assert manifest["cells"][cell]["standalone_gds_sha256"], cell
+
+
+def test_committed_verification_records_drc_clean_and_lvs_match_per_array() -> None:
+    _assert_verification(BUILD_DIR)
+
+
+@pytest.mark.slow
+def test_def_arrays_cells_pass_drc_and_lvs_now(tmp_path: Path) -> None:
+    """The acceptance criterion, re-run through the shared verifier driver with
+    `--out`: every cell `klt drc` clean on its own and `klt lvs` matched
+    against the generator's netlist, each with a fault control that must
+    mismatch, while the committed record stays as it is."""
+    if shutil.which("klt") is None:
+        pytest.skip("klt binary not on PATH")
+    committed = BUILD_DIR / "verification.json"
+    before = committed.stat().st_mtime_ns, committed.read_bytes()
+    proc = subprocess.run(
+        [klt_python(), str(LAYOUT_DIR / "verify.py"), "--out", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (committed.stat().st_mtime_ns, committed.read_bytes()) == before
+    assert proc.returncode == 0, f"verify.py failed:\n{proc.stdout}\n{proc.stderr}"
+    _assert_verification(tmp_path)
 
 
 def test_each_array_has_sixteen_sections_and_a_matched_reference_member() -> None:

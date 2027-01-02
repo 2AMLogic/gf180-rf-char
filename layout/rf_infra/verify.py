@@ -8,22 +8,18 @@ Verifies, and records in `verification.json` under `--out` (default: `build/`):
      (`cbcm_blank_pair`, `bus_isolate`, `bus_isolate_bank`), each with its
      own density fill and border.
   3. `klt lvs --deck gf180mcu` == `match` on every cell (all three have
-     devices) against the generator's own schematic netlist, with `L` / `W`
-     compared, plus one fault-injection control per cell that must report
-     `mismatch`: a swapped enable on the switch leaf, a stuck-on bridge in
-     the bank, a dropped Kelvin lead in the CBCM pair.
+      devices) against the generator's own schematic netlist, with `L` / `W`
+      compared, plus one fault-injection control per cell that must report
+      `mismatch`: a swapped enable on the switch leaf, a stuck-on bridge in
+      the bank, a dropped Kelvin lead in the CBCM pair.
 
 Run with the Python paired with `klt` (it carries `klayout.db`).
 """
 
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import klayout.db as db
@@ -35,23 +31,15 @@ sys.path.insert(0, str(HERE))
 import generate  # noqa: E402
 
 from layout.netlist import subckt_blocks  # noqa: E402
-from layout.toolchain_pin import (  # noqa: E402
-    check_klt_capabilities,
-    klt_version,
-    run_klt,
-)
 from layout.verify_common import (  # noqa: E402
-    check_determinism,
     closure,
-    drc_cell,
     lvs_request,
     pins_of,
+    require_match,
     require_mismatch,
+    verify_family,
     write_reference,
 )
-
-#: Two workers: this host is shared (keep builds and tests modest).
-WORKERS = 2
 
 
 def lvs_cell(cells_dir: Path, cell: str, spice_text: str) -> dict:
@@ -72,21 +60,9 @@ def lvs_cell(cells_dir: Path, cell: str, spice_text: str) -> dict:
             )
             if any(marker in line for line in lines)
         }
-        clean = run_klt(
-            ["lvs", "-"], request=lvs_request(gds, reference, cell, pins, classes)
-        )
-        if clean["status"] != "match" or clean["error_count"] != 0:
-            raise AssertionError(
-                f"{cell} LVS: status={clean['status']}, errors={clean['error_count']}, "
-                f"counts={clean.get('counts')}"
-            )
+        clean = require_match(cell, lvs_request(gds, reference, cell, pins, classes))
         fault = fault_control(Path(td), gds, reference, cell, pins, classes, blocks)
-    return {
-        "status": clean["status"],
-        "error_count": clean["error_count"],
-        "counts": clean["counts"],
-        "fault_control": fault,
-    }
+    return {**clean, "fault_control": fault}
 
 
 def fault_control(
@@ -148,61 +124,14 @@ def fault_control(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--out",
-        type=Path,
-        default=generate.DEFAULT_OUT,
-        help="directory for generated layouts, netlists and the verification report",
+    return verify_family(
+        generate,
+        lvs_cell,
+        description=__doc__,
+        family="rf-infra",
+        structure_id="RF-INFRA",
+        netlist="rf_infra.spice",
     )
-    parser.add_argument(
-        "--skip-determinism",
-        action="store_true",
-        help="build once instead of twice (quick re-checks)",
-    )
-    args = parser.parse_args()
-    out_dir = args.out.resolve()
-    capabilities = check_klt_capabilities()
-    if args.skip_determinism:
-        manifest = generate.build(out_dir)
-        deterministic = "skipped (--skip-determinism)"
-    else:
-        manifest = check_determinism(generate, out_dir)
-        deterministic = "two builds hash identically (GDS, SPICE, standalone cells)"
-    cells = list(manifest["cells"])
-    spice_text = (out_dir / "rf_infra.spice").read_text()
-    cells_dir = out_dir / "cells"
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        drc = dict(
-            zip(cells, pool.map(lambda c: drc_cell(cells_dir, c), cells), strict=True)
-        )
-        lvs = dict(
-            zip(
-                cells,
-                pool.map(lambda c: lvs_cell(cells_dir, c, spice_text), cells),
-                strict=True,
-            )
-        )
-    report = {
-        "family": "rf-infra",
-        "structure_id": "RF-INFRA",
-        "klt": {
-            "binary": capabilities["klt_binary"],
-            "version": klt_version(),
-            "pinned_commit": capabilities["pinned_commit"],
-            "required_commands": capabilities["required_commands"],
-        },
-        "gds_sha256": manifest["gds_sha256"],
-        "spice_sha256": hashlib.sha256(spice_text.encode()).hexdigest(),
-        "deterministic": deterministic,
-        "drc": drc,
-        "lvs": lvs,
-        "cells": cells,
-    }
-    out = out_dir / "verification.json"
-    out.write_text(json.dumps(report, indent=2) + "\n")
-    print(f"{out}: {len(cells)} cells, DRC clean, LVS match, 3 fault controls mismatch")
-    return 0
 
 
 if __name__ == "__main__":

@@ -3,20 +3,24 @@
 `klt drc` command on the standalone GDS, its two rejection conditions, and
 the four fields it returns), behind `check_determinism`, which hands the
 `def_arrays` and `rf_infra` verifiers the manifest their report is written
-from, behind `require_mismatch`, which decides whether an
-LVS fault control was caught, and behind `lvs_request`, which is every family's `klt lvs` request: the
+from, behind `require_mismatch` and `require_match`, which decide whether an
+LVS fault control was caught and whether a cell's clean LVS run matched, behind
+`verify_family`, the driver both verifiers run (where it builds and reports, and
+what it records), and behind `lvs_request`, which is every family's `klt lvs` request: the
 flat, pin-anchored GF180 fields are shared, and each family's device policy is
 spelled at its call site.
 
-`klt` is not run here: `run_klt` is replaced for the DRC and fault-control checks, a stand-in
-generator stands in for a family's `build`, and a request is compared as the
-`json.dumps` bytes `run_klt` writes to `klt` stdin, so key order is part of
-every family's request. The family wrappers need `klayout.db`, hence the
+`klt` is not run here: `run_klt` is replaced for the DRC, clean-LVS and
+fault-control checks, the capability check and version report are fixed, a
+stand-in generator stands in for a family's `build`, and a request is compared
+as the `json.dumps` bytes `run_klt` writes to `klt` stdin, so key order is part
+of every family's request. The family wrappers need `klayout.db`, hence the
 `klt` interpreter.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -134,6 +138,40 @@ def test_require_mismatch_names_an_escaped_control(
         verify_common.require_mismatch("dropped_x", {})
 
 
+COUNTS = {"nets": {"layout": 4, "reference": 4, "matched": 4}}
+
+
+def test_require_match_returns_the_three_recorded_fields_of_a_clean_cell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    report = {"status": "match", "error_count": 0, "counts": COUNTS, "not_recorded": "x"}
+    calls = _stub_lvs(monkeypatch, report)
+    request = {"layout": {}}
+    assert verify_common.require_match("def_mc_m1", request) == {
+        "status": "match",
+        "error_count": 0,
+        "counts": COUNTS,
+    }
+    assert calls == [(["lvs", "-"], request, (0,))]
+
+
+@pytest.mark.parametrize(
+    "report",
+    [{"status": "mismatch", "error_count": 2, "counts": COUNTS}, {"status": "match", "error_count": 1}],
+    ids=["mismatch", "errors"],
+)
+def test_require_match_names_a_cell_that_is_not_a_clean_match(
+    monkeypatch: pytest.MonkeyPatch, report: dict
+) -> None:
+    _stub_lvs(monkeypatch, report)
+    with pytest.raises(AssertionError) as excinfo:
+        verify_common.require_match("def_mc_m1", {})
+    assert str(excinfo.value) == (
+        f"def_mc_m1 LVS: status={report['status']}, errors={report['error_count']}, "
+        f"counts={report.get('counts')}"
+    )
+
+
 def test_drc_cell_checks_the_standalone_gds_under_the_given_cells_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -218,6 +256,170 @@ def test_check_determinism_rejects_a_second_build_that_differs(
     with pytest.raises(AssertionError) as excinfo:
         verify_common.check_determinism(_Generator(edit), tmp_path / "chosen")
     assert message in str(excinfo.value)
+
+
+# --------------------------------------------------------------- Family verifier
+TWO_BUILDS = "two builds hash identically (GDS, SPICE, standalone cells)"
+CAPABILITIES = {
+    "klt_binary": "klt",
+    "required_commands": ["drc", "extract", "lvs", "socket-check"],
+    "pinned_commit": "7ccd868794371c038f08a74a40a7c06de809e774",
+}
+VERSION = "klt 0.10.1.dev1+g00000000000"
+DRC_ENTRY = {"status": "clean", "violations": 0, "rules_checked": 3, "deck_hash": DECK_HASH}
+
+
+class _Family:
+    """A stand-in family generator with the surface `verify_family` uses:
+    `DEFAULT_OUT`, and a `build` that writes the netlist, the standalone cells
+    and a manifest into its output directory."""
+
+    NETLIST = "family.spice"
+    NETLIST_TEXT = ".subckt def_mc_m1\n.ends\n"
+    CELLS = ("def_mc_m1", "def_go_03v3")
+    DEFAULT_OUT = Path("/committed-not-written/build")
+
+    def __init__(self) -> None:
+        self.dirs: list[Path] = []
+
+    def build(self, out_dir: Path) -> dict:
+        self.dirs.append(out_dir)
+        (out_dir / "cells").mkdir(parents=True, exist_ok=True)
+        (out_dir / self.NETLIST).write_text(self.NETLIST_TEXT)
+        for cell in self.CELLS:
+            (out_dir / "cells" / f"{cell}.gds").write_bytes(cell.encode())
+        manifest = {
+            "gds_sha256": "1" * 64,
+            "spice_sha256": "2" * 64,
+            "cells": {cell: {"standalone_gds_sha256": "3" * 64} for cell in self.CELLS},
+        }
+        (out_dir / "manifest.json").write_text(json.dumps(manifest))
+        return manifest
+
+
+def _lvs_entry(cell: str) -> dict:
+    return {
+        "status": "match",
+        "error_count": 0,
+        "counts": COUNTS,
+        "fault_control": {"injected": f"dropped_{cell}", "status": "mismatch", "error_count": 1},
+    }
+
+
+def _stub_family_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple]:
+    """No `klt` runs: the capability check and version report are fixed, and
+    `drc_cell` records each `(cells_dir, cell)` it is asked about."""
+    drc_calls: list[tuple] = []
+
+    def fake_drc_cell(cells_dir: Path, cell: str) -> dict:
+        drc_calls.append((cells_dir, cell))
+        return DRC_ENTRY
+
+    monkeypatch.setattr(verify_common, "check_klt_capabilities", lambda: CAPABILITIES)
+    monkeypatch.setattr(verify_common, "klt_version", lambda: VERSION)
+    monkeypatch.setattr(verify_common, "drc_cell", fake_drc_cell)
+    monkeypatch.setattr(_Family, "DEFAULT_OUT", tmp_path / "default")
+    return drc_calls
+
+
+@pytest.mark.parametrize(
+    ("elsewhere", "skip", "chosen", "builds", "deterministic"),
+    [
+        pytest.param(True, False, "elsewhere", 2, TWO_BUILDS, id="out"),
+        pytest.param(False, False, "default", 2, TWO_BUILDS, id="default-is-the-committed-build"),
+        pytest.param(False, True, "default", 1, "skipped (--skip-determinism)", id="skip-determinism"),
+    ],
+)
+def test_verify_family_builds_checks_and_reports_under_out(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    elsewhere: bool,
+    skip: bool,
+    chosen: str,
+    builds: int,
+    deterministic: str,
+) -> None:
+    drc_calls = _stub_family_tools(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "verify.py",
+            *(["--out", str(tmp_path / "elsewhere")] if elsewhere else []),
+            *(["--skip-determinism"] if skip else []),
+        ],
+    )
+    family = _Family()
+    lvs_calls: list[tuple] = []
+
+    def lvs_cell(cells_dir: Path, cell: str, spice_text: str) -> dict:
+        lvs_calls.append((cells_dir, cell, spice_text))
+        return _lvs_entry(cell)
+
+    out_dir = (tmp_path / chosen).resolve()
+    assert (
+        verify_common.verify_family(
+            family,
+            lvs_cell,
+            description="A stand-in family.",
+            family="def-arrays",
+            structure_id=["DEF-MC"],
+            netlist=_Family.NETLIST,
+        )
+        == 0
+    )
+    assert family.dirs[0] == out_dir and len(family.dirs) == builds
+    assert sorted(drc_calls) == sorted((out_dir / "cells", cell) for cell in _Family.CELLS)
+    assert sorted(lvs_calls) == sorted(
+        (out_dir / "cells", cell, _Family.NETLIST_TEXT) for cell in _Family.CELLS
+    )
+    report = {
+        "family": "def-arrays",
+        "structure_id": ["DEF-MC"],
+        "klt": {
+            "binary": CAPABILITIES["klt_binary"],
+            "version": VERSION,
+            "pinned_commit": CAPABILITIES["pinned_commit"],
+            "required_commands": CAPABILITIES["required_commands"],
+        },
+        "gds_sha256": "1" * 64,
+        "spice_sha256": hashlib.sha256(_Family.NETLIST_TEXT.encode()).hexdigest(),
+        "deterministic": deterministic,
+        "drc": {cell: DRC_ENTRY for cell in _Family.CELLS},
+        "lvs": {cell: _lvs_entry(cell) for cell in _Family.CELLS},
+        "cells": list(_Family.CELLS),
+    }
+    written = out_dir / "verification.json"
+    assert written.read_text() == json.dumps(report, indent=2) + "\n"
+    assert capsys.readouterr().out == (
+        f"{written}: 2 cells, DRC clean, LVS match, fault controls mismatch\n"
+    )
+    # The committed record is written only when it is the chosen directory.
+    assert (tmp_path / "default" / "verification.json").exists() == (chosen == "default")
+
+
+def test_verify_family_leaves_no_report_when_a_cell_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stub_family_tools(monkeypatch, tmp_path)
+    monkeypatch.setattr(sys, "argv", ["verify.py", "--out", str(tmp_path / "elsewhere")])
+
+    def lvs_cell(cells_dir: Path, cell: str, spice_text: str) -> dict:
+        if cell == "def_go_03v3":
+            raise AssertionError("def_go_03v3 LVS: status=mismatch, errors=2, counts=None")
+        return _lvs_entry(cell)
+
+    with pytest.raises(AssertionError, match="def_go_03v3 LVS: status=mismatch"):
+        verify_common.verify_family(
+            _Family(),
+            lvs_cell,
+            description="A stand-in family.",
+            family="def-arrays",
+            structure_id=["DEF-MC"],
+            netlist=_Family.NETLIST,
+        )
+    assert not (tmp_path / "elsewhere" / "verification.json").exists()
 
 
 # ------------------------------------------------------------------ LVS request

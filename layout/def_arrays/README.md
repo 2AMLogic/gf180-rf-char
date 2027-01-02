@@ -87,7 +87,12 @@ redrawn. Per array:
 PY="$(dirname "$(readlink -f "$(which klt)")")/python"
 $PY layout/def_arrays/generate.py            # build/ (standalone cells under build/cells/, git-ignored)
 $PY layout/def_arrays/verify.py              # DRC + LVS + fault controls, writes build/verification.json
+$PY layout/def_arrays/verify.py --out DIR    # the same run elsewhere; build/ stays as committed
 ```
 
-`verify.py` uses two workers (shared host). `layout/toolchain.json` is the
-`klt` pin it checks first.
+`verify.py` uses two workers (shared host), and `--skip-determinism` builds
+once instead of twice (quick re-checks). Without `--out` it rewrites the
+committed `build/verification.json`, so a re-check that is not a new record
+goes to a scratch directory. `layout/toolchain.json` is the `klt` pin it
+checks first; `layout/verify_common.py` holds the driver it shares with
+`layout/rf_infra/verify.py`.
