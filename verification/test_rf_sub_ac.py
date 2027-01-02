@@ -40,7 +40,18 @@ SECTION = (
     .split("## AC-coupled victim inputs\n")[1]
     .split("\n## ")[0]
 )
+QUIET_SECTION = (
+    (bench.HERE / "README.md")
+    .read_text()
+    .split("## Separate victim supply\n")[1]
+    .split("\n## ")[0]
+)
 RECORDS = {
+    "bias_quiet": "20270102-125539-fe808ad",
+    "held_gain_quiet_b50": "20270102-125539-fe808ad",
+    "held_gain_quiet_i50": "20270102-125539-fe808ad",
+    "bank_supply_quiet_b50": "20270102-125314-fe808ad",
+    "bank_supply_quiet_i50": "20270102-125314-fe808ad",
     "bias_ac": "20270102-095008-9b545ee",
     "held_gain_ac_i50": "20270102-095008-9b545ee",
     "held_gain_ac_b50": "20270102-102910-9b545ee",
@@ -188,7 +199,8 @@ def test_all_eight_pairs_put_the_calibrator_and_detector_on_the_gate_side():
             )
 
 
-def test_i50_trim_without_shunts_and_with_a_shorted_input(tmp_path):
+@pytest.mark.parametrize("name", ["bias_ac", "bias_quiet"])
+def test_i50_trim_without_shunts_and_with_a_shorted_input(name, tmp_path):
     """Two adjacent codes bracket the target even without numerical shunts.
     Shorting just the I50 capacitor restores the DC path from its pocket.
     """
@@ -199,8 +211,8 @@ def test_i50_trim_without_shunts_and_with_a_shorted_input(tmp_path):
     except (PdkConfigError, PdkNotFound) as exc:
         pytest.skip(str(exc))
     path = tmp_path / "testbench"
-    shutil.copytree(bench.HERE / "bias_ac/testbench", path)
-    netlist = path / "bias_ac.spice"
+    shutil.copytree(bench.HERE / name / "testbench", path)
+    netlist = path / f"{name}.spice"
     for short in (False, True):
         if short:
             line = "Xcin_i50 gate_i50 vc_i50 "
@@ -270,7 +282,8 @@ def nominal(name):
         assert sha256(data).hexdigest() in markdown
     deck, digest, values = read_point(bundle, manifest)
     assert digest in markdown and "Single-point bring-up" in markdown
-    assert f"({name}/records/{record}.md)" in SECTION
+    section = QUIET_SECTION if name in bench.QUIET_BENCHES else SECTION
+    assert f"({name}/records/{record}.md)" in section
     netlist = (bundle / "frozen" / manifest["netlist"]).read_text()
     assert netlist in deck
     assert (root / "netlist-snapshots" / f"{record}.spice").read_text().endswith(netlist)
@@ -279,11 +292,12 @@ def nominal(name):
     return manifest, deck, values
 
 
-def test_nominal_sweep_measures_the_contact_separately_from_the_gate(monkeypatch):
-    manifest, _, values = nominal("bias_ac")
+@pytest.mark.parametrize("name", ["bias_ac", "bias_quiet"])
+def test_nominal_sweep_measures_the_contact_separately_from_the_gate(name, monkeypatch):
+    manifest, _, values = nominal(name)
     assert values["samples"] == 8192
     monkeypatch.setattr(pvt, "POINTS", [POINT])
-    table = pvt.ROWS["bias_ac"](manifest, {POINT: (RECORDS["bias_ac"], values)})
+    table = pvt.ROWS[name](manifest, {POINT: (RECORDS[name], values)})
     for tag, row in zip(TAGS, table, strict=True):
         assert row["detector"] == tag and row["reachable"] == "1"
         assert row["code"] == "216" and row["bus_ua"] == "30.354"
@@ -311,9 +325,11 @@ def transient(name):
     return manifest, values, replay
 
 
+@pytest.mark.parametrize("variant", ["ac", "quiet"])
 @pytest.mark.parametrize("tag", ["i50", "b50"])
-def test_gain_checks_are_on_the_actual_gate_with_both_source_impedances(tag, monkeypatch):
-    name = f"held_gain_ac_{tag}"
+def test_gain_checks_are_on_the_actual_gate_with_both_source_impedances(variant, tag, monkeypatch):
+    name = f"held_gain_{variant}_{tag}"
+    section = SECTION if variant == "ac" else QUIET_SECTION
     manifest, values, replay = transient(name)
     monkeypatch.setattr(pvt, "POINTS", [POINT])
     table = pvt.ROWS[name](manifest, {POINT: (RECORDS[name], values)})
@@ -346,7 +362,7 @@ def test_gain_checks_are_on_the_actual_gate_with_both_source_impedances(tag, mon
             currents.append(f"**{number}**" if abs(di) <= pvt.I_RES_A else number)
         cal = 1e3 * values[f"gate_pk_v_{key}_calon"]
         assert (
-            f"| {tag.upper()} | {freq} | {gate} | {' / '.join(currents)} | {cal:.2f} |" in SECTION
+            f"| {tag.upper()} | {freq} | {gate} | {' / '.join(currents)} | {cal:.2f} |" in section
         )
     arms = {row["arm"]: row for row in table}
     ranges = [f"{arms[a]['min_ratio']}–{arms[a]['max_ratio']}" for a in ("r50", "stiff")]
@@ -355,21 +371,23 @@ def test_gain_checks_are_on_the_actual_gate_with_both_source_impedances(tag, mon
         for k in values
         if k.startswith("ratio_stiff_")
     )
-    assert f"| {tag.upper()} | {' | '.join(ranges)} | {effect:.6f} |" in SECTION
-    assert f"| {arms['r50']['margin']} |" in SECTION
+    assert f"| {tag.upper()} | {' | '.join(ranges)} | {effect:.6f} |" in section
+    assert f"| {arms['r50']['margin']} |" in section
     worst = max(
         (k for k in values if k.startswith("ratio_")),
         key=lambda k: abs(values[k] - replay[k]),
     )
     assert worst == "ratio_stiff_100_3"
-    assert f"{values[worst] - replay[worst]:.5f} for {tag.upper()}" in SECTION
+    assert f"{values[worst] - replay[worst]:.5f} for {tag.upper()}" in section
 
 
+@pytest.mark.parametrize("variant", ["ac", "quiet"])
 @pytest.mark.parametrize("tag", ["i50", "b50"])
 def test_both_bank_runs_use_the_loaded_dummy_and_time_matched_parked_windows(
-    tag, tmp_path, monkeypatch
+    variant, tag, tmp_path, monkeypatch
 ):
-    name = f"bank_supply_ac_{tag}"
+    name = f"bank_supply_{variant}_{tag}"
+    section = SECTION if variant == "ac" else QUIET_SECTION
     manifest, values, replay = transient(name)
     analyses = manifest["analyses"]
     body = "v(xbank.xvc_i50.pw)" if tag == "i50" else "v(vq)"
@@ -399,7 +417,7 @@ def test_both_bank_runs_use_the_loaded_dummy_and_time_matched_parked_windows(
         assert (
             f"| {tag.upper()} | {step} | {v['raw_dummy_hz'] * 1e-6:.2f} / "
             f"{v['raw_pair_hz'] * 1e-6:.2f} | {v['contact_min_pair_v']:.3f} | {readings} |"
-        ) in SECTION
+        ) in section
 
     # Exercise only the table formatting with this local point. Real campaign
     # ingestion still requires the submitted inputs and batch job provenance.
@@ -412,6 +430,32 @@ def test_both_bank_runs_use_the_loaded_dummy_and_time_matched_parked_windows(
     output = (tmp_path / f"{name}.csv").read_text()
     assert f"shift_{tag}_na" in output
     assert "victim_pair_junction_min_mv" in output and "victim_pair_gate_pp_mv" in output
+    if variant == "quiet":
+        assert "victim_rail_pair_pp_mv" in output and "switching_to_quiet_pair_pp_mv" in output
+        assert "victim_rail_pair_min_v" in output
+
+
+@pytest.mark.parametrize("tag", ["b50", "i50"])
+def test_separate_supply_reduces_feedthrough_but_increases_switching_rail_swing(tag):
+    _, *shared = transient(f"bank_supply_ac_{tag}")
+    _, *separate = transient(f"bank_supply_quiet_{tag}")
+    for step, old, new in zip(("5", "2.5"), shared, separate, strict=True):
+        # All three measurements of the victim path use vss_q as reference.
+        assert new["victim_rail_pair_min_v"] > 0
+        assert 0 < new["victim_rail_pair_pp_v"] < new["switching_to_quiet_pair_pp_v"]
+        assert new["rail_pair_pp_v"] > old["rail_pair_pp_v"]
+        assert new["victim_gate_pair_pp_v"] < old["victim_gate_pair_pp_v"]
+        for key in ("shift_dummy_a", "shift_pair_a", "pair_minus_dummy_a"):
+            assert abs(new[key]) < abs(old[key])
+        swings = (
+            new["rail_pair_pp_v"],
+            new["switching_to_quiet_pair_pp_v"],
+            new["victim_rail_pair_pp_v"],
+            new["victim_gate_pair_pp_v"],
+            old["victim_gate_pair_pp_v"],
+        )
+        cells = " | ".join(f"{mv * 1e3:.2f}" for mv in swings)
+        assert f"| {tag.upper()} | {step} | {cells} |" in QUIET_SECTION
 
 
 def test_supply_feedthrough_is_compared_with_the_direct_connection():
