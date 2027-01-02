@@ -1,0 +1,2821 @@
+{
+ "families": {
+  "rf_t_10v": {
+   "gds_sha256": "bd8baf2940e673294351ee472e520ddd47764f4432b1a574411aede5480e639e",
+   "area_um2_by_kind": {
+    "dut": 37396.0352,
+    "cbcm": 99584.3308,
+    "ring": 246256.17920000007
+   },
+   "area_um2_total": 383236.54520000005,
+   "cells": [
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w5_l0p6_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      6460,
+      5140,
+      25320,
+      14860
+     ],
+     "area_um2": 183.3192
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w5_l0p6_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      6460,
+      5140,
+      70200,
+      14860
+     ],
+     "area_um2": 619.5528
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w5_l2_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      5060,
+      5140,
+      30920,
+      14860
+     ],
+     "area_um2": 251.3592
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w5_l2_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      5060,
+      5140,
+      92600,
+      14860
+     ],
+     "area_um2": 850.8888
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w10_l0p6_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      6460,
+      2640,
+      25320,
+      17360
+     ],
+     "area_um2": 277.6192
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w10_l0p6_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      6460,
+      2640,
+      70200,
+      17360
+     ],
+     "area_um2": 938.2528
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w10_l2_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      5060,
+      2640,
+      30920,
+      17360
+     ],
+     "area_um2": 380.6592
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w10_l2_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      5060,
+      2640,
+      92600,
+      17360
+     ],
+     "area_um2": 1288.5888
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w25_l0p6_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      6460,
+      -4860,
+      25320,
+      24860
+     ],
+     "area_um2": 560.5192
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w25_l0p6_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      6460,
+      -4860,
+      70200,
+      24860
+     ],
+     "area_um2": 1894.3528
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w25_l2_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      5060,
+      -4860,
+      30920,
+      24860
+     ],
+     "area_um2": 768.5592
+    },
+    {
+     "cell": "rft_dut_nfet_10v0_asym_w25_l2_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      5060,
+      -4860,
+      92600,
+      24860
+     ],
+     "area_um2": 2601.6888
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w5_l0p6_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      2940,
+      1320,
+      38540,
+      18680
+     ],
+     "area_um2": 618.016
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w5_l0p6_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      2940,
+      1320,
+      125660,
+      18680
+     ],
+     "area_um2": 2130.4192
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w5_l2_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      1540,
+      1320,
+      44140,
+      18680
+     ],
+     "area_um2": 739.536
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w5_l2_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      1540,
+      1320,
+      148060,
+      18680
+     ],
+     "area_um2": 2543.5872
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w10_l0p6_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      2940,
+      -1180,
+      38540,
+      21180
+     ],
+     "area_um2": 796.016
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w10_l0p6_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      2940,
+      -1180,
+      125660,
+      21180
+     ],
+     "area_um2": 2744.0192
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w10_l2_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      1540,
+      -1180,
+      44140,
+      21180
+     ],
+     "area_um2": 952.536
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w10_l2_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      1540,
+      -1180,
+      148060,
+      21180
+     ],
+     "area_um2": 3276.1872
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w25_l0p6_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      2940,
+      -8680,
+      38540,
+      28680
+     ],
+     "area_um2": 1330.016
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w25_l0p6_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      2940,
+      -8680,
+      125660,
+      28680
+     ],
+     "area_um2": 4584.8192
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w25_l2_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      1540,
+      -8680,
+      44140,
+      28680
+     ],
+     "area_um2": 1591.536
+    },
+    {
+     "cell": "rft_dut_pfet_10v0_asym_w25_l2_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      1540,
+      -8680,
+      148060,
+      28680
+     ],
+     "area_um2": 5473.9872
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w5_l0p6_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      26180,
+      51220,
+      60500
+     ],
+     "area_um2": 1680.6504
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w5_l0p6_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      26180,
+      87440,
+      60500
+     ],
+     "area_um2": 2923.7208
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w5_l2_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      26180,
+      53320,
+      60500
+     ],
+     "area_um2": 1752.7224
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w5_l2_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      26180,
+      109840,
+      60500
+     ],
+     "area_um2": 3692.4888
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w10_l0p6_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      21180,
+      51220,
+      60500
+     ],
+     "area_um2": 1925.5004
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w10_l0p6_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      21180,
+      87440,
+      60500
+     ],
+     "area_um2": 3349.6708
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w10_l2_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      21180,
+      53320,
+      60500
+     ],
+     "area_um2": 2008.0724
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w10_l2_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      21180,
+      109840,
+      60500
+     ],
+     "area_um2": 4230.4388
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w25_l0p6_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      6180,
+      51220,
+      60500
+     ],
+     "area_um2": 2660.0504
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w25_l0p6_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      6180,
+      87440,
+      60500
+     ],
+     "area_um2": 4627.5208
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w25_l2_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      6180,
+      53320,
+      60500
+     ],
+     "area_um2": 2774.1224
+    },
+    {
+     "cell": "rft_cbcm_nfet_10v0_asym_w25_l2_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      6180,
+      109840,
+      60500
+     ],
+     "area_um2": 5844.2888
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w5_l0p6_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      21040,
+      58260,
+      60500
+     ],
+     "area_um2": 2326.5616
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w5_l0p6_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      21040,
+      143760,
+      60500
+     ],
+     "area_um2": 5700.3916
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w5_l2_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      21040,
+      62240,
+      60500
+     ],
+     "area_um2": 2483.6124
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w5_l2_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      21040,
+      166160,
+      60500
+     ],
+     "area_um2": 6584.2956
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w10_l0p6_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      16040,
+      58260,
+      60500
+     ],
+     "area_um2": 2621.3616
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w10_l0p6_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      16040,
+      143760,
+      60500
+     ],
+     "area_um2": 6422.6916
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w10_l2_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      16040,
+      62240,
+      60500
+     ],
+     "area_um2": 2798.3124
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w10_l2_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      16040,
+      166160,
+      60500
+     ],
+     "area_um2": 7418.5956
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w25_l0p6_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      1040,
+      58260,
+      60500
+     ],
+     "area_um2": 3505.7616
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w25_l0p6_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      1040,
+      143760,
+      60500
+     ],
+     "area_um2": 8589.5916
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w25_l2_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      1040,
+      62240,
+      60500
+     ],
+     "area_um2": 3742.4124
+    },
+    {
+     "cell": "rft_cbcm_pfet_10v0_asym_w25_l2_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      -700,
+      1040,
+      166160,
+      60500
+     ],
+     "area_um2": 9921.4956
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w5_l0p6_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      26180,
+      267450,
+      53600
+     ],
+     "area_um2": 7271.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w5_l0p6_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      26180,
+      267450,
+      53600
+     ],
+     "area_um2": 7271.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w5_l2_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      26180,
+      267450,
+      53600
+     ],
+     "area_um2": 7271.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w5_l2_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      26180,
+      267450,
+      53600
+     ],
+     "area_um2": 7271.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w10_l0p6_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      21180,
+      267450,
+      53600
+     ],
+     "area_um2": 8597.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w10_l0p6_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      21180,
+      267450,
+      53600
+     ],
+     "area_um2": 8597.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w10_l2_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      21180,
+      267450,
+      53600
+     ],
+     "area_um2": 8597.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w10_l2_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      21180,
+      267450,
+      53600
+     ],
+     "area_um2": 8597.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w25_l0p6_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      6180,
+      267450,
+      53600
+     ],
+     "area_um2": 12575.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w25_l0p6_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      6180,
+      267450,
+      53600
+     ],
+     "area_um2": 12575.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w25_l2_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      6180,
+      267450,
+      53600
+     ],
+     "area_um2": 12575.784
+    },
+    {
+     "cell": "rft_ring_nfet_10v0_asym_w25_l2_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      6180,
+      267450,
+      53600
+     ],
+     "area_um2": 12575.784
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w5_l0p6_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      21040,
+      267450,
+      53600
+     ],
+     "area_um2": 8730.964
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w5_l0p6_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      21040,
+      267450,
+      53600
+     ],
+     "area_um2": 8730.964
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w5_l2_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      21040,
+      267450,
+      53600
+     ],
+     "area_um2": 8730.964
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w5_l2_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      21040,
+      274690,
+      53600
+     ],
+     "area_um2": 8966.6984
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w10_l0p6_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      16040,
+      267450,
+      53600
+     ],
+     "area_um2": 10071.714
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w10_l0p6_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      16040,
+      267450,
+      53600
+     ],
+     "area_um2": 10071.714
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w10_l2_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      16040,
+      267450,
+      53600
+     ],
+     "area_um2": 10071.714
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w10_l2_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      16040,
+      274690,
+      53600
+     ],
+     "area_um2": 10343.6484
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w25_l0p6_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      1040,
+      267450,
+      53600
+     ],
+     "area_um2": 14093.964
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w25_l0p6_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      1040,
+      267450,
+      53600
+     ],
+     "area_um2": 14093.964
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w25_l2_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      1040,
+      267450,
+      53600
+     ],
+     "area_um2": 14093.964
+    },
+    {
+     "cell": "rft_ring_pfet_10v0_asym_w25_l2_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      -700,
+      1040,
+      274690,
+      53600
+     ],
+     "area_um2": 14474.4984
+    }
+   ]
+  },
+  "rf_t_3v": {
+   "gds_sha256": "668837737e8eb91484bb63579aafdd9f1ef5a4419d47033dd37bc6c9a3241b08",
+   "area_um2_by_kind": {
+    "dut": 19592.9552,
+    "cbcm": 70081.1576,
+    "ring": 197730.30399999997
+   },
+   "area_um2_total": 287404.4168,
+   "cells": [
+    {
+     "cell": "rft_dut_nfet_03v3_w5_l0p28_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      30520,
+      16660
+     ],
+     "area_um2": 227.7324
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w5_l0p28_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      80440,
+      16660
+     ],
+     "area_um2": 668.0268
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w5_l1_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      30520,
+      16660
+     ],
+     "area_um2": 227.7324
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w5_l1_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      80440,
+      16660
+     ],
+     "area_um2": 668.0268
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w10_l0p28_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      30520,
+      21660
+     ],
+     "area_um2": 356.8324
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w10_l0p28_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      80440,
+      21660
+     ],
+     "area_um2": 1046.7268
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w10_l1_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      30520,
+      21660
+     ],
+     "area_um2": 356.8324
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w10_l1_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      80440,
+      21660
+     ],
+     "area_um2": 1046.7268
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w20_l0p28_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      30520,
+      31660
+     ],
+     "area_um2": 615.0324
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w20_l0p28_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      80440,
+      31660
+     ],
+     "area_um2": 1804.1268
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w20_l1_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      30520,
+      31660
+     ],
+     "area_um2": 615.0324
+    },
+    {
+     "cell": "rft_dut_nfet_03v3_w20_l1_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      80440,
+      31660
+     ],
+     "area_um2": 1804.1268
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w5_l0p28_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      30520,
+      17500
+     ],
+     "area_um2": 258.2
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w5_l0p28_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      80440,
+      17500
+     ],
+     "area_um2": 757.4
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w5_l1_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      30520,
+      17500
+     ],
+     "area_um2": 258.2
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w5_l1_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      80440,
+      17500
+     ],
+     "area_um2": 757.4
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w10_l0p28_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      30520,
+      22500
+     ],
+     "area_um2": 387.3
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w10_l0p28_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      80440,
+      22500
+     ],
+     "area_um2": 1136.1
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w10_l1_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      30520,
+      22500
+     ],
+     "area_um2": 387.3
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w10_l1_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      80440,
+      22500
+     ],
+     "area_um2": 1136.1
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w20_l0p28_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      30520,
+      32500
+     ],
+     "area_um2": 645.5
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w20_l0p28_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      80440,
+      32500
+     ],
+     "area_um2": 1893.5
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w20_l1_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      30520,
+      32500
+     ],
+     "area_um2": 645.5
+    },
+    {
+     "cell": "rft_dut_pfet_03v3_w20_l1_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7500,
+      80440,
+      32500
+     ],
+     "area_um2": 1893.5
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w5_l0p28_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      55320,
+      60500
+     ],
+     "area_um2": 1619.1252
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w5_l0p28_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      102340,
+      60500
+     ],
+     "area_um2": 3117.1824
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w5_l1_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      55320,
+      60500
+     ],
+     "area_um2": 1619.1252
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w5_l1_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      102340,
+      60500
+     ],
+     "area_um2": 3117.1824
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w10_l0p28_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      55320,
+      60500
+     ],
+     "area_um2": 1873.2252
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w10_l0p28_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      102340,
+      60500
+     ],
+     "area_um2": 3606.3824
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w10_l1_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      55320,
+      60500
+     ],
+     "area_um2": 1873.2252
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w10_l1_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      102340,
+      60500
+     ],
+     "area_um2": 3606.3824
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w20_l0p28_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      55320,
+      60500
+     ],
+     "area_um2": 2381.4252
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w20_l0p28_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      102340,
+      60500
+     ],
+     "area_um2": 4584.7824
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w20_l1_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      55320,
+      60500
+     ],
+     "area_um2": 2381.4252
+    },
+    {
+     "cell": "rft_cbcm_nfet_03v3_w20_l1_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      102340,
+      60500
+     ],
+     "area_um2": 4584.7824
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w5_l0p28_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28300,
+      55320,
+      60500
+     ],
+     "area_um2": 1708.854
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w5_l0p28_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28300,
+      102340,
+      60500
+     ],
+     "area_um2": 3222.898
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w5_l1_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28300,
+      55320,
+      60500
+     ],
+     "area_um2": 1708.854
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w5_l1_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28300,
+      102340,
+      60500
+     ],
+     "area_um2": 3222.898
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w10_l0p28_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23300,
+      55320,
+      60500
+     ],
+     "area_um2": 1974.204
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w10_l0p28_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23300,
+      102340,
+      60500
+     ],
+     "area_um2": 3723.348
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w10_l1_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23300,
+      55320,
+      60500
+     ],
+     "area_um2": 1974.204
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w10_l1_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23300,
+      102340,
+      60500
+     ],
+     "area_um2": 3723.348
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w20_l0p28_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13300,
+      55320,
+      60500
+     ],
+     "area_um2": 2504.904
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w20_l0p28_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13300,
+      102340,
+      60500
+     ],
+     "area_um2": 4724.248
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w20_l1_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13300,
+      55320,
+      60500
+     ],
+     "area_um2": 2504.904
+    },
+    {
+     "cell": "rft_cbcm_pfet_03v3_w20_l1_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13300,
+      102340,
+      60500
+     ],
+     "area_um2": 4724.248
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w5_l0p28_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w5_l0p28_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w5_l1_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w5_l1_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w10_l0p28_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w10_l0p28_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w10_l1_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w10_l1_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w20_l0p28_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w20_l0p28_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w20_l1_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    },
+    {
+     "cell": "rft_ring_nfet_03v3_w20_l1_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w5_l0p28_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28300,
+      267450,
+      53600
+     ],
+     "area_um2": 6709.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w5_l0p28_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28300,
+      267450,
+      53600
+     ],
+     "area_um2": 6709.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w5_l1_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28300,
+      267450,
+      53600
+     ],
+     "area_um2": 6709.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w5_l1_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28300,
+      267450,
+      53600
+     ],
+     "area_um2": 6709.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w10_l0p28_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23300,
+      267450,
+      53600
+     ],
+     "area_um2": 8035.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w10_l0p28_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23300,
+      267450,
+      53600
+     ],
+     "area_um2": 8035.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w10_l1_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23300,
+      267450,
+      53600
+     ],
+     "area_um2": 8035.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w10_l1_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23300,
+      267450,
+      53600
+     ],
+     "area_um2": 8035.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w20_l0p28_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13300,
+      267450,
+      53600
+     ],
+     "area_um2": 10687.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w20_l0p28_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13300,
+      267450,
+      53600
+     ],
+     "area_um2": 10687.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w20_l1_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13300,
+      267450,
+      53600
+     ],
+     "area_um2": 10687.56
+    },
+    {
+     "cell": "rft_ring_pfet_03v3_w20_l1_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13300,
+      267450,
+      53600
+     ],
+     "area_um2": 10687.56
+    }
+   ]
+  },
+  "rf_t_6v": {
+   "gds_sha256": "d30104772334c55844709840ef0e6f7bef7b5070475a020ab19003bf4710f48b",
+   "area_um2_by_kind": {
+    "dut": 22660.703999999998,
+    "cbcm": 74911.858,
+    "ring": 209332.59999999992
+   },
+   "area_um2_total": 306905.1619999999,
+   "cells": [
+    {
+     "cell": "rft_dut_nfet_06v0_w5_l0p7_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      30520,
+      17600
+     ],
+     "area_um2": 263.364
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w5_l0p7_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      80440,
+      17600
+     ],
+     "area_um2": 772.548
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w5_l2_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      34680,
+      17600
+     ],
+     "area_um2": 305.796
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w5_l2_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      97080,
+      17600
+     ],
+     "area_um2": 942.276
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w10_l0p7_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      30520,
+      22600
+     ],
+     "area_um2": 392.464
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w10_l0p7_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      80440,
+      22600
+     ],
+     "area_um2": 1151.248
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w10_l2_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      34680,
+      22600
+     ],
+     "area_um2": 455.696
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w10_l2_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      97080,
+      22600
+     ],
+     "area_um2": 1404.176
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w20_l0p7_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      30520,
+      32600
+     ],
+     "area_um2": 650.664
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w20_l0p7_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      80440,
+      32600
+     ],
+     "area_um2": 1908.648
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w20_l2_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      34680,
+      32600
+     ],
+     "area_um2": 755.496
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_w20_l2_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      97080,
+      32600
+     ],
+     "area_um2": 2327.976
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w5_l0p55_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      30520,
+      17600
+     ],
+     "area_um2": 263.364
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w5_l0p55_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      80440,
+      17600
+     ],
+     "area_um2": 772.548
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w5_l2_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      34680,
+      17600
+     ],
+     "area_um2": 305.796
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w5_l2_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      97080,
+      17600
+     ],
+     "area_um2": 942.276
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w10_l0p55_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      30520,
+      22600
+     ],
+     "area_um2": 392.464
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w10_l0p55_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      80440,
+      22600
+     ],
+     "area_um2": 1151.248
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w10_l2_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      34680,
+      22600
+     ],
+     "area_um2": 455.696
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w10_l2_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      97080,
+      22600
+     ],
+     "area_um2": 1404.176
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w20_l0p55_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      30520,
+      32600
+     ],
+     "area_um2": 650.664
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w20_l0p55_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      80440,
+      32600
+     ],
+     "area_um2": 1908.648
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w20_l2_nf8",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      34680,
+      32600
+     ],
+     "area_um2": 755.496
+    },
+    {
+     "cell": "rft_dut_pfet_06v0_w20_l2_nf32",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7400,
+      97080,
+      32600
+     ],
+     "area_um2": 2327.976
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w5_l0p7_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28200,
+      55320,
+      60500
+     ],
+     "area_um2": 1641.486
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w5_l0p7_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28200,
+      102340,
+      60500
+     ],
+     "area_um2": 3160.232
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w5_l2_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28200,
+      57270,
+      60500
+     ],
+     "area_um2": 1704.471
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w5_l2_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28200,
+      118980,
+      60500
+     ],
+     "area_um2": 3697.704
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w10_l0p7_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23200,
+      55320,
+      60500
+     ],
+     "area_um2": 1895.586
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w10_l0p7_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23200,
+      102340,
+      60500
+     ],
+     "area_um2": 3649.432
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w10_l2_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23200,
+      57270,
+      60500
+     ],
+     "area_um2": 1968.321
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w10_l2_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23200,
+      118980,
+      60500
+     ],
+     "area_um2": 4270.104
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w20_l0p7_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13200,
+      55320,
+      60500
+     ],
+     "area_um2": 2403.786
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w20_l0p7_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13200,
+      102340,
+      60500
+     ],
+     "area_um2": 4627.832
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w20_l2_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13200,
+      57270,
+      60500
+     ],
+     "area_um2": 2496.021
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_w20_l2_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13200,
+      118980,
+      60500
+     ],
+     "area_um2": 5414.904
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w5_l0p55_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28200,
+      55320,
+      60500
+     ],
+     "area_um2": 1714.161
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w5_l0p55_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28200,
+      102340,
+      60500
+     ],
+     "area_um2": 3232.907
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w5_l2_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28200,
+      57270,
+      60500
+     ],
+     "area_um2": 1777.146
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w5_l2_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      28200,
+      118980,
+      60500
+     ],
+     "area_um2": 3770.379
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w10_l0p55_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23200,
+      55320,
+      60500
+     ],
+     "area_um2": 1979.511
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w10_l0p55_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23200,
+      102340,
+      60500
+     ],
+     "area_um2": 3733.357
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w10_l2_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23200,
+      57270,
+      60500
+     ],
+     "area_um2": 2052.246
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w10_l2_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      23200,
+      118980,
+      60500
+     ],
+     "area_um2": 4354.029
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w20_l0p55_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13200,
+      55320,
+      60500
+     ],
+     "area_um2": 2510.211
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w20_l0p55_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13200,
+      102340,
+      60500
+     ],
+     "area_um2": 4734.257
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w20_l2_nf8",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13200,
+      57270,
+      60500
+     ],
+     "area_um2": 2602.446
+    },
+    {
+     "cell": "rft_cbcm_pfet_06v0_w20_l2_nf32",
+     "kind": "cbcm",
+     "bbox_nm": [
+      2250,
+      13200,
+      118980,
+      60500
+     ],
+     "area_um2": 5521.329
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w5_l0p7_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 6829.65
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w5_l0p7_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 6829.65
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w5_l2_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 6829.65
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w5_l2_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 6829.65
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w10_l0p7_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8094.4
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w10_l0p7_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8094.4
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w10_l2_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8094.4
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w10_l2_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8094.4
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w20_l0p7_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 10623.9
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w20_l0p7_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 10623.9
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w20_l2_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 10623.9
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_w20_l2_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 10623.9
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w5_l0p55_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 7160.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w5_l0p55_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 7160.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w5_l2_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 7160.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w5_l2_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      28200,
+      267450,
+      55200
+     ],
+     "area_um2": 7160.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w10_l0p55_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8486.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w10_l0p55_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8486.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w10_l2_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8486.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w10_l2_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      23200,
+      267450,
+      55200
+     ],
+     "area_um2": 8486.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w20_l0p55_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 11138.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w20_l0p55_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 11138.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w20_l2_nf8",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 11138.4
+    },
+    {
+     "cell": "rft_ring_pfet_06v0_w20_l2_nf32",
+     "kind": "ring",
+     "bbox_nm": [
+      2250,
+      13200,
+      267450,
+      55200
+     ],
+     "area_um2": 11138.4
+    }
+   ]
+  },
+  "rf_t_nvt": {
+   "gds_sha256": "4411c2eb69fa00b641c845600e7ba87d6752bf554149e82933a61912c8b64585",
+   "area_um2_by_kind": {
+    "dut": 8390.6656,
+    "cbcm": 31536.003000000004,
+    "ring": 95999.58399999999
+   },
+   "area_um2_total": 135926.2526,
+   "cells": [
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w5_l1p8_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      23480,
+      17000
+     ],
+     "area_um2": 172.0248
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w5_l1p8_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      52280,
+      17000
+     ],
+     "area_um2": 435.8328
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w5_l4_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      32280,
+      17000
+     ],
+     "area_um2": 252.6328
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w5_l4_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      87480,
+      17000
+     ],
+     "area_um2": 758.2648
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w10_l1p8_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      23480,
+      22000
+     ],
+     "area_um2": 265.9248
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w10_l1p8_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      52280,
+      22000
+     ],
+     "area_um2": 673.7328
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w10_l4_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      32280,
+      22000
+     ],
+     "area_um2": 390.5328
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w10_l4_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      87480,
+      22000
+     ],
+     "area_um2": 1172.1648
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w20_l1p8_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      23480,
+      32000
+     ],
+     "area_um2": 453.7248
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w20_l1p8_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      52280,
+      32000
+     ],
+     "area_um2": 1149.5328
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w20_l4_nf4",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      32280,
+      32000
+     ],
+     "area_um2": 666.3328
+    },
+    {
+     "cell": "rft_dut_nfet_06v0_nvt_w20_l4_nf16",
+     "kind": "dut",
+     "bbox_nm": [
+      4700,
+      7840,
+      87480,
+      32000
+     ],
+     "area_um2": 1999.9648
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w5_l1p8_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      51720,
+      60500
+     ],
+     "area_um2": 1504.4292
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w5_l1p8_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      74180,
+      60500
+     ],
+     "area_um2": 2220.0048
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w5_l4_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      55570,
+      60500
+     ],
+     "area_um2": 1627.0902
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w5_l4_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      28640,
+      109380,
+      60500
+     ],
+     "area_um2": 3341.4768
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w10_l1p8_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      51720,
+      60500
+     ],
+     "area_um2": 1740.5292
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w10_l1p8_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      74180,
+      60500
+     ],
+     "area_um2": 2568.4048
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w10_l4_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      55570,
+      60500
+     ],
+     "area_um2": 1882.4402
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w10_l4_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      23640,
+      109380,
+      60500
+     ],
+     "area_um2": 3865.8768
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w20_l1p8_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      51720,
+      60500
+     ],
+     "area_um2": 2212.7292
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w20_l1p8_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      74180,
+      60500
+     ],
+     "area_um2": 3265.2048
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w20_l4_nf4",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      55570,
+      60500
+     ],
+     "area_um2": 2393.1402
+    },
+    {
+     "cell": "rft_cbcm_nfet_06v0_nvt_w20_l4_nf16",
+     "kind": "cbcm",
+     "bbox_nm": [
+      4500,
+      13640,
+      109380,
+      60500
+     ],
+     "area_um2": 4914.6768
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w5_l1p8_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w5_l1p8_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w5_l4_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w5_l4_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      28640,
+      267450,
+      53600
+     ],
+     "area_um2": 6313.632
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w10_l1p8_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w10_l1p8_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w10_l4_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w10_l4_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      23640,
+      267450,
+      53600
+     ],
+     "area_um2": 7578.382
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w20_l1p8_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w20_l1p8_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w20_l4_nf4",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    },
+    {
+     "cell": "rft_ring_nfet_06v0_nvt_w20_l4_nf16",
+     "kind": "ring",
+     "bbox_nm": [
+      14500,
+      13640,
+      267450,
+      53600
+     ],
+     "area_um2": 10107.882
+    }
+   ]
+  }
+ },
+ "area_um2_total": 1113472.3766
+}
