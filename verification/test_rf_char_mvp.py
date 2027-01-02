@@ -256,6 +256,30 @@ def test_rf_char_block_include_ldmos_option() -> None:
         assert drc_rep["violation_count"] == 0
 
 
+@pytest.mark.parametrize("pmap", ["/usr/bin/pmap", None])
+def test_foundry_lvs_deck_staging(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pmap: str | None) -> None:
+    from layout.rf_char_mvp import verify
+
+    deck = tmp_path / "pdk" / "gf180mcu.lvs"
+    deck.parent.mkdir()
+    staged = tmp_path / "staged.lvs"
+    probe = "`pmap #{Process.pid} | tail -1`[10, 40].strip"
+    original = f"# %include rule_decks/layers.lvs\n{probe}\n"
+    deck.write_text(original)
+    monkeypatch.setattr(shutil, "which", lambda name: pmap if name == "pmap" else None)
+    verify._stage_foundry_lvs_deck(deck, staged)
+    expected = probe if pmap else '"#{RBA::Timer.memory_size / 1024}K"'
+    assert staged.read_text() == f"# %include {deck.parent}/rule_decks/layers.lvs\n{expected}\n"
+    assert deck.read_text() == original
+
+
+def _check_foundry_lvs(rep: dict, committed: dict) -> None:
+    for key in ("foundry_rf_r_lvs", "foundry_moscap_lvs"):
+        if rep[key]["status"] != "skipped":
+            assert rep[key]["status"] == "match"
+            assert rep[key] == committed[key]
+
+
 @pytest.mark.slow
 def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
     if shutil.which("klt") is None:
@@ -297,10 +321,7 @@ def test_rf_char_block_drc_lvs_socket_and_determinism() -> None:
         if rep["native_open_pdks_klayout_drc"]["status"] != "skipped":
             assert rep["native_open_pdks_klayout_drc"]["violations"] == 0
             assert rep["native_open_pdks_klayout_drc"]["waivers"] == 0
-        if rep["foundry_rf_r_lvs"]["status"] != "skipped":
-            assert rep["foundry_rf_r_lvs"]["status"] == "match"
-        if rep["foundry_moscap_lvs"]["status"] != "skipped":
-            assert rep["foundry_moscap_lvs"]["status"] == "match"
+        _check_foundry_lvs(rep, committed)
         assert rep["lvs"]["status"] == "match"
         assert rep["lvs"]["counts"]["devices"]["matched"] == 6803
         assert rep["lvs"]["counts"]["nets"]["matched"] == 2455
@@ -357,8 +378,7 @@ def test_rf_char_block_slot_b_expansion() -> None:
             assert rep["native_open_pdks_klayout_drc"]["waivers"] == 0
         for mlayer in ("Metal1", "Metal2", "Metal3", "Metal4", "Metal5"):
             assert 38.0 <= rep["density_pct"][mlayer] <= 55.0
-        if rep["foundry_moscap_lvs"]["status"] != "skipped":
-            assert rep["foundry_moscap_lvs"]["status"] == "match"
+        _check_foundry_lvs(rep, committed)
         assert rep["lvs"]["status"] == "match"
         assert rep["lvs"]["counts"]["devices"]["matched"] == 9784
         assert rep["lvs"]["counts"]["nets"]["matched"] == 3669
