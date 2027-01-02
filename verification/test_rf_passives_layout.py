@@ -6,6 +6,7 @@ Python that carries `klayout.db`, then assert the recorded verdicts.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -35,6 +36,7 @@ def verify_report() -> dict:
     for script in ("generate.py", "verify.py"):
         proc = subprocess.run(
             [python, str(GEN_DIR / script)],
+            check=False,
             capture_output=True,
             text=True,
             timeout=1500,
@@ -242,6 +244,7 @@ check_lines(out, cell)
 """
     proc = subprocess.run(
         [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path), flank, str(via_layer)],
+        check=False,
         capture_output=True,
         text=True,
         timeout=300,
@@ -259,6 +262,13 @@ def test_rf_sub_pairs_returns_and_lvs(verify_report: dict) -> None:
     # per pair: victim tap, calibrator body, two detector and one select terminal,
     # divider foot; plus one decoupling capacitor per isolated victim
     assert geometry["return_terminals_on_own_metal"] == {"vss": 9, "vss_q": 52}
+    assert geometry["contacted_taps"] == {
+        "vss": 8,
+        "vss_q": 8,
+        "v_pw_iso": 4,
+        "vdd": 4,
+    }
+    assert geometry["victim_decouplers_on_vdd_and_vss_q"] == 4
     report = verify_report["klt_lvs"]["rf_sub"]
     assert report["status"] == "match" and report["error_count"] == 0
     # 8 pairs x (coupling, calibration) + dummy coupling and load + 2 shared
@@ -274,12 +284,48 @@ def test_rf_sub_pairs_returns_and_lvs(verify_report: dict) -> None:
     }
 
 
+def test_rf_sub_contact_lvs_anchors_each_pair(verify_report: dict) -> None:
+    ordinary = verify_report["klt_lvs"]["rf_sub"]["counts"]
+    probes = verify_report["rf_sub_contact_lvs"]
+    assert probes["status"] == "match"
+    assert probes["contacts"] == [
+        f"{role}_{kind}{um}" for kind in "bi" for um in (50, 100, 200, 500) for role in ("ag", "vc")
+    ]
+    # The comparison adds 16 anchors. The real cell keeps its original terminals.
+    gds = (BUILD_DIR / "cells/rf_sub.gds").read_bytes()
+    assert hashlib.sha256(gds).hexdigest() == verify_report["gds_sha256"]["rf_sub"]
+    reference = (BUILD_DIR / "rf_sub.spice").read_text().splitlines()
+    [header] = [line for line in reference if line.startswith(".subckt rf_sub ")]
+    assert len(header.split()[2:]) == 15
+    assert set(probes["contacts"]).isdisjoint(header.split()[2:])
+    assert ordinary["pins"] == dict.fromkeys(("layout", "reference", "matched"), 14)
+    assert probes["counts"] == {**ordinary, "pins": dict.fromkeys(ordinary["pins"], 30)}
+    assert probes["fault_controls"] == {
+        **{f"{net}_open": "mismatch" for net in probes["contacts"]},
+        "vc_i50_i100_swapped": "mismatch",
+    }
+
+
 @pytest.mark.parametrize(
     "fault,message",
     [
         ("diffusion_in_sight", "b200: comp between the contacts"),
         ("returns_bridged", "pins share a conductor"),
+        ("returns_bridged_m5", "pins share a conductor"),
+        ("decap_open", "decoupler disconnected from vss_q"),
+        ("decap_vdd_open", "decoupler disconnected from vdd"),
         ("terminal_on_wrong_return", "is not on vss_q"),
+        ("pocket_open", "i50: tap disconnected from v_pw_iso"),
+        ("dnwell_open", "i50: tap disconnected from vdd"),
+        ("guard_open", "i50: tap disconnected from vss_q"),
+        ("guard_gap", "i50: p+ guard ring"),
+        ("nwell_gap", "i50: n-well ring"),
+        ("guard_implant", "i50: p+ implant"),
+        ("pad_contacts", "i50: missing contact cuts"),
+        ("partial_well", "b50: unexpected well"),
+        ("inside_keepout", "i50: comp between the contacts"),
+        ("wrong_address", "pair order"),
+        ("inexact_spacing", "b50: spacing"),
     ],
 )
 def test_rf_sub_geometry_check_rejects_faults(
@@ -307,14 +353,52 @@ elif fault == "returns_bridged":
     top.shapes(ly.layer(46, 0)).insert(db.Box(4_200, 1_000, 4_800, 4_000))
     for y in (1_000, 4_000):
         top.shapes(ly.layer(40, 0)).insert(db.Box(4_370, y - 130, 4_630, y + 130))
-else:
+elif fault == "returns_bridged_m5":
+    top.shapes(ly.layer(81, 0)).insert(db.Box(4_200, 700, 4_800, 4_300))
+    for y in (1_000, 4_000):
+        top.shapes(ly.layer(46, 0)).insert(db.Box(4_200, y - 300, 4_800, y + 300))
+        for layer in (40, 41):
+            top.shapes(ly.layer(layer, 0)).insert(db.Box(4_370, y - 130, 4_630, y + 130))
+elif fault == "terminal_on_wrong_return":
     info["returns_nm"]["vss_q"].append(info["returns_nm"]["vss"][0])
+elif fault == "wrong_address":
+    pairs = info["pairs"]
+    pairs[4], pairs[5] = pairs[5], pairs[4]
+elif fault == "inexact_spacing":
+    info["pairs"][0]["xv_nm"] += 5
+elif fault == "partial_well":
+    top.shapes(ly.layer(12, 0)).insert(db.Box(48_000, 80_000, 49_000, 81_000))
+elif fault == "inside_keepout":
+    # Between the conservative fill boundary and the actual I50 guard.
+    top.shapes(ly.layer(22, 0)).insert(db.Box(442_050, 198_000, 442_250, 198_200))
+else:
+    # I50. Break the connection below the Metal3 probe, or damage the
+    # diffusion, implant or cuts without touching any of the metal routes.
+    layer, x, y, radius = {
+        "pocket_open": (38, 462_500, 200_600, 500),
+        "dnwell_open": (35, 466_300, 198_000, 500),
+        "guard_open": (35, 470_900, 203_000, 500),
+        "guard_gap": (22, 456_000, 211_300, 600),
+        "nwell_gap": (21, 456_000, 206_400, 1_300),
+        "guard_implant": (31, 456_000, 211_300, 600),
+        "pad_contacts": (33, 456_000, 198_000, 5_000),
+        "decap_open": (40, 456_900, 80_100, 500),
+        "decap_vdd_open": (41, 455_100, 100_200, 500),
+    }[fault]
+    shapes = top.shapes(ly.layer(layer, 0))
+    before = db.Region(shapes)
+    after = before - db.Region(db.Box(x - radius, y - radius, x + radius, y + radius))
+    if after.area() >= before.area():
+        raise SystemExit("fault missed the intended shape")
+    shapes.clear()
+    shapes.insert(after)
 (out / "cells").mkdir()
 ly.write(str(out / "cells/rf_sub.gds"))
 check_sub(out, manifest)
 """
     proc = subprocess.run(
         [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path), fault],
+        check=False,
         capture_output=True,
         text=True,
         timeout=600,

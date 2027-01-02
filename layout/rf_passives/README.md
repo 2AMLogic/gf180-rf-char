@@ -53,13 +53,32 @@ Full RF-SUB qualification is open in [#11](https://github.com/2AMLogic/gf180-rf-
 - `i500` on a third row. In the MVP bay the `i200` and `i500` pairs share a row
   and overlap, so each has the other's contact between its own two.
 
-`verify_sub.py` reads the GDS back for what DRC and LVS cannot show: spacing and
-contact geometry; no diffusion, poly (drawn or dummy) or well in the
-contact-wide strip between a pair's contacts, up to the isolated victim's own
-ring; `vss`, `vss_q`, `vdd` and `v_pw_iso` as separate metal conductors; and each
-return terminal on its own one. The extraction decks have a single substrate
-net, so `klt lvs` is run with `vss_q` tied to `vss`, and the foundry reference
-states the same tie.
+The extraction decks see one substrate and omit the unmarked contact
+junctions. The [bench](../../sim/benches/rf_sub/bias.py) adds those junctions
+at `ag_<pair>` and `vc_<pair>`. A cut between a pad and its readout can
+therefore leave both ordinary LVS comparisons matched. Two additional
+checks bind the bench nodes to the [drawn bank](build/verify.json).
+
+- `rf_sub_geometry` checks address order, exact centre spacing and the
+  10 × 10 µm n+ diffusions, contact cuts and Metal1 plates. The contact-wide
+  strip must be free of drawn and dummy diffusion and poly, and of wells,
+  up to the victim pad or its drawn p+ guard. Each isolated victim needs
+  a pocket inside the n-well ring, a deep n-well and a closed guard.
+  Metal1 through Metal5 must keep four conductors separate. Eight aggressor
+  taps reach `vss`, four baseline taps and four guards reach `vss_q`, four
+  pocket taps reach `v_pw_iso` and four deep-well taps reach `vdd`. Each
+  15 × 15 µm decoupler connects between `vdd` and `vss_q`.
+- `rf_sub_contact_lvs` runs `klt lvs` again on temporary copies. It labels
+  each pad on Metal1 and promotes its corresponding SPICE node to a pin.
+  All 241 nets, 488 devices and 30 comparison pins match. The ordinary
+  comparison ties `vss_q` to `vss`, giving 14 pins, and the 16 temporary
+  labels bring that count to 30. Removing Via1 at any one of the 16 pads
+  must produce a mismatch. Swapping the I50 and I100 victim labels must
+  also fail, even with all the metal intact.
+
+The exported cell retains its 15 pins. The checks trace the pocket taps
+to their pin. Its external bias and the resulting detector operating point
+remain separate [electrical checks](../../sim/benches/rf_sub/README.md#bias-trim).
 
 The core is 1300 × 340 µm and the bordered outline 0.484 mm², against 0.48 mm²
 allocated to `rf-sub-near` and `rf-sub-far` together. No parasitics have been
@@ -161,7 +180,8 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 `build/verify.json`:
 
 - `drc`: `klt drc --deck gf180mcu`, 0 violations on each standalone cell.
-- `rf_sub_geometry`: the checks of `verify_sub.py`.
+- `rf_sub_geometry` and `rf_sub_contact_lvs` record the
+  [contact, isolation and connectivity checks](#the-rf-sub-cell).
 - `rf_tl_geometry` records each folded length, pitch, leg count and grounded flank count.
 - `lead_match`: the matched Metal2/Metal3 lead areas of `rf_cap`.
 - `klt_lvs_parameter_control`: a wrong MIM width in the `rf_cap` netlist is a
