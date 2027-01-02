@@ -499,11 +499,16 @@ def test_every_other_isolated_bench_is_tabulated():
     for label in ("I50", *OTHERS.values()):
         assert f"{label} is pending" not in whole
     assert "all four isolated detectors show the same limit" in whole
-    # The gains still not run are the other baseline pairs: they have no bench.
-    assert not [tag for tag in pvt.TAGS[1:4] if (BENCH_DIR / f"held_gain_{tag}").exists()]
+    # The gains still not recorded are the other baseline pairs: each has a
+    # bench and no record.
+    for tag in pvt.TAGS[1:4]:
+        bench_dir = BENCH_DIR / f"held_gain_{tag}"
+        assert (bench_dir / "testbench/tb.json").is_file()
+        assert not list(bench_dir.glob("records/*.md"))
     assert (
         "**Gain of the remaining detectors.** The baseline B100, B200 and B500 gains "
-        "have not been run under either tie."
+        "have no record under either tie. Their return-tie benches are "
+        "`held_gain_b100`, `held_gain_b200` and `held_gain_b500`."
     ) in whole
     fleet_jobs = []
     for name in benches:

@@ -1249,7 +1249,8 @@ python3 "$src/bank_supply_pvt.py" "$src/pvt/20270101-f9b3cc8-bank-i50"
 - **Substrate transfer.** As everywhere here, the PDK has no substrate
   network. Nothing above says what a guard ring or deep n-well attenuates.
 - **Gain of the remaining detectors.** The baseline B100, B200 and B500 gains
-  have not been run under either tie.
+  have no record under either tie. Their return-tie benches are
+  `held_gain_b100`, `held_gain_b200` and `held_gain_b500`.
 
 ```sh
 src=sim/benches/rf_sub

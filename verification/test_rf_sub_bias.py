@@ -24,6 +24,11 @@ GAIN_ID = "20261230-182241-f18d0a6"
 POINT = "tt_27c_3.30v"
 #: The isolated-detector gain benches and the pair index each one addresses.
 ISOLATED_GAIN = {f"held_gain_{tag}": TAGS.index(tag) for tag in TAGS[4:]}
+#: The gain benches of the baseline detectors after B50, likewise. B50's own
+#: return-tie bench is `held_gain_return`, at pair 0.
+BASELINE_GAIN = {f"held_gain_{tag}": TAGS.index(tag) for tag in TAGS[1:4]}
+#: Every gain bench that addresses a pair other than B50.
+ADDRESSED_GAIN = {**BASELINE_GAIN, **ISOLATED_GAIN}
 
 
 @pytest.mark.parametrize(
@@ -33,7 +38,7 @@ ISOLATED_GAIN = {f"held_gain_{tag}": TAGS.index(tag) for tag in TAGS[4:]}
         ("bias_return", lambda: bias.render("return")),
         ("held_gain", held_gain.experiment),
         ("held_gain_return", lambda: held_gain.experiment("held_gain_return")),
-        *((name, name) for name in ISOLATED_GAIN),
+        *((name, name) for name in ADDRESSED_GAIN),
         ("bank_supply", bank_supply.experiment),
     ],
 )
@@ -80,10 +85,10 @@ def test_bank_benches_follow_the_verified_cell(name, render):
             # The return tie goes through the bench's 0 V pocket meter.
             assert pins["v_pw_iso"] == "pocket" and pins["vss_q"] == "0"
             assert deck.count("\nVpocket pocket 0 0\n") == 1
-        elif name in ("held_gain_return", *ISOLATED_GAIN):
+        elif name in ("held_gain_return", *ADDRESSED_GAIN):
             assert pins["v_pw_iso"] == pins["vss_q"] == "0"
             # B50 is pair 0, and the isolated pairs follow the four baselines.
-            index = ISOLATED_GAIN.get(name, 0)
+            index = ADDRESSED_GAIN.get(name, 0)
             address = tuple("vdd" if index >> bit & 1 else "0" for bit in (2, 1, 0))
             assert (pins["s2"], pins["s1"], pins["s0"]) == address
         else:
@@ -197,6 +202,105 @@ def test_isolated_gain_bench_changes_only_the_victim_the_pocket_pin_and_the_shun
     assert f"The same {tag.upper()} detector parked" in new["evidence"]["on_die_reference"]
 
 
+@pytest.mark.parametrize(("name", "index"), BASELINE_GAIN.items())
+def test_baseline_gain_bench_changes_only_the_addressed_victim(name, index):
+    """Against B50 with the same tie: the exposed gate, the address and the probes."""
+    tag = TAGS[index]
+    reference = held_gain.experiment("held_gain_return")
+    variant = held_gain.experiment(name)
+    header = ".subckt rf_sub ctl_en vss_q v_pw_iso meas_en cal_en s0 s1 s2 s6 s7 v_sub_bias sub_det_out sub_div_out vdd vss aggr_raw "
+    arms = "pin_{0} bus_{0} count_{0} vdd 0 raw gate_{0} rf_sub"
+    s0, s1, s2 = ("vdd" if index >> bit & 1 else "0" for bit in range(3))
+    assert s2 == "0" and (s0, s1) != ("0", "0")
+    assert changed(reference["held_gain_return.spice"], variant[f"{name}.spice"]) == (
+        [
+            header + "vc_b50",
+            "Xstiff 0 0 0 0 cal 0 0 0 vdd vdd " + arms.format("stiff"),
+            "Xr50 0 0 0 0 cal 0 0 0 vdd vdd " + arms.format("r50"),
+        ],
+        [
+            header + f"vc_{tag}",
+            f"Xstiff 0 0 0 0 cal {s0} {s1} {s2} vdd vdd " + arms.format("stiff"),
+            f"Xr50 0 0 0 0 cal {s0} {s1} {s2} vdd vdd " + arms.format("r50"),
+        ],
+    )
+    old, new = (json.loads(files["tb.json"]) for files in (reference, variant))
+    assert new["name"] == f"rf_sub_{name}" and new["netlist"] == f"{name}.spice"
+    # The same tie and shunt, limits and measurements as the B50 bench.
+    assert new["options"] == old["options"] and "rshunt=1e+09" in new["options"]
+    assert new["checks"] == old["checks"] and new["measure"] == old["measure"]
+    # Its own driver and contact carry the calibrator checks.
+    probes = [
+        a.replace(f".adrv_{index})", ".adrv_0)").replace(f".ag_{tag})", ".ag_b50)")
+        for a in new["analyses"]
+    ]
+    assert probes == old["analyses"] != new["analyses"]
+    # Nothing else in the manifest differs but the names.
+    renamed = json.loads(
+        json.dumps(new)
+        .replace(name, "held_gain_return")
+        .replace(f".adrv_{index})", ".adrv_0)")
+        .replace(f".ag_{tag})", ".ag_b50)")
+        .replace(tag.upper(), "B50")
+    )
+    assert renamed == old
+    cell = subckt_blocks(variant[f"{name}.spice"])["rf_sub"]
+    select = " ".join(
+        f"s{bit}" if index >> bit & 1 else f"s{bit}_n" for bit in (2, 1, 0)
+    )
+    assert (
+        f"Xsub_pdec_{index} sub_en {select} aggr_pair aggr_pair psel_{index} "
+        f"adrv_{index} adrv_{index} vdd vss rf_bank_clk_cell"
+    ) in cell
+    assert (
+        f"Xcac_{tag} ag_{tag} adrv_{index} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u"
+        in cell
+    )
+    # A baseline victim: its contact junction is to the return, with no pocket.
+    assert f"Dvc_{tag} vss_q vc_{tag} diode_nd2ps_03v3 area=100p pj=40u" in cell
+    assert not [line for line in cell if line.startswith(f"Xvc_{tag} ")]
+    assert "pockets on the victim return" in new["claim"]
+    assert f"the {tag.upper()} calibrator" in new["claim"]
+    assert "baseline victim" in new["evidence"]["question"]
+    assert f"The same {tag.upper()} detector parked" in new["evidence"]["on_die_reference"]
+
+
+def test_the_baseline_pairs_are_one_circuit_at_four_addresses():
+    """In the verified cell a baseline pair is the B50 one renamed, decoded at its own address."""
+    import re
+
+    cell = subckt_blocks((bias.BUILD / "rf_sub.spice").read_text())["rf_sub"][1:-1]
+
+    def branch(tag, index):
+        # Pair 1 must not claim the `_1k` of the resistor model name.
+        own = re.compile(rf"_(?:{tag}|{index})(?![0-9a-z])")
+        lines = [line for line in cell if own.search(line)]
+        renamed = [
+            re.sub(
+                rf"_{index}(?![0-9a-z])",
+                "_N",
+                re.sub(rf"_{tag}(?![0-9])", "_PAIR", line),
+            )
+            for line in lines
+        ]
+        (decoder,) = (line for line in renamed if line.startswith("Xsub_pdec_N "))
+        fields = decoder.split()
+        select = " ".join(f"s{b}" if index >> b & 1 else f"s{b}_n" for b in (2, 1, 0))
+        assert " ".join(fields[2:5]) == select
+        return sorted(
+            " ".join([*fields[:2], "ADDRESS", *fields[5:]]) if line is decoder else line
+            for line in renamed
+        )
+
+    reference = branch("b50", 0)
+    # Decoder, calibrator divider, both couplings, bias and detector: an
+    # isolated pair without its local decoupling capacitor.
+    assert len(reference) == 13
+    assert not [line for line in reference if line.startswith("Xc_vdec_")]
+    for name, index in BASELINE_GAIN.items():
+        assert branch(TAGS[index], index) == reference, name
+
+
 def test_the_isolated_pairs_are_one_circuit_at_four_addresses():
     """In the verified cell an isolated pair is the I50 one renamed, decoded at its own address."""
     import re
@@ -302,7 +406,7 @@ def test_held_bias_gates_each_source_and_each_frequency():
     [
         ("held_gain", "fs:-40", (2.97, 3.30, 3.63), 1100),
         ("held_gain_return", "fs:-40", (2.97, 3.30, 3.63), 1100),
-        *((name, "fs:-40", (2.97, 3.30, 3.63), 1100) for name in ISOLATED_GAIN),
+        *((name, "fs:-40", (2.97, 3.30, 3.63), 1100) for name in ADDRESSED_GAIN),
         ("bias", "fs:-40:2.97", (2.97,), 3400),
         ("bias_return", "fs:-40:2.97", (2.97,), 3400),
         ("bank_supply", "fs:-40:3.30", (3.30,), 3400),
