@@ -18,7 +18,7 @@ capacitor and results are stated against the amplitude at the detector gate.
 | `bank_supply_clamped` | With the three bank rails held still, does the B50 select level still drop, and how far does the detector current then move? | `bank_supply` at the same point: the rail clamps are the only change |
 | `bank_supply_buffered` | What would driving each victim select gate from its own half of the decoder cell fix, and what would the aggressor drive lose? A what-if that **no layout has**. | `bank_supply` at the same point: the rewired decoders and dummy driver are the only change |
 | `bias_return` | With the isolated pockets on the victim return, the tie DR-0004 proposes, can the tester set 30 µA on each of the eight detectors? | `bias` at the same point: the `v_pw_iso` connection and a numerical shunt are the only changes |
-| `held_gain_return`, `held_gain_i50`, `held_gain_i100`, `held_gain_i200`, `held_gain_i500` | With that tie, does the calibrator of B50, and of each isolated detector, recover the transfer gain? | `held_gain`: the tie, the shunt and, for an isolated detector, the selected pair are the only changes |
+| `held_gain_return`, `held_gain_b100`, `held_gain_b200`, `held_gain_b500`, `held_gain_i50`, `held_gain_i100`, `held_gain_i200`, `held_gain_i500` | With that tie, does the calibrator of each of the eight detectors recover the transfer gain? | `held_gain`: the tie, the shunt and, for a detector other than B50, the selected pair are the only changes |
 | `bank_supply_return`, `bank_supply_i50` | With that tie, how far does the switching bank move the B50 detector, and the isolated I50 detector? | `bank_supply` at the same point: the `v_pw_iso` connection and, for I50, the addressed and probed pair are the only changes |
 
 The replica benches come from `render.py`. The standalone benches come from
@@ -885,7 +885,10 @@ and all four isolated detectors show the same limit: the largest
 15 points at −40 °C, and all six ratios pass at 27 and 125 °C.** Those counts
 are at the recorded solver settings. One of the 11 I50 points is on the limit
 and [passes at a finer step](#i50-at-tt-40-c-363-v-is-on-the-limit).
-[The other isolated detectors](#the-other-isolated-detectors) repeat I50. This
+[The other isolated detectors](#the-other-isolated-detectors) repeat I50, and
+[B100 and B200](#the-other-baseline-detectors) repeat B50. B500 has a bench
+and no record, so seven of the eight detectors have a gain matrix with this
+tie. This
 is the tie [DR-0004](../../../spec/decision-records/DR-0004-rf-sub-well-bias.md)
 proposes. The ratified row ties both wells to decoupled `V_DD`, where
 [no isolated detector reaches the target](#bias-trim). These records describe
@@ -899,12 +902,15 @@ stay on VDD, and the pocket and deep-well access resistances are the assumed
 - `bias_return` is `bias` with `v_pw_iso` on the victim return through a 0 V
   meter, which reads the current of the pocket pin.
 - `held_gain_return` is `held_gain` (B50) with `v_pw_iso` on the victim return.
+- `held_gain_b100`, `held_gain_b200` and `held_gain_b500` select the other
+  three baseline pairs as well:
+  [results for B100 and B200](#the-other-baseline-detectors).
 - `held_gain_i50` selects the isolated I50 pair as well. Its own driver and
   contact carry the drive and contact-bias checks.
 - `held_gain_i100`, `held_gain_i200` and `held_gain_i500` do the same for the
   other three isolated pairs:
   [results](#the-other-isolated-detectors).
-- All six add a 1 GΩ numerical shunt on every node (`rshunt`), as the RF-TL
+- All nine add a 1 GΩ numerical shunt on every node (`rshunt`), as the RF-TL
   Kelvin grid does: [why, and what it adds](#numerical-shunt).
 - `bank_supply_return` and `bank_supply_i50` put the switching bank on this
   tie, addressing B50 and the isolated I50 pair:
@@ -1078,6 +1084,52 @@ settings and pass all six ratios at 27 and 125 °C.**
   `ss`, `fs` and `sf` slices were recorded later, from the same frozen
   testbench.
 
+#### The other baseline detectors
+
+`held_gain_b100` and `held_gain_b200` address two of the other three baseline
+pairs, each through its own decoder cell, driver and calibrator.
+**B100 and B200 fail at the same 11 cold points as B50 at the recorded
+settings, with both bias sources, and pass all six ratios at 27 and 125 °C.**
+[B100 per point](pvt/20270102-a8e6b73-return-baseline/held_gain_b100.csv) ·
+[B200 per point](pvt/20270102-a8e6b73-return-baseline/held_gain_b200.csv) ·
+[Record list](pvt/20270102-a8e6b73-return-baseline/inputs.json) ·
+[Log digests](pvt/20270102-a8e6b73-return-baseline/log-sha256.json). Rebuild the tables with
+`python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/20270102-a8e6b73-return-baseline`.
+
+| Gain matrix, pockets on the victim return | Failing points, recorded settings | Failing with the 50 Ω / stiff source | Largest ratio | Smallest margin at 27 and 125 °C | Largest difference from B50 in a checked ratio |
+|---|---:|---:|---:|---:|---:|
+| B100, `held_gain_b100` | 11 | 11 / 11 | 1.10983 | 0.023 | 0.0021 |
+| B200, `held_gain_b200` | 11 | 11 / 11 | 1.10983 | 0.023 | 0.0057 |
+
+- **This repeats B50. It is not a spacing result.** In this schematic the four
+  baseline pairs are one circuit: a bench differs from the B50 return-tie one
+  in the address on `s1:s0` and in the gate it exposes, and in nothing else
+  (`verification/test_rf_sub_bias.py`). There is no substrate network, no
+  extracted routing and no mismatch. What a run adds is that the address
+  reaches its own detector, driver and calibrator, and that the readout
+  recovers the same gain there. It says nothing about what 100 or 200 µm of
+  spacing does.
+- Each fails in the same arms as B50 on the same two checks, with its largest
+  ratio at `fs`, −40 °C, 2.97 V with the 50 Ω source and its smallest warm
+  margin at `fs`, 27 °C, 2.97 V. Each holds the same code as B50 at every
+  point. No other check fails.
+- The last column of the table is the observed difference across addresses, not
+  a measure of solver error. The select lines are driven differently. All
+  three decoders take `s2` through the on-cell inverter. B50's takes `s1` and
+  `s0` through it too, B100's takes `s0` directly and B200's takes `s1`
+  directly. These runs do not separate that from numerical sensitivity.
+- The failing ratio closest to the limit is the stiff-source one at `tt`,
+  −40 °C, 3.63 V, over by 0.00011 in each. The 50 Ω ratio at that point
+  is over by 0.00066. B50 with this tie is as close there. None of
+  these was replayed at the finer step, so 11 is the count at the recorded
+  settings only.
+- All 10 records **fail**.
+- **B500 has a bench and no record.** `held_gain_b500` is committed, and no
+  run of it is recorded.
+- These are baseline detectors under the proposed tie. Under the ratified
+  one, with the pockets on VDD, B50 is still the only detector with a gain
+  matrix ([above](#held-bias-gain-fail-at-40-c)).
+
 ### Numerical shunt
 
 Without the shunt the return-tie sweep does not get going. The first nominal
@@ -1248,20 +1300,22 @@ python3 "$src/bank_supply_pvt.py" "$src/pvt/20270101-f9b3cc8-bank-i50"
   been driven under either tie.
 - **Substrate transfer.** As everywhere here, the PDK has no substrate
   network. Nothing above says what a guard ring or deep n-well attenuates.
-- **Gain of the remaining detectors.** The baseline B100, B200 and B500 gains
-  have no record under either tie. Their return-tie benches are
-  `held_gain_b100`, `held_gain_b200` and `held_gain_b500`.
+- **Gain of the remaining detectors.** B500 has a return-tie bench,
+  `held_gain_b500`, and no record. With the pockets on VDD, the ratified tie,
+  B50 is the only detector with a gain matrix: B100, B200 and B500 have not
+  been run there, and no isolated detector trims there.
 
 ```sh
 src=sim/benches/rf_sub
 python3 "$src/bias.py"                       # writes bias and bias_return
-python3 "$src/held_gain.py"                  # writes held_gain, held_gain_return and the four held_gain_i*
+python3 "$src/held_gain.py"                  # writes held_gain, held_gain_return, the three held_gain_b* and the four held_gain_i*
 python3 "$src/bench.py" run-local bias_return --point tt:27:3.30
 export GF180_PDK_PATH=<the pinned gf180mcuD directory>   # sim/toolchain.json
 python3 "$src/bench.py" submit bias_return --slice tt    # nine points, one job; then status, attach, record
 python3 "$src/bench.py" submit held_gain_return --slice tt
 python3 "$src/bench.py" submit held_gain_i50 --slice tt
 python3 "$src/bench.py" submit held_gain_i100 --slice tt     # likewise held_gain_i200 and held_gain_i500
+python3 "$src/bench.py" submit held_gain_b100 --slice tt     # likewise held_gain_b200 and held_gain_b500
 python3 "$src/bias.py" --control no-shunt    # writes bias_return/_build/controls/no-shunt/testbench
 (cd sim && python3 -m harness.cli run benches/rf_sub/bias_return/_build/controls/no-shunt \
     --backend klt --point tt,27,3.30 --no-write)
