@@ -20,31 +20,20 @@ Checks:
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import sys
 import tempfile
 from pathlib import Path
 
-import klayout.db as db
+from klayout import db
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(HERE))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-
-def _load_generator():
-    spec = importlib.util.spec_from_file_location("rf_lc_generate", HERE / "generate.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-generate = _load_generator()
-from layout.toolchain_pin import KLT, check_klt_capabilities, run_klt  # noqa: E402, F401
-from layout.verify_common import drc_cell, require_mismatch  # noqa: E402
-from layout.verify_common import lvs_request as shared_lvs_request  # noqa: E402
+from layout.rf_lc import generate, spirals
+from layout.toolchain_pin import KLT, check_klt_capabilities, run_klt  # noqa: F401
+from layout.verify_common import drc_cell, require_mismatch
+from layout.verify_common import lvs_request as shared_lvs_request
 
 DEVICE_CLASSES = {
     "cap_nmos_03v3_b": {"kind": "capacitor", "class": "cap_nmos_03v3_b"},
@@ -141,10 +130,9 @@ def check_varcaps(cells_dir: Path, manifest: dict) -> dict:
 
 def main() -> int:
     check_klt_capabilities()
-    sys.path.insert(0, str(HERE))
-    __import__("spirals").validate()
+    spirals.validate()
     args = sys.argv[1:]
-    out_dir = Path(args[args.index("--out") + 1]) if "--out" in args else HERE / "build"
+    out_dir = Path(args[args.index("--out") + 1]) if "--out" in args else generate.DEFAULT_OUT
     if "--no-generate" not in args:
         generate.build_all(out_dir)
     cells = out_dir / "cells"
