@@ -18,7 +18,6 @@ unresolved at that point whatever the attach residual is.
 
 import csv
 import io
-import json
 import math
 import statistics
 import sys
@@ -30,7 +29,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 
 from benches import pvt_tables
 from benches.rf_tl import ring_mc
-from benches.rf_tl.ring_pvt import FLOOR_RATIO, grade_log
+from benches.rf_tl.ring_pvt import FLOOR_RATIO, grade_log, passing_record
 
 #: sqrt(99 / chi2(0.05, 99 degrees of freedom)), for 100 samples.
 SIGMA_UPPER_95 = 1.1335
@@ -57,14 +56,9 @@ def campaign_values(
 ) -> tuple[list[dict], dict]:
     """``(sample measurements, control measurements)`` of one recorded campaign."""
     bench = root / f"ring_mc_{group}"
-    text = (bench / "records" / f"{record}.md").read_text()
-    if "\n**Status**: pass\n" not in text:
-        raise ValueError(f"{bench.name}/{record}: not a passing record")
-    bundle = bench / "corners" / record
-    for name in ("ring.spice", "tb.json"):
-        if (bundle / "frozen" / name).read_bytes() != (bench / "testbench" / name).read_bytes():
-            raise ValueError(f"{bench.name}/{record}: frozen {name} differs from the testbench")
-    manifest = json.loads((bundle / "frozen" / "tb.json").read_text())
+    bundle, manifest = passing_record(
+        bench, record, ("ring.spice", "tb.json"), f"{bench.name}/{record}"
+    )
 
     # One archive holds every unit's simulator output, including the samples
     # whose logs the harness does not keep beside the record.

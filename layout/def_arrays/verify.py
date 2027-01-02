@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Physical verification of the `DEF-*` defect arrays (`layout/def_arrays/`).
 
-Verifies, and records in `build/verification.json`:
+Verifies, and records in `verification.json` under `--out` (default: `build/`):
   1. Byte-for-byte deterministic GDS and SPICE generation (two builds agree).
   2. `klt drc --deck gf180mcu` == 0 violations on every standalone cell
      (13 arrays), each with its own density fill and border.
@@ -16,12 +16,8 @@ Run with the Python paired with `klt` (it carries `klayout.db`).
 
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,27 +27,19 @@ sys.path.insert(0, str(HERE))
 import generate  # noqa: E402
 
 from layout.netlist import subckt_blocks  # noqa: E402
-from layout.toolchain_pin import (  # noqa: E402
-    check_klt_capabilities,
-    klt_version,
-    run_klt,
-)
 from layout.verify_common import (  # noqa: E402
-    check_determinism,
     closure,
-    drc_cell,
     lvs_request,
     pins_of,
+    require_match,
     require_mismatch,
+    verify_family,
     write_reference,
 )
 
-#: Two workers: this host is shared (keep builds and tests modest).
-WORKERS = 2
 
-
-def lvs_cell(cell: str, spice_text: str) -> dict:
-    gds = generate.DEFAULT_OUT / "cells" / f"{cell}.gds"
+def lvs_cell(cells_dir: Path, cell: str, spice_text: str) -> dict:
+    gds = cells_dir / f"{cell}.gds"
     blocks = subckt_blocks(spice_text)
     pins = pins_of(blocks[cell])
     with tempfile.TemporaryDirectory() as td:
@@ -71,21 +59,9 @@ def lvs_cell(cell: str, spice_text: str) -> dict:
         ):
             if name and (marker == " body " or any(marker in line for line in lines)):
                 classes[name] = params
-        clean = run_klt(
-            ["lvs", "-"], request=lvs_request(gds, reference, cell, pins, classes)
-        )
-        if clean["status"] != "match" or clean["error_count"] != 0:
-            raise AssertionError(
-                f"{cell} LVS: status={clean['status']}, errors={clean['error_count']}, "
-                f"counts={clean.get('counts')}"
-            )
+        clean = require_match(cell, lvs_request(gds, reference, cell, pins, classes))
         fault = fault_control(Path(td), gds, reference, cell, pins, classes, blocks)
-    return {
-        "status": clean["status"],
-        "error_count": clean["error_count"],
-        "counts": clean["counts"],
-        "fault_control": fault,
-    }
+    return {**clean, "fault_control": fault}
 
 
 def fault_control(
@@ -122,49 +98,14 @@ def fault_control(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--skip-determinism",
-        action="store_true",
-        help="build once instead of twice (quick re-checks)",
+    return verify_family(
+        generate,
+        lvs_cell,
+        description=__doc__,
+        family="def-arrays",
+        structure_id=["DEF-MC", "DEF-MS", "DEF-GO", "DEF-MIM"],
+        netlist="def_arrays.spice",
     )
-    args = parser.parse_args()
-    capabilities = check_klt_capabilities()
-    if args.skip_determinism:
-        manifest = generate.build(generate.DEFAULT_OUT)
-        deterministic = "skipped (--skip-determinism)"
-    else:
-        manifest = check_determinism(generate, generate.DEFAULT_OUT)
-        deterministic = "two builds hash identically (GDS, SPICE, standalone cells)"
-    cells = list(manifest["cells"])
-    spice_text = (generate.DEFAULT_OUT / "def_arrays.spice").read_text()
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        drc = dict(
-            zip(cells, pool.map(lambda c: drc_cell(generate.DEFAULT_OUT / "cells", c), cells), strict=True)
-        )
-        lvs = dict(
-            zip(cells, pool.map(lambda c: lvs_cell(c, spice_text), cells), strict=True)
-        )
-    report = {
-        "family": "def-arrays",
-        "structure_id": ["DEF-MC", "DEF-MS", "DEF-GO", "DEF-MIM"],
-        "klt": {
-            "binary": capabilities["klt_binary"],
-            "version": klt_version(),
-            "pinned_commit": capabilities["pinned_commit"],
-            "required_commands": capabilities["required_commands"],
-        },
-        "gds_sha256": manifest["gds_sha256"],
-        "spice_sha256": hashlib.sha256(spice_text.encode()).hexdigest(),
-        "deterministic": deterministic,
-        "drc": drc,
-        "lvs": lvs,
-        "cells": cells,
-    }
-    out = generate.DEFAULT_OUT / "verification.json"
-    out.write_text(json.dumps(report, indent=2) + "\n")
-    print(f"{out}: {len(cells)} cells, DRC clean, LVS match, fault controls mismatch")
-    return 0
 
 
 if __name__ == "__main__":

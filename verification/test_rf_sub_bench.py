@@ -29,6 +29,7 @@ if str(SIM) not in sys.path:
 
 from benches.rf_sub import bench, pvt, render  # noqa: E402
 from harness import cli, runner, testbench, toolchain  # noqa: E402
+from harness import report as report_mod  # noqa: E402
 from harness.corners import (  # noqa: E402
     CORNERS,
     PvtPoint,
@@ -623,6 +624,29 @@ def test_record_reuses_the_completed_job_across_concurrent_calls_and_retries(
     assert bench.main(["submit", "detector"]) == bench.main(["attach", "detector"]) == 0
     assert bench.main(["record", "detector"]) == status
     assert len(list((experiment / "records").glob("*.md"))) == 2
+
+
+def test_record_preserves_markdown_published_after_reservation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    experiment, _, _ = _stub_fleet(tmp_path, monkeypatch, 1.0)
+    assert bench.main(["submit", "detector"]) == bench.main(["attach", "detector"]) == 0
+    snapshot = report_mod.write_netlist_snapshot
+
+    def publish_after_snapshot(tb, experiment_dir, record_id):
+        path = snapshot(tb, experiment_dir, record_id)
+        report_mod.write_record(
+            {"record_id": record_id}, experiment_dir, markdown="other record"
+        )
+        return path
+
+    monkeypatch.setattr(report_mod, "write_netlist_snapshot", publish_after_snapshot)
+    with pytest.raises(report_mod.RecordExists):
+        bench.main(["record", "detector"])
+
+    [record] = (experiment / "records").glob("*.md")
+    assert record.read_text() == "other record"
+    assert (experiment / "corners" / record.stem / "INCOMPLETE").is_file()
 
 
 def test_family_runner_rejects_seeded_campaign_before_submit_or_record(

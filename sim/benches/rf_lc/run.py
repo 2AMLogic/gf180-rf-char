@@ -97,18 +97,6 @@ W_LATE = {"from": "40n", "to": "60n"}
 
 
 # --------------------------------------------------------------------------- helpers
-def zip_params(**axes: list) -> list[dict]:
-    """klt zips `corners.params` arrays by index; this builds that list of rows.
-
-    An axis of length one is broadcast over the longer axes.
-    """
-    keys = list(axes)
-    n = max(len(v) for v in axes.values())
-    if any(len(v) not in (1, n) for v in axes.values()):
-        raise ValueError(f"param axes must have equal length (or 1), got {axes}")
-    return [{k: axes[k][0 if len(axes[k]) == 1 else i] for k in keys} for i in range(n)]
-
-
 # The sweep spreads `f_osc` across the prescaler band (1.4-2.1 GHz): the
 # lowest-`L` spiral is tanked for 2.0 GHz, the highest for 1.45 GHz.
 TANK_F_MIN_GHZ, TANK_F_MAX_GHZ = 1.45, 2.0
@@ -149,6 +137,11 @@ def spiral_axes(spirals: tuple[S.Spiral, ...] = S.SPIRALS) -> dict:
         "r_sp": [s.r_dc() for s in spirals],
         "ct_w": [tank_mim_width_m(tank_c_pf(s)) for s in spirals],
     }
+
+
+def l1_axes(n: int) -> dict:
+    """The `L1` geometry repeated over `n` points; klt zips `corners.params` arrays by index."""
+    return {k: v * n for k, v in spiral_axes((S.SPIRAL_BY_NAME["l1"],)).items()}
 
 
 def windowed(name: str, reduce: str, of: str, window: dict, unit: str = "V") -> dict:
@@ -210,11 +203,6 @@ def request(name: str, netlist: str, analysis: dict, measurements: list[dict], *
 
 # --------------------------------------------------------------------------- requests
 def build_startup() -> dict:
-    l1 = S.SPIRAL_BY_NAME["l1"]
-    rows = [
-        {**zip_params(ibias=[i], **spiral_axes((l1,)))[0], "k_fb": 1.0}
-        for i in IBIAS_SWEEP_A
-    ]
     return request(
         "startup",
         "lc_osc.spice",
@@ -224,12 +212,7 @@ def build_startup() -> dict:
             "process": PROCESS,
             "temperature_c": TEMPS,
             "supply_v": {"vdd": SUPPLIES},
-            "params": {
-                "ibias": [r["ibias"] for r in rows],
-                "l_sp": [r["l_sp"] for r in rows],
-                "r_sp": [r["r_sp"] for r in rows],
-                "ct_w": [r["ct_w"] for r in rows],
-            },
+            "params": {"ibias": list(IBIAS_SWEEP_A), **l1_axes(len(IBIAS_SWEEP_A))},
         },
     )
 
@@ -307,12 +290,10 @@ def ac_measurements() -> list[dict]:
 
 
 def build_loss_partition() -> dict:
-    l1 = S.SPIRAL_BY_NAME["l1"]
-    base = zip_params(ibias=[1e-3, 2e-3, 4e-3, 8e-3, 12e-3], **spiral_axes((l1,)))
-    rows = []
-    for r in base:
-        for k in (0.0, 1.0):
-            rows.append({**r, "k_fb": k})
+    # Each bias appears twice: feedback off (`k_fb` = 0), then on.
+    biases = [1e-3, 2e-3, 4e-3, 8e-3, 12e-3]
+    ibias = [i for i in biases for _ in range(2)]
+    k_fb = [0.0, 1.0] * len(biases)
     return request(
         "loss_partition",
         "lc_osc_ac.spice",
@@ -322,7 +303,7 @@ def build_loss_partition() -> dict:
             "process": PROCESS,
             "temperature_c": TEMPS,
             "supply_v": {"vdd": SUPPLIES},
-            "params": {k: [r[k] for r in rows] for k in ("ibias", "l_sp", "r_sp", "ct_w", "k_fb")},
+            "params": {"ibias": ibias, **l1_axes(len(ibias)), "k_fb": k_fb},
         },
     )
 
@@ -348,14 +329,11 @@ def build_replica_dc() -> dict:
 
 
 def build_mc_gm() -> dict:
-    l1 = S.SPIRAL_BY_NAME["l1"]
     # gf180mcu mismatch is a model-level `.param` switch (`sw_stat_mismatch`,
     # 0 in design.ngspice), not a `.lib` section: klt seeds the samples; the
     # request turns the switch on.
-    rows = [
-        {**zip_params(ibias=[i], **spiral_axes((l1,)))[0], "k_fb": 1.0, "sw_stat_mismatch": 1.0}
-        for i in (2e-3, 8e-3)
-    ]
+    ibias = [2e-3, 8e-3]
+    n = len(ibias)
     return request(
         "mc_gm",
         "lc_osc_ac.spice",
@@ -365,7 +343,7 @@ def build_mc_gm() -> dict:
             "process": PROCESS,
             "temperature_c": [27],
             "supply_v": {"vdd": [3.3]},
-            "params": {k: [r[k] for r in rows] for k in ("ibias", "l_sp", "r_sp", "ct_w", "k_fb", "sw_stat_mismatch")},
+            "params": {"ibias": ibias, **l1_axes(n), "k_fb": [1.0] * n, "sw_stat_mismatch": [1.0] * n},
             "variants": [
                 {"name": "cref_off", "sources": {"vsw": 0.0}},
                 {"name": "cref_on", "sources": {"vsw": 3.3}},

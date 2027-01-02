@@ -35,56 +35,9 @@ from harness.corners import (  # noqa: E402
 )
 
 REPO_ROOT = SIM_DIR.parent
-EXPERIMENTS = (
-    "detector",
-    "supply",
-    "bias",
-    "bias_return",
-    "held_gain",
-    "held_gain_return",
-    "held_gain_b100",
-    "held_gain_b200",
-    "held_gain_b500",
-    "held_gain_i50",
-    "held_gain_i100",
-    "held_gain_i200",
-    "held_gain_i500",
-    "bank_supply",
-    "bank_supply_fine",
-    "bank_supply_clamped",
-    "bank_supply_buffered",
-    "bank_supply_return",
-    "bank_supply_i50",
-    "bank_handoff",
-    "bank_handoff_fine",
-)
-
 TIMEOUT_S = 70.0
 # A longer single-supply unit for the parked trim and switching-bank benches.
 SINGLE_SUPPLY_TIMEOUT_S = 3400.0
-# Run the standalone transients and the 8192-point trim in fleet slices.
-# Fine runs need the single-supply budget even at the fastest points.
-SLICED_TIMEOUT_S = {
-    "bias": 1100.0,
-    "bias_return": 1100.0,
-    "held_gain": 1100.0,
-    "held_gain_return": 1100.0,
-    "held_gain_b100": 1100.0,
-    "held_gain_b200": 1100.0,
-    "held_gain_b500": 1100.0,
-    "held_gain_i50": 1100.0,
-    "held_gain_i100": 1100.0,
-    "held_gain_i200": 1100.0,
-    "held_gain_i500": 1100.0,
-    "bank_supply": 1100.0,
-    "bank_supply_fine": SINGLE_SUPPLY_TIMEOUT_S,
-    "bank_supply_clamped": 1100.0,
-    "bank_supply_buffered": 1100.0,
-    "bank_supply_return": 1100.0,
-    "bank_supply_i50": 1100.0,
-    "bank_handoff": SINGLE_SUPPLY_TIMEOUT_S,
-    "bank_handoff_fine": SINGLE_SUPPLY_TIMEOUT_S,
-}
 #: Benches whose every fleet job is one point: a unit needs the longer budget.
 SINGLE_SUPPLY_ONLY = ("bank_supply_fine", "bank_handoff", "bank_handoff_fine")
 #: Benches that take a three-supply slice or, with VDD, one longer point.
@@ -117,6 +70,8 @@ PROCESS_SLICE = (
 PROCESS_WORKERS = 8
 PROCESS_UNIT_TIMEOUT_S = 1500.0
 PROCESS_JOB_TIMEOUT_S = 3400.0
+#: The standalone benches, which run in fleet slices, each with the default
+#: justification for its slice. Key order is the CLI's order.
 SLICE_REASONS = {
     "bias": "RF-SUB bias trim sweep",
     "bias_return": "RF-SUB bias trim sweep with the isolated pockets on the victim return",
@@ -137,6 +92,13 @@ SLICE_REASONS = {
     "bank_supply_i50": "RF-SUB switching bank addressing I50 with the isolated pockets on the victim return",
     "bank_handoff": "RF-SUB handoff-phase sweep",
     "bank_handoff_fine": "RF-SUB handoff-phase sweep at the finer step",
+}
+EXPERIMENTS = ("detector", "supply", *SLICE_REASONS)
+# Run the standalone transients and the 8192-point trim in fleet slices.
+# Fine runs need the single-supply budget even at the fastest points.
+SLICED_TIMEOUT_S = {
+    name: SINGLE_SUPPLY_TIMEOUT_S if name in SINGLE_SUPPLY_ONLY else 1100.0
+    for name in SLICE_REASONS
 }
 #: The justification given at `submit` for a subset of the PVT matrix, kept in
 #: the job's directory for `record`.

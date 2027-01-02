@@ -512,7 +512,9 @@ def record(
                 out["status"] = "fail"
         out["_floor_stats"] = stats
         report_mod.write_netlist_snapshot(tb, tb.experiment_dir, record_id)
-        path = kd.write_record_text(out, render_floor_markdown(out), tb.experiment_dir)
+        path = report_mod.write_record(
+            out, tb.experiment_dir, markdown=render_floor_markdown(out)
+        )
     except BaseException as exc:
         report_mod.mark_incomplete(
             bundle, f"record aborted: {type(exc).__name__}: {exc}"
