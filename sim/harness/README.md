@@ -229,7 +229,7 @@ This repo's one PDK-specific edit and its block-specific pieces:
   a check. The worker's digest covers a seeded unit's wrapper but never the
   circuit it `source`s, so a bundle marked before the binding was kept can
   be finished only for a plain grid whose report names the deck of every
-  unit; `fleet.read_run` applies the same rule when not given the binding.
+  unit.
   A job with units that errored (`klt sim` exit 4) is still collected and
   graded. If its report carries no worker job id, PDK stamp or engine
   version, no record can be made of it: the marker is renamed

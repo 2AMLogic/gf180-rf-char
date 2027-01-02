@@ -309,8 +309,6 @@ def record(
     repo_root: Path,
     subset_reason: str = "",
     statistical_convention: str = "",
-    extra_evidence: dict[str, str] | None = None,
-    extra_files: dict[str, bytes] | None = None,
 ) -> dict:
     """Return the record ID and verdict for a collected job and request.
 
@@ -336,8 +334,6 @@ def record(
             repo_root=repo_root,
             subset_reason=subset_reason,
             statistical_convention=statistical_convention,
-            extra_evidence=extra_evidence,
-            extra_files=extra_files,
         )
     finally:
         os.close(lock)
@@ -353,8 +349,6 @@ def _publish_record(
     repo_root: Path,
     subset_reason: str,
     statistical_convention: str,
-    extra_evidence: dict[str, str] | None,
-    extra_files: dict[str, bytes] | None,
 ) -> dict:
     receipt = run.directory / RECEIPT
     launched = None
@@ -373,8 +367,6 @@ def _publish_record(
         testbench_mod.freeze(tb, bundle / "frozen")
         (bundle / SUBMITTED).write_bytes(binding)
         results = to_results(run, tb, log_dir=bundle)
-        for name, data in (extra_files or {}).items():
-            (bundle / name).write_bytes(data)
         digest = report_mod.bundle_report(
             bundle, "klt-sim", run.report_path.read_bytes(), repo_root
         )
@@ -382,7 +374,6 @@ def _publish_record(
             tb.evidence,
             extra={
                 **tb.evidence.extra,
-                **(extra_evidence or {}),
                 "klt sim report (paths redacted) sha256": digest,
             },
         )
