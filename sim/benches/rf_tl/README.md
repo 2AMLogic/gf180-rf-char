@@ -388,9 +388,9 @@ supply and its NMOS gate below 0.46%. Every line has its smallest delay at
 | `m5_u_3mm` | 369.5 | 806.3 | 10.6–15.2 | 36.9 | unresolved |
 
 The floor column is the smallest unrounded `Δt_d` divided by 10, rounded down.
-The extraction covers 17 of the 45 points, and every line meets the 10× screen at
+The extraction covers 20 of the 45 points, and every line meets the 10× screen at
 [each of them](#extracted-ring-attachment-over-pvt). The last column stays
-unresolved because the other 28 points have no extraction. The conditions
+unresolved because the other 25 points have no extraction. The conditions
 covered by the schematic sweeps are ideal
 head rails and clocks, and the fixed field-solved line capacitance with PDK
 corner metal resistance.
@@ -676,10 +676,10 @@ For the slow point use `--corners ss --temps=125 --supplies=2.97`.
 
 ### Extracted ring attachment over PVT
 
-**All eight lines meet the 10× screen at all 17 points run.** They are nominal and
-the temperature and supply extremes (−40 and 125 °C, 2.97 and 3.63 V) of `tt`,
-`ff`, `ss` and `fs`. No `sf` point, no 3.30 V point other than nominal and no
-other 27 °C point has an extraction.
+**All eight lines meet the 10× screen at all 20 points run.** They are the
+temperature and supply extremes (−40 and 125 °C, 2.97 and 3.63 V) of `tt`, `ff`,
+`ss` and `fs`, and 27 °C, 3.30 V for the same four processes. No `sf` point has an
+extraction, nor has any point with only one of temperature and supply at nominal.
 
 The bank, its three cases and the solver step are those of the two sections
 above. The mismatch campaigns sampled three PVT points only. Here every point
