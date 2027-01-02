@@ -52,18 +52,31 @@ def grade_log(text: str, manifest: dict, point: str) -> dict[str, float]:
     return values
 
 
+def passing_record(
+    bench: Path, record: str, inputs: tuple[str, ...], label: str
+) -> tuple[Path, dict]:
+    """``(evidence bundle, frozen manifest)`` of a record that may supply a table.
+
+    Refused unless the record passed and each frozen input, compared in the order
+    given, is the live testbench's. ``label`` names the record in the error.
+    """
+    text = (bench / "records" / f"{record}.md").read_text()
+    if "\n**Status**: pass\n" not in text:
+        raise ValueError(f"{label}: not a passing record")
+    bundle = bench / "corners" / record
+    for name in inputs:
+        if (bundle / "frozen" / name).read_bytes() != (bench / "testbench" / name).read_bytes():
+            raise ValueError(f"{label}: frozen {name} differs from the testbench")
+    return bundle, json.loads((bundle / "frozen" / "tb.json").read_text())
+
+
 def slice_points(
     bench: Path, record: str, corner: str, log_digests: dict[str, str]
 ) -> dict[str, dict[str, float]]:
     """Measurements of one nine-point slice, keyed by corner id."""
-    text = (bench / "records" / f"{record}.md").read_text()
-    if "\n**Status**: pass\n" not in text:
-        raise ValueError(f"{bench.name}/{record}: not a passing record")
-    bundle = bench / "corners" / record
-    for name in ("ring.spice", "tb.json"):
-        if (bundle / "frozen" / name).read_bytes() != (bench / "testbench" / name).read_bytes():
-            raise ValueError(f"{bench.name}/{record}: frozen {name} differs from the testbench")
-    manifest = json.loads((bundle / "frozen" / "tb.json").read_text())
+    bundle, manifest = passing_record(
+        bench, record, ("ring.spice", "tb.json"), f"{bench.name}/{record}"
+    )
     points = {}
     for temp in TEMPS:
         for supply in SUPPLIES:
