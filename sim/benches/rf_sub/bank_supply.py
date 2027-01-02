@@ -375,11 +375,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
         step, reltol = ("1.25p", "1e-6")
     ac = control in AC_PAIRS
     cell = bias.AC_BANK if ac else "rf_sub"
-    cards = fixture(clamped=clamped, cell=cell, victim=AC_PAIRS.get(control, "b50"))
+    # The return-tie control changes the address together with its pocket pin.
+    victim = AC_PAIRS.get(control, RETURN_TIE.get(control, "b50"))
+    cards = fixture(clamped=clamped, cell=cell, victim=victim if ac else "b50")
     if buffered:
         cards = buffered_select(cards)
-    # The pair whose detector is read and whose contact is driven.
-    victim = AC_PAIRS.get(control, RETURN_TIE.get(control, "b50"))
     shown = victim.upper()
     if control in RETURN_TIE:
         cards = return_tie(cards, victim)
@@ -400,7 +400,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
         f"let lead = {8 * SLOWEST_PERIOD_NS}n",
         "meas tran lead trig raw val=$&mid rise=1 td=100n targ raw val=$&mid rise=9 td=100n",
         f"let span = {OBSERVE_PERIODS}*lead/8",
-        f"set handoff = $&span",
+        "set handoff = $&span",
         "destroy $curplot",
         f"let end_dummy_s = {RUN_NS + SETTLE_NS['dummy']}n+$handoff",
         "set handoff = $&end_dummy_s",
@@ -509,7 +509,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
             f"meas tran load_{state} pp dummy_load {window}",
         ]
         if ac:
-            for signal, op in (("victim_junction", "min"), ("victim_junction", "max"), ("victim_gate", "pp")):
+            for signal, op in (
+                ("victim_junction", "min"),
+                ("victim_junction", "max"),
+                ("victim_gate", "pp"),
+            ):
                 key = f"{signal}_{state}_{op}"
                 analyses.append(f"meas tran {key} {op} {signal} {window}")
                 measure[f"{key}_v"] = key

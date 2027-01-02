@@ -1,7 +1,7 @@
 # `rf_passives` — passive-family cell generators (`GF180MCU-D`)
 
-Deterministic KLayout (`klayout.db`) generators for the resistor, capacitor
-and folded transmission-line families of the ratified [structure map](../../spec/structure-map.md), on the
+Deterministic KLayout (`klayout.db`) generators for the resistor, capacitor,
+folded transmission-line and substrate families of the ratified [structure map](../../spec/structure-map.md), on the
 `layout/rf_char_mvp` drawing helpers (Pen, CBCM pseudo-inverter branch, phase
 conditioner, density fill, MOSCAP array, option-B MIM and segmented MIM bank).
 Every cell is written standalone, bordered and density-filled, so it passes `klt drc`
@@ -14,6 +14,7 @@ on its own.
 | `rf_r_lvs` | the same cell with only `ppolyf_u` and `ppolyf_u_1k` | branch 2 (no DUT); the same short reference |
 | `rf_tl` | Eight 2 µm-wide folded conductors, 1 and 3 mm on Metal4 and Metal5, with and without shields | One line-omitted Kelvin short, CBCM branch and reference ring between each pair of lengths |
 | `rf_sub` | `RF-SUB`: eight aggressor–victim pairs of 10×10 µm `n+` contacts at 50, 100, 200 and 500 µm (centre to centre), baseline and isolated (`p+` ring + deep n-well), with drive, ÷32 divider, detectors and pair selection | Aggressor-off baseline (`meas_en` low), switched calibrator (`cal_en`), dummy-load control (`ctl_en`) |
+| `rf_sub_ac` | Alternative RF-SUB bank with an independent DC feed and series MIM at every victim | Same controls as `rf_sub`, with calibration on the detector side of the MIM |
 
 The schematic bank's ÷32 output passed at B50 under nominal conditions.
 [Switching readout and controls](../../sim/benches/rf_sub/README.md#standalone-switching-bank-supply-coupling).
@@ -46,12 +47,23 @@ Full RF-SUB qualification is open in [#11](https://github.com/2AMLogic/gf180-rf-
 - the `LVPWELL` pocket tie of the isolated victims on its own pin, `v_pw_iso`.
   The ratified row ties it to decoupled `V_DD`, and
   [DR-0004](../../spec/decision-records/DR-0004-rf-sub-well-bias.md) (proposed)
-  to the victim return. The pin allows either; it settles neither. With it on
+  to the victim return. In the direct-coupled `rf_sub` bank, with it on
   VDD no isolated detector reaches its bias target, and with it on the victim
   return all eight do
   ([bench records](../../sim/benches/rf_sub/README.md#isolated-pockets-on-the-victim-return));
 - `i500` on a third row. In the MVP bay the `i200` and `i500` pairs share a row
   and overlap, so each has the other's contact between its own two.
+
+`rf_sub_ac` uses the same pins and outline. It is an alternative to `rf_sub`
+for the same allocation. With both wells at local VDD, the isolated pocket
+would otherwise forward-bias the victim junction at a detector bias near
+0.7 V. A 16 × 2 µm `ppolyf_u_1k` now feeds each `vc_<pair>` from VDD.
+An 8 × 8 µm option-B MIM passes the signal to `gate_<pair>`, leaving the
+gate bias resistor and switched calibration path on that side. Baseline
+and isolated pairs use the same input circuit. To clear the new routing,
+I100 moves 10 µm to the right and I500 moves 6 µm to the left as intact
+pairs. The [nominal tests](../../sim/benches/rf_sub/README.md#ac-coupled-victim-inputs)
+tie both well pins to VDD.
 
 The extraction decks see one substrate and omit the unmarked contact
 junctions. The [bench](../../sim/benches/rf_sub/bias.py) adds those junctions
@@ -70,7 +82,9 @@ checks bind the bench nodes to the [drawn bank](build/verify.json).
   15 × 15 µm decoupler connects between `vdd` and `vss_q`.
 - `rf_sub_contact_lvs` runs `klt lvs` again on temporary copies. It labels
   each pad on Metal1 and promotes its corresponding SPICE node to a pin.
-  All 241 nets, 488 devices and 30 comparison pins match. The ordinary
+  All 241 nets and 488 devices match for `rf_sub`. The corresponding
+  `rf_sub_ac_geometry` and `rf_sub_ac_contact_lvs` checks cover the second
+  bank with 249 nets and 504 devices. Both match all 30 comparison pins. The ordinary
   comparison ties `vss_q` to `vss`, giving 14 pins, and the 16 temporary
   labels bring that count to 30. Removing Via1 at any one of the 16 pads
   must produce a mismatch. Swapping the I50 and I100 victim labels must
@@ -180,13 +194,13 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 `build/verify.json`:
 
 - `drc`: `klt drc --deck gf180mcu`, 0 violations on each standalone cell.
-- `rf_sub_geometry` and `rf_sub_contact_lvs` record the
+- `rf_sub_geometry`, `rf_sub_contact_lvs` and their `rf_sub_ac` counterparts record the
   [contact, isolation and connectivity checks](#the-rf-sub-cell).
 - `rf_tl_geometry` records each folded length, pitch, leg count and grounded flank count.
 - `lead_match`: the matched Metal2/Metal3 lead areas of `rf_cap`.
 - `klt_lvs_parameter_control`: a wrong MIM width in the `rf_cap` netlist is a
   mismatch (capacitor area and perimeter are compared on request only).
-- `klt_lvs`: against the subckt-call netlist (`rf_sub` with its substrate tie); `rf_sub`, `rf_tl`, `rf_cap`, `rf_r_lvs` and `rf_r`
+- `klt_lvs` compares the subckt-call netlist with the layout, tying the substrate returns in both RF-SUB banks. `rf_sub_ac`, `rf_sub`, `rf_tl`, `rf_cap`, `rf_r_lvs` and `rf_r`
   match outright, every device class to the last device. This supersedes the earlier
   recorded verdict, where `rf_r` was a mismatch caused only by `klt`'s `gf180mcu`
   extraction deck not declaring `npolyf_u`, `nplus_u` or `pplus_u`
@@ -195,7 +209,8 @@ resistor-rule violations on `rf_r` that the pinned one does not.
 - `native_lvs`: the foundry `gf180mcu.lvs` runset of the PDK (which declares all
   five) against the flat `M`/`R`/`C` netlist `build/*.lvs.spice`: match on every
   cell, and a shorted or cut CBCM lead (or `vb` shorted to `VSS` on `rf_cap`)
-  turns it into a mismatch.
+  turns it into a mismatch. In `rf_sub_ac` a deliberate metal short
+  across I50's series MIM also produces a mismatch.
 
 For RF-TL, the runset in the pinned open_pdks release disconnects 5LM top-metal
 resistor terminals at Via4. CI stages the unmodified foundry revision in

@@ -4,12 +4,13 @@
     "rf_r": "db5b2fa4742fc85e79e2700fce7fab50ea11339b20cf96f221ebbbbd09f0e6a3",
     "rf_r_lvs": "c55fd4e7658ab632a64037b50a9a11bc4f66dfc90ff1932bdfbce0ac03eefa06",
     "rf_tl": "5237a01c5d97d4a964370d98ca146b46db99733b8e0bba220b5eba942cadecd8",
-    "rf_sub": "0df4bd2e1ee66a38916252bf8cbd29d773e69458e5c8b89b4340ed6c4c35f971"
+    "rf_sub": "0df4bd2e1ee66a38916252bf8cbd29d773e69458e5c8b89b4340ed6c4c35f971",
+    "rf_sub_ac": "88ae9f55655c89438692ba0c6dbd33807c2160fb79c63daa4de9dbecf50ac0ea"
   },
   "deterministic": true,
   "cob": {
     "layer_37_0_shapes": 0,
-    "files_checked": 5
+    "files_checked": 6
   },
   "drc": {
     "rf_cap": {
@@ -33,6 +34,11 @@
       "rules_checked": 67
     },
     "rf_sub": {
+      "status": "clean",
+      "violations": 0,
+      "rules_checked": 82
+    },
+    "rf_sub_ac": {
       "status": "clean",
       "violations": 0,
       "rules_checked": 82
@@ -103,6 +109,98 @@
         "layout": 488,
         "reference": 488,
         "matched": 488
+      },
+      "pins": {
+        "layout": 30,
+        "reference": 30,
+        "matched": 30
+      }
+    },
+    "fault_controls": {
+      "ag_b50_open": "mismatch",
+      "vc_b50_open": "mismatch",
+      "ag_b100_open": "mismatch",
+      "vc_b100_open": "mismatch",
+      "ag_b200_open": "mismatch",
+      "vc_b200_open": "mismatch",
+      "ag_b500_open": "mismatch",
+      "vc_b500_open": "mismatch",
+      "ag_i50_open": "mismatch",
+      "vc_i50_open": "mismatch",
+      "ag_i100_open": "mismatch",
+      "vc_i100_open": "mismatch",
+      "ag_i200_open": "mismatch",
+      "vc_i200_open": "mismatch",
+      "ag_i500_open": "mismatch",
+      "vc_i500_open": "mismatch",
+      "vc_i50_i100_swapped": "mismatch"
+    }
+  },
+  "rf_sub_ac_geometry": {
+    "spacing_um": {
+      "b50": 50,
+      "b100": 100,
+      "b200": 200,
+      "b500": 500,
+      "i50": 50,
+      "i100": 100,
+      "i200": 200,
+      "i500": 500
+    },
+    "unobstructed_pairs": 8,
+    "contacted_taps": {
+      "vss": 8,
+      "vss_q": 8,
+      "vdd": 4,
+      "v_pw_iso": 4
+    },
+    "victim_decouplers_on_vdd_and_vss_q": 4,
+    "return_terminals_on_own_metal": {
+      "vss": 9,
+      "vss_q": 52
+    },
+    "separate_pin_conductors": [
+      "vss",
+      "vss_q",
+      "vdd",
+      "v_pw_iso"
+    ],
+    "core_um": [
+      1300.0,
+      340.0
+    ],
+    "outline_mm2": 0.484
+  },
+  "rf_sub_ac_contact_lvs": {
+    "status": "match",
+    "contacts": [
+      "ag_b50",
+      "vc_b50",
+      "ag_b100",
+      "vc_b100",
+      "ag_b200",
+      "vc_b200",
+      "ag_b500",
+      "vc_b500",
+      "ag_i50",
+      "vc_i50",
+      "ag_i100",
+      "vc_i100",
+      "ag_i200",
+      "vc_i200",
+      "ag_i500",
+      "vc_i500"
+    ],
+    "counts": {
+      "nets": {
+        "layout": 249,
+        "reference": 249,
+        "matched": 249
+      },
+      "devices": {
+        "layout": 504,
+        "reference": 504,
+        "matched": 504
       },
       "pins": {
         "layout": 30,
@@ -412,6 +510,45 @@
           "reference": 33
         }
       }
+    },
+    "rf_sub_ac": {
+      "status": "match",
+      "error_count": 0,
+      "counts": {
+        "nets": {
+          "layout": 249,
+          "reference": 249,
+          "matched": 249
+        },
+        "devices": {
+          "layout": 504,
+          "reference": 504,
+          "matched": 504
+        },
+        "pins": {
+          "layout": 14,
+          "reference": 14,
+          "matched": 14
+        }
+      },
+      "per_class": {
+        "CAP_MIM_2F0_M4M5_NOSHIELD": {
+          "layout": 32,
+          "reference": 32
+        },
+        "NFET": {
+          "layout": 242,
+          "reference": 242
+        },
+        "PFET": {
+          "layout": 189,
+          "reference": 189
+        },
+        "PPOLYF_U_1K": {
+          "layout": 41,
+          "reference": 41
+        }
+      }
     }
   },
   "klt_lvs_parameter_control": "mismatch",
@@ -458,6 +595,16 @@
         "det_to_vdd_short": "mismatch",
         "vbias_rail_open": "mismatch",
         "divider_clock_open": "mismatch"
+      }
+    },
+    "rf_sub_ac": {
+      "status": "match",
+      "deck": "gf180mcu.lvs",
+      "fault_controls": {
+        "det_to_vdd_short": "mismatch",
+        "vbias_rail_open": "mismatch",
+        "divider_clock_open": "mismatch",
+        "input_cap_short": "mismatch"
       }
     }
   }

@@ -20,10 +20,9 @@ SETTLE_NS = 20
 # transfer slots the clock is parked and a sine couples through the 20 fF
 # fixture to the selected contact, as in the detector grid.
 STATES = ("tone1", "tone2", "tone3", "tone4", "caloff", "calon")
-#: The recorded bench, then all eight detectors under the pocket tie that
-#: DR-0004 proposes: bench directory -> (victim, pocket tie). B50 keeps the
-#: directory it was first recorded under.
 AC_VICTIMS = {"held_gain_ac_b50": "b50", "held_gain_ac_i50": "i50"}
+#: Directory -> (victim, pocket tie). Retain the names of the direct-coupled
+#: B50 and the eight return-tie fixtures alongside the two AC-coupled pairs.
 BENCHES = {
     "held_gain": ("b50", "vdd"),
     "held_gain_return": ("b50", "return"),
@@ -145,8 +144,8 @@ def experiment(bench="held_gain"):
     drive, contact = f"adrv_{index}", f"ag_{victim}"
     stimuli, windows = stimulus()
     cards.extend(stimuli)
-    # Match the controls at the loaded pin, including DC current from the
-    # four forward-biased pockets. Re-trimming the ideal arm independently
+    # Match the controls at the loaded pin, including any DC pocket current
+    # in the direct-coupled bank. Re-trimming the ideal arm independently
     # would conflate two different DAC quantization errors with RF impedance.
     analyses = [
         "save " + " ".join(save),
