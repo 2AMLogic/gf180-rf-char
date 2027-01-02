@@ -137,6 +137,58 @@ for key, cell in result["cells"]["by_cell"].items():
 """
 
 
+DETERMINISM_PROBE = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+import klayout.db as db
+from layout.rf_t import generate as g
+from layout.rf_t import verify as v
+
+build, cache = Path(sys.argv[2]) / "build", Path(sys.argv[2]) / "pcells"
+# One DUT in each of two families keeps the real exports small.
+geos = [
+    next(geo for geo in g.all_geometries() if geo.tag == tag)
+    for tag in ("nfet_03v3_w5_l0p28_nf8", "nfet_06v0_nvt_w5_l1p8_nf4")
+]
+g.FAMILIES = tuple(geo.family for geo in geos)
+g.all_geometries = lambda: geos
+families = []
+for family in g.FAMILIES:
+    info = g.export_family(family, build, cache)
+    families.append({"family": info["cell"], "gds_sha256": info["gds_sha256"]})
+before = {path.name: path.read_bytes() for path in build.iterdir()}
+
+real_build, built = g.build_family, []
+changed = None
+
+
+def build_family(layout, family, cache_dir):
+    top, info, spice = real_build(layout, family, cache_dir)
+    built.append(top.name)
+    if top.name == changed:
+        top.shapes(layout.layer(42, 0)).insert(db.Box(0, 0, 1000, 1000))
+    return top, info, spice
+
+
+g.build_family = build_family
+hashes = v.check_determinism(families, cache)
+assert list(hashes.items()) == [
+    (bank, v.hashlib.sha256(before[f"{bank}.gds"]).hexdigest()) for bank in ("rf_t_3v", "rf_t_nvt")
+], hashes
+assert built == ["rf_t_3v", "rf_t_nvt"], built  # one rebuild each
+
+for changed in ("rf_t_3v", "rf_t_nvt"):
+    try:
+        v.check_determinism(families, cache)
+    except AssertionError as exc:
+        assert str(exc) == f"{changed}: non-deterministic GDS across two builds", exc
+    else:
+        raise SystemExit(f"{changed}: a changed rebuild passed")
+assert {path.name: path.read_bytes() for path in build.iterdir()} == before
+"""
+
+
 TOOLCHAIN_PROBE = r"""
 import json, subprocess, sys
 sys.path.insert(0, sys.argv[1])
@@ -322,6 +374,16 @@ def test_ci_installs_the_documented_rf_t_build() -> None:
 def test_rf_t_geometry_matrix_matches_spec() -> None:
     proc = subprocess.run(
         [klt_python(), "-c", MATRIX_PROBE, str(ROOT)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"{proc.stdout}\n{proc.stderr}"
+
+
+def test_rf_t_determinism_compares_each_exported_bank_with_one_rebuild(tmp_path: Path) -> None:
+    proc = subprocess.run(
+        [klt_python(), "-c", DETERMINISM_PROBE, str(ROOT), str(tmp_path)],
         capture_output=True,
         text=True,
         check=False,

@@ -3,7 +3,8 @@
 """Physical verification suite for the `layout/rf_t/` RF-T structure cells.
 
 Verifies, on every one of the 252 generated cells (84 DUTs x {DUT, CBCM, ring}):
-  1. Byte-for-byte deterministic family-bank GDS (two builds, identical SHA-256).
+  1. Byte-for-byte deterministic family-bank GDS (the exported bank and
+     one rebuild, identical SHA-256).
   2. `klt drc --deck gf180mcu` == clean on each standalone cell.
   3. `klt lvs --deck gf180mcu` == match against the generated SPICE, with the
      expected net / device / pin counts per cell kind (`compare_mos_flavour` is
@@ -227,25 +228,16 @@ def check_fault_controls(cells_dir: Path, cache_dir: Path) -> dict:
     return out
 
 
-def check_determinism(cache_dir: Path) -> dict:
-    shas = {}
-    for family in gen.FAMILIES:
-        seen = set()
-        for _ in range(2):
-            ly = db.Layout()
-            ly.dbu = 0.001
-            top, _info, _spice = gen.build_family(ly, family, cache_dir)
-            seen.add(hashlib.sha256(_gds_bytes(ly)).hexdigest())
-        if len(seen) != 1:
-            raise AssertionError(f"{top.name}: non-deterministic GDS across two builds")
-        shas[f"rf_t_{family.key}"] = seen.pop()
-    return shas
-
-
-def _gds_bytes(ly: db.Layout) -> bytes:
-    opts = db.SaveLayoutOptions()
-    opts.gds2_write_timestamps = False
-    return bytes(ly.write_bytes(opts))
+def check_determinism(families: list[dict], cache_dir: Path) -> dict:
+    """Re-export each bank once and compare it with its first export in `families`."""
+    first = {entry["family"]: entry["gds_sha256"] for entry in families}
+    with tempfile.TemporaryDirectory() as td:
+        for family in gen.FAMILIES:
+            second = gen.export_family(family, Path(td), cache_dir)
+            bank = second["cell"]
+            if second["gds_sha256"] != first[bank]:
+                raise AssertionError(f"{bank}: non-deterministic GDS across two builds")
+    return first
 
 
 def _native_markers(
@@ -382,9 +374,7 @@ def main() -> None:
             )
         gen.export_standalone_cells(build, cache)
         (build / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        determinism = check_determinism(cache)
-        if determinism != {item["family"]: item["gds_sha256"] for item in manifest["families"]}:
-            raise AssertionError("Exported RF-T bank differs from the determinism builds")
+        determinism = check_determinism(manifest["families"], cache)
         if args.replay is not None:
             artifacts.replay("rf_t", args.replay, build)
         cells = check_all_cells(build / "cells")
