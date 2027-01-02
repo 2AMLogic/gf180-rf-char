@@ -257,18 +257,6 @@ def engine_version(run: Run) -> str:
     return str(env.get("engine_version") or "ngspice (klt sim worker)")
 
 
-def write_record_text(record: dict, text: str, experiment_dir: Path) -> Path:
-    """Publish the complete Markdown at once, with exclusive creation."""
-    records_dir = experiment_dir / report_mod.RECORDS_DIR
-    records_dir.mkdir(parents=True, exist_ok=True)
-    path = records_dir / f"{record['record_id']}.md"
-    with tempfile.TemporaryDirectory(dir=records_dir, prefix=".record-") as scratch:
-        staged = Path(scratch) / path.name
-        staged.write_text(text, encoding="utf-8")
-        os.link(staged, path)
-    return path
-
-
 def _existing_record(
     experiment_dir: Path, evidence_root: Path, binding: bytes
 ) -> dict | None:
@@ -409,7 +397,7 @@ def _publish_record(
             record_dict,
             experiment_path=tb.experiment_dir.relative_to(repo_root).as_posix(),
         )
-        write_record_text(record_dict, markdown, tb.experiment_dir)
+        report_mod.write_record(record_dict, tb.experiment_dir, markdown=markdown)
     except BaseException as exc:
         report_mod.mark_incomplete(
             bundle, f"record aborted: {type(exc).__name__}: {exc}"
