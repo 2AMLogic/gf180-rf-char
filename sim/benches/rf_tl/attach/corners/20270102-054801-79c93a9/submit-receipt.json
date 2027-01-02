@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "status": "submitted",
+  "job_id": "klt-sim-9ef042e8466b",
+  "region": "us-east-1",
+  "bucket": "<bucket>",
+  "jobs_prefix": "jobs",
+  "job_uri": "s3://<bucket>/jobs/klt-sim-9ef042e8466b",
+  "launched_at": "2027-01-02T06:01:33Z",
+  "request_sha256": "9757a623c9486b8a96e52dc06d74932a9b4d58cab35ae0fc551a46f8bba492f3",
+  "unit_count": 4,
+  "job_ceiling": {
+    "basis": "caller_job_timeout",
+    "unit_count": 4,
+    "per_unit_timeout_s": 3400.0,
+    "overhead_s": 0.0,
+    "job_bound_s": 3550.0,
+    "max_job_seconds": 3600.0,
+    "max_job_seconds_source": "fleet_config",
+    "exceeds_ceiling": false,
+    "check": "warn",
+    "max_units_per_job": 4,
+    "recommended_hosts": 1,
+    "image_profile": "sim"
+  }
+}
