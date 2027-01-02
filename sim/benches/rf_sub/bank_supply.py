@@ -42,7 +42,7 @@ def fixture(*, clamped: bool, cell="rf_sub", victim="b50") -> list[str]:
             vdd="vd",
             vss="vs",
             vss_q="vq",
-            v_pw_iso="vd",
+            **({"vdd_q": "vdq"} if cell == bias.QUIET_BANK else {"v_pw_iso": "vd"}),
             **{f"s{bit}": "vd" if index >> bit & 1 else "vs" for bit in range(3)},
             s6="vd",
             s7="vd",
@@ -81,6 +81,10 @@ def fixture(*, clamped: bool, cell="rf_sub", victim="b50") -> list[str]:
             "Bcontrol control vs V=v(dummy)*v(vd,vs)",
         ]
     )
+    if cell == bias.QUIET_BANK:
+        # A second lead from the same off-die source, with its own R and L.
+        # Vdd still measures the total current drawn by both branches.
+        cards += bias.quiet_lead()
     if clamped:
         cards += rail_clamps()
     return cards
@@ -214,6 +218,7 @@ CLAMP_LIMITS = {f"{rail}_excursion_v": {"max": 1e-5} for rail in RAILS}
 # The recorded clamped bench claims that neither shift reaches the resolution.
 CLAMPED_CLAIM_LIMITS = {"below_res_dummy": {"min": 1}, "below_res_pair": {"min": 1}}
 AC_PAIRS = {"ac-b50": "b50", "ac-i50": "i50"}
+QUIET_PAIRS = {"quiet-b50": "b50", "quiet-i50": "i50"}
 # Controls that are recorded benches of their own: control -> bench directory.
 RECORDED = {
     "fine": "bank_supply_fine",
@@ -222,6 +227,7 @@ RECORDED = {
     "return": "bank_supply_return",
     "i50": "bank_supply_i50",
     **{control: f"bank_supply_ac_{tag}" for control, tag in AC_PAIRS.items()},
+    **{control: f"bank_supply_quiet_{tag}" for control, tag in QUIET_PAIRS.items()},
 }
 #: Controls that put the `v_pw_iso` pin on the victim return, the tie DR-0004
 #: proposes, and the pair each one addresses: control -> pair tag.
@@ -236,6 +242,7 @@ CONTROLS = (
     "shared-clock",
     *RETURN_TIE,
     *AC_PAIRS,
+    *QUIET_PAIRS,
 )
 
 
@@ -373,10 +380,11 @@ def experiment(control: str | None = None) -> dict[str, str]:
         step, reltol = ("2.5p", "2e-6")
     elif control == "finer":
         step, reltol = ("1.25p", "1e-6")
-    ac = control in AC_PAIRS
-    cell = bias.AC_BANK if ac else "rf_sub"
+    quiet = control in QUIET_PAIRS
+    ac = control in AC_PAIRS or quiet
+    cell = bias.QUIET_BANK if quiet else bias.AC_BANK if ac else "rf_sub"
     # The return-tie control changes the address together with its pocket pin.
-    victim = AC_PAIRS.get(control, RETURN_TIE.get(control, "b50"))
+    victim = (AC_PAIRS | QUIET_PAIRS | RETURN_TIE).get(control, "b50")
     cards = fixture(clamped=clamped, cell=cell, victim=victim if ac else "b50")
     if buffered:
         cards = buffered_select(cards)
@@ -458,7 +466,14 @@ def experiment(control: str | None = None) -> dict[str, str]:
             "meas tran decode_min min decoded from=60n to=$stop_s",
         ]
         measure["decoded_min_frac"] = "decode_min"
-    for rail in RAILS:
+    if quiet:
+        analyses[0] += " v(vdq)"
+        analyses += [
+            "let victim_rail = v(vdq)-v(vq)",
+            "let switching_to_quiet = v(vd)-v(vq)",
+        ]
+    monitored_rails = (*RAILS, "vdq") if quiet else RAILS
+    for rail in monitored_rails:
         key = f"{rail}_excursion_v"
         analyses += [
             f"meas tran parked_{rail} avg v({rail}) from=60n to=80n",
@@ -517,6 +532,13 @@ def experiment(control: str | None = None) -> dict[str, str]:
                 key = f"{signal}_{state}_{op}"
                 analyses.append(f"meas tran {key} {op} {signal} {window}")
                 measure[f"{key}_v"] = key
+        if quiet:
+            for signal in ("victim_rail", "switching_to_quiet"):
+                key = f"{signal}_{state}_pp"
+                analyses.append(f"meas tran {key} pp {signal} {window}")
+                measure[f"{key}_v"] = key
+            analyses.append(f"meas tran victim_min_{state} min victim_rail {window}")
+            measure[f"victim_rail_{state}_min_v"] = f"victim_min_{state}"
         outputs = [("divided", state, "", 32)]
         # Localize a count failure without loading any internal divider node.
         if control == "stages":
@@ -622,7 +644,7 @@ def experiment(control: str | None = None) -> dict[str, str]:
     wells = "Both isolated well pins follow local VDD."
     if ac:
         analyses = probe_pair(analyses, victim, cell=cell)
-        wells = bias.AC_INPUT
+        wells = bias.AC_DESCRIPTION.format(cell=cell)
     if control in RETURN_TIE:
         analyses = probe_pair(analyses, victim)
         wells = "The isolated pocket pin follows the victim return and the deep n-wells follow local VDD."
@@ -651,12 +673,21 @@ def experiment(control: str | None = None) -> dict[str, str]:
     }
     if ac:
         manifest["netlist_provenance"] = (
-            "schematic (standalone rf_sub_ac LVS reference with junction models and assumed external rail impedances)"
+            f"schematic (standalone {cell} LVS reference with junction models and assumed external rail impedances)"
         )
         manifest["evidence"]["notes"].append(
             "Victim junction voltage is the n+ pad relative to its local pocket or baseline return. "
             "The gate swing is relative to the victim return. The positive contact minimum check "
             "applies to the driven aggressor relative to its own return."
+        )
+    if quiet:
+        manifest["evidence"]["notes"].append(
+            "The pad feeds, both isolated wells and four victim decouplers share vdd_q. "
+            "It has its own assumed 1 ohm and 2 nH lead from the same external VDD. "
+            "Supply currents include both leads. victim_rail and switching_to_quiet "
+            "measure vdd_q and switching VDD relative to vss_q. The on-die metal is ideal. "
+            "The checks grade operation only. Compare the shifts and residual with the "
+            "shared-supply bank at the same point and solver settings."
         )
     if control == "stages":
         manifest["evidence"]["notes"].append(

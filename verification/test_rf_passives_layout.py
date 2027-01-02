@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 GEN_DIR = ROOT / "layout" / "rf_passives"
 BUILD_DIR = GEN_DIR / "build"
+SUB_CELLS = ("rf_sub", "rf_sub_ac", "rf_sub_quiet")
 
 
 def _klt_python() -> str | None:
@@ -48,7 +49,7 @@ def verify_report() -> dict:
 
 
 def test_standalone_cells_are_drc_clean(verify_report: dict) -> None:
-    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub", "rf_sub_ac"}
+    assert set(verify_report["drc"]) == {"rf_cap", "rf_r", "rf_r_lvs", "rf_tl", *SUB_CELLS}
     for cell, result in verify_report["drc"].items():
         assert set(result) == {"status", "violations", "rules_checked"}, cell
         assert result["status"] == "clean" and result["violations"] == 0, cell
@@ -253,7 +254,7 @@ check_lines(out, cell)
     assert "shield disconnected from VSS" in proc.stderr, proc.stderr[-2000:]
 
 
-@pytest.mark.parametrize("cell", ["rf_sub", "rf_sub_ac"])
+@pytest.mark.parametrize("cell", SUB_CELLS)
 def test_rf_sub_pairs_returns_and_lvs(verify_report: dict, cell: str) -> None:
     geometry = verify_report[f"{cell}_geometry"]
     assert geometry["unobstructed_pairs"] == 8
@@ -263,18 +264,17 @@ def test_rf_sub_pairs_returns_and_lvs(verify_report: dict, cell: str) -> None:
     # per pair: victim tap, calibrator body, two detector and one select terminal,
     # divider foot; plus one decoupling capacitor per isolated victim
     assert geometry["return_terminals_on_own_metal"] == {"vss": 9, "vss_q": 52}
-    assert geometry["contacted_taps"] == {
-        "vss": 8,
-        "vss_q": 8,
-        "v_pw_iso": 4,
-        "vdd": 4,
-    }
-    assert geometry["victim_decouplers_on_vdd_and_vss_q"] == 4
+    quiet = cell == "rf_sub_quiet"
+    wells = {"vdd_q": 8, "vdd": 0} if quiet else {"v_pw_iso": 4, "vdd": 4}
+    assert geometry["contacted_taps"] == {"vss": 8, "vss_q": 8, **wells}
+    assert set(geometry["separate_pin_conductors"]) == {"vss", "vss_q", *wells}
+    supply = "vdd_q" if quiet else "vdd"
+    assert geometry[f"victim_decouplers_on_{supply}_and_vss_q"] == 4
     report = verify_report["klt_lvs"][cell]
     assert report["status"] == "match" and report["error_count"] == 0
     # 8 pairs x (coupling, calibration) + dummy coupling and load + 2 shared
     # + 4 victim decoupling; 8 pairs x (2 bias, 2 divider) + the dummy bias
-    inputs = 8 if cell == "rf_sub_ac" else 0
+    inputs = 0 if cell == "rf_sub" else 8
     assert report["per_class"]["CAP_MIM_2F0_M4M5_NOSHIELD"]["layout"] == 24 + inputs
     assert report["per_class"]["PPOLYF_U_1K"]["layout"] == 33 + inputs
     native = verify_report["native_lvs"][cell]
@@ -284,10 +284,11 @@ def test_rf_sub_pairs_returns_and_lvs(verify_report: dict, cell: str) -> None:
         "vbias_rail_open": "mismatch",
         "divider_clock_open": "mismatch",
         **({"input_cap_short": "mismatch"} if inputs else {}),
+        **({"quiet_spine_open": "mismatch"} if quiet else {}),
     }
 
 
-@pytest.mark.parametrize("cell", ["rf_sub", "rf_sub_ac"])
+@pytest.mark.parametrize("cell", SUB_CELLS)
 def test_rf_sub_contact_lvs_anchors_each_pair(verify_report: dict, cell: str) -> None:
     ordinary = verify_report["klt_lvs"][cell]["counts"]
     probes = verify_report[f"{cell}_contact_lvs"]
@@ -316,6 +317,10 @@ def test_rf_sub_contact_lvs_anchors_each_pair(verify_report: dict, cell: str) ->
         ("diffusion_in_sight", "b200: comp between the contacts"),
         ("returns_bridged", "pins share a conductor"),
         ("returns_bridged_m5", "pins share a conductor"),
+        ("quiet_supplies_bridged", "pins share a conductor"),
+        ("quiet_pocket_open", "i50: tap disconnected from vdd_q"),
+        ("quiet_dnwell_open", "i50: tap disconnected from vdd_q"),
+        ("quiet_decap_vdd_open", "decoupler disconnected from vdd_q"),
         ("decap_open", "decoupler disconnected from vss_q"),
         ("decap_vdd_open", "decoupler disconnected from vdd"),
         ("terminal_on_wrong_return", "is not on vss_q"),
@@ -345,14 +350,21 @@ from layout.rf_passives.verify_sub import check_sub
 
 build, out, fault = Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
 manifest = json.loads((build / "manifest.json").read_text())
-info = manifest["cells"]["rf_sub"]
+cell = "rf_sub_quiet" if fault.startswith("quiet_") else "rf_sub"
+fault = fault.removeprefix("quiet_")
+info = manifest["cells"][cell]
 ly = db.Layout()
-ly.read(str(build / "cells/rf_sub.gds"))
-top = ly.cell("rf_sub")
+ly.read(str(build / f"cells/{cell}.gds"))
+top = ly.cell(cell)
 if fault == "diffusion_in_sight":
     pair = next(p for p in info["pairs"] if p["tag"] == "b200")
     x, y = pair["xa_nm"] + 100_000, pair["y_nm"]
     top.shapes(ly.layer(22, 0)).insert(db.Box(x, y, x + 1_000, y + 1_000))
+elif fault == "supplies_bridged":
+    # Short the two supplies on Metal4 above the intervening return rails.
+    top.shapes(ly.layer(46, 0)).insert(db.Box(4_200, 2_200, 4_800, 7_800))
+    for y in (2_500, 7_500):
+        top.shapes(ly.layer(40, 0)).insert(db.Box(4_370, y - 130, 4_630, y + 130))
 elif fault == "returns_bridged":
     top.shapes(ly.layer(46, 0)).insert(db.Box(4_200, 1_000, 4_800, 4_000))
     for y in (1_000, 4_000):
@@ -397,8 +409,8 @@ else:
     shapes.clear()
     shapes.insert(after)
 (out / "cells").mkdir()
-ly.write(str(out / "cells/rf_sub.gds"))
-check_sub(out, manifest)
+ly.write(str(out / f"cells/{cell}.gds"))
+check_sub(out, manifest, cell)
 """
     proc = subprocess.run(
         [_klt_python(), "-O", "-c", script, str(ROOT), str(BUILD_DIR), str(tmp_path), fault],

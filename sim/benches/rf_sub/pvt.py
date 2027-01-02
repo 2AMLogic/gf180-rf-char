@@ -16,6 +16,7 @@ benches names ``bias_return``, ``held_gain_return`` and the ``held_gain_b*``
 and ``held_gain_i*`` benches of the other baseline and the isolated detectors
 instead and gets a table of each; it may name any of them alone.
 The AC-coupled bank uses ``bias_ac``, ``held_gain_ac_b50`` and ``held_gain_ac_i50``.
+The bank with a dedicated victim supply uses ``quiet`` in place of ``ac``.
 
     python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -219,6 +220,9 @@ ROWS = {
     "bias_ac": bias_rows,
     "held_gain_ac_b50": held_gain_rows,
     "held_gain_ac_i50": held_gain_rows,
+    "bias_quiet": bias_rows,
+    "held_gain_quiet_b50": held_gain_rows,
+    "held_gain_quiet_i50": held_gain_rows,
     "held_gain": held_gain_rows,
     "held_gain_return": held_gain_rows,
     "held_gain_b100": held_gain_rows,

@@ -21,6 +21,7 @@ SETTLE_NS = 20
 # fixture to the selected contact, as in the detector grid.
 STATES = ("tone1", "tone2", "tone3", "tone4", "caloff", "calon")
 AC_VICTIMS = {"held_gain_ac_b50": "b50", "held_gain_ac_i50": "i50"}
+QUIET_VICTIMS = {"held_gain_quiet_b50": "b50", "held_gain_quiet_i50": "i50"}
 #: Directory -> (victim, pocket tie). Retain the names of the direct-coupled
 #: B50 and the eight return-tie fixtures alongside the two AC-coupled pairs.
 BENCHES = {
@@ -33,7 +34,7 @@ BENCHES = {
     "held_gain_i100": ("i100", "return"),
     "held_gain_i200": ("i200", "return"),
     "held_gain_i500": ("i500", "return"),
-    **{name: (victim, "vdd") for name, victim in AC_VICTIMS.items()},
+    **{name: (victim, "vdd") for name, victim in (AC_VICTIMS | QUIET_VICTIMS).items()},
 }
 
 
@@ -48,9 +49,12 @@ def fixture(victim="b50", pocket="vdd", *, cell="rf_sub"):
     for arm in ARMS:
         # Drive the physical victim contact. On the AC bank the detector
         # gate is reached only through the drawn input MIM.
-        pad = f"pad_{arm}" if cell == bias.AC_BANK else f"gate_{arm}"
+        pad = f"pad_{arm}" if cell in bias.AC_BIAS else f"gate_{arm}"
         inputs = {f"vc_{victim}": pad}
-        if cell == bias.AC_BANK:
+        if cell == bias.QUIET_BANK:
+            inputs["vdd_q"] = f"vdq_{arm}"
+            cards.extend(bias.quiet_lead(f"_{arm}"))
+        if cell in bias.AC_BIAS:
             inputs[f"gate_{victim}"] = f"gate_{arm}"
             save.append(f"v({pad})")
         cards.append(
@@ -138,8 +142,9 @@ def stimulus():
 
 def experiment(bench="held_gain"):
     victim, pocket = BENCHES[bench]
-    ac = bench in AC_VICTIMS
-    cell = bias.AC_BANK if ac else "rf_sub"
+    quiet = bench in QUIET_VICTIMS
+    ac = bench in AC_VICTIMS or quiet
+    cell = bias.QUIET_BANK if quiet else bias.AC_BANK if ac else "rf_sub"
     cards, save, index = fixture(victim, pocket, cell=cell)
     drive, contact = f"adrv_{index}", f"ag_{victim}"
     stimuli, windows = stimulus()
@@ -232,7 +237,7 @@ def experiment(bench="held_gain"):
     if ac:
         options.append(f"rshunt={bias.RSHUNT_OHM:g}")
         notes = [
-            bias.AC_INPUT,
+            bias.QUIET_INPUT if quiet else bias.AC_INPUT,
             "The assumed 20 fF injects at the diffusion. Both pad and gate tones are half peak-to-peak. Only the actual gate waveform enters the gain denominator. The 1 Gohm shunts apply in trim and transient.",
         ]
     if pocket == "return":
@@ -243,6 +248,10 @@ def experiment(bench="held_gain"):
         notes = [
             f"The pocket tie is the one DR-0004 proposes. The ratified RF-SUB row ties both wells to VDD, where no isolated detector reaches 30 µA, so this record does not qualify the ratified row. Every node has a {bias.RSHUNT_OHM:g} ohm numerical shunt to ground (rshunt), as in rf_sub_bias_return, in the trim sweep and in the transient.",
         ]
+    supplies = (
+        "The switching supply and returns are ideal."
+        if quiet else "Ideal supplies and returns isolate the bias experiment."
+    )
     manifest = {
         "name": f"rf_sub_{bench}",
         "netlist": f"{bench}.spice",
@@ -261,7 +270,7 @@ def experiment(bench="held_gain"):
             "notes": [
                 f"The two arms contain all eight victim branches. {wells} The 10-bit, 50 ohm source holds the code closest to 30 µA on its parked bus. The zero-ohm control holds that same loaded DC pin voltage. Their parked bus currents must agree within 1 nA.",
                 "Gain is the change in average bus current from the parked baseline divided by mean-square victim gate voltage about that baseline. The gate is referred to the quiet return. Ratios compare calibrated square-wave and injected sine gain. Four sine amplitudes from 30 mV to 1 V couple through an assumed 20 fF. The six ratio checks use the 0.3 V and 1 V tones.",
-                "An ideal fixed clock drives the delivered buffer and selection path. This fixture omits the RO and its count branch. The waveform at the calibrator divider/pass switch includes the aggressor drive path. Ideal supplies and returns isolate the bias experiment. Detector sensitivity is stated at the gate. Substrate attenuation, package impedance and free-running aggressor supply coupling remain unqualified.",
+                f"An ideal fixed clock drives the delivered buffer and selection path. This fixture omits the RO and its count branch. The waveform at the calibrator divider/pass switch includes the aggressor drive path. {supplies} Detector sensitivity is stated at the gate. Substrate attenuation, package impedance and free-running aggressor supply coupling remain unqualified.",
                 *notes,
             ],
         },

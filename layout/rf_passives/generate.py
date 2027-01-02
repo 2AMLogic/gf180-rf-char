@@ -797,14 +797,15 @@ def foundry_form(lines: list[str]) -> list[str]:
 
     The runset has one substrate, which the taps of both returns reach, and takes
     no tie hint, so this reference states the tie: `vss_q` is written as `vss`,
-    and the `v_pw_iso` port, which has no device, is left out. `verify_sub.py`
-    checks that the three are separate conductors in metal."""
+    and the `v_pw_iso` port, which has no device, is left out. The quiet
+    bank's `vdd_q` powers devices and stays in the reference. `verify_sub.py`
+    checks the separate conductors in metal."""
     out = []
     top = False
     for line in lines:
         f = line.split()
         if f[:1] == [".subckt"]:
-            top = f[1] in ("rf_sub", "rf_sub_ac")
+            top = f[1] in SUB_BUILDERS
             if top:
                 line = " ".join(p for p in f if p not in ("vss_q", "v_pw_iso"))
         elif top:
@@ -824,9 +825,11 @@ def foundry_form(lines: list[str]) -> list[str]:
 
 
 def build_rf_sub_cell(
-    layout: db.Layout, *, ac_victims: bool = False
+    layout: db.Layout, *, ac_victims: bool = False, quiet_vdd: bool = False
 ) -> tuple[db.Cell, dict, list[str], list[str]]:
-    cell, pins, netlist = build_rf_sub_bay(layout, standalone=True, ac_victims=ac_victims)
+    cell, pins, netlist = build_rf_sub_bay(
+        layout, standalone=True, ac_victims=ac_victims, quiet_vdd=quiet_vdd
+    )
     qualification = pins.pop("qualification")
     size = pins.pop("size_nm")
     pen = Pen(layout, cell)
@@ -856,19 +859,28 @@ def build_rf_sub_cell(
         info["fault_controls"]["input_cap_short"] = (
             "add", 46, 494_500, 119_000, 502_500, 119_600
         )
+    if quiet_vdd:
+        # Cut the only connection from the baseline pad feeds to vdd_q.
+        info["fault_controls"]["quiet_spine_open"] = (
+            "cut", 46, 384_500, 70_000, 385_500, 71_000
+        )
     return cell, info, simulation_form(netlist), foundry_form(netlist)
 
 
 # ---------------------------------------------------------------------------
 # 6. Standalone export
 # ---------------------------------------------------------------------------
+SUB_BUILDERS = {
+    "rf_sub": build_rf_sub_cell,
+    "rf_sub_ac": lambda layout: build_rf_sub_cell(layout, ac_victims=True),
+    "rf_sub_quiet": lambda layout: build_rf_sub_cell(layout, ac_victims=True, quiet_vdd=True),
+}
 BUILDERS = {
     "rf_cap": build_rf_cap_cell,
     "rf_r": build_rf_r_cell,
     "rf_r_lvs": lambda layout: build_rf_r_cell(layout, RF_R_KLT_DUTS),
     "rf_tl": build_rf_tl_cell,
-    "rf_sub": build_rf_sub_cell,
-    "rf_sub_ac": lambda layout: build_rf_sub_cell(layout, ac_victims=True),
+    **SUB_BUILDERS,
 }
 
 

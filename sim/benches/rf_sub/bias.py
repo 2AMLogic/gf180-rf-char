@@ -21,11 +21,27 @@ BENCH = {"vdd": "bias", "return": "bias_return"}
 #: Numerical shunt of the return-tie sweep, as in the RF-TL Kelvin grid.
 RSHUNT_OHM = 1e9
 AC_BANK = "rf_sub_ac"
-AC_INPUT = (
-    "In rf_sub_ac every victim pad has a 16 by 2 µm ppolyf_u_1k feed from VDD "
+QUIET_BANK = "rf_sub_quiet"
+AC_BIAS = {AC_BANK: "bias_ac", QUIET_BANK: "bias_quiet"}
+AC_DESCRIPTION = (
+    "In {cell} every victim pad has a 16 by 2 µm ppolyf_u_1k feed from VDD "
     "and an 8 by 8 µm series MIM to the detector gate. The calibrator and bias "
     "resistor remain on the gate side. Both isolated wells follow local VDD."
 )
+AC_INPUT = AC_DESCRIPTION.format(cell=AC_BANK)
+QUIET_INPUT = (
+    f"{AC_DESCRIPTION.format(cell=QUIET_BANK)} The pad feeds, both isolated wells "
+    "and four victim decouplers share vdd_q. Each bank has its own assumed "
+    "1 ohm and 2 nH lead to vdd_q from the external VDD. On-die metal is ideal."
+)
+
+
+def quiet_lead(suffix=""):
+    """An independent victim supply lead from the common off-die VDD."""
+    return [
+        f"Lddq{suffix} vdd ldq{suffix} 2n",
+        f"Rddq{suffix} ldq{suffix} vdq{suffix} 1",
+    ]
 
 
 def layout_pairs(cell="rf_sub"):
@@ -38,12 +54,13 @@ def bank_circuit(pairs, *, fixed_clock=False, victim="b50", cell="rf_sub"):
     # The LVS reference omits the unmarked diffusion junctions. Add the
     # diodes from the detector/supply benches at the actual layout nodes.
     junctions = []
+    pocket, deep = ("vdd_q", "vdd_q") if cell == QUIET_BANK else ("v_pw_iso", "vdd")
     for pair in pairs:
         tag = pair["tag"]
         junctions.append(f"Dag_{tag} vss ag_{tag} diode_nd2ps_03v3 area=100p pj=40u")
         if pair["isolated"]:
             junctions.append(
-                f"Xvc_{tag} vc_{tag} v_pw_iso vdd vss_q sub_isolated_contact"
+                f"Xvc_{tag} vc_{tag} {pocket} {deep} vss_q sub_isolated_contact"
             )
         else:
             junctions.append(
@@ -56,7 +73,7 @@ def bank_circuit(pairs, *, fixed_clock=False, victim="b50", cell="rf_sub"):
         top.remove("Xaggr_ro ro_en aggr_raw div_clk vdd vss k1_ro21_3v3_fb")
         top.remove("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
         top[0] += f" aggr_raw vc_{victim}"
-        if cell == AC_BANK:
+        if cell in (AC_BANK, QUIET_BANK):
             top[0] += f" gate_{victim}"
     contact = HERE / "junctions/sub_isolated_contact.spice"
     return contact.read_text().splitlines() + [
@@ -72,7 +89,6 @@ def bank_instance(circuit, instance, *, cell="rf_sub", **ports):
     ports = {
         "ctl_en": "0",
         "vss_q": "0",
-        "v_pw_iso": "vdd",
         "meas_en": "0",
         "s6": "vdd",
         "s7": "vdd",
@@ -80,6 +96,8 @@ def bank_instance(circuit, instance, *, cell="rf_sub", **ports):
         "vss": "0",
         **ports,
     }
+    if cell != QUIET_BANK:
+        ports.setdefault("v_pw_iso", "vdd")
     if set(pins) != ports.keys():
         raise ValueError("Fixture and standalone rf_sub ports differ")
     return " ".join([instance, *(ports[pin] for pin in pins), cell])
@@ -90,6 +108,9 @@ def fixture(pairs, pocket="vdd", *, cell="rf_sub"):
     # The return tie goes through a 0 V meter: this fixture's victim return
     # is the ideal node 0, and the meter reads what the pocket pin carries.
     tie = {"vdd": {}, "return": {"v_pw_iso": "pocket"}}[pocket]
+    if cell == QUIET_BANK:
+        tie = {"vdd_q": "vdq"}
+        circuit.extend(quiet_lead())
     # Select the bank with s6/s7. meas_en stops the ring independently of
     # the address decoder, so the tester sees the selected aggressor-off bus.
     circuit.extend(
@@ -107,7 +128,7 @@ def fixture(pairs, pocket="vdd", *, cell="rf_sub"):
                 sub_div_out="count",
                 **tie,
             ),
-            *(["Vpocket pocket 0 0"] if tie else []),
+            *(["Vpocket pocket 0 0"] if pocket == "return" else []),
             "Vdd vdd 0 {vdd_val}",
             "Vbus vread 0 1.2",
             "Rbus vread bus 100",
@@ -127,10 +148,10 @@ def fixture(pairs, pocket="vdd", *, cell="rf_sub"):
 
 
 def render(pocket="vdd", *, cell="rf_sub"):
-    ac = cell == AC_BANK
+    ac = cell in AC_BIAS
     if ac and pocket != "vdd":
         raise ValueError("AC input trim uses both wells on VDD")
-    bench = "bias_ac" if ac else BENCH[pocket]
+    bench = AC_BIAS.get(cell, BENCH[pocket])
     pairs = layout_pairs(cell)
     tags = [pair["tag"] for pair in pairs]
     returned = pocket == "return"
@@ -223,9 +244,10 @@ def render(pocket="vdd", *, cell="rf_sub"):
     if ac:
         options.append(f"rshunt={RSHUNT_OHM:g}")
         notes = [
-            AC_INPUT,
+            QUIET_INPUT if cell == QUIET_BANK else AC_INPUT,
             "Each pad must track VDD within 1% over the entire DC sweep. The held bus current must be within 1 µA of target. These are bench checks. The 1 Gohm numerical shunts load both the detector and pad.",
         ]
+    supply = "switching supply" if cell == QUIET_BANK else "supply"
     manifest = {
         "name": f"rf_sub_{bench}",
         "netlist": f"{bench}.spice",
@@ -242,7 +264,7 @@ def render(pocket="vdd", *, cell="rf_sub"):
             "question": "What shared bias setting and current does each selected detector need, and is its DC target reachable?",
             "on_die_reference": "Selected detector on sub_det_out with its aggressor and calibrator off.",
             "notes": [
-                "All eight victim bias resistors load the same pin. Each code is an external source voltage behind 50 ohm. The return and supply are ideal at DC. The bus is driven from 1.2 V through 100 ohm.",
+                f"All eight victim bias resistors load the same pin. Each code is an external source voltage behind 50 ohm. The return and {supply} are ideal at DC. The bus is driven from 1.2 V through 100 ohm.",
                 "The tester sweeps 1024 codes from zero to the applied supply and holds the one giving the smallest bus-current error from 30 µA. Positive sink_a is current the tester must absorb. Source accuracy and current compliance are assumed ideal.",
                 "A failed reachable flag means the target lies outside the simulated current range. The closest code then reports the residual error. This is a DC operating-point test. RF gain, bias impedance at the tone, and substrate attenuation require separate evidence.",
                 *notes,
@@ -327,7 +349,7 @@ def shunt_control(control):
 
 
 def write(pocket="vdd", *, cell="rf_sub"):
-    out = HERE / ("bias_ac" if cell == AC_BANK else BENCH[pocket]) / "testbench"
+    out = HERE / AC_BIAS.get(cell, BENCH[pocket]) / "testbench"
     out.mkdir(parents=True, exist_ok=True)
     for name, content in render(pocket, cell=cell).items():
         (out / name).write_text(content)
@@ -349,4 +371,5 @@ if __name__ == "__main__":
         # Both ties: the ratified one and the one DR-0004 proposes.
         for tie in POCKETS:
             write(tie)
-        write(cell=AC_BANK)
+        for bank in AC_BIAS:
+            write(cell=bank)

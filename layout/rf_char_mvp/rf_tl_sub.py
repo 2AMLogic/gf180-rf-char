@@ -616,7 +616,7 @@ def _draw_sub_nplus_contact(
 
 
 def build_rf_sub_bay(
-    ly: db.Layout, *, standalone: bool = False, ac_victims: bool = False
+    ly: db.Layout, *, standalone: bool = False, ac_victims: bool = False, quiet_vdd: bool = False
 ) -> tuple[db.Cell, dict[str, object], list[str]]:
     """Build `1,300 x 228 um` `RF-SUB` bay (`8` pairs at `50, 100, 200, 500 um` spacings,
     baseline row + `p+` guard ring & `DNWELL` isolated row, CMOS aggressor RO + `/32` divider,
@@ -629,10 +629,16 @@ def build_rf_sub_bay(
     decoupling, and it moves `i500` to a third row so that no pair's line of sight holds another
     pair's contact. The standalone AC variant separates each detector's DC
     gate bias from the victim diffusion, including on the four baseline pairs.
+    With quiet_vdd, one dedicated VDD pin feeds all victim pads, both wells
+    and the victim decouplers, separately from the oscillator supply.
     """
     if ac_victims and not standalone:
         raise ValueError("AC victim inputs require the standalone RF-SUB bank")
     cname = "rf_sub_ac" if ac_victims else "rf_sub" if standalone else "rf_sub_bay"
+    if quiet_vdd:
+        if not ac_victims:
+            raise ValueError("The quiet supply requires AC-coupled victim inputs")
+        cname = "rf_sub_quiet"
     ro_cell, ro_pins, ro_sp = build_k1_ro21_cell(ly, "3v3", feedback_tap=standalone)
     div_cell, div_pins, div_sp = build_div32_cell(ly)
     inv4_c, inv4_p, inv4_sp = build_inv4_cell(ly)
@@ -664,6 +670,7 @@ def build_rf_sub_bay(
     # Standalone only: quiet victim return (rows A and B joined by one Metal4 spine
     # east of the oscillator block) and the isolated-pocket tie.
     vssq_y, vssq_by, vpw_y = 1_000, 130_500, 133_100
+    vddq_y = 2_500  # between the row A returns
     vssq_spine_x = 383_000
     if standalone:
         p.route(L_M3, [(4_500, vssq_y), (bay_w - 6_000, vssq_y)], 1_400)
@@ -672,6 +679,14 @@ def build_rf_sub_bay(
         p.route(L_M4, [(vssq_spine_x, vssq_y), (vssq_spine_x, vssq_by)], 600)
         p.via_stack(vssq_spine_x, vssq_by, 42, 46, pad=800)
         p.route(L_M3, [(vssq_spine_x, vpw_y), (bay_w - 6_000, vpw_y)], 600)
+        if quiet_vdd:
+            # Extend the pocket rail to the baseline pads. Keep its spine
+            # alongside the victim return, clear of the oscillator block.
+            sx = vssq_spine_x + 2_000
+            p.route(L_M3, [(4_500, vddq_y), (bay_w - 6_000, vddq_y)], 600)
+            p.via_stack(sx, vddq_y, 42, 46, pad=800)
+            p.route(L_M4, [(sx, vddq_y), (sx, vpw_y)], 600)
+            p.via_stack(sx, vpw_y, 42, 46, pad=800)
 
     tie_m4 = partial(p.tie_m4, m3_width=500, m4_width=500, pad=700)
 
@@ -948,9 +963,11 @@ def build_rf_sub_bay(
         i500_x = 746_000 if ac_victims else 752_000
         pair_specs = (*pair_specs[:-1], ("i500", i500_x, i500_x + 500_000, 300_000, 255_000, True))
 
+    victim_supply = "vdd_q" if quiet_vdd else "vdd"
     for k, (tag, xa, xv, ypad, yinst, iso) in enumerate(pair_specs):
         r_vss = vss_by if iso else vss_y
         r_vdd = vdd_by if iso else vdd_y
+        r_victim = (vpw_y if iso else vddq_y) if quiet_vdd else r_vdd
         r_cal = cal_by if iso else cal_y
         r_vbias = vbias_by if iso else vbias_y
         r_det = det_by if iso else det_y
@@ -980,7 +997,7 @@ def build_rf_sub_bay(
             p, xv, ypad, isolated=iso, tap_side=1, split_pocket=standalone
         )
         if iso:
-            tie_m4(vc_pad["VDD_DNW"], r_vdd)
+            tie_m4(vc_pad["VDD_DNW"], r_victim)
             row_c = ypad > 250_000
             returns["vss_q"].append(vc_pad["VSS_GR"])
             tie_m4(vc_pad["VSS_GR"], r_ret, x_jog=xv + 21_000 if row_c else None)
@@ -990,11 +1007,11 @@ def build_rf_sub_bay(
                 # below the row-B devices; west of the row-C ones
                 cx_d, cy_d = (xv - 60_000, yinst) if row_c else (xv - 7_500, yinst - 24_000)
                 cdec = draw_option_b_mim(p, cx_d, cy_d, 15_000, 15_000)
-                tie_m4(cdec["top_m3"], r_vdd, x_jog=cx_d - (4_000 if row_c else 16_000))
+                tie_m4(cdec["top_m3"], r_victim, x_jog=cx_d - (4_000 if row_c else 16_000))
                 returns["vss_q"].append(cdec["bot_m3"])
                 tie_m4(cdec["bot_m3"], r_ret, x_jog=cx_d + 19_000)
                 sp_body.append(
-                    f"Xc_vdec_{tag} vdd vss_q cap_mim_2f0_m4m5_noshield c_width=15u c_length=15u"
+                    f"Xc_vdec_{tag} {victim_supply} vss_q cap_mim_2f0_m4m5_noshield c_width=15u c_length=15u"
                 )
         else:
             returns["vss_q"].append(vc_pad["VSS_GR"])
@@ -1057,13 +1074,13 @@ def build_rf_sub_bay(
             pad_y = yinst + 23_000
             p.wire(L_M3, (xv, pad_y), (rp["B"][0], pad_y), 500)
             tie_m4(vc_pad["PAD"], pad_y)
-            tie_m4(rp["A"], r_vdd)
+            tie_m4(rp["A"], r_victim)
             tie_m4(cc["bot_m3"], pad_y, x_jog=rp["B"][0])
             p.via_stack(*rp["B"], 42, 46, pad=700)
             tie_m4(cc["top_m3"], vc_tr_y)
             p.wire(L_M3, (rvb["A"][0], vc_tr_y), (cc["top_m3"][0], vc_tr_y), 500)
             sp_body.extend([
-                f"Rpad_{tag} vdd vc_{tag} vss_q ppolyf_u_1k l=16u w=2u",
+                f"Rpad_{tag} {victim_supply} vc_{tag} vss_q ppolyf_u_1k l=16u w=2u",
                 f"Xcin_{tag} {gate} vc_{tag} cap_mim_2f0_m4m5_noshield c_width=8u c_length=8u",
             ])
         else:
@@ -1146,7 +1163,7 @@ def build_rf_sub_bay(
         pins = {
             "ctl_en": (4_500, dtr_y["ctl_en"]),
             "vss_q": (4_500, vssq_y),
-            "v_pw_iso": (bay_w - 6_000, vpw_y),
+            ("vdd_q" if quiet_vdd else "v_pw_iso"): (bay_w - 6_000, vpw_y),
             **pins,
         }
     port_order = [k for k in pins if k != "size_nm"]

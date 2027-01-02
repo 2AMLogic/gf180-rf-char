@@ -42,6 +42,13 @@ AC_BENCHES = {
     "bank_supply_ac_b50": "RF-SUB AC-coupled B50 switching bank",
     "bank_supply_ac_i50": "RF-SUB AC-coupled I50 switching bank",
 }
+QUIET_BENCHES = {
+    "bias_quiet": "RF-SUB bias trim with a separate victim supply",
+    "held_gain_quiet_b50": "RF-SUB B50 held gain with a separate victim supply",
+    "held_gain_quiet_i50": "RF-SUB I50 held gain with a separate victim supply",
+    "bank_supply_quiet_b50": "RF-SUB B50 switching bank with a separate victim supply",
+    "bank_supply_quiet_i50": "RF-SUB I50 switching bank with a separate victim supply",
+}
 TIMEOUT_S = 70.0
 # A longer single-supply unit for the parked trim and switching-bank benches.
 SINGLE_SUPPLY_TIMEOUT_S = 3400.0
@@ -50,6 +57,7 @@ SINGLE_SUPPLY_ONLY = ("bank_supply_fine", "bank_handoff", "bank_handoff_fine")
 #: Benches that take a three-supply slice or, with VDD, one longer point.
 EITHER_SLICE = (
     *AC_BENCHES,
+    *QUIET_BENCHES,
     "bias",
     "bias_return",
     "bank_supply",
@@ -62,6 +70,7 @@ EITHER_SLICE = (
 #: one worker, eight at a time, inside the fleet's whole-job ceiling.
 PROCESS_SLICE = (
     *AC_BENCHES,
+    *QUIET_BENCHES,
     "bias_return",
     "held_gain_return",
     "held_gain_b100",
@@ -83,6 +92,7 @@ PROCESS_JOB_TIMEOUT_S = 3400.0
 #: justification for its slice. Key order is the CLI's order.
 SLICE_REASONS = {
     **AC_BENCHES,
+    **QUIET_BENCHES,
     "bias": "RF-SUB bias trim sweep",
     "bias_return": "RF-SUB bias trim sweep with the isolated pockets on the victim return",
     "held_gain": "RF-SUB held-bias gain",
