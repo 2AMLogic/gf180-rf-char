@@ -662,6 +662,7 @@ def test_pending_fleet_marker_is_found_only_when_present(tmp_path: Path) -> None
 #: worker identity, not a hand-drawn one.
 _REAL_RUN = RF_INFRA / "bus_leakage" / "corners" / "20261208-025429-b9faf19"
 _RECORD = "20261221-000000-abcdef0"
+_BUCKET = "example-batch-jobs-000000000000"
 _STAGED = "tt_mc1001_27c_3.30v.dut.cir"
 _PDK_STANDIN = types.SimpleNamespace(variant="gf180mcuD")
 
@@ -709,7 +710,15 @@ class _FakeFleet:
                 self.shipped[entry["id"]] = (request_path.parent / entry["deck"]).read_bytes()
                 for rel in entry.get("inputs", []):
                     self.staged[Path(rel).name] = (request_path.parent / rel).read_bytes()
-            return {"schema_version": 1, "status": "submitted", "job_id": self.job_id}
+            return {
+                "schema_version": 1,
+                "status": "submitted",
+                "job_id": self.job_id,
+                "bucket": _BUCKET,
+                "region": "us-east-1",
+                "job_uri": f"s3://{_BUCKET}/jobs/{self.job_id}",
+                "request_sha256": _sha(request_path.read_bytes()),
+            }
         if "--job-status" in flags:
             return {"status": "valid", "job": {"state": self.state}}
         local = flags[flags.index("--backend") + 1] == "local"
@@ -1542,13 +1551,16 @@ def _klt_process(fleet: _FakeFleet, *, stamped: bool = True, transport_error: bo
     return run
 
 
+@pytest.mark.parametrize("has_receipt", [True, False])
 @pytest.mark.parametrize("stamped", [True, False])
 def test_a_terminal_error_report_on_exit_4_leaves_the_job_no_longer_pending(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stamped: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stamped: bool, has_receipt: bool
 ) -> None:
     """``klt sim`` exits 4 with the report of a job that died. With the
     worker's identity it is recorded as failed units; without it no record can
-    be made and the marker is retired. A transport error stays retryable."""
+    be made and the marker is retired. A transport error stays retryable.
+    Both dispositions publish the submit receipt, when the run has one, without
+    its bucket name, and leave the scratch receipt alone."""
     pdk = _pdk()
     tb = dataclasses.replace(
         _load("bus_leakage"), directory=tmp_path / "experiment" / "testbench"
@@ -1584,7 +1596,22 @@ def test_a_terminal_error_report_on_exit_4_leaves_the_job_no_longer_pending(
     assert run("--attach", transport_error=True) == 2
     assert pending_marker.read_text() == marker
 
+    scratch = Path(json.loads(marker)["run_dir"]) / "submit-receipt.json"
+    submitted = scratch.read_bytes()
+    if not has_receipt:
+        scratch.unlink()
     assert run("--attach") == 1
+    published = bundle / "submit-receipt.json"
+    if has_receipt:
+        assert scratch.read_bytes() == submitted and _BUCKET.encode() in submitted
+        assert _BUCKET not in published.read_text()
+        assert json.loads(published.read_text()) == {
+            **json.loads(submitted),
+            "bucket": "<bucket>",
+            "job_uri": f"s3://<bucket>/jobs/{fleet.job_id}",
+        }
+    else:
+        assert not scratch.exists() and not published.exists()
     assert not pending_marker.exists()
     assert (bundle / "klt-sim-report.json").is_file()
     records = list((experiment / report_mod.RECORDS_DIR).glob("*.md"))

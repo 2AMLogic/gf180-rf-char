@@ -416,6 +416,15 @@ reports through that one helper. Bundles committed before this convention
 keep their original bytes: records cite them by digest, and append-only
 evidence is never rewritten.
 
+**Submit receipts are bundled with the bucket name redacted.** The batch
+bucket name embeds the cloud account number, so `report.bundle_receipt`
+writes `<bucket>` for it in `bucket` and in `job_uri`; the job id, region,
+object key and request digest are kept. The scratch receipt is unchanged.
+Receipts committed before this convention keep their original bytes and are
+listed in `verification/historical_receipts.sha256`; the list is closed, and
+`verification/test_report_redaction.py` fails on any other tracked receipt
+that names a bucket.
+
 `harness/` needs no third-party dependencies — everything above is Python
 standard library, so it runs the same way in a fresh agent container as on a
 developer box, once `sim/pdk.json` points it at an installed PDK and

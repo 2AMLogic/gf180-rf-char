@@ -33,6 +33,10 @@ checkout layout. :func:`redact_report` rewrites those paths and
 :func:`bundle_report` gzips the redacted bytes into the bundle; the sha256 it
 returns is the digest a record cites. Every bench bundles its raw reports
 through that one helper, never with a ``gzip`` writer of its own.
+
+SUBMIT RECEIPTS: a batch submit receipt names the job bucket, and that name
+embeds the cloud account number. :func:`bundle_receipt` is the only way a
+receipt enters a bundle; it writes :data:`BUCKET_PLACEHOLDER` in its place.
 """
 
 from __future__ import annotations
@@ -264,6 +268,35 @@ def bundle_report(reports_dir: Path, name: str, raw: bytes, repo_root: Path) -> 
     reports_dir.mkdir(parents=True, exist_ok=True)
     (reports_dir / f"{name}.report.json.gz").write_bytes(gzip.compress(redacted, mtime=0))
     return hashlib.sha256(redacted).hexdigest()
+
+
+BUCKET_PLACEHOLDER = "<bucket>"
+SUBMIT_RECEIPT = "submit-receipt.json"
+
+
+def redact_receipt(raw: bytes) -> bytes:
+    """Replace the batch bucket name in a ``klt sim`` submit receipt.
+
+    ``bucket`` and the authority of an ``s3://`` ``job_uri`` become
+    :data:`BUCKET_PLACEHOLDER`; the object key and every other field keep
+    their values. Redacting a redacted receipt changes nothing.
+    """
+    receipt = json.loads(raw)
+    if receipt.get("bucket"):
+        receipt["bucket"] = BUCKET_PLACEHOLDER
+    if isinstance(receipt.get("job_uri"), str):
+        receipt["job_uri"] = re.sub(
+            r"^s3://[^/]*", f"s3://{BUCKET_PLACEHOLDER}", receipt["job_uri"]
+        )
+    return (json.dumps(receipt, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def bundle_receipt(run_dir: Path, bundle: Path) -> None:
+    """Publish the run's submit receipt, if it has one, into ``bundle`` with
+    the bucket name redacted. The scratch receipt is left as it is."""
+    receipt = run_dir / SUBMIT_RECEIPT
+    if receipt.is_file():
+        (bundle / SUBMIT_RECEIPT).write_bytes(redact_receipt(receipt.read_bytes()))
 
 
 def summarize(results: list[PointResult], measure_names: list[str]) -> dict:
