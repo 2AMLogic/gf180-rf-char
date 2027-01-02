@@ -12,9 +12,9 @@ point no record completed is refused unless ``inputs.json`` names it under
 The script writes ``held_gain.csv`` (one row per point and bias source) and
 ``bias.csv`` (one row per point and detector). A failed check that belongs to
 no single source or detector is listed in every row of its point. A campaign of the return-tie
-benches names ``bias_return``, ``held_gain_return`` and the ``held_gain_i*``
-benches of the isolated detectors instead and gets a table of each; it may
-name any of them alone.
+benches names ``bias_return``, ``held_gain_return`` and the ``held_gain_b*``
+and ``held_gain_i*`` benches of the other baseline and the isolated detectors
+instead and gets a table of each; it may name any of them alone.
 
     python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -204,6 +204,9 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
 ROWS = {
     "held_gain": held_gain_rows,
     "held_gain_return": held_gain_rows,
+    "held_gain_b100": held_gain_rows,
+    "held_gain_b200": held_gain_rows,
+    "held_gain_b500": held_gain_rows,
     "held_gain_i50": held_gain_rows,
     "held_gain_i100": held_gain_rows,
     "held_gain_i200": held_gain_rows,

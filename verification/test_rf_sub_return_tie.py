@@ -464,7 +464,7 @@ ISOLATED_CAMPAIGN = BENCH_DIR / "pvt/20270101-b53cf53-return-isolated"
 #: The isolated detectors after I50, by bench. The whole matrix of each is recorded.
 OTHERS = {"held_gain_i100": "I100", "held_gain_i200": "I200", "held_gain_i500": "I500"}
 OTHERS_SECTION = SECTION.split("#### The other isolated detectors", 1)[1].split(
-    "\n### Numerical shunt", 1
+    "\n#### The other baseline detectors", 1
 )[0]
 #: The same text on one line: prose is checked wherever it wraps.
 OTHERS_PROSE = " ".join(OTHERS_SECTION.split())
@@ -499,12 +499,8 @@ def test_every_other_isolated_bench_is_tabulated():
     for label in ("I50", *OTHERS.values()):
         assert f"{label} is pending" not in whole
     assert "all four isolated detectors show the same limit" in whole
-    # The gains still not run are the other baseline pairs: they have no bench.
-    assert not [tag for tag in pvt.TAGS[1:4] if (BENCH_DIR / f"held_gain_{tag}").exists()]
-    assert (
-        "**Gain of the remaining detectors.** The baseline B100, B200 and B500 gains "
-        "have not been run under either tie."
-    ) in whole
+    # The baseline pairs after B50 have their own section and tests below.
+    assert "#### The other baseline detectors" in SECTION
     fleet_jobs = []
     for name in benches:
         for record in slice_records(name).values():
@@ -670,6 +666,222 @@ def test_an_isolated_table_refuses_the_logs_of_i50(
 def test_a_linked_copy_of_an_isolated_bench_tabulates_as_recorded(isolated, tmp_path, name):
     """The control of the refusal above: the copy is refused for its logs, not its place."""
     records, digests, tables = isolated
+    corners = tmp_path / name / "corners"
+    corners.mkdir(parents=True)
+    for record in records[name]:
+        (corners / record).symlink_to(BENCH_DIR / name / "corners" / record)
+    assert pvt.tabulate({name: records[name]}, digests, tmp_path) == {name: tables[name]}
+
+
+BASELINE_CAMPAIGN = BENCH_DIR / "pvt/20270102-a8e6b73-return-baseline"
+#: The baseline detectors after B50, by bench. The whole matrix of each is recorded.
+BASELINES = {"held_gain_b100": "B100", "held_gain_b200": "B200", "held_gain_b500": "B500"}
+BASELINES_SECTION = SECTION.split("#### The other baseline detectors", 1)[1].split(
+    "\n### Numerical shunt", 1
+)[0]
+BASELINES_PROSE = " ".join(BASELINES_SECTION.split())
+
+
+@pytest.fixture(scope="module")
+def baselines():
+    records, digests = pvt_tables.load_inputs(BASELINE_CAMPAIGN)
+    return records, digests, pvt.tabulate(records, digests)
+
+
+def test_every_detector_has_a_return_tie_gain_matrix(campaign, isolated, baselines):
+    benches = [f"held_gain_{tag}" for tag in pvt.TAGS[1:4]]
+    assert sorted(BASELINES) == sorted(benches)
+    tabulated = {
+        name.removeprefix("held_gain_")
+        for tables in (campaign[2], isolated[2], baselines[2])
+        for name in tables
+        if name not in ("bias_return", "held_gain_return")
+    }
+    # B50 keeps the bench it was first recorded under. Every other detector has its own.
+    assert sorted([*tabulated, "b50"]) == sorted(pvt.TAGS)
+    whole = " ".join(SECTION.split())
+    assert "so all eight detectors have a gain matrix with this tie" in whole
+    for label in ("B50", *BASELINES.values()):
+        assert f"{label} is pending" not in whole
+        assert f"{label} has a bench and no record" not in whole
+    assert "pending" not in BASELINES_PROSE.lower()
+    # What is still not run is the ratified tie, which only a baseline detector can take.
+    assert (
+        "**Gain under the ratified tie.** With the pockets on VDD, B50 is the only "
+        "detector with a gain matrix. B100, B200 and B500 have not been run there, "
+        "and no isolated detector trims there."
+    ) in whole
+    fleet_jobs = []
+    for name in BASELINES:
+        by_process = slice_records(name)
+        assert sorted(by_process) == sorted(pvt_tables.PROCESS)
+        for record in by_process.values():
+            text = (BENCH_DIR / name / "records" / f"{record}.md").read_text()
+            (line,) = (
+                line
+                for line in text.splitlines()
+                if line.startswith("- **Fleet**: batch job(s) ")
+            )
+            fleet_jobs.append(line.split("batch job(s) ", 1)[1].split(",", 1)[0])
+    # Each recorded slice is its own fleet job.
+    assert len(fleet_jobs) == 5 * len(BASELINES) and len(set(fleet_jobs)) == len(fleet_jobs)
+    assert all(job.startswith("klt-sim-") for job in fleet_jobs)
+
+
+def test_the_other_baseline_tables_rebuild_from_the_pinned_logs(baselines):
+    records, digests, tables = baselines
+    assert list(records) == list(tables) == list(BASELINES)
+    for name, rows in tables.items():
+        with (BASELINE_CAMPAIGN / f"{name}.csv").open(newline="") as handle:
+            assert list(csv.DictReader(handle)) == rows
+        assert len(rows) == len(pvt.POINTS) * len(pvt.ARMS)
+        # Five process jobs, and every retained log of them is pinned.
+        by_process = slice_records(name)
+        assert sorted(records[name]) == sorted(by_process.values())
+        # Each point is tabulated from the record of its own process.
+        assert all(row["record"] == by_process[row["point"].split("_")[0]] for row in rows)
+        retained = {
+            log.relative_to(BENCH_DIR).as_posix()
+            for record in records[name]
+            for log in (BENCH_DIR / name / "corners" / record).glob("*.log")
+        }
+        assert retained == {path for path in digests if path.startswith(name + "/")}
+        assert len(retained) == len(pvt.POINTS)
+        link = f"[{BASELINES[name]} per point](pvt/{BASELINE_CAMPAIGN.name}/{name}.csv)"
+        assert link in BASELINES_SECTION
+        # The five records of a bench are of one frozen testbench: the committed one.
+        for part in ("tb.json", f"{name}.spice"):
+            frozen = {
+                (BENCH_DIR / name / "corners" / record / "frozen" / part).read_bytes()
+                for record in records[name]
+            }
+            assert frozen == {(BENCH_DIR / name / "testbench" / part).read_bytes()}
+    # No log of another bench is pinned.
+    assert {path.split("/")[0] for path in digests} == set(BASELINES)
+    assert f"All {5 * len(BASELINES)} records **fail**" in BASELINES_PROSE
+
+
+def test_the_other_baseline_detectors_repeat_the_b50_gain(campaign, baselines):
+    b50_records, _, b50_tables = campaign
+    records, _, tables = baselines
+    reference = logs("held_gain_return", b50_records)
+    b50_failed = [row for row in b50_tables["held_gain_return"] if row["failed_checks"]]
+    assert len({row["point"] for row in b50_failed}) == 11
+    closest = set()
+    for name, label in BASELINES.items():
+        rows, values = tables[name], logs(name, records)
+        failed = [row for row in rows if row["failed_checks"]]
+        # The same points as B50, in both arms, on the same two checks.
+        assert [(row["point"], row["arm"], row["failed_checks"]) for row in failed] == [
+            (row["point"], row["arm"], row["failed_checks"]) for row in b50_failed
+        ]
+        assert {row["failed_checks"] for row in failed} == {
+            "ratio_r50_500_4",
+            "ratio_stiff_500_4",
+        }
+        arms = [sum(row["arm"] == arm for row in failed) for arm in ("r50", "stiff")]
+        assert arms == [11, 11]
+        worst = max(rows, key=lambda row: float(row["max_ratio"]))
+        assert (worst["point"], worst["arm"]) == ("fs_-40c_2.97v", "r50")
+        warm = [row for row in rows if "_-40c_" not in row["point"]]
+        tight = min(warm, key=lambda row: float(row["margin"]))
+        assert tight["point"] == "fs_27c_2.97v"
+        apart = max(
+            abs(ratio - checked_ratios(reference, point)[key])
+            for point in pvt.POINTS
+            for key, ratio in checked_ratios(values, point).items()
+        )
+        assert (
+            f"| {label}, `{name}` | 11 | {arms[0]} / {arms[1]} | {worst['max_ratio']} "
+            f"| {float(tight['margin']):.3f} | {apart:.4f} |"
+        ) in BASELINES_SECTION
+        for point in pvt.POINTS:
+            assert values[point]["code_r50"] == reference[point]["code_r50"]
+        near = min(failed, key=lambda row: -float(row["margin"]))
+        (other,) = (
+            row for row in failed if row["point"] == near["point"] and row is not near
+        )
+        closest.add((near["point"], near["arm"], near["margin"], other["margin"]))
+    *head, last = BASELINES.values()
+    assert (
+        f"**{', '.join(head)} and {last} fail at the same 11 cold points as B50 at the "
+        "recorded settings, with both bias sources, and pass all six ratios at 27 and "
+        "125 °C.**"
+    ) in BASELINES_PROSE
+    assert "holds the same code as B50 at every point" in BASELINES_PROSE
+    # Each is closest to the limit at the same point and arm, by the same margin as B50.
+    ((point, arm, margin, other),) = closest
+    assert (point, arm) == ("tt_-40c_3.63v", "stiff")
+    (b50_near,) = (
+        row for row in b50_failed if (row["point"], row["arm"]) == (point, arm)
+    )
+    assert b50_near["margin"] == margin
+    assert b50_near is min(b50_failed, key=lambda row: -float(row["margin"]))
+    assert (
+        "The failing ratio closest to the limit is the stiff-source one at `tt`, −40 °C, "
+        f"3.63 V, over by {-float(margin):.5f} in each. The 50 Ω ratio at that point is "
+        f"over by {-float(other):.5f}. B50 with this tie is as close there."
+    ) in BASELINES_PROSE
+    assert "None of these was replayed at the finer step" in BASELINES_PROSE
+    # The address also changes how the select lines are driven, so the last
+    # column is an observed difference and not attributed to the solver.
+    assert "observed difference across addresses" in BASELINES_PROSE
+    assert "do not separate that from numerical sensitivity" in BASELINES_PROSE
+    for name, index, select in (
+        ("held_gain_return", 0, "s2_n s1_n s0_n"),
+        ("held_gain_b100", 1, "s2_n s1_n s0"),
+        ("held_gain_b200", 2, "s2_n s1 s0_n"),
+        ("held_gain_b500", 3, "s2_n s1 s0"),
+    ):
+        deck = (BENCH_DIR / name / "testbench" / f"{name}.spice").read_text()
+        assert f"\nXsub_pdec_{index} sub_en {select} aggr_pair " in deck
+        assert "\nXsub_inv s0 s1 s2 ctl_en s0_n s1_n s2_n ctl_en_n " in deck
+    assert (
+        "B100's takes `s0` directly, B200's takes `s1` directly and B500's takes both directly."
+    ) in BASELINES_PROSE
+
+
+@pytest.mark.parametrize("repinned", [False, True], ids=["recorded-digests", "updated-digests"])
+@pytest.mark.parametrize("process", pvt_tables.PROCESS)
+@pytest.mark.parametrize("name", BASELINES)
+def test_a_baseline_table_refuses_the_logs_of_b50(
+    campaign, baselines, tmp_path, name, process, repinned
+):
+    """B50 fails the same checks at the same points, so only the log says whose it is."""
+    b50_records, b50_digests, _ = campaign
+    records, digests, _ = baselines
+    b50_logs = {
+        log.name: log
+        for record in b50_records["held_gain_return"]
+        for log in (BENCH_DIR / "held_gain_return/corners" / record).glob(f"{process}_*.log")
+    }
+    assert len(b50_logs) == 9
+    corners = tmp_path / name / "corners"
+    corners.mkdir(parents=True)
+    pins = dict(digests)
+    for other, record in slice_records(name).items():
+        source = BENCH_DIR / name / "corners" / record
+        if other != process:
+            (corners / record).symlink_to(source)
+            continue
+        # The bundle keeps its manifest, deck and file names. Only the logs change.
+        (corners / record).mkdir()
+        for path in source.iterdir():
+            swapped = b50_logs[path.name] if path.suffix == ".log" else path
+            (corners / record / path.name).symlink_to(swapped)
+            if path.suffix == ".log" and repinned:
+                pins[path.relative_to(BENCH_DIR).as_posix()] = b50_digests[
+                    swapped.relative_to(BENCH_DIR).as_posix()
+                ]
+    refusal = "log is not of" if repinned else "log SHA-256 is not the recorded one"
+    with pytest.raises(ValueError, match=f"{name}/.*{refusal}"):
+        pvt.tabulate({name: records[name]}, pins, tmp_path)
+
+
+@pytest.mark.parametrize("name", BASELINES)
+def test_a_linked_copy_of_a_baseline_bench_tabulates_as_recorded(baselines, tmp_path, name):
+    """The control of the refusal above: the copy is refused for its logs, not its place."""
+    records, digests, tables = baselines
     corners = tmp_path / name / "corners"
     corners.mkdir(parents=True)
     for record in records[name]:

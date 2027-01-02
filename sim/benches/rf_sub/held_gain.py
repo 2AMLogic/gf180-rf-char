@@ -20,11 +20,15 @@ SETTLE_NS = 20
 # transfer slots the clock is parked and a sine couples through the 20 fF
 # fixture to the selected contact, as in the detector grid.
 STATES = ("tone1", "tone2", "tone3", "tone4", "caloff", "calon")
-#: The recorded bench, then a baseline and the four isolated detectors under
-#: the pocket tie that DR-0004 proposes: bench directory -> (victim, pocket tie).
+#: The recorded bench, then all eight detectors under the pocket tie that
+#: DR-0004 proposes: bench directory -> (victim, pocket tie). B50 keeps the
+#: directory it was first recorded under.
 BENCHES = {
     "held_gain": ("b50", "vdd"),
     "held_gain_return": ("b50", "return"),
+    "held_gain_b100": ("b100", "return"),
+    "held_gain_b200": ("b200", "return"),
+    "held_gain_b500": ("b500", "return"),
     "held_gain_i50": ("i50", "return"),
     "held_gain_i100": ("i100", "return"),
     "held_gain_i200": ("i200", "return"),
