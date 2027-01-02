@@ -320,7 +320,7 @@ verify.main()
     assert proc.returncode == 0, proc.stderr[-3000:]
     assert not (tmp_path / "build" / "manifest.json").exists()
     report = json.loads(report_path.read_text())
-    cells = ["rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub"]
+    cells = ["rf_cap", "rf_r", "rf_r_lvs", "rf_tl", "rf_sub", "rf_sub_ac"]
     assert sorted(report["gds_sha256"]) == sorted(cells)
     assert report["gds_sha256"] == {cell: f"hash of {cell}" for cell in cells}
     for check in ("drc", "klt_lvs", "native_lvs"):

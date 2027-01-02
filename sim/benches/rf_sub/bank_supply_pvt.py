@@ -32,6 +32,9 @@ two limits. Points whose simulation stopped with a fatal diagnostic are named un
 elsewhere; an incomplete log that is not named there is refused. Their job,
 unit and deck are checked like those of a completed point.
 
+For the AC-coupled bank use ``"bench": "bank_supply_ac_b50"`` or
+``"bench": "bank_supply_ac_i50"``. Each is a standalone campaign.
+
     python3 sim/benches/rf_sub/bank_supply_pvt.py sim/benches/rf_sub/pvt/<id>
 """
 
@@ -66,6 +69,10 @@ CONTROL_BENCHES = {
 RETURN_TIE = {
     bank_supply.RECORDED[control]: pair
     for control, pair in bank_supply.RETURN_TIE.items()
+}
+AC_PAIRS = {
+    bank_supply.RECORDED[control]: pair
+    for control, pair in bank_supply.AC_PAIRS.items()
 }
 #: Paired column -> (measurement, scale, decimals), read in both campaigns.
 PAIRED = {
@@ -123,6 +130,12 @@ COLUMNS = {
 #: the named column. The bank with a buffered select gate reports the decoded
 #: enable inside the cell apart from the gate.
 OPTIONAL_COLUMNS = {"decode_min_pct": ("decoded_min_frac", 100, 3, "select_min_pct")}
+for state in ("dummy", "pair"):
+    for signal in ("junction_min", "junction_max", "gate_pp"):
+        node, op = signal.split("_")
+        OPTIONAL_COLUMNS[f"victim_{state}_{signal}_mv"] = (
+            f"victim_{node}_{state}_{op}_v", 1e3, 3, "contact_min_v"
+        )
 
 
 #: Limit kinds that one point can be graded against; spreads need a grid.
@@ -204,6 +217,8 @@ def units(
     for record in records:
         bundle = root / bench / "corners" / record
         tb = testbench.load(bundle / "frozen")
+        if tb.name != f"rf_sub_{bench}":
+            raise ValueError(f"{bench}/{record}: frozen testbench is {tb.name}")
         inputs = (tb.manifest_sha256, tb.netlist_sha256)
         submitted = json.loads((bundle / "submitted-inputs.json").read_text())
         if inputs != (submitted["manifest_sha256"], submitted["netlist_sha256"]):
@@ -479,7 +494,7 @@ def check_control_pair(root: Path, reference_record: str, control_record: str, b
 
 def pair_column(bench: str, column: str) -> str:
     """Name a B50 column after the pair that the control ``bench`` addresses."""
-    return column.replace("b50", RETURN_TIE.get(bench, "b50"))
+    return column.replace("b50", AC_PAIRS.get(bench, RETURN_TIE.get(bench, "b50")))
 
 
 def paired_columns(suffix: str) -> dict[str, tuple[str, float, int]]:
@@ -579,8 +594,13 @@ def write(directory: Path, root: Path = HERE) -> None:
     elif bench in CONTROL_BENCHES:
         tables = control_tables(directory, root)
         columns = control_columns(bench)
-    else:
+    elif bench in AC_PAIRS:
+        data = csv_rows(rows(inputs["records"], digests, root, bench))
+        tables = {bench: [{pair_column(bench, k): v for k, v in row.items()} for row in data]}
+    elif bench == BENCH:
         tables = {BENCH: csv_rows(rows(inputs["records"], digests, root))}
+    else:
+        raise ValueError(f"unknown switching bench {bench!r}")
     pvt_tables.write_tables(directory, tables, columns)
 
 

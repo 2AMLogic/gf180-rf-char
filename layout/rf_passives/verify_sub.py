@@ -53,7 +53,7 @@ def label_contacts(
 ) -> None:
     """Write a comparison copy with Metal1 labels, optionally opening one pad."""
     copy = layout.dup()
-    top = copy.cell("rf_sub")
+    top = copy.top_cell()
     labels = top.shapes(copy.layer(L_M1[0], 10))
     for net, (x, y) in positions.items():
         labels.insert(db.Text(net, x, y))
@@ -203,12 +203,12 @@ def check_contacts(layout: db.Layout, cell: db.Cell, pairs: list[dict], net_of, 
     return taps
 
 
-def check_sub(build_dir: Path, manifest: dict) -> dict:
-    info = manifest["cells"]["rf_sub"]
+def check_sub(build_dir: Path, manifest: dict, name: str = "rf_sub") -> dict:
+    info = manifest["cells"][name]
     layout = db.Layout()
-    layout.read(str(build_dir / "cells" / "rf_sub.gds"))
+    layout.read(str(build_dir / "cells" / f"{name}.gds"))
     _require(layout.dbu == 0.001, "rf_sub checks require a 1 nm database unit")
-    cell = layout.cell("rf_sub")
+    cell = layout.cell(name)
     pairs = info["pairs"]
 
     # The index in this list is the address on s2:s0 in the bank benches.

@@ -15,6 +15,7 @@ no single source or detector is listed in every row of its point. A campaign of 
 benches names ``bias_return``, ``held_gain_return`` and the ``held_gain_b*``
 and ``held_gain_i*`` benches of the other baseline and the isolated detectors
 instead and gets a table of each; it may name any of them alone.
+The AC-coupled bank uses ``bias_ac``, ``held_gain_ac_b50`` and ``held_gain_ac_i50``.
 
     python3 sim/benches/rf_sub/pvt.py sim/benches/rf_sub/pvt/<id>
 """
@@ -152,7 +153,10 @@ def held_gain_rows(manifest: dict, points: dict) -> list[dict]:
                 ]
                 row[f"cal_gate_mv_{f}"] = f"{1e3 * v[f'gate_pk_v_{arm}_{f}_calon']:.2f}"
                 row[f"tone_gate_mv_{f}"] = f"{1e3 * min(tones):.2f}-{1e3 * max(tones):.2f}"
-                row[f"smallest_resolved_mv_{f}"] = f"{1e3 * min(resolved):.2f}"
+                row[f"smallest_resolved_mv_{f}"] = f"{1e3 * min(resolved):.2f}" if resolved else ""
+                if f"pad_pk_v_{arm}_{f}_tone1" in manifest["measure"]:
+                    pads = [v[f"pad_pk_v_{arm}_{f}_tone{k}"] for k in range(1, 5)]
+                    row[f"tone_pad_mv_{f}"] = f"{1e3 * min(pads):.2f}-{1e3 * max(pads):.2f}"
             rows.append(row)
     return rows
 
@@ -161,12 +165,15 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
     # With the pockets on the return the pin carries nanoamps, below the
     # digits of the milliamp column, and the bench meters the pocket pin.
     returned = f"pocket_a_{TAGS[0]}" in manifest["measure"]
-    currents = ("sink_na", "pocket_na") if returned else ("sink_ma",)
+    coupled = f"pad_v_{TAGS[0]}" in manifest["measure"]
+    extra = ("sink_na", "pocket_na") if returned else ("sink_ma",)
+    if coupled:
+        extra = ("sink_na", "pad_v", "gate_v", "error_na")
     rows = []
     for point in POINTS:
         if point not in points:
             empty = dict.fromkeys(
-                ("record", "reachable", "code", "pin_v", "bus_ua", *currents), ""
+                ("record", "reachable", "code", "pin_v", "bus_ua", *extra), ""
             )
             rows.extend(
                 {"point": point, "detector": tag, **empty, "failed_checks": "unfinished"}
@@ -176,7 +183,14 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
         record, v = points[point]
         failed = failed_checks(manifest, v)
         for tag in TAGS:
-            if returned:
+            if coupled:
+                pin = {
+                    "sink_na": f"{1e9 * v[f'sink_a_{tag}']:.2f}",
+                    "pad_v": f"{v[f'pad_v_{tag}']:.6f}",
+                    "gate_v": f"{v[f'gate_v_{tag}']:.6f}",
+                    "error_na": f"{1e9 * v[f'error_a_{tag}']:.2f}",
+                }
+            elif returned:
                 pin = {
                     "sink_na": f"{1e9 * v[f'sink_a_{tag}']:.2f}",
                     "pocket_na": f"{1e9 * v[f'pocket_a_{tag}']:.3f}",
@@ -202,6 +216,9 @@ def bias_rows(manifest: dict, points: dict) -> list[dict]:
 #: The table of each bench. A return-tie bench keeps the measurement names of
 #: the bench it varies, so it shares that bench's rows.
 ROWS = {
+    "bias_ac": bias_rows,
+    "held_gain_ac_b50": held_gain_rows,
+    "held_gain_ac_i50": held_gain_rows,
     "held_gain": held_gain_rows,
     "held_gain_return": held_gain_rows,
     "held_gain_b100": held_gain_rows,

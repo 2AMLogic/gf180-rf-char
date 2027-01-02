@@ -20,15 +20,21 @@ POCKETS = ("vdd", "return")
 BENCH = {"vdd": "bias", "return": "bias_return"}
 #: Numerical shunt of the return-tie sweep, as in the RF-TL Kelvin grid.
 RSHUNT_OHM = 1e9
+AC_BANK = "rf_sub_ac"
+AC_INPUT = (
+    "In rf_sub_ac every victim pad has a 16 by 2 µm ppolyf_u_1k feed from VDD "
+    "and an 8 by 8 µm series MIM to the detector gate. The calibrator and bias "
+    "resistor remain on the gate side. Both isolated wells follow local VDD."
+)
 
 
-def layout_pairs():
-    return json.loads((BUILD / "manifest.json").read_text())["cells"]["rf_sub"]["pairs"]
+def layout_pairs(cell="rf_sub"):
+    return json.loads((BUILD / "manifest.json").read_text())["cells"][cell]["pairs"]
 
 
-def bank_circuit(pairs, *, fixed_clock=False, victim="b50"):
-    blocks = subckt_blocks((BUILD / "rf_sub.spice").read_text())
-    top = blocks["rf_sub"]
+def bank_circuit(pairs, *, fixed_clock=False, victim="b50", cell="rf_sub"):
+    blocks = subckt_blocks((BUILD / f"{cell}.spice").read_text())
+    top = blocks[cell]
     # The LVS reference omits the unmarked diffusion junctions. Add the
     # diodes from the detector/supply benches at the actual layout nodes.
     junctions = []
@@ -50,14 +56,16 @@ def bank_circuit(pairs, *, fixed_clock=False, victim="b50"):
         top.remove("Xaggr_ro ro_en aggr_raw div_clk vdd vss k1_ro21_3v3_fb")
         top.remove("Xaggr_div div_clk sub_div_out vdd vss rf_div32_cell")
         top[0] += f" aggr_raw vc_{victim}"
+        if cell == AC_BANK:
+            top[0] += f" gate_{victim}"
     contact = HERE / "junctions/sub_isolated_contact.spice"
     return contact.read_text().splitlines() + [
         line for block in blocks.values() for line in block
     ]
 
 
-def bank_instance(circuit, instance, **ports):
-    header = next(line for line in circuit if line.startswith(".subckt rf_sub "))
+def bank_instance(circuit, instance, *, cell="rf_sub", **ports):
+    header = next(line for line in circuit if line.startswith(f".subckt {cell} "))
     pins = header.split()[2:]
     # The DC trim and held-gain fixtures park the RO on ideal rails. A
     # switching fixture supplies its local rails and external enable signals.
@@ -74,11 +82,11 @@ def bank_instance(circuit, instance, **ports):
     }
     if set(pins) != ports.keys():
         raise ValueError("Fixture and standalone rf_sub ports differ")
-    return " ".join([instance, *(ports[pin] for pin in pins), "rf_sub"])
+    return " ".join([instance, *(ports[pin] for pin in pins), cell])
 
 
-def fixture(pairs, pocket="vdd"):
-    circuit = bank_circuit(pairs)
+def fixture(pairs, pocket="vdd", *, cell="rf_sub"):
+    circuit = bank_circuit(pairs, cell=cell)
     # The return tie goes through a 0 V meter: this fixture's victim return
     # is the ideal node 0, and the meter reads what the pocket pin carries.
     tie = {"vdd": {}, "return": {"v_pw_iso": "pocket"}}[pocket]
@@ -89,6 +97,7 @@ def fixture(pairs, pocket="vdd"):
             bank_instance(
                 circuit,
                 "Xbank",
+                cell=cell,
                 cal_en="0",
                 s0="s0",
                 s1="s1",
@@ -117,8 +126,12 @@ def fixture(pairs, pocket="vdd"):
     return "\n".join(circuit) + "\n"
 
 
-def render(pocket="vdd"):
-    pairs = layout_pairs()
+def render(pocket="vdd", *, cell="rf_sub"):
+    ac = cell == AC_BANK
+    if ac and pocket != "vdd":
+        raise ValueError("AC input trim uses both wells on VDD")
+    bench = "bias_ac" if ac else BENCH[pocket]
+    pairs = layout_pairs(cell)
     tags = [pair["tag"] for pair in pairs]
     returned = pocket == "return"
     nodes = [
@@ -132,6 +145,8 @@ def render(pocket="vdd"):
     ]
     nodes += [f"v(xbank.psel_{i})" for i in range(len(tags))]
     nodes += [f"v(xbank.vc_{tag})" for tag in tags]
+    if ac:
+        nodes += [f"v(xbank.gate_{tag})" for tag in tags]
     if returned:
         nodes.append("i(vpocket)")
     analyses = [
@@ -174,6 +189,12 @@ def render(pocket="vdd"):
             "sink_a": f"(v(bias)[{idx}]-v(cmd)[{idx}])/50",
             "reachable": f"(m_min_a_{tag} le {TARGET_A:g}) and (m_max_a_{tag} ge {TARGET_A:g})",
         }
+        if ac:
+            values["gate_v"] = f"v(xbank.gate_{tag})[{idx}]"
+            values["pad_v"] = f"v(xbank.vc_{tag})[{idx}]"
+            values["pad_error"] = f"vecmax(abs(v(xbank.vc_{tag})/v(vdd)-1))"
+            checks[f"pad_error_{tag}"] = {"max": 0.01}
+            checks[f"error_a_{tag}"] = {"min": -1e-6, "max": 1e-6}
         if returned:
             # Current leaving the pocket pin into the return at the held code.
             values["pocket_a"] = f"i(vpocket)[{idx}]"
@@ -199,11 +220,17 @@ def render(pocket="vdd"):
             "pocket_a is the current leaving the pocket pin into the return at the held code, summed over the four isolated pockets. It is reported and not judged.",
             f"Every node has a {RSHUNT_OHM:g} ohm numerical shunt to ground (rshunt). Without it the sweep does not converge at its first codes, where every detector gate is near 0 V. At tt, 27 C, 3.30 V and code 216 the shunts add 1.07 nA to the bus current, against the 30 µA target, and make the tester source 17.4 nA.",
         ]
+    if ac:
+        options.append(f"rshunt={RSHUNT_OHM:g}")
+        notes = [
+            AC_INPUT,
+            "Each pad must track VDD within 1% over the entire DC sweep. The held bus current must be within 1 µA of target. These are bench checks. The 1 Gohm numerical shunts load both the detector and pad.",
+        ]
     manifest = {
-        "name": f"rf_sub_{BENCH[pocket]}",
-        "netlist": f"{BENCH[pocket]}.spice",
+        "name": f"rf_sub_{bench}",
+        "netlist": f"{bench}.spice",
         "claim": f"The external bias source can bracket a 30 µA aggressor-off bus current on each selected detector with {wells}.",
-        "netlist_provenance": "schematic (standalone rf_sub LVS reference with contact and well junction models)",
+        "netlist_provenance": f"schematic (standalone {cell} LVS reference with contact and well junction models)",
         "model_families": ["diode"],
         "options": options,
         "analyses": analyses,
@@ -223,7 +250,7 @@ def render(pocket="vdd"):
         },
     }
     return {
-        f"{BENCH[pocket]}.spice": fixture(pairs, pocket),
+        f"{bench}.spice": fixture(pairs, pocket, cell=cell),
         "tb.json": json.dumps(manifest, indent=2) + "\n",
     }
 
@@ -299,10 +326,10 @@ def shunt_control(control):
     return {name: deck, "tb.json": json.dumps(manifest, indent=2) + "\n"}
 
 
-def write(pocket="vdd"):
-    out = HERE / BENCH[pocket] / "testbench"
+def write(pocket="vdd", *, cell="rf_sub"):
+    out = HERE / ("bias_ac" if cell == AC_BANK else BENCH[pocket]) / "testbench"
     out.mkdir(parents=True, exist_ok=True)
-    for name, content in render(pocket).items():
+    for name, content in render(pocket, cell=cell).items():
         (out / name).write_text(content)
     return out
 
@@ -322,3 +349,4 @@ if __name__ == "__main__":
         # Both ties: the ratified one and the one DR-0004 proposes.
         for tie in POCKETS:
             write(tie)
+        write(cell=AC_BANK)
