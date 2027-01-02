@@ -199,13 +199,7 @@ def build_lc_osc_tile(
     p.route(L_M3, [(16_000, tn_tr_y), (302_000, tn_tr_y)], 1_000)
 
     def drop_m4_to_track(pt: tuple[int, int], track_y: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(px, py), (tx, py)], 500)
-        p.via_stack(tx, py, 42, 46, pad=700)
-        p.route(L_M4, [(tx, py), (tx, track_y)], 500)
-        p.via_stack(tx, track_y, 42, 46, pad=700)
+        p.tie_m4(pt, track_y, x_jog, m3_width=500, m4_width=500, pad=700)
 
     # 1. Cross-coupled core NMOS pair + tail switch at y = 46_000 (16 um X spacing so S,G,D,B M4 drops never collide!):
     mtail = draw_mos_array(ly, c, 16_000, 46_000, "nfet_03v3", 10_000, 500, 8)

@@ -1301,34 +1301,11 @@ def test_reattach_refuses_an_edited_staged_circuit_behind_an_unchanged_wrapper(
     assert cli_mod._read_pending(bundle) == pending
 
 
-def test_reopening_a_seeded_run_refuses_an_edited_circuit(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The wrapper is unchanged, so the report still matches: only the binding
-    stops an edited circuit being archived as the one that ran."""
-    units = _units()
-    fleet = _FakeFleet(state="pending")
-    pending, bundle, tb = _submitted(monkeypatch, tmp_path, fleet, units)
-    fleet.state = "done"
-    outcome, err = _reattach(tb, bundle, units, capsys)
-    assert not isinstance(outcome, int), err
-    run_dir, binding = Path(pending["run_dir"]), pending["inputs"]
-    edited = [*units[:2], dataclasses.replace(units[2], inputs={_STAGED: b"* edited\n.end\n"})]
-    with pytest.raises(fleet_mod.FleetError, match="staged input"):
-        fleet_mod.read_run(run_dir, edited, binding=binding)
-    for reopened in (edited, units):
-        with pytest.raises(fleet_mod.FleetError, match="no input binding"):
-            fleet_mod.read_run(run_dir, reopened)
-    assert fleet_mod.read_run(run_dir, units, binding=binding).report is not None
-    assert fleet_mod.read_run(run_dir, units[:2]).report is not None
-
-
 def test_reattach_refuses_a_report_that_ran_another_deck(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The binding holds, but the worker's own digest names another deck: the
-    measurements are not evidence about the submitted one, so neither the
-    reattachment nor a later ``read_run`` of the collected run may record it."""
+    """Reattachment must refuse a worker digest that names another deck
+    even when the recomposed inputs match the submission binding."""
     fleet = _FakeFleet(
         state="pending", ran=lambda _id, shipped: b"* another deck\n" + shipped
     )
@@ -1339,8 +1316,6 @@ def test_reattach_refuses_a_report_that_ran_another_deck(
     assert outcome == 2, err
     assert fleet.attached == 1 and "the fleet ran" in err and "stays marked" in err
     assert cli_mod._read_pending(bundle) == pending
-    with pytest.raises(fleet_mod.FleetError, match="the fleet ran"):
-        fleet_mod.read_run(Path(pending["run_dir"]), units)
 
 
 def test_a_job_that_never_ran_is_still_collected_as_failed_units(

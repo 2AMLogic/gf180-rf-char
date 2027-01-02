@@ -455,24 +455,6 @@ def write_run(
     return _open(directory, units)
 
 
-def read_run(
-    directory: Path, units: list[Unit], *, binding: dict | None = None
-) -> Run:
-    """Re-open a prepared run directory after its report has been collected.
-
-    The report must name the decks in ``units`` (:func:`check_report`), and
-    ``units`` must be the submission's: held against ``binding``
-    (:func:`input_digests` of it), or without one against the worker's digests
-    alone (:func:`check_unbound`).
-    """
-    if binding is not None:
-        check_inputs(units, binding)
-    run = check_report(read_report(_open(directory, units)))
-    if binding is None:
-        check_unbound(run)
-    return run
-
-
 # ---------------------------------------------------------------------------
 # Submitted inputs
 # ---------------------------------------------------------------------------
@@ -754,19 +736,12 @@ def check_report(run: Run) -> Run:
 
 
 def check_unbound(run: Run) -> Run:
-    """Refuse a collected run with no submission binding unless the worker's
-    digests tie every file that would be archived to the job.
+    """Require a worker digest for every deck when the submission has no binding.
 
-    They cover a unit's deck but never a staged input it ``source``s, and a
-    unit the report gives no digest for is tied to nothing
-    (:class:`FleetError`).
+    :func:`checked_request` already refused staged inputs, which the worker's
+    deck digests do not cover.
     """
     for unit in run.units:
-        if unit.inputs:
-            raise FleetError(
-                f"{unit.id}: there is no input binding, so its staged inputs cannot be "
-                "tied to the submission"
-            )
         if run.unit_report(unit.id).get("deck_sha256") is None:
             raise FleetError(
                 f"{unit.id}: there is no input binding and the klt sim report does not "
@@ -1084,8 +1059,6 @@ def record(
     toolchain: dict | None = None,
     ngspice_min_major: int | None = None,
     wall_seconds: float | None = None,
-    extra_evidence: dict[str, str] | None = None,
-    extra_notes: list[str] | None = None,
 ) -> dict:
     """Build the evidence record of a collected fleet run (not yet written).
 
@@ -1105,28 +1078,19 @@ def record(
     (bundle / "klt-sim-report.json").write_text(json.dumps(run.report, indent=2) + "\n")
     report_mod.bundle_receipt(run.directory, bundle)
 
+    extra = tb.evidence.extra.copy()
     if monte_carlo is not None and monte_carlo.get("measurement"):
         # A seeded campaign's record carries its per-corner statistics, the
         # way a cryo-char manifest tabulates its mismatch control.
-        stats = sample_statistics(results_list, str(monte_carlo["measurement"]))
-        extra_evidence = {
-            **(extra_evidence or {}),
-            **{
-                f"{base} {monte_carlo['measurement']}": _statistics_line(values)
-                for base, values in stats.items()
-            },
-        }
-        _write_samples_csv(bundle, results_list, [str(monte_carlo["measurement"])])
+        measurement = str(monte_carlo["measurement"])
+        for base, values in sample_statistics(results_list, measurement).items():
+            extra[f"{base} {measurement}"] = _statistics_line(values)
+        _write_samples_csv(bundle, results_list, [measurement])
     elif monte_carlo is not None:
         # No single measurement to reduce over: keep every declared one, so the
         # record's per-sample table exists whatever the bench measures.
         _write_samples_csv(bundle, results_list, list(tb.measure))
-    evidence = replace(
-        tb.evidence,
-        fleet=fleet,
-        extra={**tb.evidence.extra, **(extra_evidence or {})},
-        notes=[*tb.evidence.notes, *(extra_notes or [])],
-    )
+    evidence = replace(tb.evidence, fleet=fleet, extra=extra)
     evidence.validate()
     recorded = replace(tb, evidence=evidence)
     if not statistical_convention and evidence.monte_carlo is not None:

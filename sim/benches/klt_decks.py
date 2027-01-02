@@ -257,18 +257,6 @@ def engine_version(run: Run) -> str:
     return str(env.get("engine_version") or "ngspice (klt sim worker)")
 
 
-def write_record_text(record: dict, text: str, experiment_dir: Path) -> Path:
-    """Publish the complete Markdown at once, with exclusive creation."""
-    records_dir = experiment_dir / report_mod.RECORDS_DIR
-    records_dir.mkdir(parents=True, exist_ok=True)
-    path = records_dir / f"{record['record_id']}.md"
-    with tempfile.TemporaryDirectory(dir=records_dir, prefix=".record-") as scratch:
-        staged = Path(scratch) / path.name
-        staged.write_text(text, encoding="utf-8")
-        os.link(staged, path)
-    return path
-
-
 def _existing_record(
     experiment_dir: Path, evidence_root: Path, binding: bytes
 ) -> dict | None:
@@ -309,8 +297,6 @@ def record(
     repo_root: Path,
     subset_reason: str = "",
     statistical_convention: str = "",
-    extra_evidence: dict[str, str] | None = None,
-    extra_files: dict[str, bytes] | None = None,
 ) -> dict:
     """Return the record ID and verdict for a collected job and request.
 
@@ -336,8 +322,6 @@ def record(
             repo_root=repo_root,
             subset_reason=subset_reason,
             statistical_convention=statistical_convention,
-            extra_evidence=extra_evidence,
-            extra_files=extra_files,
         )
     finally:
         os.close(lock)
@@ -353,8 +337,6 @@ def _publish_record(
     repo_root: Path,
     subset_reason: str,
     statistical_convention: str,
-    extra_evidence: dict[str, str] | None,
-    extra_files: dict[str, bytes] | None,
 ) -> dict:
     receipt = run.directory / RECEIPT
     launched = None
@@ -373,8 +355,6 @@ def _publish_record(
         testbench_mod.freeze(tb, bundle / "frozen")
         (bundle / SUBMITTED).write_bytes(binding)
         results = to_results(run, tb, log_dir=bundle)
-        for name, data in (extra_files or {}).items():
-            (bundle / name).write_bytes(data)
         digest = report_mod.bundle_report(
             bundle, "klt-sim", run.report_path.read_bytes(), repo_root
         )
@@ -382,7 +362,6 @@ def _publish_record(
             tb.evidence,
             extra={
                 **tb.evidence.extra,
-                **(extra_evidence or {}),
                 "klt sim report (paths redacted) sha256": digest,
             },
         )
@@ -409,7 +388,7 @@ def _publish_record(
             record_dict,
             experiment_path=tb.experiment_dir.relative_to(repo_root).as_posix(),
         )
-        write_record_text(record_dict, markdown, tb.experiment_dir)
+        report_mod.write_record(record_dict, tb.experiment_dir, markdown=markdown)
     except BaseException as exc:
         report_mod.mark_incomplete(
             bundle, f"record aborted: {type(exc).__name__}: {exc}"

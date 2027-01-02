@@ -11,7 +11,6 @@ says so in ``sigma_point``. That point must hold the largest deviation the campa
 sampled for each line. ``sigma_limit_ps`` is the deviation the row could tolerate.
 """
 
-import json
 import statistics
 import sys
 from pathlib import Path
@@ -21,7 +20,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 from benches import pvt_tables
 from benches.rf_tl.attach_tables import check_steps
 from benches.rf_tl.ring_mc_tables import SIGMA_UPPER_95, campaign_values
-from benches.rf_tl.ring_pvt import FLOOR_RATIO, GROUPS, grade_log
+from benches.rf_tl.ring_pvt import FLOOR_RATIO, GROUPS, grade_log, passing_record
 
 
 def screen_row(tag, point, open_ps, bridge_ps, loaded_ps, sigma):
@@ -80,14 +79,7 @@ def worst_rows(rows):
 
 
 def bank_values(bench, record, point, hashes):
-    text = (bench / "records" / f"{record}.md").read_text()
-    if "\n**Status**: pass\n" not in text:
-        raise ValueError(f"{record}: not a passing record")
-    bundle = bench / "corners" / record
-    for name in ("tb.json", "attach.spice"):
-        if (bundle / "frozen" / name).read_bytes() != (bench / "testbench" / name).read_bytes():
-            raise ValueError(f"{record}: frozen {name} differs from the testbench")
-    manifest = json.loads((bundle / "frozen/tb.json").read_text())
+    bundle, manifest = passing_record(bench, record, ("tb.json", "attach.spice"), record)
     log = pvt_tables.read_pinned_log(bundle / f"{point}.log", HERE, hashes).decode()
     values = grade_log(log, manifest, point)
     check_steps(log, manifest)

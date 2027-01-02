@@ -634,12 +634,13 @@ def build_cbcm_pair_cell(layout: db.Layout, with_mim_dut: bool) -> tuple[db.Cell
 # ---------------------------------------------------------------------------
 
 
-def _build_full_grid(extent: db.Box, size: int, keep: int, margin: int = 2_000) -> db.Region:
-    """Fast materialized C++ `db.CellInstArray` -> `db.Region` lattice generator across `extent`."""
+def _build_square_grid(extent: db.Box, size: int, gap: int, *, merge: bool = True) -> db.Region:
+    """Build a square fill lattice inset 2 µm from the edges of `extent`."""
+    margin = 2_000
     inner = extent.enlarged(-margin, -margin)
     if inner.width() < size or inner.height() < size:
         return db.Region()
-    step = size + keep
+    step = size + gap
     nx = max(0, (inner.width() - size) // step + 1)
     ny = max(0, (inner.height() - size) // step + 1)
     if nx == 0 or ny == 0:
@@ -660,40 +661,13 @@ def _build_full_grid(extent: db.Box, size: int, keep: int, margin: int = 2_000) 
             ny,
         )
     )
-    # Materialize `db.Region` before `tmp` leaves scope (`db.Region(RecursiveShapeIterator)` is lazy!).
-    return db.Region(top_c.begin_shapes_rec(li)).merged()
-
-
-def _build_rect_grid(
-    extent: db.Box, w: int, h: int, keep_x: int, keep_y: int, margin: int = 2_000
-) -> db.Region:
-    """Fast disjoint rectangle lattice generator (zero `.merged()` overhead on disjoint tiles)."""
-    inner = extent.enlarged(-margin, -margin)
-    if inner.width() < w or inner.height() < h:
-        return db.Region()
-    step_x, step_y = w + keep_x, h + keep_y
-    nx = max(0, (inner.width() - w) // step_x + 1)
-    ny = max(0, (inner.height() - h) // step_y + 1)
-    if nx == 0 or ny == 0:
-        return db.Region()
-    tmp = db.Layout()
-    tmp.dbu = 0.001
-    top_c = tmp.create_cell("g")
-    u_c = tmp.create_cell("u")
-    li = tmp.layer(1, 0)
-    u_c.shapes(li).insert(db.Box(0, 0, w, h))
-    top_c.insert(
-        db.CellInstArray(
-            u_c.cell_index(),
-            db.Trans(inner.left, inner.bottom),
-            db.Vector(step_x, 0),
-            db.Vector(0, step_y),
-            nx,
-            ny,
-        )
-    )
+    # Materialize before tmp leaves scope. Region(iterator) alone is lazy.
+    shapes = top_c.begin_shapes_rec(li)
+    if merge:
+        return db.Region(shapes).merged()
+    # Balanced BEOL tiles are disjoint, so copy them without a merge.
     out = db.Region()
-    out.insert(top_c.begin_shapes_rec(li))
+    out.insert(shapes)
     return out
 
 
@@ -760,7 +734,7 @@ def add_density_fill(
 
     poly_sq, comp_sq, poly_gap = 6_800, 6_000, 1_200
     inset = (poly_sq - comp_sq) // 2
-    poly_grid = _build_full_grid(extent, poly_sq, poly_gap)
+    poly_grid = _build_square_grid(extent, poly_sq, poly_gap)
     poly_reg = poly_grid.not_interacting(feol_blocker)
     comp_reg = poly_reg.sized(-inset)
 
@@ -786,7 +760,7 @@ def add_density_fill(
             if not reg.is_empty():
                 comp_only_blocker += reg.sized(halo)
         comp_only_blocker = comp_only_blocker.merged()
-        comp_infill_grid = _build_full_grid(extent, 4_000, 2_000)
+        comp_infill_grid = _build_square_grid(extent, 4_000, 2_000)
         comp_extra = comp_infill_grid.not_interacting(comp_only_blocker)
         comp_reg = (comp_reg + comp_extra).merged()
 
@@ -808,8 +782,8 @@ def add_density_fill(
     }
 
     if not balance_beol_38_55:
-        grid_8k = _build_full_grid(extent, 7_500, 1_350)
-        grid_3k = _build_full_grid(extent, 3_000, 1_150)
+        grid_8k = _build_square_grid(extent, 7_500, 1_350)
+        grid_3k = _build_square_grid(extent, 3_000, 1_150)
         grid_2k: db.Region | None = None
         for mname, mnum, mdummy in METAL_DUMMIES:
             drawn = db.Region(top.begin_shapes_rec(layout.layer(mnum, 0))).merged()
@@ -821,7 +795,7 @@ def add_density_fill(
             placed = cand1 + cand2
             if drawn.area() + placed.area() < int(0.335 * extent.area()):
                 if grid_2k is None:
-                    grid_2k = _build_full_grid(extent, 2_000, 1_100)
+                    grid_2k = _build_square_grid(extent, 2_000, 1_100)
                 blocker3 = (blocker2 + cand2.sized(1_090)).merged()
                 placed = placed + grid_2k.not_interacting(blocker3)
             insert_region_sorted(fill.shapes(layout.layer(*mdummy)), placed)
@@ -837,13 +811,13 @@ def add_density_fill(
             raw_pins.insert(b)
         pin_sq = _sq_size(raw_pins.merged(), 3_000)
         ft_sq = _sq_size(fusetop_reg, 6_050) if not fusetop_reg.is_empty() else db.Region()
-        grid_m5_b = _build_rect_grid(extent, 6_200, 6_200, 2_000, 2_000)
-        grid_3k_b = _build_rect_grid(extent, 3_400, 3_400, 1_060, 1_060)
+        grid_m5_b = _build_square_grid(extent, 6_200, 2_000, merge=False)
+        grid_3k_b = _build_square_grid(extent, 3_400, 1_060, merge=False)
         waffles = {
-            34: _build_rect_grid(extent, 16_000, 16_000, 1_600, 1_600),
-            36: _build_rect_grid(extent, 16_000, 16_000, 1_600, 1_600),
-            42: _build_rect_grid(extent, 26_000, 26_000, 1_020, 1_020),
-            46: _build_rect_grid(extent, 14_000, 14_000, 1_800, 1_800),
+            34: _build_square_grid(extent, 16_000, 1_600, merge=False),
+            36: _build_square_grid(extent, 16_000, 1_600, merge=False),
+            42: _build_square_grid(extent, 26_000, 1_020, merge=False),
+            46: _build_square_grid(extent, 14_000, 1_800, merge=False),
         }
         for mname, mnum, mdummy in METAL_DUMMIES:
             drawn = db.Region(top.begin_shapes_rec(layout.layer(mnum, 0))).merged()
@@ -1690,11 +1664,7 @@ def build_macro(
     c0_et_y = 96_500
 
     def drop_dec_m4(pt: tuple[int, int], x_slot: int, ty: int) -> None:
-        if x_slot != pt[0]:
-            p.route(L_M3, [pt, (x_slot, pt[1])], 380)
-        p.via_stack(x_slot, pt[1], 42, 46, pad=560)
-        p.route(L_M4, [(x_slot, pt[1]), (x_slot, ty)], 420)
-        p.via_stack(x_slot, ty, 42, 46, pad=560)
+        p.tie_m4(pt, ty, x_slot, m3_width=380, m4_width=420, pad=560)
 
     dx0, dx1, dx2, dx3 = dec_xs
     # Xdec_inv (`dx0`): a0->s6, a1->s7, a2->vss, a3->vss; y0->s6_n, y1->s7_n
@@ -1981,11 +1951,7 @@ def build_macro(
     spiral_keepouts: list[db.Box] = []
 
     def drop_tile_m4(pt: tuple[int, int], x_slot: int, ty: int) -> None:
-        if x_slot != pt[0]:
-            p.route(L_M3, [pt, (x_slot, pt[1])], 400)
-        p.via_stack(x_slot, pt[1], 42, 46, pad=560)
-        p.route(L_M4, [(x_slot, pt[1]), (x_slot, ty)], 420)
-        p.via_stack(x_slot, ty, 42, 46, pad=560)
+        p.tie_m4(pt, ty, x_slot, m3_width=400, m4_width=420, pad=560)
 
     band4_specs = (
         ("rf_lc_l5_w20", 4, 0),

@@ -355,6 +355,25 @@ def test_probe_creates_runs_dir_on_a_fresh_tree(tmp_path, monkeypatch):
 
 # ------------------------------------------------------------------ klt verification
 @pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
+def test_rf_lc_imports_are_independent_of_other_generators():
+    """Other layout scripts can already own the unqualified module names."""
+    script = """
+import sys
+from types import ModuleType
+
+for name in ("generate", "spirals", "primitives"):
+    sys.modules[name] = ModuleType(name)
+
+from layout.rf_lc import generate, spirals, verify
+
+assert verify.generate is generate
+assert verify.spirals is spirals
+assert "layout.rf_char_mvp.generate" not in sys.modules
+"""
+    subprocess.run([klt_python(), "-c", script], cwd=ROOT, check=True)
+
+
+@pytest.mark.skipif(shutil.which("klt") is None, reason="klt binary not on PATH")
 def test_rf_lc_cells_drc_lvs_and_connectivity():
     with tempfile.TemporaryDirectory() as td:
         proc = subprocess.run(

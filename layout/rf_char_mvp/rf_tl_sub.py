@@ -834,11 +834,7 @@ def build_rf_sub_bay(
 
     def drop_dec(pt: tuple[int, int], slot_x: int, tname: str) -> None:
         ty = dtr_y[tname]
-        if slot_x != pt[0]:
-            p.route(L_M3, [pt, (slot_x, pt[1])], 380)
-        p.via_stack(slot_x, pt[1], 42, 46, pad=580)
-        p.route(L_M4, [(slot_x, pt[1]), (slot_x, ty)], 400)
-        p.via_stack(slot_x, ty, 42, 46, pad=580)
+        p.tie_m4(pt, ty, slot_x, m3_width=380, m4_width=400, pad=580)
         tr_spans.setdefault(tname, []).append(slot_x)
 
     for idx in range(12 if standalone else 10):

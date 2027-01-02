@@ -2110,11 +2110,7 @@ def place_cbcm_logic_grid(
 
     def drop_to_track(pt: tuple[int, int], slot_x: int, tname: str) -> None:
         ty = tracks_y[tname]
-        if slot_x != pt[0]:
-            p.route(L_M3, [pt, (slot_x, pt[1])], 380)
-        p.via_stack(slot_x, pt[1], 42, 46, pad=580)
-        p.route(L_M4, [(slot_x, pt[1]), (slot_x, ty)], 400)
-        p.via_stack(slot_x, ty, 42, 46, pad=580)
+        p.tie_m4(pt, ty, slot_x, m3_width=380, m4_width=400, pad=580)
         track_spans.setdefault(tname, []).append(slot_x)
 
     drains: dict[str, tuple[int, int]] = {}

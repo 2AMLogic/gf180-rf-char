@@ -30,40 +30,41 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import math
 import sys
 from pathlib import Path
 
-import klayout.db as db
+from klayout import db
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from layout.rf_char_mvp.primitives import (
+    L_COMP,
+    L_CONTACT,
+    L_DUALGATE,
+    L_M1,
+    L_M2,
+    L_M2_LBL,
+    L_M3,
+    L_M3_LBL,
+    L_M4,
+    L_M5,
+    L_MOS_CAP_MK,
+    L_NPLUS,
+    L_NWELL,
+    L_POLY2,
+    L_PPLUS,
+    L_VIA1,
+    L_VIA3,
+    L_VIA4,
+    Pen,
+)
+from layout.rf_lc import spirals as S
 
-def _load_sibling():
-    """The MVP generator as `mvp`: its `Pen` and layer map are reused (not
-    redrawn). Loaded by path because both modules are called `generate.py`."""
-    spec = importlib.util.spec_from_file_location("rf_char_mvp_generate", ROOT / "layout" / "rf_char_mvp" / "generate.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-mvp = _load_sibling()
-sys.path.insert(0, str(HERE))
-import spirals as S  # noqa: E402
-
-DEFAULT_OUT = HERE / "build"
+DEFAULT_OUT = Path(__file__).resolve().parent / "build"
 GRID = 5  # nm manufacturing grid (Metal5 / Via4 on-grid rules)
-
-L_NWELL, L_COMP, L_POLY2, L_PPLUS, L_NPLUS = mvp.L_NWELL, mvp.L_COMP, mvp.L_POLY2, mvp.L_PPLUS, mvp.L_NPLUS
-L_CONTACT, L_M1, L_VIA1, L_M2, L_M3 = mvp.L_CONTACT, mvp.L_M1, mvp.L_VIA1, mvp.L_M2, mvp.L_M3
-L_VIA3, L_M4, L_VIA4, L_M5, L_DUALGATE = mvp.L_VIA3, mvp.L_M4, mvp.L_VIA4, mvp.L_M5, mvp.L_DUALGATE
-L_M2_LBL, L_M3_LBL, L_M4_LBL = mvp.L_M2_LBL, mvp.L_M3_LBL, mvp.L_M4_LBL
-L_MOS_CAP_MK = mvp.L_MOS_CAP_MK
-
 UM = S.UM
 VIA4_PITCH_NM = 800  # the MVP MIM unit's proven Via4 pitch (0.54 um gap)
 
@@ -116,7 +117,7 @@ def insert_snapped(layout: db.Layout, cell: db.Cell, layer, region: db.Region, d
         cell.shapes(layout.layer(*layer)).insert(poly)
 
 
-def via(pen: mvp.Pen, layer, cx: float, cy: float, size: int) -> None:
+def via(pen: Pen, layer, cx: float, cy: float, size: int) -> None:
     """A fixed-square via centred on the (snapped) point, in the pen's frame."""
     pen.square(layer, g(cx), g(cy), size)
 
@@ -127,7 +128,7 @@ def via(pen: mvp.Pen, layer, cx: float, cy: float, size: int) -> None:
 def build_spiral_cell(layout: db.Layout, sp: S.Spiral) -> tuple[db.Cell, dict, list[str]]:
     name = f"spiral_{sp.name}"
     cell = layout.create_cell(name)
-    p = mvp.Pen(layout, cell, (10_000, 10_000))
+    p = Pen(layout, cell, (10_000, 10_000))
     w = g(sp.width * UM)
     w_up = g(S.UNDERPASS_WIDTH_UM * UM)
     pts = [snap_pt((x * UM, y * UM)) for x, y in sp.vertices()]
@@ -234,7 +235,7 @@ def build_varcap_cell(layout: db.Layout, model: str, nf: int) -> tuple[db.Cell, 
     kind = {"cap_nmos_03v3_b": "nmos033", "cap_pmos_03v3_b": "pmos033", "cap_nmos_06v0_b": "nmos060"}[model]
     name = f"varcap_{kind}_{nf:02d}f"
     cell = layout.create_cell(name)
-    p = mvp.Pen(layout, cell, (10_000, 10_000))
+    p = Pen(layout, cell, (10_000, 10_000))
     f_len, f_w = 1_000, 5_000  # gate length (x) x finger width (y)
     sd = 2_000
     pitch = f_len + sd
