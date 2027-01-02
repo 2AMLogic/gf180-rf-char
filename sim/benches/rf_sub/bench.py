@@ -103,7 +103,7 @@ SLICE_REASONS = {
     "bank_handoff": "RF-SUB handoff-phase sweep",
     "bank_handoff_fine": "RF-SUB handoff-phase sweep at the finer step",
 }
-EXPERIMENTS = ("detector", "supply", *SLICE_REASONS)
+EXPERIMENTS = ("detector", "supply", "supply_response", *SLICE_REASONS)
 # Run the standalone transients and the 8192-point trim in fleet slices.
 # Fine runs need the single-supply budget even at the fastest points.
 SLICED_TIMEOUT_S = {

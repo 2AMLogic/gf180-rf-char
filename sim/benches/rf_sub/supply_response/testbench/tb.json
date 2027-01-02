@@ -1,0 +1,124 @@
+{
+  "name": "rf_sub_supply_response",
+  "netlist": "supply_response.spice",
+  "claim": "At 414 MHz most of the AC-coupled detector gates' response to local VDD enters through the victim pad feed and, on an isolated pair, its wells.",
+  "netlist_provenance": "schematic (standalone rf_sub and rf_sub_ac LVS references with contact and well junction models; the split cases are what-ifs no layout has)",
+  "model_families": [
+    "diode"
+  ],
+  "options": [
+    "klu",
+    "reltol=1e-5",
+    "rshunt=1e+09"
+  ],
+  "analyses": [
+    "save v(vdd) v(clean) v(xdirect_b50.vc_b50) i(vbus_direct_b50) v(xdirect_i50.vc_i50) i(vbus_direct_i50) v(xac_b50.gate_b50) i(vbus_ac_b50) v(xac_b50_feed.gate_b50) i(vbus_ac_b50_feed) v(xac_i50.gate_i50) i(vbus_ac_i50) v(xac_i50_feed.gate_i50) i(vbus_ac_i50_feed) v(xac_i50_wells.gate_i50) i(vbus_ac_i50_wells) v(xac_i50_both.gate_i50) i(vbus_ac_i50_both)",
+    "op",
+    "let bus_direct_b50 = -i(vbus_direct_b50)",
+    "let dc_direct_b50 = v(xdirect_b50.vc_b50)",
+    "let bus_direct_i50 = -i(vbus_direct_i50)",
+    "let dc_direct_i50 = v(xdirect_i50.vc_i50)",
+    "let bus_ac_b50 = -i(vbus_ac_b50)",
+    "let dc_ac_b50 = v(xac_b50.gate_b50)",
+    "let bus_ac_b50_feed = -i(vbus_ac_b50_feed)",
+    "let dc_ac_b50_feed = v(xac_b50_feed.gate_b50)",
+    "let bus_ac_i50 = -i(vbus_ac_i50)",
+    "let dc_ac_i50 = v(xac_i50.gate_i50)",
+    "let bus_ac_i50_feed = -i(vbus_ac_i50_feed)",
+    "let dc_ac_i50_feed = v(xac_i50_feed.gate_i50)",
+    "let bus_ac_i50_wells = -i(vbus_ac_i50_wells)",
+    "let dc_ac_i50_wells = v(xac_i50_wells.gate_i50)",
+    "let bus_ac_i50_both = -i(vbus_ac_i50_both)",
+    "let dc_ac_i50_both = v(xac_i50_both.gate_i50)",
+    "ac lin 1 414meg 414meg"
+  ],
+  "measure": {
+    "bus_a_direct_b50": "op1.bus_direct_b50",
+    "gate_v_direct_b50": "op1.dc_direct_b50",
+    "bus_a_direct_i50": "op1.bus_direct_i50",
+    "gate_v_direct_i50": "op1.dc_direct_i50",
+    "bus_a_ac_b50": "op1.bus_ac_b50",
+    "gate_v_ac_b50": "op1.dc_ac_b50",
+    "bus_a_ac_b50_feed": "op1.bus_ac_b50_feed",
+    "gate_v_ac_b50_feed": "op1.dc_ac_b50_feed",
+    "bus_a_ac_i50": "op1.bus_ac_i50",
+    "gate_v_ac_i50": "op1.dc_ac_i50",
+    "bus_a_ac_i50_feed": "op1.bus_ac_i50_feed",
+    "gate_v_ac_i50_feed": "op1.dc_ac_i50_feed",
+    "bus_a_ac_i50_wells": "op1.bus_ac_i50_wells",
+    "gate_v_ac_i50_wells": "op1.dc_ac_i50_wells",
+    "bus_a_ac_i50_both": "op1.bus_ac_i50_both",
+    "gate_v_ac_i50_both": "op1.dc_ac_i50_both",
+    "response_direct_b50": "mag(v(xdirect_b50.vc_b50)[0])",
+    "response_direct_i50": "mag(v(xdirect_i50.vc_i50)[0])",
+    "response_ac_b50": "mag(v(xac_b50.gate_b50)[0])",
+    "response_ac_b50_feed": "mag(v(xac_b50_feed.gate_b50)[0])",
+    "response_ac_i50": "mag(v(xac_i50.gate_i50)[0])",
+    "response_ac_i50_feed": "mag(v(xac_i50_feed.gate_i50)[0])",
+    "response_ac_i50_wells": "mag(v(xac_i50_wells.gate_i50)[0])",
+    "response_ac_i50_both": "mag(v(xac_i50_both.gate_i50)[0])",
+    "stimulus": "mag(v(vdd)[0])",
+    "clean_ac": "mag(v(clean)[0])",
+    "residue_b50": "mag(v(xac_b50_feed.gate_b50)[0])/mag(v(xac_b50.gate_b50)[0])",
+    "residue_i50": "mag(v(xac_i50_both.gate_i50)[0])/mag(v(xac_i50.gate_i50)[0])"
+  },
+  "checks": {
+    "bus_a_direct_b50": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "bus_a_direct_i50": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "bus_a_ac_b50": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "bus_a_ac_b50_feed": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "bus_a_ac_i50": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "bus_a_ac_i50_feed": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "bus_a_ac_i50_wells": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "bus_a_ac_i50_both": {
+      "min": 2.9e-05,
+      "max": 3.1e-05
+    },
+    "stimulus": {
+      "min": 0.999999,
+      "max": 1.000001
+    },
+    "clean_ac": {
+      "max": 1e-09
+    },
+    "residue_b50": {
+      "max": 0.1
+    },
+    "residue_i50": {
+      "max": 0.1
+    }
+  },
+  "evidence": {
+    "structure_id": "RF-SUB",
+    "claim_scope": "measurability",
+    "question": "How strongly does local VDD ripple reach each detector gate, and through which connection?",
+    "on_die_reference": "The direct-coupled bank at the same detector current, and the same AC-coupled bank with its feeds or wells on a ripple-free supply.",
+    "notes": [
+      "Each response is the gate voltage magnitude for 1 V AC on the bank VDD at 414 MHz with the oscillator off. Returns, tester bias and bus are free of ripple. It is a linear coupling coefficient at the parked point, not a prediction of the switching current shift.",
+      "direct_b50 has the pockets on VDD and holds code 189. direct_i50 has them on the victim return, the tie DR-0004 proposes, because that detector cannot be trimmed with them on VDD. It and every rf_sub_ac case hold code 216.",
+      "The feed cases move the pad resistors of all eight pairs to a clean supply. The wells case moves the pockets and deep n-wells of all four isolated pairs. Everything else stays on the stimulated VDD. No layout has these separate supplies.",
+      "In rf_sub_ac every victim pad has a 16 by 2 \u00b5m ppolyf_u_1k feed from VDD and an 8 by 8 \u00b5m series MIM to the detector gate. The calibrator and bias resistor remain on the gate side. Both isolated wells follow local VDD."
+    ]
+  }
+}
