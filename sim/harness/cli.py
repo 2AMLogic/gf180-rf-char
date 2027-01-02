@@ -123,6 +123,7 @@ from .report import (
     analyze_results,
     axis_sensitivity,
     build_record,
+    bundle_receipt,
     describe_failure,
     finalize_bundle,
     git_provenance,
@@ -699,9 +700,7 @@ def _retire_pending(bundle: Path, run: fleet_mod.Run, reason: str) -> None:
     stays INCOMPLETE) and rename the pending marker, its content intact, so
     ``--attach`` no longer takes this job for pending."""
     (bundle / "klt-sim-report.json").write_text(json.dumps(run.report, indent=2) + "\n")
-    receipt = run.directory / "submit-receipt.json"
-    if receipt.is_file():
-        (bundle / "submit-receipt.json").write_bytes(receipt.read_bytes())
+    bundle_receipt(run.directory, bundle)
     marker = bundle / FLEET_PENDING
     if not marker.is_file():
         return

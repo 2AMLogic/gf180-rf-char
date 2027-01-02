@@ -4,7 +4,8 @@
 paths before gzipping and hashing, so a committed bundle names no home
 directory or checkout layout, the digest a record cites is reproducible
 across checkouts, and both bench drivers still re-derive their verdicts from
-a redacted report. Nothing here launches a simulator; the committed-record
+a redacted report. It also checks that no tracked submit receipt names its
+batch bucket, apart from the closed historical list (issue #182). Nothing here launches a simulator; the committed-record
 cases read bundles already on the branch and skip without one.
 """
 
@@ -14,6 +15,7 @@ import gzip
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,6 +30,7 @@ from harness import report as report_mod  # noqa: E402
 
 CHECKOUT = Path("/home/ubuntu/GitHub/gf180-rf-char/.loom/worktrees/issue-9")
 UNIT_DIR = "sim/benches/rf_t/runs/rf_t_measurability_v1/nominal/cbcm_nfet_10v0_asym"
+HISTORICAL_RECEIPTS = Path(__file__).with_name("historical_receipts.sha256")
 GZIP_WRITERS = re.compile(r"gzip\.(?:compress|GzipFile|open)\(")
 
 
@@ -193,3 +196,50 @@ def test_only_the_harness_gzips_raw_reports() -> None:
         if "runs" not in path.relative_to(SIM_DIR).parts and GZIP_WRITERS.search(path.read_text())
     }
     assert writers == {"sim/harness/report.py"}
+
+
+def _historical_receipts() -> dict[str, str]:
+    """Path -> sha256 of the receipts committed before redaction."""
+    lines = HISTORICAL_RECEIPTS.read_text().splitlines()
+    return {path: digest for digest, path in (line.split("  ", 1) for line in lines)}
+
+
+def _receipts_naming_a_bucket(root: Path) -> set[str]:
+    """Tracked submit receipts under ``root`` that redaction would change."""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--", f"*{report_mod.SUBMIT_RECEIPT}"],
+        cwd=root, check=True, capture_output=True, text=True,
+    ).stdout
+    return {
+        path
+        for path in listing.split("\0")
+        if path
+        and json.loads(report_mod.redact_receipt((root / path).read_bytes()))
+        != json.loads((root / path).read_bytes())
+    }
+
+
+def test_only_historical_receipts_name_the_batch_bucket() -> None:
+    historical = _historical_receipts()
+    assert len(historical) == 68
+    for path, digest in historical.items():
+        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest, path
+    assert _receipts_naming_a_bucket(ROOT) == set(historical)
+
+
+@pytest.mark.parametrize("field", ["bucket", "job_uri"])
+def test_a_newly_tracked_receipt_must_be_redacted(tmp_path: Path, field: str) -> None:
+    bucket = "example-batch-jobs-000000000000"
+    named = {"bucket": bucket, "job_uri": f"s3://{bucket}/jobs/klt-sim-1"}
+    redacted = {"bucket": "<bucket>", "job_uri": "s3://<bucket>/jobs/klt-sim-1"}
+    path = "sim/benches/x/corners/r/submit-receipt.json"
+    receipt = tmp_path / path
+    receipt.parent.mkdir(parents=True)
+    receipt.write_bytes(_raw({"job_id": "klt-sim-1", **redacted, field: named[field]}))
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    assert _receipts_naming_a_bucket(tmp_path) == set(), "untracked"
+    subprocess.run(["git", "add", "-f", path], cwd=tmp_path, check=True)
+    assert _receipts_naming_a_bucket(tmp_path) == {path}
+    receipt.write_bytes(report_mod.redact_receipt(receipt.read_bytes()))
+    assert json.loads(receipt.read_bytes()) == {"job_id": "klt-sim-1", **redacted}
+    assert _receipts_naming_a_bucket(tmp_path) == set()
