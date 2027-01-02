@@ -410,3 +410,78 @@ def test_pvt_screen_refuses_an_empty_selection_and_keeps_the_table(tmp_path):
     with pytest.raises(ValueError, match="selects no bank run"):
         attach_pvt.write(copy)
     assert (copy / "floor.csv").read_bytes() == before
+
+
+def test_wide_grid_takes_the_largest_sampled_deviation(monkeypatch):
+    from sim.benches.rf_tl import attach_pvt
+
+    spread = {"fast": 1, "slow": 3}
+
+    def samples(group, point, record, digests, root):
+        s = spread[point]
+        return [{f"delta_ps_{group}_{n}mm": v for n in (1, 3)} for v in (100 - s, 100, 100 + s)], {}
+
+    monkeypatch.setattr(attach_pvt, "campaign_values", samples)
+    records = {group: dict.fromkeys(spread, "record") for group in attach_pvt.GROUPS}
+    bound = attach_pvt.largest_deviations("slow", records, {})
+    assert len(bound) == 8 and set(bound.values()) == {3}
+    with pytest.raises(ValueError, match="slow has a larger sampled deviation than fast"):
+        attach_pvt.largest_deviations("fast", records, {})
+
+
+def test_summary_counts_an_unresolved_point_and_names_the_worst():
+    from sim.benches.rf_tl import attach_pvt
+
+    rows = [
+        {**attach_pvt.screen_row("m5_u_1mm", point, open_ps, 1, 200, 2), "sigma_limit_ps": limit}
+        for point, open_ps, limit in (("a", -2, 6.0), ("b", -15, 1.7), ("c", -3, 5.7))
+    ]
+    row, = attach_pvt.worst_rows(rows)
+    assert (row["points"], row["meets"], row["worst_point"]) == (3, 2, "b")
+    assert (row["open_min_ps"], row["open_max_ps"], row["min_sigma_limit_ps"]) == (-15, -2, 1.7)
+
+
+def test_grid_screen_reproduces_and_matches_the_readme(tmp_path):
+    import csv
+
+    from sim.benches.rf_tl import attach_pvt
+
+    source = attach.HERE / "attach/pvt/20270102-79c93a9"
+    attach_pvt.write(source, tmp_path)
+    for name in ("floor.csv", "summary.csv"):
+        assert (tmp_path / name).read_bytes() == (source / name).read_bytes()
+    floor = list(csv.DictReader((source / "floor.csv").open()))
+    summary = list(csv.DictReader((source / "summary.csv").open()))
+    points = json.loads((source / "inputs.json").read_text())["bank"]
+    assert len(floor) == 8 * len(points) and {r["point"] for r in floor} == set(points)
+    assert all(r["points"] == r["meets"] == str(len(points)) for r in summary)
+    text = (attach.HERE / "README.md").read_text()
+    assert f"The extraction covers {len(points)} of the 45 points" in text
+    assert f"the other {45 - len(points)} points have no extraction" in text
+    section = text.split("### Extracted ring attachment over PVT\n")[1].split("\n## ")[0]
+    assert f"at all {len(points)} points run" in section
+    upper = {r["line"]: 1.1335 * float(r["sigma_ps"]) for r in floor}
+    for r in summary:
+        v = {k: float(x) for k, x in r.items() if k not in ("line", "worst_point")}
+        assert r["worst_point"] == "ff_-40c_3.63v"
+        assert (
+            f"| `{r['line']}` | {v['open_min_ps']:.2f} to {v['open_max_ps']:.2f} "
+            f"| +{v['bridge_min_ps']:.2f} to +{v['bridge_max_ps']:.2f} "
+            f"| {v['loaded_min_ps']:.1f} to {v['loaded_max_ps']:.1f} "
+            f"| {v['worst_loaded_to_upper_floor']:.1f} "
+            f"| {v['min_sigma_limit_ps']:.2f} / {upper[r['line']]:.2f} |"
+        ) in section
+
+
+def test_repeated_extremes_match_their_earlier_records():
+    from sim.harness.runner import parse_measurements
+
+    old = json.loads((attach.HERE / "attach/pvt/20261231-be6bf14/inputs.json").read_text())["bank"]
+    new = json.loads((attach.HERE / "attach/pvt/20270102-79c93a9/inputs.json").read_text())["bank"]
+    for point, record in old.items():
+        assert new[point] != record
+        first, second = (
+            parse_measurements((attach.HERE / "attach/corners" / r / f"{point}.log").read_text())
+            for r in (record, new[point])
+        )
+        assert len(first) == 96 and first == second
