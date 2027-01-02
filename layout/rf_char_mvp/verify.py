@@ -742,6 +742,45 @@ def check_socket_lef_and_liberty(build_dir: Path, *, variant: str = "slot_a") ->
     }
 
 
+def _stage_foundry_lvs_deck(lvs_deck: Path, staged_deck: Path) -> None:
+    """Resolve includes against the installed deck and support hosts without pmap."""
+    deck_txt = lvs_deck.read_text()
+    if shutil.which("pmap") is None:
+        deck_txt = deck_txt.replace(
+            "`pmap #{Process.pid} | tail -1`[10, 40].strip",
+            '"#{RBA::Timer.memory_size / 1024}K"',
+        )
+    deck_txt = deck_txt.replace("%include rule_decks/", f"%include {lvs_deck.parent}/rule_decks/")
+    staged_deck.write_text(deck_txt)
+
+
+def _foundry_lvs_command(
+    klayout_bin: str,
+    staged_deck: Path,
+    gds: Path,
+    schematic: Path,
+    *,
+    top: str,
+    stack: str,
+    run_mode: str,
+) -> list[str]:
+    report = staged_deck.parent / f"{top}.lvsdb"
+    command = [klayout_bin, "-b", "-r", str(staged_deck)]
+    for setting in (
+        f"input={gds}",
+        f"topcell={top}",
+        f"schematic={schematic}",
+        f"report={report}",
+        stack,
+        "metal_top=11K",
+        "mim_option=B",
+        "poly_res=1k",
+        f"run_mode={run_mode}",
+    ):
+        command.extend(["-rd", setting])
+    return command
+
+
 def check_foundry_rf_r_lvs(build_dir: Path) -> dict:
     """Verify all 5 `RF-R` unsalicided resistor types (`ppolyf_u`, `ppolyf_u_1k`, `npolyf_u`,
     `nplus_u`, `pplus_u`) against foundry `gf180mcu.lvs` on standalone `build/cells/rf_r_bank.gds`.
@@ -756,46 +795,14 @@ def check_foundry_rf_r_lvs(build_dir: Path) -> dict:
 
     with tempfile.TemporaryDirectory() as td:
         tdp = Path(td)
-        deck_txt = lvs_deck.read_text()
-        if shutil.which("pmap") is None:
-            deck_txt = deck_txt.replace(
-                "`pmap #{Process.pid} | tail -1`[10, 40].strip",
-                '"#{RBA::Timer.memory_size / 1024}K"',
-            )
-        deck_txt = deck_txt.replace("%include rule_decks/", f"%include {lvs_deck.parent}/rule_decks/")
         staged_deck = tdp / "gf180mcu_staged.lvs"
-        staged_deck.write_text(deck_txt)
+        _stage_foundry_lvs_deck(lvs_deck, staged_deck)
 
         def run_native_lvs(gds_in: Path, sp_in: Path) -> bool:
-            rep_db = tdp / "rf_r_bank.lvsdb"
-            proc = subprocess.run(
-                [
-                    klayout_bin,
-                    "-b",
-                    "-r",
-                    str(staged_deck),
-                    "-rd",
-                    f"input={gds_in}",
-                    "-rd",
-                    "topcell=rf_r_bank",
-                    "-rd",
-                    f"schematic={sp_in}",
-                    "-rd",
-                    f"report={rep_db}",
-                    "-rd",
-                    "variant=D",
-                    "-rd",
-                    "metal_top=11K",
-                    "-rd",
-                    "mim_option=B",
-                    "-rd",
-                    "poly_res=1k",
-                    "-rd",
-                    "run_mode=deep",
-                ],
-                capture_output=True,
-                text=True,
+            cmd = _foundry_lvs_command(
+                klayout_bin, staged_deck, gds_in, sp_in, top="rf_r_bank", stack="variant=D", run_mode="deep"
             )
+            proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
             log = proc.stdout + proc.stderr
             if "Netlists match." in log:
                 return True
@@ -875,46 +882,14 @@ def check_foundry_moscap_lvs() -> dict:
 
     with tempfile.TemporaryDirectory() as td:
         tdp = Path(td)
-        deck_txt = lvs_deck.read_text()
-        if shutil.which("pmap") is None:
-            deck_txt = deck_txt.replace(
-                "`pmap #{Process.pid} | tail -1`[10, 40].strip",
-                '"#{RBA::Timer.memory_size / 1024}K"',
-            )
-        deck_txt = deck_txt.replace("%include rule_decks/", f"%include {lvs_deck.parent}/rule_decks/")
         staged_deck = tdp / "gf180mcu_moscap_staged.lvs"
-        staged_deck.write_text(deck_txt)
+        _stage_foundry_lvs_deck(lvs_deck, staged_deck)
 
         def run_flat_lvs(gds_in: Path, top_name: str, sp_in: Path) -> bool:
-            rep_db = tdp / f"{top_name}.lvsdb"
-            proc = subprocess.run(
-                [
-                    klayout_bin,
-                    "-b",
-                    "-r",
-                    str(staged_deck),
-                    "-rd",
-                    f"input={gds_in}",
-                    "-rd",
-                    f"topcell={top_name}",
-                    "-rd",
-                    f"schematic={sp_in}",
-                    "-rd",
-                    f"report={rep_db}",
-                    "-rd",
-                    "metal_level=5LM",
-                    "-rd",
-                    "metal_top=11K",
-                    "-rd",
-                    "mim_option=B",
-                    "-rd",
-                    "poly_res=1k",
-                    "-rd",
-                    "run_mode=flat",
-                ],
-                capture_output=True,
-                text=True,
+            cmd = _foundry_lvs_command(
+                klayout_bin, staged_deck, gds_in, sp_in, top=top_name, stack="metal_level=5LM", run_mode="flat"
             )
+            proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
             log = proc.stdout + proc.stderr
             if "Netlists match." in log:
                 return True

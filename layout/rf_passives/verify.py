@@ -83,9 +83,10 @@ def pins_of(spice: Path, top: str) -> list[str]:
     return pins
 
 
-def check_determinism() -> str:
-    out = HERE / "build"
-    manifest_a = generate.build(out)
+def check_determinism(build_dir: Path) -> dict:
+    """Build into `build_dir`, then into a temporary directory, and return the
+    first build's manifest once every cell's GDS hash and netlist bytes agree."""
+    manifest_a = generate.build(build_dir)
     with tempfile.TemporaryDirectory() as td:
         manifest_b = generate.build(Path(td))
         for name in generate.BUILDERS:
@@ -94,9 +95,9 @@ def check_determinism() -> str:
             if ha != hb:
                 raise AssertionError(f"Non-deterministic GDS for {name}: {ha} != {hb}")
             for fname in (f"{name}.spice",):
-                if (out / fname).read_bytes() != (Path(td) / fname).read_bytes():
+                if (build_dir / fname).read_bytes() != (Path(td) / fname).read_bytes():
                     raise AssertionError(f"Non-deterministic netlist for {fname}")
-    return manifest_a["cells"][next(iter(generate.BUILDERS))]["gds_sha256"]
+    return manifest_a
 
 
 def check_cob_passivation_free(build_dir: Path) -> dict:
@@ -375,9 +376,8 @@ def check_native_lvs(build_dir: Path, names: list[str], manifest: dict) -> dict:
 def main() -> int:
     info = check_klt_capabilities()
     print(f"Verified klt capabilities: {info}")
-    check_determinism()
     build_dir = HERE / "build"
-    manifest = json.loads((build_dir / "manifest.json").read_text())
+    manifest = check_determinism(build_dir)
     names = manifest["standalone"]
     report = {
         "gds_sha256": {n: manifest["cells"][n]["gds_sha256"] for n in names},
