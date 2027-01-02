@@ -1690,11 +1690,7 @@ def build_macro(
     c0_et_y = 96_500
 
     def drop_dec_m4(pt: tuple[int, int], x_slot: int, ty: int) -> None:
-        if x_slot != pt[0]:
-            p.route(L_M3, [pt, (x_slot, pt[1])], 380)
-        p.via_stack(x_slot, pt[1], 42, 46, pad=560)
-        p.route(L_M4, [(x_slot, pt[1]), (x_slot, ty)], 420)
-        p.via_stack(x_slot, ty, 42, 46, pad=560)
+        p.tie_m4(pt, ty, x_slot, m3_width=380, m4_width=420, pad=560)
 
     dx0, dx1, dx2, dx3 = dec_xs
     # Xdec_inv (`dx0`): a0->s6, a1->s7, a2->vss, a3->vss; y0->s6_n, y1->s7_n
@@ -1981,11 +1977,7 @@ def build_macro(
     spiral_keepouts: list[db.Box] = []
 
     def drop_tile_m4(pt: tuple[int, int], x_slot: int, ty: int) -> None:
-        if x_slot != pt[0]:
-            p.route(L_M3, [pt, (x_slot, pt[1])], 400)
-        p.via_stack(x_slot, pt[1], 42, 46, pad=560)
-        p.route(L_M4, [(x_slot, pt[1]), (x_slot, ty)], 420)
-        p.via_stack(x_slot, ty, 42, 46, pad=560)
+        p.tie_m4(pt, ty, x_slot, m3_width=400, m4_width=420, pad=560)
 
     band4_specs = (
         ("rf_lc_l5_w20", 4, 0),
