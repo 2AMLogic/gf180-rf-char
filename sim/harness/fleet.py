@@ -1103,9 +1103,7 @@ def record(
         run, tb, log_dir=bundle, retain=_representatives(run, monte_carlo)
     )
     (bundle / "klt-sim-report.json").write_text(json.dumps(run.report, indent=2) + "\n")
-    receipt = run.directory / "submit-receipt.json"
-    if receipt.is_file():
-        (bundle / "submit-receipt.json").write_bytes(receipt.read_bytes())
+    report_mod.bundle_receipt(run.directory, bundle)
 
     if monte_carlo is not None and monte_carlo.get("measurement"):
         # A seeded campaign's record carries its per-corner statistics, the
