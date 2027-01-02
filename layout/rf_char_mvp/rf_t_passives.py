@@ -324,11 +324,7 @@ def build_osc_mux32_cell(ly: db.Layout) -> tuple[db.Cell, dict[str, object], lis
         track_spans[ty] = [3_000]
 
     def drop_pin_to_track(pt: tuple[int, int], slot_x: int, track_y: int) -> None:
-        if slot_x != pt[0]:
-            p.route(L_M3, [pt, (slot_x, pt[1])], 380)
-        p.via_stack(slot_x, pt[1], 42, 46, pad=560)
-        p.route(L_M4, [(slot_x, pt[1]), (slot_x, track_y)], 420)
-        p.via_stack(slot_x, track_y, 42, 46, pad=560)
+        p.tie_m4(pt, track_y, slot_x, m3_width=380, m4_width=420, pad=560)
         track_spans.setdefault(track_y, []).append(slot_x)
 
     sp_inst: list[str] = []

@@ -394,13 +394,7 @@ def build_slot_b_lc_tile(
         p.via_stack(ct_drop_x, vdd_y, 42, 46, pad=1_000)
 
     def drop_m4(pt: tuple[int, int], ty: int, x_jog: int | None = None) -> None:
-        px, py = pt
-        tx = px if x_jog is None else x_jog
-        if tx != px:
-            p.route(L_M3, [(min(px, tx), py), (max(px, tx), py)], 440)
-        p.via_stack(tx, py, 42, 46, pad=620)
-        p.route(L_M4, [(tx, min(py, ty)), (tx, max(py, ty))], 440)
-        p.via_stack(tx, ty, 42, 46, pad=620)
+        p.tie_m4(pt, ty, x_jog, m3_width=440, m4_width=440, pad=620)
 
     # Tier 1 (`y = [3_500 .. 22_900]`): `rf_div32_cell` (`230 x 20 um`) at `(12_000, 3_500)`
     div_ox, div_oy = 12_000, 3_500
